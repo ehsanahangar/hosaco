@@ -1,0 +1,374 @@
+#include "XpsGeometry.hpp"
+#include <algorithm>
+#include <cmath>
+#include <cctype>
+#include <cstdlib>
+#include <stdexcept>
+#include <limits>
+#include <utility>
+
+namespace hosaco::xps {
+namespace {
+constexpr double kPi = 3.14159265358979323846;
+constexpr double kEps = 1e-10;
+
+struct Token {
+    bool command{};
+    char cmd{};
+    double number{};
+};
+
+std::vector<Token> tokenize(const std::string& s) {
+    std::vector<Token> out;
+    size_t i = 0;
+    while (i < s.size()) {
+        const unsigned char c = static_cast<unsigned char>(s[i]);
+        if (std::isspace(c) || c == ',') { ++i; continue; }
+        if (std::isalpha(c)) {
+            out.push_back(Token{true, static_cast<char>(c), 0.0});
+            ++i;
+            continue;
+        }
+        char* end = nullptr;
+        const double value = std::strtod(s.c_str() + i, &end);
+        if (end == s.c_str() + i || !std::isfinite(value))
+            throw std::invalid_argument("Invalid XPS path token near: " + s.substr(i, 24));
+        i = static_cast<size_t>(end - s.c_str());
+        out.push_back(Token{false, 0, value});
+    }
+    return out;
+}
+
+bool isCommand(const Token& t) { return t.command; }
+
+Point add(Point a, Point b) { return {a.x + b.x, a.y + b.y}; }
+Point sub(Point a, Point b) { return {a.x - b.x, a.y - b.y}; }
+Point mul(Point a, double k) { return {a.x * k, a.y * k}; }
+double distance(Point a, Point b) { return std::hypot(a.x - b.x, a.y - b.y); }
+
+double pointLineDistance(Point p, Point a, Point b) {
+    const Point d = sub(b, a);
+    const double len = std::hypot(d.x, d.y);
+    if (len < kEps) return distance(p, a);
+    return std::abs(d.x * (a.y - p.y) - (a.x - p.x) * d.y) / len;
+}
+
+void appendUnique(std::vector<Point>& points, Point p) {
+    if (points.empty() || distance(points.back(), p) > 1e-7) points.push_back(p);
+}
+
+void flattenCubic(Point p0, Point p1, Point p2, Point p3,
+                  double tolerance, int depth, std::vector<Point>& out) {
+    const double flatness = std::max(pointLineDistance(p1, p0, p3), pointLineDistance(p2, p0, p3));
+    if (flatness <= tolerance || depth >= 18) {
+        appendUnique(out, p3);
+        return;
+    }
+    const Point p01 = mul(add(p0, p1), 0.5);
+    const Point p12 = mul(add(p1, p2), 0.5);
+    const Point p23 = mul(add(p2, p3), 0.5);
+    const Point p012 = mul(add(p01, p12), 0.5);
+    const Point p123 = mul(add(p12, p23), 0.5);
+    const Point p0123 = mul(add(p012, p123), 0.5);
+    flattenCubic(p0, p01, p012, p0123, tolerance, depth + 1, out);
+    flattenCubic(p0123, p123, p23, p3, tolerance, depth + 1, out);
+}
+
+void flattenQuadratic(Point p0, Point p1, Point p2,
+                      double tolerance, int depth, std::vector<Point>& out) {
+    if (pointLineDistance(p1, p0, p2) <= tolerance || depth >= 18) {
+        appendUnique(out, p2);
+        return;
+    }
+    const Point p01 = mul(add(p0, p1), 0.5);
+    const Point p12 = mul(add(p1, p2), 0.5);
+    const Point p012 = mul(add(p01, p12), 0.5);
+    flattenQuadratic(p0, p01, p012, tolerance, depth + 1, out);
+    flattenQuadratic(p012, p12, p2, tolerance, depth + 1, out);
+}
+
+double vectorAngle(double ux, double uy, double vx, double vy) {
+    const double dot = ux * vx + uy * vy;
+    const double det = ux * vy - uy * vx;
+    return std::atan2(det, dot);
+}
+
+void flattenArc(Point from, double rx, double ry, double rotationDeg,
+                bool largeArc, bool sweep, Point to,
+                double tolerance, std::vector<Point>& out) {
+    rx = std::abs(rx); ry = std::abs(ry);
+    if (rx < kEps || ry < kEps || distance(from, to) < kEps) {
+        appendUnique(out, to);
+        return;
+    }
+    const double phi = rotationDeg * kPi / 180.0;
+    const double cosPhi = std::cos(phi), sinPhi = std::sin(phi);
+    const double dx2 = (from.x - to.x) / 2.0;
+    const double dy2 = (from.y - to.y) / 2.0;
+    const double x1p = cosPhi * dx2 + sinPhi * dy2;
+    const double y1p = -sinPhi * dx2 + cosPhi * dy2;
+
+    const double lambda = (x1p * x1p) / (rx * rx) + (y1p * y1p) / (ry * ry);
+    if (lambda > 1.0) {
+        const double scale = std::sqrt(lambda);
+        rx *= scale; ry *= scale;
+    }
+
+    const double rx2 = rx * rx, ry2 = ry * ry;
+    const double x1p2 = x1p * x1p, y1p2 = y1p * y1p;
+    const double denom = rx2 * y1p2 + ry2 * x1p2;
+    const double numer = std::max(0.0, rx2 * ry2 - denom);
+    double coef = denom < kEps ? 0.0 : std::sqrt(numer / denom);
+    if (largeArc == sweep) coef = -coef;
+
+    const double cxp = coef * (rx * y1p / ry);
+    const double cyp = coef * (-ry * x1p / rx);
+    const double cx = cosPhi * cxp - sinPhi * cyp + (from.x + to.x) / 2.0;
+    const double cy = sinPhi * cxp + cosPhi * cyp + (from.y + to.y) / 2.0;
+
+    const double ux = (x1p - cxp) / rx;
+    const double uy = (y1p - cyp) / ry;
+    const double vx = (-x1p - cxp) / rx;
+    const double vy = (-y1p - cyp) / ry;
+    double theta1 = vectorAngle(1.0, 0.0, ux, uy);
+    double delta = vectorAngle(ux, uy, vx, vy);
+    if (!sweep && delta > 0) delta -= 2.0 * kPi;
+    if (sweep && delta < 0) delta += 2.0 * kPi;
+
+    const double rmax = std::max(rx, ry);
+    double maxAngle = kPi / 8.0;
+    if (tolerance > 0.0 && rmax > tolerance) {
+        const double q = std::max(-1.0, std::min(1.0, 1.0 - tolerance / rmax));
+        maxAngle = std::min(maxAngle, 2.0 * std::acos(q));
+    }
+    if (!(maxAngle > 1e-4)) maxAngle = 1e-4;
+    const int count = std::max(1, std::min(2048, static_cast<int>(std::ceil(std::abs(delta) / maxAngle))));
+    for (int i = 1; i <= count; ++i) {
+        const double theta = theta1 + delta * (static_cast<double>(i) / count);
+        const double x = cx + cosPhi * rx * std::cos(theta) - sinPhi * ry * std::sin(theta);
+        const double y = cy + sinPhi * rx * std::cos(theta) + cosPhi * ry * std::sin(theta);
+        appendUnique(out, i == count ? to : Point{x, y});
+    }
+}
+
+class Parser {
+public:
+    Parser(const std::string& text, double tol) : tokens_(tokenize(text)), tolerance_(std::max(tol, 0.001)) {}
+
+    std::vector<Figure> run() {
+        while (pos_ < tokens_.size()) {
+            if (isCommand(tokens_[pos_])) command_ = tokens_[pos_++].cmd;
+            if (!command_) throw std::invalid_argument("XPS path data is missing a command");
+            parseOne();
+        }
+        finishFigure(false);
+        return figures_;
+    }
+
+private:
+    double number() {
+        if (pos_ >= tokens_.size() || isCommand(tokens_[pos_]))
+            throw std::invalid_argument("XPS path command has too few coordinates");
+        return tokens_[pos_++].number;
+    }
+    bool hasNumber() const { return pos_ < tokens_.size() && !isCommand(tokens_[pos_]); }
+    Point point(bool relative) {
+        Point p{number(), number()};
+        return relative ? add(current_, p) : p;
+    }
+    void ensureFigure() {
+        if (!active_) { currentFigure_.points.push_back(current_); active_ = true; }
+    }
+    void finishFigure(bool closed) {
+        if (active_ && currentFigure_.points.size() > 1) {
+            currentFigure_.closed = closed;
+            figures_.push_back(std::move(currentFigure_));
+        }
+        currentFigure_ = Figure{};
+        active_ = false;
+    }
+    void lineTo(Point p) {
+        ensureFigure(); appendUnique(currentFigure_.points, p); current_ = p;
+        lastCubicControlValid_ = false; lastQuadraticControlValid_ = false;
+    }
+    void parseOne() {
+        const bool rel = std::islower(static_cast<unsigned char>(command_)) != 0;
+        const char cmd = static_cast<char>(std::toupper(static_cast<unsigned char>(command_)));
+        switch (cmd) {
+        case 'F': // XPS fill-rule marker; F0 / F1 does not change centerline geometry.
+            if (hasNumber()) (void)number();
+            command_ = 0;
+            break;
+        case 'M': {
+            if (!hasNumber()) throw std::invalid_argument("Move command without coordinates");
+            finishFigure(false);
+            current_ = point(rel);
+            currentFigure_.points.push_back(current_); active_ = true;
+            command_ = rel ? 'l' : 'L';
+            lastCubicControlValid_ = lastQuadraticControlValid_ = false;
+            break;
+        }
+        case 'L':
+            lineTo(point(rel)); break;
+        case 'H': {
+            const double x = number();
+            Point p{rel ? current_.x + x : x, current_.y};
+            lineTo(p); break;
+        }
+        case 'V': {
+            const double y = number();
+            Point p{current_.x, rel ? current_.y + y : y};
+            lineTo(p); break;
+        }
+        case 'C': case 'B': {
+            ensureFigure();
+            Point p1 = point(rel), p2 = point(rel), p3 = point(rel);
+            flattenCubic(current_, p1, p2, p3, tolerance_, 0, currentFigure_.points);
+            current_ = p3; lastCubicControl_ = p2; lastCubicControlValid_ = true;
+            lastQuadraticControlValid_ = false; break;
+        }
+        case 'S': {
+            ensureFigure();
+            Point p1 = lastCubicControlValid_ ? sub(mul(current_, 2.0), lastCubicControl_) : current_;
+            Point p2 = point(rel), p3 = point(rel);
+            flattenCubic(current_, p1, p2, p3, tolerance_, 0, currentFigure_.points);
+            current_ = p3; lastCubicControl_ = p2; lastCubicControlValid_ = true;
+            lastQuadraticControlValid_ = false; break;
+        }
+        case 'Q': {
+            ensureFigure();
+            Point p1 = point(rel), p2 = point(rel);
+            flattenQuadratic(current_, p1, p2, tolerance_, 0, currentFigure_.points);
+            current_ = p2; lastQuadraticControl_ = p1; lastQuadraticControlValid_ = true;
+            lastCubicControlValid_ = false; break;
+        }
+        case 'T': {
+            ensureFigure();
+            Point p1 = lastQuadraticControlValid_ ? sub(mul(current_, 2.0), lastQuadraticControl_) : current_;
+            Point p2 = point(rel);
+            flattenQuadratic(current_, p1, p2, tolerance_, 0, currentFigure_.points);
+            current_ = p2; lastQuadraticControl_ = p1; lastQuadraticControlValid_ = true;
+            lastCubicControlValid_ = false; break;
+        }
+        case 'A': {
+            ensureFigure();
+            const double rx = number(), ry = number(), rotation = number();
+            const bool largeArc = number() != 0.0;
+            const bool sweep = number() != 0.0;
+            Point p = point(rel);
+            flattenArc(current_, rx, ry, rotation, largeArc, sweep, p, tolerance_, currentFigure_.points);
+            current_ = p; lastCubicControlValid_ = lastQuadraticControlValid_ = false;
+            break;
+        }
+        case 'Z':
+            if (active_ && currentFigure_.points.size() > 1) {
+                const Point first = currentFigure_.points.front();
+                appendUnique(currentFigure_.points, first);
+                current_ = first;
+                finishFigure(true);
+            }
+            command_ = 0;
+            lastCubicControlValid_ = lastQuadraticControlValid_ = false;
+            break;
+        default:
+            throw std::invalid_argument(std::string("Unsupported XPS path command: ") + command_);
+        }
+        if (pos_ >= tokens_.size() && command_ != 'Z') return;
+        if (pos_ < tokens_.size() && isCommand(tokens_[pos_])) return;
+        if (!hasNumber() && command_ != 0) command_ = 0;
+    }
+
+    std::vector<Token> tokens_;
+    size_t pos_{0};
+    char command_{0};
+    double tolerance_;
+    Point current_{};
+    Point lastCubicControl_{};
+    Point lastQuadraticControl_{};
+    bool lastCubicControlValid_{false};
+    bool lastQuadraticControlValid_{false};
+    bool active_{false};
+    Figure currentFigure_;
+    std::vector<Figure> figures_;
+};
+
+bool clipLine(Point a, Point b, double xmin, double ymin, double xmax, double ymax, Point& c1, Point& c2) {
+    const double dx = b.x - a.x, dy = b.y - a.y;
+    double u1 = 0.0, u2 = 1.0;
+    const double p[4] = {-dx, dx, -dy, dy};
+    const double q[4] = {a.x - xmin, xmax - a.x, a.y - ymin, ymax - a.y};
+    for (int i = 0; i < 4; ++i) {
+        if (std::abs(p[i]) < kEps) { if (q[i] < 0.0) return false; continue; }
+        const double r = q[i] / p[i];
+        if (p[i] < 0.0) { if (r > u2) return false; u1 = std::max(u1, r); }
+        else { if (r < u1) return false; u2 = std::min(u2, r); }
+    }
+    c1 = {a.x + u1 * dx, a.y + u1 * dy};
+    c2 = {a.x + u2 * dx, a.y + u2 * dy};
+    return true;
+}
+} // namespace
+
+Point Matrix::apply(Point p) const noexcept {
+    return {m11 * p.x + m21 * p.y + dx, m12 * p.x + m22 * p.y + dy};
+}
+
+Matrix Matrix::parse(const std::string& text) {
+    std::string normalized = text;
+    for (char& c : normalized) if (c == ',') c = ' ';
+    std::vector<double> values;
+    const char* p = normalized.c_str();
+    while (*p) {
+        while (std::isspace(static_cast<unsigned char>(*p))) ++p;
+        if (!*p) break;
+        char* end = nullptr;
+        const double value = std::strtod(p, &end);
+        if (end == p || !std::isfinite(value)) throw std::invalid_argument("Invalid XPS RenderTransform");
+        values.push_back(value); p = end;
+    }
+    if (values.size() != 6) throw std::invalid_argument("XPS RenderTransform must contain six numbers");
+    return Matrix{values[0], values[1], values[2], values[3], values[4], values[5]};
+}
+
+std::vector<Figure> parsePathData(const std::string& data, double toleranceDip) {
+    if (data.empty()) return {};
+    return Parser(data, toleranceDip).run();
+}
+
+std::vector<Figure> applyTransform(const std::vector<Figure>& figures, const Matrix& matrix) {
+    auto result = figures;
+    for (auto& figure : result) for (auto& point : figure.points) point = matrix.apply(point);
+    return result;
+}
+
+std::vector<Figure> clipFigures(const std::vector<Figure>& figures,
+                                double xmin, double ymin, double xmax, double ymax) {
+    if (!std::isfinite(xmin) || !std::isfinite(ymin) ||
+        !std::isfinite(xmax) || !std::isfinite(ymax) ||
+        xmin > xmax || ymin > ymax) {
+        throw std::invalid_argument("Invalid XPS clipping rectangle");
+    }
+    std::vector<Figure> result;
+    for (const auto& figure : figures) {
+        Figure run;
+        for (size_t i = 1; i < figure.points.size(); ++i) {
+            Point c1{}, c2{};
+            if (!clipLine(figure.points[i - 1], figure.points[i], xmin, ymin, xmax, ymax, c1, c2)) {
+                if (run.points.size() > 1) result.push_back(std::move(run));
+                run = Figure{};
+                continue;
+            }
+            if (run.points.empty()) { run.points.push_back(c1); run.points.push_back(c2); }
+            else if (distance(run.points.back(), c1) <= 1e-6) {
+                if (distance(run.points.back(), c2) > 1e-7) run.points.push_back(c2);
+            } else {
+                if (run.points.size() > 1) result.push_back(std::move(run));
+                run = Figure{}; run.points.push_back(c1); run.points.push_back(c2);
+            }
+        }
+        if (run.points.size() > 1) result.push_back(std::move(run));
+    }
+    return result;
+}
+
+} // namespace hosaco::xps

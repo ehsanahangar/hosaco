@@ -1,0 +1,19 @@
+HOSACO HC-630 — ساخت XPS filter برای Windows 11 x64
+
+نیازمندی‌ها:
+- Visual Studio 2022 با Desktop development with C++ و MSVC v143
+- Windows 11 SDK و Windows Driver Kit سازگار
+- Windows PowerShell 5.1
+
+ساخت:
+1. HOSACOFilter.sln را در Visual Studio با Release / x64 باز کنید و Build بزنید.
+2. یا از ریشه driver-core اجرا کنید:
+   .\BUILD-HOSACO-PACKAGE.ps1 -Configuration Release
+3. برای ساخت کاتالوگ و امضا، Windows SDK/WDK و گواهی امضای مناسب لازم است.
+4. بعد از تولید DLL و CAT امضاشده، پوشه package-template بسته نصب را تشکیل می‌دهد.
+
+نکات:
+- کد XPS filter در این محیط Windows/WDK کامپایل نشده است؛ بررسی نهایی کامپایل فقط روی Windows ممکن است.
+- فایل GPD محدوده کاغذ سفارشی را از 10×10 میلی‌متر تا 610×4980 میلی‌متر تعریف می‌کند. فیلتر 10 میلی‌متر مبدأ امن اعمال می‌کند؛ حداکثرهای طول و عرض باید روی دستگاه و رول مصرفی تأیید شوند.
+- صف چاپ باید به COM7: متصل شود و تنظیمات پورت 9600 / 8 / None / 1 / XON-XOFF باشد.
+- قبل از تست صف، دستگاه را با قلم آماده کنید و تیغه را خارج نگه دارید.

@@ -1,0 +1,352 @@
+// HOSACO HC-630 XPS render filter (Windows / WDK source)
+// This is source code; it must be built with the Windows SDK + WDK on Windows.
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <objidl.h>
+#include <filterpipeline.h>
+#include <xmllite.h>
+#include <wrl/client.h>
+#include <atomic>
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <cstring>
+#include <string>
+#include <vector>
+#include <limits>
+#include <stdexcept>
+#include <cwchar>
+#include <cwctype>
+#include <new>
+#include "../src/HosacoProtocol.hpp"
+#include "../src/XpsGeometry.hpp"
+#include "../src/XpsJobConverter.hpp"
+
+#pragma comment(lib, "ole32.lib")
+#pragma comment(lib, "xmllite.lib")
+
+using Microsoft::WRL::ComPtr;
+
+// Unique project CLSID: {C7F7C6B8-3C5A-4B88-9D62-71C8D4EFD5C2}
+static const CLSID CLSID_HOSACO_HC630_Filter =
+{ 0xc7f7c6b8, 0x3c5a, 0x4b88, { 0x9d, 0x62, 0x71, 0xc8, 0xd4, 0xef, 0xd5, 0xc2 } };
+
+namespace {
+std::atomic<long> g_objects{0};
+std::atomic<long> g_locks{0};
+constexpr size_t kMaxPageMarkup = 32u * 1024u * 1024u;
+constexpr size_t kMaxJobBytes = 128u * 1024u * 1024u;
+
+void Trace(const char* message) noexcept { OutputDebugStringA("HOSACO HC-630 filter: "); OutputDebugStringA(message); OutputDebugStringA("\n"); }
+
+std::string Narrow(const wchar_t* text) {
+    if (!text || !*text) return {};
+    const int needed = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, text, -1, nullptr, 0, nullptr, nullptr);
+    if (needed <= 1) return {};
+    std::string result(static_cast<size_t>(needed), '\0');
+    if (!WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, text, -1, result.data(), needed, nullptr, nullptr))
+        return {};
+    result.resize(static_cast<size_t>(needed - 1));
+    return result;
+}
+
+bool GetAttribute(IXmlReader* reader, const wchar_t* name, std::wstring& value) {
+    const wchar_t* raw = nullptr;
+    if (reader->GetAttributeByName(name, nullptr, &raw) != S_OK || raw == nullptr) return false;
+    value.assign(raw);
+    return true;
+}
+
+double ParsePositive(const std::wstring& s) {
+    wchar_t* end = nullptr;
+    const double value = wcstod(s.c_str(), &end);
+    while (end && *end && std::iswspace(*end)) ++end;
+    if (end == s.c_str() || !end || *end != L'\0' || !std::isfinite(value) || value <= 0.0)
+        throw std::runtime_error("Invalid FixedPage dimension");
+    return value;
+}
+
+hosaco::xps::Matrix Multiply(const hosaco::xps::Matrix& a, const hosaco::xps::Matrix& b) {
+    // Column-vector affine transform: apply a after b.
+    hosaco::xps::Matrix r;
+    r.m11 = a.m11 * b.m11 + a.m21 * b.m12;
+    r.m21 = a.m11 * b.m21 + a.m21 * b.m22;
+    r.dx  = a.m11 * b.dx  + a.m21 * b.dy  + a.dx;
+    r.m12 = a.m12 * b.m11 + a.m22 * b.m12;
+    r.m22 = a.m12 * b.m21 + a.m22 * b.m22;
+    r.dy  = a.m12 * b.dx  + a.m22 * b.dy  + a.dy;
+    return r;
+}
+
+HRESULT ReadMarkup(IPrintReadStream* stream, std::string& markup) {
+    if (!stream) return E_POINTER;
+    std::vector<char> buffer(64 * 1024);
+    BOOL eof = FALSE;
+    do {
+        ULONG got = 0;
+        HRESULT hr = stream->ReadBytes(reinterpret_cast<BYTE*>(buffer.data()), static_cast<ULONG>(buffer.size()), &got, &eof);
+        if (FAILED(hr)) return hr;
+        if (got) {
+            if (markup.size() + got > kMaxPageMarkup) return HRESULT_FROM_WIN32(ERROR_FILE_TOO_LARGE);
+            markup.append(buffer.data(), got);
+        }
+        if (!got && !eof) return E_FAIL;
+    } while (!eof);
+    return markup.empty() ? E_FAIL : S_OK;
+}
+
+HRESULT MakeMemoryStream(const std::string& bytes, ComPtr<IStream>& stream) {
+    HRESULT hr = CreateStreamOnHGlobal(nullptr, TRUE, stream.GetAddressOf());
+    if (FAILED(hr)) return hr;
+    ULONG written = 0;
+    hr = stream->Write(bytes.data(), static_cast<ULONG>(bytes.size()), &written);
+    if (FAILED(hr)) return hr;
+    if (written != bytes.size()) return STG_E_WRITEFAULT;
+    LARGE_INTEGER zero{};
+    return stream->Seek(zero, STREAM_SEEK_SET, nullptr);
+}
+
+HRESULT RenderFixedPage(const std::string& markup, std::string& pdl) {
+    ComPtr<IStream> memory;
+    HRESULT hr = MakeMemoryStream(markup, memory);
+    if (FAILED(hr)) return hr;
+
+    ComPtr<IXmlReader> reader;
+    hr = CreateXmlReader(__uuidof(IXmlReader), reinterpret_cast<void**>(reader.GetAddressOf()), nullptr);
+    if (FAILED(hr)) return hr;
+    hr = reader->SetProperty(XmlReaderProperty_DtdProcessing, DtdProcessing_Prohibit);
+    if (FAILED(hr)) return hr;
+    hr = reader->SetInput(memory.Get());
+    if (FAILED(hr)) return hr;
+
+    double pageWidthDip = 0.0, pageHeightDip = 0.0;
+    std::vector<hosaco::xps::Matrix> canvasStack(1);
+    std::vector<hosaco::xps::Figure> allFigures;
+    XmlNodeType nodeType{};
+
+    try {
+        while ((hr = reader->Read(&nodeType)) == S_OK) {
+            if (nodeType == XmlNodeType_Element) {
+                const wchar_t* local = nullptr;
+                UINT localLength = 0;
+                if (FAILED(reader->GetLocalName(&local, &localLength))) return E_FAIL;
+                const std::wstring name(local, localLength);
+                BOOL empty = FALSE;
+                reader->IsEmptyElement(&empty);
+
+                if (name == L"FixedPage") {
+                    std::wstring w, h;
+                    if (!GetAttribute(reader.Get(), L"Width", w) || !GetAttribute(reader.Get(), L"Height", h))
+                        return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
+                    pageWidthDip = ParsePositive(w);
+                    pageHeightDip = ParsePositive(h);
+                } else if (name == L"Canvas") {
+                    auto next = canvasStack.back();
+                    std::wstring transform;
+                    if (GetAttribute(reader.Get(), L"RenderTransform", transform))
+                        next = Multiply(next, hosaco::xps::Matrix::parse(Narrow(transform.c_str())));
+                    if (!empty) canvasStack.push_back(next);
+                } else if (name == L"Glyphs" || name == L"Image" || name == L"ImageBrush" || name == L"VisualBrush") {
+                    Trace("Unsupported XPS content: text or raster/visual brush. Convert text to outlines and remove raster objects.");
+                    return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+                } else if (name == L"Path") {
+                    std::wstring data;
+                    if (!GetAttribute(reader.Get(), L"Data", data)) continue;
+                    if (data.find(L"{") != std::wstring::npos) {
+                        Trace("Path.Data uses a resource reference; this build requires explicit path data.");
+                        return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+                    }
+                    auto matrix = canvasStack.back();
+                    std::wstring transform;
+                    if (GetAttribute(reader.Get(), L"RenderTransform", transform))
+                        matrix = Multiply(matrix, hosaco::xps::Matrix::parse(Narrow(transform.c_str())));
+                    auto figures = hosaco::xps::parsePathData(Narrow(data.c_str()), 0.25);
+                    figures = hosaco::xps::applyTransform(figures, matrix);
+                    allFigures.insert(allFigures.end(), figures.begin(), figures.end());
+                }
+            } else if (nodeType == XmlNodeType_EndElement) {
+                const wchar_t* local = nullptr;
+                UINT localLength = 0;
+                if (SUCCEEDED(reader->GetLocalName(&local, &localLength)) &&
+                    std::wstring(local, localLength) == L"Canvas" && canvasStack.size() > 1) {
+                    canvasStack.pop_back();
+                }
+            }
+        }
+        if (hr != S_FALSE) return FAILED(hr) ? hr : E_FAIL;
+    } catch (const std::exception& e) {
+        Trace(e.what());
+        return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
+    }
+
+    if (pageWidthDip <= 0.0 || pageHeightDip <= 0.0) return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
+    try {
+        hosaco::xps::PageOptions options;
+        options.unitsPerMm = 40.0;
+        options.marginMm = 10.0;
+        options.maxDeviceWidthMm = 630.0;
+        options.maxPageLengthMm = 5000.0;
+        pdl = hosaco::xps::buildPageJob(allFigures, pageWidthDip, pageHeightDip, options);
+        return S_OK;
+    } catch (const std::out_of_range&) {
+        return HRESULT_FROM_WIN32(ERROR_INSUFFICIENT_BUFFER);
+    } catch (const std::exception& e) {
+        Trace(e.what());
+        return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
+    }
+}
+
+HRESULT WriteAll(IPrintWriteStream* writer, const std::string& bytes) {
+    if (!writer) return E_POINTER;
+    size_t offset = 0;
+    while (offset < bytes.size()) {
+        const ULONG chunk = static_cast<ULONG>(std::min<size_t>(bytes.size() - offset, 64u * 1024u));
+        ULONG written = 0;
+        HRESULT hr = writer->WriteBytes(reinterpret_cast<const BYTE*>(bytes.data() + offset), chunk, &written);
+        if (FAILED(hr)) return hr;
+        if (!written) return STG_E_WRITEFAULT;
+        offset += written;
+    }
+    return S_OK;
+}
+
+class HosacoFilter final : public IPrintPipelineFilter {
+public:
+    HosacoFilter() { ++g_objects; }
+    ~HosacoFilter() { --g_objects; }
+
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** ppv) override {
+        if (!ppv) return E_POINTER;
+        *ppv = nullptr;
+        if (riid == __uuidof(IUnknown) || riid == __uuidof(IPrintPipelineFilter))
+            *ppv = static_cast<IPrintPipelineFilter*>(this);
+        if (!*ppv) return E_NOINTERFACE;
+        AddRef();
+        return S_OK;
+    }
+    ULONG STDMETHODCALLTYPE AddRef() override { return static_cast<ULONG>(InterlockedIncrement(&refs_)); }
+    ULONG STDMETHODCALLTYPE Release() override {
+        const ULONG left = static_cast<ULONG>(InterlockedDecrement(&refs_));
+        if (!left) delete this;
+        return left;
+    }
+
+    HRESULT STDMETHODCALLTYPE InitializeFilter(IInterFilterCommunicator* ifc,
+        IPrintPipelinePropertyBag*, IPrintPipelineManagerControl* control) override {
+        if (!ifc || !control) return E_POINTER;
+        pipeline_ = control;
+        void* in = nullptr;
+        HRESULT hr = ifc->RequestReader(&in);
+        if (FAILED(hr)) return hr;
+        provider_.Attach(static_cast<IXpsDocumentProvider*>(in));
+        void* out = nullptr;
+        hr = ifc->RequestWriter(&out);
+        if (FAILED(hr)) return hr;
+        writer_.Attach(static_cast<IPrintWriteStream*>(out));
+        return S_OK;
+    }
+
+    HRESULT STDMETHODCALLTYPE StartOperation() override {
+        HRESULT hr = S_OK;
+        std::string wholeJob;
+        ULONG pages = 0;
+        while (!shutdown_.load()) {
+            ComPtr<IUnknown> part;
+            hr = provider_->GetXpsPart(part.GetAddressOf());
+            if (FAILED(hr)) break;
+            if (!part) break;
+            ComPtr<IFixedPage> fixedPage;
+            if (SUCCEEDED(part.As(&fixedPage))) {
+                ComPtr<IPrintReadStream> input;
+                hr = fixedPage->GetStream(input.GetAddressOf());
+                if (FAILED(hr)) break;
+                std::string markup;
+                hr = ReadMarkup(input.Get(), markup);
+                if (FAILED(hr)) break;
+                std::string pdl;
+                hr = RenderFixedPage(markup, pdl);
+                if (FAILED(hr)) break;
+                if (wholeJob.size() + pdl.size() > kMaxJobBytes) { hr = HRESULT_FROM_WIN32(ERROR_FILE_TOO_LARGE); break; }
+                wholeJob += pdl;
+                ++pages;
+            }
+        }
+
+        if (SUCCEEDED(hr) && !shutdown_.load()) {
+            if (!pages || wholeJob.empty()) hr = HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
+            else hr = WriteAll(writer_.Get(), wholeJob);
+        }
+        if (writer_) {
+            ComPtr<IPrintWriteStreamFlush> flush;
+            if (SUCCEEDED(writer_.As(&flush)) && SUCCEEDED(hr)) hr = flush->FlushData();
+            writer_->Close();
+        }
+        if (FAILED(hr) && pipeline_) pipeline_->RequestShutdown(hr, nullptr);
+        if (pipeline_) pipeline_->FilterFinished();
+        return hr;
+    }
+
+    HRESULT STDMETHODCALLTYPE ShutdownOperation() override {
+        shutdown_.store(true);
+        return S_OK;
+    }
+
+private:
+    volatile LONG refs_{1};
+    std::atomic_bool shutdown_{false};
+    ComPtr<IXpsDocumentProvider> provider_;
+    ComPtr<IPrintWriteStream> writer_;
+    ComPtr<IPrintPipelineManagerControl> pipeline_;
+};
+
+class HosacoClassFactory final : public IClassFactory {
+public:
+    HosacoClassFactory() { ++g_objects; }
+    ~HosacoClassFactory() { --g_objects; }
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** ppv) override {
+        if (!ppv) return E_POINTER;
+        *ppv = nullptr;
+        if (riid == __uuidof(IUnknown) || riid == __uuidof(IClassFactory)) *ppv = static_cast<IClassFactory*>(this);
+        if (!*ppv) return E_NOINTERFACE;
+        AddRef(); return S_OK;
+    }
+    ULONG STDMETHODCALLTYPE AddRef() override { return static_cast<ULONG>(InterlockedIncrement(&refs_)); }
+    ULONG STDMETHODCALLTYPE Release() override {
+        const ULONG left = static_cast<ULONG>(InterlockedDecrement(&refs_));
+        if (!left) delete this;
+        return left;
+    }
+    HRESULT STDMETHODCALLTYPE CreateInstance(IUnknown* outer, REFIID riid, void** ppv) override {
+        if (outer) return CLASS_E_NOAGGREGATION;
+        HosacoFilter* filter = new (std::nothrow) HosacoFilter();
+        if (!filter) return E_OUTOFMEMORY;
+        const HRESULT hr = filter->QueryInterface(riid, ppv);
+        filter->Release();
+        return hr;
+    }
+    HRESULT STDMETHODCALLTYPE LockServer(BOOL lock) override {
+        if (lock) ++g_locks; else --g_locks;
+        return S_OK;
+    }
+private:
+    volatile LONG refs_{1};
+};
+} // namespace
+
+extern "C" HRESULT __declspec(dllexport) STDAPICALLTYPE DllGetClassObject(REFCLSID clsid, REFIID iid, void** ppv) {
+    if (clsid != CLSID_HOSACO_HC630_Filter) return CLASS_E_CLASSNOTAVAILABLE;
+    HosacoClassFactory* factory = new (std::nothrow) HosacoClassFactory();
+    if (!factory) return E_OUTOFMEMORY;
+    const HRESULT hr = factory->QueryInterface(iid, ppv);
+    factory->Release();
+    return hr;
+}
+
+extern "C" HRESULT __declspec(dllexport) STDAPICALLTYPE DllCanUnloadNow() {
+    return (g_objects.load() == 0 && g_locks.load() == 0) ? S_OK : S_FALSE;
+}
+
+BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
+    if (reason == DLL_PROCESS_ATTACH) DisableThreadLibraryCalls(instance);
+    return TRUE;
+}

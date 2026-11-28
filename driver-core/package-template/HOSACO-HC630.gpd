@@ -1,0 +1,55 @@
+*% HOSACO HC-630 — v4 XPS print driver configuration
+*GPDFileVersion: "1.0"
+*GPDSpecVersion: "1.0"
+*GPDFileName: "HOSACO-HC630.gpd"
+*Include: "StdNames.gpd"
+*Include: "MSxpsinc.gpd"
+*ModelName: "HOSACO HC-630 Plotter"
+*MasterUnits: PAIR(1200, 1200)
+*ResourceDLL: "unires.dll"
+*PrinterType: PAGE
+*MaxCopies: 1
+
+*% Media is a user-defined roll/page. The XPS filter applies a 10 mm safety origin.
+*Feature: PaperSize
+{
+    *Name: "Media size"
+    *DefaultOption: CUSTOMSIZE
+    *Option: CUSTOMSIZE
+    {
+        *rcNameID: =USER_DEFINED_SIZE_DISPLAY
+        *MinSize: PAIR(473, 473)
+        *MaxSize: PAIR(28819, 235276)
+        *MaxPrintableWidth: 28819
+        *MinLeftMargin: 0
+        *TopMargin: 0
+        *BottomMargin: 0
+        *CenterPrintable?: FALSE
+        *CursorOrigin: PAIR(0, 0)
+        *CustPrintableOriginX: %d{0}
+        *CustPrintableOriginY: %d{0}
+        *CustPrintableSizeX: %d{PhysPaperWidth}
+        *CustPrintableSizeY: %d{PhysPaperLength}
+        *CustCursorOriginX: %d{0}
+        *CustCursorOriginY: %d{0}
+        *Command: CmdSelect
+        {
+            *Order: DOC_SETUP.1
+            *Cmd: ""
+        }
+    }
+}
+
+*Feature: Orientation
+{
+    *Name: "Orientation"
+    *DefaultOption: PORTRAIT
+    *Option: PORTRAIT
+    {
+        *Name: "Portrait"
+    }
+    *Option: LANDSCAPE_CC90
+    {
+        *Name: "Landscape"
+    }
+}

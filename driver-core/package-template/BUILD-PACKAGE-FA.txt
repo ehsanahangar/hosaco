@@ -1,0 +1,18 @@
+HOSACO HC-630 — بسته نصب آزمایشی Windows 11 x64
+
+این پوشه قالب بسته v4 است. INF، GPD و manifest آماده‌سازی شده‌اند؛ فایل HOSACOFilter.dll و کاتالوگ امضاشده در این محیط ساخته نمی‌شوند.
+
+ساخت روی ویندوز:
+1) Visual Studio 2022 (Desktop development with C++) و Windows 11 SDK/WDK را نصب کنید.
+2) فایل windows-filter\HOSACOFilter.sln را در حالت Release / x64 بسازید.
+3) فایل خروجی bin\Release\HOSACOFilter.dll را در package-template\amd64 کپی کنید.
+4) در پوشه package-template ابزار Inf2Cat را اجرا کنید:
+   Inf2Cat.exe /driver:. /os:10_X64
+5) کاتالوگ HOSACO-HC630.cat را با گواهی معتبر سازمانی/توزیع درایور امضا کنید.
+6) سپس از pnputil برای افزودن بسته و از Add-Printer برای ایجاد صف روی COM7: استفاده شود.
+
+تنظیم پورت صف:
+9600 baud, 8 data bits, no parity, 1 stop bit, XON/XOFF.
+در پنجره Printer Properties > Ports > Configure Port، همین مقادیر تنظیم شوند.
+
+توجه: این قالب، بدون DLL کامپایل‌شده و CAT امضاشده، بسته قابل نصب نیست.
