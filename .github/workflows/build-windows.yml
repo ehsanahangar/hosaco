@@ -1,1 +1,96 @@
+name: Build HOSACO HC-630 x64
 
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build, test, package and upload HOSACO x64
+    runs-on: windows-2022
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v6
+
+      - name: Prepare artifact folder
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path .\artifacts | Out-Null
+          "Started: $(Get-Date -Format o)" | Set-Content .\artifacts\build-status.txt -Encoding UTF8
+
+      - name: Verify source tree
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $required = @(
+            '.\driver-core\CMakeLists.txt',
+            '.\driver-core\BUILD-HOSACO-PACKAGE.ps1',
+            '.\driver-core\windows-filter\HOSACOFilter.sln',
+            '.\driver-core\package-template\HOSACO-HC630.inf'
+          )
+          foreach ($file in $required) {
+            if (-not (Test-Path -LiteralPath $file)) { throw "Missing project file: $file. Upload the CONTENTS of the project root to the repository root." }
+          }
+          Get-ChildItem .\driver-core -Force | Select-Object Name, Mode | Format-Table -AutoSize
+
+      - name: Locate Visual Studio, SDK and WDK
+        id: toolchain
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          if (-not (Test-Path -LiteralPath $vswhere)) { throw "vswhere.exe not found: $vswhere" }
+          $vsOutput = & $vswhere -latest -products '*' -requires Microsoft.Component.MSBuild -property installationPath
+          $vs = ($vsOutput | Select-Object -First 1)
+          if ([string]::IsNullOrWhiteSpace($vs)) { throw 'Visual Studio with MSBuild was not found.' }
+          $vs = $vs.Trim()
+          $msbuild = Join-Path $vs 'MSBuild\Current\Bin\MSBuild.exe'
+          if (-not (Test-Path -LiteralPath $msbuild)) { throw "MSBuild.exe not found: $msbuild" }
+
+          $roots = [System.Collections.Generic.List[string]]::new()
+          foreach ($keyPath in @('HKLM:\SOFTWARE\Microsoft\Windows Kits\Installed Roots','HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows Kits\Installed Roots')) {
+            $key = Get-ItemProperty -Path $keyPath -ErrorAction SilentlyContinue
+            if ($null -eq $key) { continue }
+            foreach ($name in @('WdkBinRootVersioned','WdkBinRoot')) {
+              $value = $key.$name
+              if ($value -and (Test-Path -LiteralPath $value)) { $roots.Add($value) }
+            }
+            if ($key.KitsRoot10 -and (Test-Path -LiteralPath $key.KitsRoot10)) { $roots.Add((Join-Path $key.KitsRoot10 'bin')) }
+          }
+          foreach ($candidate in @((Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'),(Join-Path $env:ProgramFiles 'Windows Kits\10\bin'))) {
+            if (Test-Path -LiteralPath $candidate) { $roots.Add($candidate) }
+          }
+
+          $inf2cat = Get-Command Inf2Cat.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $inf2cat) {
+            foreach ($root in ($roots | Select-Object -Unique)) {
+              $inf2cat = Get-ChildItem -LiteralPath $root -Filter Inf2Cat.exe -File -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+              if ($inf2cat) { break }
+            }
+          }
+          if (-not $inf2cat) { throw "Inf2Cat.exe not found. Checked roots: $($roots -join '; ')" }
+          $inf2catPath = if ($inf2cat.Source) { $inf2cat.Source } else { $inf2cat.FullName }
+          @("Visual Studio: $vs","MSBuild: $msbuild","Inf2Cat: $inf2catPath","WDK roots: $($roots -join '; ')") | Set-Content .\artifacts\toolchain.txt -Encoding UTF8
+          Write-Host "Visual Studio: $vs"
+          Write-Host "MSBuild: $msbuild"
+          Write-Host "Inf2Cat: $inf2catPath"
+
+      - name: Configure and build protocol core
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          cmake -S .\driver-core -B .\driver-core\build -A x64
+          if ($LASTEXITCODE -ne 0) { throw "CMake configure failed: $LASTEXITCODE" }
+          cmake --build .\driver-core\build --config Release --parallel
+          if ($LASTEXITCODE -ne 0) { throw "Core build failed: $LASTEXITCODE" }
+          Copy-Item .\driver-core\build\Release\ProtocolTests.exe .\artifacts\ -Force
+          Copy-Item .\driver-core\build\Release\XpsGeometryTests.exe .\artifacts\ -Force
+
+      - name: Run protocol and geometry tests
