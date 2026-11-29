@@ -54,7 +54,7 @@ if ($approval -cne 'INSTALL') { Write-Host 'Cancelled; no changes made.'; exit 0
 
 Write-Host 'Trusting the package-local test certificate...' -ForegroundColor Cyan
 & (Join-Path $PSScriptRoot 'Install-HOSACO-TestCertificate.ps1')
-if ($LASTEXITCODE -ne 0) { throw "Test certificate installation failed: $LASTEXITCODE" }
+if (-not $?) { throw 'Test certificate installation failed.' }
 
 Write-Host 'Adding HOSACO x64 driver package...' -ForegroundColor Cyan
 & pnputil.exe /add-driver $inf /install

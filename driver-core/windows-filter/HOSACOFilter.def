@@ -1,0 +1,4 @@
+LIBRARY HOSACOFilter
+EXPORTS
+    DllGetClassObject=HosacoDllGetClassObject
+    DllCanUnloadNow=HosacoDllCanUnloadNow

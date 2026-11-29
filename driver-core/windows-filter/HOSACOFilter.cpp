@@ -51,9 +51,18 @@ std::string Narrow(const wchar_t* text) {
 }
 
 bool GetAttribute(IXmlReader* reader, const wchar_t* name, std::wstring& value) {
+    if (!reader || !name) return false;
+    const HRESULT moveHr = reader->MoveToAttributeByName(name, nullptr);
+    if (moveHr != S_OK) return false;
     const wchar_t* raw = nullptr;
-    if (reader->GetAttributeByName(name, nullptr, &raw) != S_OK || raw == nullptr) return false;
-    value.assign(raw);
+    UINT length = 0;
+    const HRESULT valueHr = reader->GetValue(&raw, &length);
+    if (FAILED(valueHr) || raw == nullptr) {
+        reader->MoveToElement();
+        return false;
+    }
+    value.assign(raw, length);
+    reader->MoveToElement();
     return true;
 }
 
@@ -131,8 +140,7 @@ HRESULT RenderFixedPage(const std::string& markup, std::string& pdl) {
                 UINT localLength = 0;
                 if (FAILED(reader->GetLocalName(&local, &localLength))) return E_FAIL;
                 const std::wstring name(local, localLength);
-                BOOL empty = FALSE;
-                reader->IsEmptyElement(&empty);
+                const BOOL empty = reader->IsEmptyElement();
 
                 if (name == L"FixedPage") {
                     std::wstring w, h;
@@ -333,7 +341,7 @@ private:
 };
 } // namespace
 
-extern "C" HRESULT __declspec(dllexport) STDAPICALLTYPE DllGetClassObject(REFCLSID clsid, REFIID iid, void** ppv) {
+extern "C" HRESULT STDAPICALLTYPE HosacoDllGetClassObject(REFCLSID clsid, REFIID iid, void** ppv) {
     if (clsid != CLSID_HOSACO_HC630_Filter) return CLASS_E_CLASSNOTAVAILABLE;
     HosacoClassFactory* factory = new (std::nothrow) HosacoClassFactory();
     if (!factory) return E_OUTOFMEMORY;
@@ -342,7 +350,7 @@ extern "C" HRESULT __declspec(dllexport) STDAPICALLTYPE DllGetClassObject(REFCLS
     return hr;
 }
 
-extern "C" HRESULT __declspec(dllexport) STDAPICALLTYPE DllCanUnloadNow() {
+extern "C" HRESULT STDAPICALLTYPE HosacoDllCanUnloadNow() {
     return (g_objects.load() == 0 && g_locks.load() == 0) ? S_OK : S_FALSE;
 }
 
