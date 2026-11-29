@@ -254,6 +254,37 @@ jobs:
             [PSCustomObject]@{ Path = $_.FullName.Substring($stage.Length + 1); SHA256 = $hash.Hash }
           } | Export-Csv '.\artifacts\driver-package-SHA256.txt' -NoTypeInformation -Encoding UTF8
 
+      - name: Validate GPD syntax with WDK GPDCheck when available
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $roots = @(
+            (Join-Path \${env:ProgramFiles(x86)} 'Windows Kits\10\tools'),
+            (Join-Path \${env:ProgramFiles(x86)} 'Windows Kits\10\bin'),
+            (Join-Path $env:ProgramFiles 'Windows Kits\10\tools'),
+            (Join-Path $env:ProgramFiles 'Windows Kits\10\bin'),
+            '.\packages'
+          ) | Where-Object { Test-Path -LiteralPath $_ }
+          $tool = $null
+          foreach ($root in $roots) {
+            $tool = Get-ChildItem -LiteralPath $root -Filter 'gpdcheck.exe' -File -Recurse -ErrorAction SilentlyContinue |
+              Sort-Object FullName -Descending | Select-Object -First 1
+            if ($tool) { break }
+          }
+          if (-not $tool) {
+            Write-Warning 'GPDCheck.exe is not present on this runner; INF and catalog validation still run.'
+            exit 0
+          }
+          Write-Host "GPDCheck: $($tool.FullName)"
+          Push-Location '.\driver-core\package-template'
+          try {
+            & $tool.FullName '/?'
+            & $tool.FullName 'HOSACO-HC630.gpd'
+            if ($LASTEXITCODE -ne 0) { throw "GPDCheck failed with exit code $LASTEXITCODE." }
+          } finally {
+            Pop-Location
+          }
+
       - name: Smoke-test native driver registration and queue creation
         id: queue-smoke
         continue-on-error: true
@@ -273,6 +304,7 @@ jobs:
           $controlStatus = 'NOT RUN'
           $failure = ''
           $driverDetails = ''
+          $queueMethod = 'NOT CREATED'
           $testStarted = Get-Date
           $report = Join-Path $PWD 'artifacts\queue-smoke-test.txt'
           New-Item -ItemType Directory -Force -Path (Split-Path $report -Parent) | Out-Null
@@ -335,22 +367,51 @@ jobs:
               $createdPort = $true
             }
 
-            Add-Printer -Name $printerName -DriverName $driverName -PortName $portName -ErrorAction Stop
-            $queue = Get-Printer -Name $printerName -ErrorAction Stop
-            if ($queue.DriverName -ne $driverName -or $queue.PortName -ne $portName) {
-              throw "Queue verification mismatch: driver='$($queue.DriverName)', port='$($queue.PortName)'."
+            try {
+              Add-Printer -Name $printerName -DriverName $driverName -PortName $portName -ErrorAction Stop
+              $queue = Get-Printer -Name $printerName -ErrorAction Stop
+              if ($queue.DriverName -ne $driverName -or $queue.PortName -ne $portName) {
+                throw "Add-Printer queue verification mismatch: driver='$($queue.DriverName)', port='$($queue.PortName)'."
+              }
+              $queueMethod = 'Add-Printer'
+              $passed = $true
+            } catch {
+              $addPrinterFailure = $_.Exception.ToString()
+              Write-Host ("Add-Printer failed: " + $addPrinterFailure) -ForegroundColor Yellow
+              # Try the Windows PrintUI installation path as an independent fallback.
+              # This does not send a job or any movement data to the plotter.
+              try {
+                $printUiArgs = @(
+                  'printui.dll,PrintUIEntry',
+                  '/if',
+                  '/b', $printerName,
+                  '/f', $inf,
+                  '/m', $driverName,
+                  '/r', $portName,
+                  '/u',
+                  '/q'
+                )
+                & rundll32.exe @printUiArgs
+                $printUiExit = $LASTEXITCODE
+                Start-Sleep -Seconds 2
+                $queue = Get-Printer -Name $printerName -ErrorAction SilentlyContinue
+                if ($queue -and $queue.DriverName -eq $driverName -and $queue.PortName -eq $portName) {
+                  $queueMethod = 'PrintUIEntry fallback'
+                  $passed = $true
+                } else {
+                  throw "PrintUIEntry did not create the expected queue (rundll32 exit code: $printUiExit)."
+                }
+              } catch {
+                $printUiFailure = $_.Exception.ToString()
+                $failure = @(
+                  'Add-Printer attempt:'
+                  $addPrinterFailure
+                  'PrintUIEntry fallback:'
+                  $printUiFailure
+                ) -join [Environment]::NewLine
+                throw $failure
+              }
             }
-            $passed = $true
-          } catch {
-            $ex = $_.Exception
-            $failure = @(
-              "Message: $($ex.Message)"
-              ('HResult: 0x{0:X8}' -f ($ex.HResult -band 0xffffffffL))
-              "FullyQualifiedErrorId: $($_.FullyQualifiedErrorId)"
-              "CategoryInfo: $($_.CategoryInfo)"
-              "Exception: $($ex.ToString())"
-            ) -join [Environment]::NewLine
-            Write-Host $failure -ForegroundColor Red
           } finally {
             foreach ($logName in @('Microsoft-Windows-PrintService/Admin','Microsoft-Windows-PrintService/Operational')) {
               try {
@@ -384,6 +445,7 @@ jobs:
           $summary = @(
             'HOSACO queue smoke test: ' + $(if ($passed) { 'PASS' } else { 'FAIL' })
             'Control queue: ' + $controlStatus
+            'HOSACO queue creation method: ' + $queueMethod
             'Driver details:'
             $driverDetails
             'Failure details:'
