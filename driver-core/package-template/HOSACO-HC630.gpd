@@ -30,6 +30,44 @@
     }
 }
 
+*% Required media-source feature for the HC-630 roll-feed plotter.
+*Feature: InputBin
+{
+    *Name: "Media source"
+    *DefaultOption: ROLL
+    *ConcealFromUI?: TRUE
+    *Option: ROLL
+    {
+        *Name: "Roll feed"
+        *Command: CmdSelect
+        {
+            *Order: DOC_SETUP.2
+            *Cmd: ""
+        }
+    }
+}
+
+*% Required vector coordinate grid. The renderer uses the controller's verified
+*% scale of 40 units/mm (equivalent to 1016 coordinate units per inch).
+*Feature: Resolution
+{
+    *Name: "Vector precision"
+    *DefaultOption: VECTOR_1016
+    *ConcealFromUI?: TRUE
+    *Option: VECTOR_1016
+    {
+        *Name: "Native vector grid (40 units/mm)"
+        *DPI: PAIR(1016, 1016)
+        *TextDPI: PAIR(1016, 1016)
+        *SpotDiameter: 100
+        *Command: CmdSelect
+        {
+            *Order: DOC_SETUP.3
+            *Cmd: ""
+        }
+    }
+}
+
 *Feature: PaperSize
 {
     *rcNameID: =PAPER_SIZE_DISPLAY
