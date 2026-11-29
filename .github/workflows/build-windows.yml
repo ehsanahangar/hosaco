@@ -1478,6 +1478,15 @@ jobs:
               }
               $gpdCompareGpd = $gpdCompareGpd.Replace($originalGpdFileName, '*GPDFileName: "HOSACO-TTY-HC630-PAPERSIZE.GPD"')
               $gpdCompareGpd = $gpdCompareGpd.Replace($originalModelName, '*ModelName: "HOSACO HC-630 CUSTOMSIZE TTY isolation"')
+              if (-not $gpdCompareGpd.Contains('*MasterUnits: PAIR(600, 600)') -or
+                  -not $gpdCompareGpd.Contains('*ResourceDLL: "ttyres.dll"') -or
+                  -not $gpdCompareGpd.Contains('*PrinterType: TTY')) {
+                throw 'The inbox TTY GPD root attributes did not match the expected baseline.'
+              }
+              $gpdCompareGpd = $gpdCompareGpd.Replace('*MasterUnits: PAIR(600, 600)', '*MasterUnits: PAIR(1200, 1200)')
+              $gpdCompareGpd = $gpdCompareGpd.Replace('*ResourceDLL: "ttyres.dll"', '*ResourceDLL: "unires.dll"')
+              $gpdCompareGpd = $gpdCompareGpd.Replace('*PrinterType: TTY', '*PrinterType: PAGE')
+              $gpdCompareGpd = $gpdCompareGpd.Replace('*PrinterType: PAGE', '*PrinterType: PAGE' + [Environment]::NewLine + '*MaxCopies: 1')
 
               $hosacoSourceGpd = Get-Content -LiteralPath (Join-Path $package 'HOSACO-HC630.gpd') -Raw
               function Get-GpdFeatureBlock {
@@ -1528,13 +1537,13 @@ jobs:
                 Copy-Item -LiteralPath $sourceFile -Destination (Join-Path $gpdCompareDir $fileName) -Force
               }
 
-              $gpdCompareInfText = $inboxMirrorInfText.
-                Replace('HOSACO-Inbox-TTY-GPD-Mirror.cat','HOSACO-TTY-HC630-PAPERSIZE.cat').
-                Replace('HOSACO-TTY-REFERENCE.GPD','HOSACO-TTY-HC630-PAPERSIZE.GPD').
-                Replace('HOSACO Inbox TTY GPD Reference','HOSACO HC-630 CUSTOMSIZE TTY isolation').
-                Replace('HOSACO_INBOX_TTY_REFERENCE_COMPAT','HOSACO_HC630_CUSTOMSIZE_COMPAT').
-                Replace('HOSACO_INBOX_TTY_REFERENCE','HOSACO_HC630_CUSTOMSIZE').
-                Replace('0.4.7.0','0.4.9.0')
+              $gpdCompareInfText = $inboxMirrorInfText
+              $gpdCompareInfText = $gpdCompareInfText.Replace('HOSACO-Inbox-TTY-GPD-Mirror.cat','HOSACO-TTY-HC630-PAPERSIZE.cat')
+              $gpdCompareInfText = $gpdCompareInfText.Replace('HOSACO-TTY-REFERENCE.GPD','HOSACO-TTY-HC630-PAPERSIZE.GPD')
+              $gpdCompareInfText = $gpdCompareInfText.Replace('HOSACO Inbox TTY GPD Reference','HOSACO HC-630 CUSTOMSIZE TTY isolation')
+              $gpdCompareInfText = $gpdCompareInfText.Replace('HOSACO_INBOX_TTY_REFERENCE_COMPAT','HOSACO_HC630_CUSTOMSIZE_COMPAT')
+              $gpdCompareInfText = $gpdCompareInfText.Replace('HOSACO_INBOX_TTY_REFERENCE','HOSACO_HC630_CUSTOMSIZE')
+              $gpdCompareInfText = $gpdCompareInfText.Replace('0.4.7.0','0.4.9.0')
               if ($gpdCompareInfText -match 'XPSGPD|XPSDRV') {
                 throw 'PaperSize isolation INF unexpectedly retained XPS core dependencies.'
               }
