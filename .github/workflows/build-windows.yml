@@ -1003,7 +1003,7 @@ jobs:
               }
             }
 
-                        # Control D: test the inbox Generic / Text Only V3 Unidrv driver, if available.
+            # Control D: test the inbox Generic / Text Only V3 Unidrv driver, if available.
             # This uses Windows' own Unidrv INF/GPD, independently of all HOSACO package files.
             try {
               $inboxUnidrvPhase = 'Locate inbox Generic / Text Only driver'
@@ -1051,7 +1051,7 @@ jobs:
               if ($inboxUnidrvDriverDetails) { Write-Host $inboxUnidrvDriverDetails }
             }
 
-$pnputilOutput = @(& pnputil.exe /add-driver $inf /install 2>&1)
+            $pnputilOutput = @(& pnputil.exe /add-driver $inf /install 2>&1)
             $pnputilExit = $LASTEXITCODE
             $pnputilOutput | ForEach-Object { Write-Host $_ }
             if ($pnputilExit -ne 0) { throw "pnputil /add-driver failed with exit code $pnputilExit." }
@@ -1673,11 +1673,11 @@ $pnputilOutput = @(& pnputil.exe /add-driver $inf /install 2>&1)
             try { Remove-PrinterDriver -Name $v3DriverName -PrinterEnvironment 'Windows x64' -ErrorAction SilentlyContinue } catch {}
             if ($v3PublishedInf) { try { pnputil.exe /delete-driver $v3PublishedInf /uninstall | Out-Null } catch {} }
             try { Remove-Printer -Name $printerName -ErrorAction SilentlyContinue } catch {}
-                        try { Remove-Printer -Name $inboxUnidrvPrinterName -ErrorAction SilentlyContinue } catch {}
+            try { Remove-Printer -Name $inboxUnidrvPrinterName -ErrorAction SilentlyContinue } catch {}
             if (-not $inboxUnidrvDriverWasInstalled) {
               try { Remove-PrinterDriver -Name $inboxUnidrvDriverName -PrinterEnvironment 'Windows x64' -ErrorAction SilentlyContinue } catch {}
             }
-try { Remove-Printer -Name $controlPrinter -ErrorAction SilentlyContinue } catch {}
+            try { Remove-Printer -Name $controlPrinter -ErrorAction SilentlyContinue } catch {}
             try { Remove-PrinterDriver -Name $driverName -PrinterEnvironment 'Windows x64' -ErrorAction SilentlyContinue } catch {}
             if ($createdPort) {
               try { Remove-PrinterPort -Name $portName -ErrorAction SilentlyContinue } catch {}
