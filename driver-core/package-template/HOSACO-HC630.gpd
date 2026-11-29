@@ -1,6 +1,6 @@
+*GPDSpecVersion: "1.0"
 *% HOSACO HC-630 — v4 XPS print driver configuration
 *GPDFileVersion: "1.0"
-*GPDSpecVersion: "1.0"
 *GPDFileName: "HOSACO-HC630.gpd"
 *Include: "StdNames.gpd"
 *Include: "MSxpsinc.gpd"
