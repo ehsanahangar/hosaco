@@ -1,3 +1,4 @@
+import asyncio
 import importlib.metadata
 import math
 
@@ -37,3 +38,38 @@ def test_qt_serial_transport_defaults_match_the_hc630_connection():
     assert config.parity == QSerialPort.NoParity
     assert config.stopbits == QSerialPort.OneStop
     assert config.flowcontrol == QSerialPort.SoftwareControl
+
+
+def test_protocol_stream_matches_confirmed_physical_square_sequence():
+    from inkcut.device.plugin import DebugTransport
+    from hosaco_inkcut.protocol import HOSACOHC630Protocol
+
+    protocol = HOSACOHC630Protocol()
+    transport = DebugTransport(protocol=protocol)
+
+    async def run():
+        await transport.connect()
+        # Inkcut uses 90-DPI internal units. The physical test was from
+        # (25,25) mm to (65,65) mm and used 40 controller units/mm.
+        dip = lambda mm: mm * 90.0 / 25.4
+        await protocol.move(dip(25), dip(25), 0)
+        await protocol.move(dip(65), dip(25), 1)
+        await protocol.move(dip(65), dip(65), 1)
+        await protocol.move(dip(25), dip(65), 1)
+        await protocol.move(dip(25), dip(25), 1)
+        await protocol.move(dip(0), dip(0), 0)
+        await protocol.finish()
+        await transport.disconnect()
+
+    asyncio.run(run())
+    expected = (
+        "\r\n;IN;PA0,0"
+        ";PU1000,1000"
+        ";PD2600,1000"
+        ";PD2600,2600"
+        ";PD1000,2600"
+        ";PD1000,1000"
+        ";PU0,0"
+        ";PU0,0;!PG;"
+    )
+    assert transport.buffer.getvalue().decode("ascii") == expected
