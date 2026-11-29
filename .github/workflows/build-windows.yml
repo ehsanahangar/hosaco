@@ -235,7 +235,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $package = '.\driver-core\package-template'
           $report = @"
-          HOSACO HC-630 — Windows 11 x64 XPS printer-driver test package
+          HOSACO HC-630 — Windows 8 through Windows 11 x64 XPS printer-driver test package
           Commit: $env:GITHUB_SHA
           Intended desktop baseline: Windows 8, 8.1, 10 and 11 x64
           Build host: Windows Server 2025 x64; toolchain: Visual Studio 2022 + WDK/SDK NuGet 10.0.26100.6584
@@ -246,7 +246,7 @@ jobs:
           Physical HC-630 and CorelDRAW/Illustrator/AutoCAD acceptance testing remains required.
           "@
           $report | Set-Content (Join-Path $package 'BUILD-REPORT-FA.txt') -Encoding UTF8
-          $stage = '.\artifacts\HOSACO-HC630-Driver-Win11-x64-Test'
+          $stage = '.\artifacts\HOSACO-HC630-Driver-Windows-8-to-11-x64-Test'
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
           Copy-Item -Path (Join-Path $package '*') -Destination $stage -Recurse -Force
           Get-ChildItem -LiteralPath $stage -File -Recurse | ForEach-Object {
@@ -265,12 +265,17 @@ jobs:
           $cer = Join-Path $package 'HOSACO-HC630-TestSigning.cer'
           $driverName = 'HOSACO HC-630 Plotter'
           $printerName = 'HOSACO-CI-QUEUE-SMOKE'
+          $controlPrinter = 'HOSACO-CI-CONTROL'
           $portName = 'HOSACO-CI-NULL:'
           $publishedInf = $null
           $createdPort = $false
           $passed = $false
+          $controlStatus = 'NOT RUN'
           $failure = ''
+          $driverDetails = ''
+          $testStarted = Get-Date
           $report = Join-Path $PWD 'artifacts\queue-smoke-test.txt'
+          New-Item -ItemType Directory -Force -Path (Split-Path $report -Parent) | Out-Null
 
           try {
             if (-not (Test-Path -LiteralPath $inf) -or -not (Test-Path -LiteralPath $cer)) {
@@ -278,10 +283,30 @@ jobs:
             }
             Set-Service -Name Spooler -StartupType Automatic
             Start-Service -Name Spooler
-            wevtutil.exe sl Microsoft-Windows-PrintService/Admin /e:true 2>$null | Out-Null
+            foreach ($logName in @('Microsoft-Windows-PrintService/Admin','Microsoft-Windows-PrintService/Operational')) {
+              try { wevtutil.exe sl $logName /e:true 2>$null | Out-Null } catch {}
+            }
 
             Import-Certificate -FilePath $cer -CertStoreLocation 'Cert:\LocalMachine\Root' | Out-Null
             Import-Certificate -FilePath $cer -CertStoreLocation 'Cert:\LocalMachine\TrustedPublisher' | Out-Null
+
+            # Control: prove that the host can create a queue on the same inert local port.
+            if (Get-PrinterDriver -Name 'Microsoft Print To PDF' -ErrorAction SilentlyContinue) {
+              try {
+                if (-not (Get-PrinterPort -Name $portName -ErrorAction SilentlyContinue)) {
+                  Add-PrinterPort -Name $portName -ErrorAction Stop
+                  $createdPort = $true
+                }
+                Add-Printer -Name $controlPrinter -DriverName 'Microsoft Print To PDF' -PortName $portName -ErrorAction Stop
+                $controlStatus = 'PASS: Microsoft Print To PDF queue created on the same port.'
+              } catch {
+                $controlStatus = 'FAIL: ' + $_.Exception.ToString()
+              } finally {
+                try { Remove-Printer -Name $controlPrinter -ErrorAction SilentlyContinue } catch {}
+              }
+            } else {
+              $controlStatus = 'SKIPPED: Microsoft Print To PDF driver is not installed on this runner.'
+            }
 
             $pnputilOutput = @(& pnputil.exe /add-driver $inf /install 2>&1)
             $pnputilExit = $LASTEXITCODE
@@ -302,6 +327,8 @@ jobs:
             }
 
             Add-PrinterDriver -Name $driverName -InfPath $driverStoreInf -PrinterEnvironment 'Windows x64' -ErrorAction Stop
+            $driver = Get-PrinterDriver -Name $driverName -ErrorAction Stop
+            $driverDetails = $driver | Format-List Name,PrinterEnvironment,MajorVersion,DriverPath,ConfigFile,DataFile,InfPath,IsPackageAware,DependentFiles | Out-String
 
             if (-not (Get-PrinterPort -Name $portName -ErrorAction SilentlyContinue)) {
               Add-PrinterPort -Name $portName -ErrorAction Stop
@@ -315,17 +342,36 @@ jobs:
             }
             $passed = $true
           } catch {
-            $failure = ($_ | Out-String)
+            $ex = $_.Exception
+            $failure = @(
+              "Message: $($ex.Message)"
+              ('HResult: 0x{0:X8}' -f ($ex.HResult -band 0xffffffffL))
+              "FullyQualifiedErrorId: $($_.FullyQualifiedErrorId)"
+              "CategoryInfo: $($_.CategoryInfo)"
+              "Exception: $($ex.ToString())"
+            ) -join [Environment]::NewLine
             Write-Host $failure -ForegroundColor Red
-            foreach ($logName in @('Microsoft-Windows-PrintService/Admin','System','Application')) {
+          } finally {
+            foreach ($logName in @('Microsoft-Windows-PrintService/Admin','Microsoft-Windows-PrintService/Operational')) {
               try {
-                $events = Get-WinEvent -LogName $logName -MaxEvents 20 -ErrorAction Stop
-                ("--- " + $logName + " ---") | Add-Content -LiteralPath $report
-                $events | Select-Object TimeCreated,Id,LevelDisplayName,ProviderName,Message | Format-List | Out-String | Add-Content -LiteralPath $report
+                $events = Get-WinEvent -FilterHashtable @{LogName=$logName; StartTime=$testStarted} -ErrorAction Stop
+                ([Environment]::NewLine + '--- ' + $logName + ' ---') | Add-Content -LiteralPath $report
+                $events | Select-Object TimeCreated,Id,LevelDisplayName,ProviderName,Message |
+                  Format-List | Out-String | Add-Content -LiteralPath $report
+              } catch {
+                ([Environment]::NewLine + '--- ' + $logName + ' (no events or unavailable) ---') | Add-Content -LiteralPath $report
+              }
+            }
+            foreach ($logName in @('System','Application')) {
+              try {
+                $events = Get-WinEvent -FilterHashtable @{LogName=$logName; StartTime=$testStarted; Level=2} -ErrorAction Stop
+                ([Environment]::NewLine + '--- ' + $logName + ' Errors ---') | Add-Content -LiteralPath $report
+                $events | Select-Object TimeCreated,Id,LevelDisplayName,ProviderName,Message |
+                  Format-List | Out-String | Add-Content -LiteralPath $report
               } catch {}
             }
-          } finally {
             try { Remove-Printer -Name $printerName -ErrorAction SilentlyContinue } catch {}
+            try { Remove-Printer -Name $controlPrinter -ErrorAction SilentlyContinue } catch {}
             try { Remove-PrinterDriver -Name $driverName -PrinterEnvironment 'Windows x64' -ErrorAction SilentlyContinue } catch {}
             if ($createdPort) {
               try { Remove-PrinterPort -Name $portName -ErrorAction SilentlyContinue } catch {}
@@ -335,20 +381,24 @@ jobs:
             }
           }
 
-          if ($passed) {
-            ("Queue smoke test: PASS" + [Environment]::NewLine + "Driver registration and Add-Printer queue creation succeeded on the Windows CI host.") | Set-Content -LiteralPath $report -Encoding UTF8
-          } else {
-            ("Queue smoke test: FAIL" + [Environment]::NewLine + $failure) | Add-Content -LiteralPath $report -Encoding UTF8
-          }
+          $summary = @(
+            'HOSACO queue smoke test: ' + $(if ($passed) { 'PASS' } else { 'FAIL' })
+            'Control queue: ' + $controlStatus
+            'Driver details:'
+            $driverDetails
+            'Failure details:'
+            $failure
+          ) -join [Environment]::NewLine
+          $summary | Add-Content -LiteralPath $report -Encoding UTF8
           "passed=$($passed.ToString().ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           Get-Content -LiteralPath $report | Write-Host
 
       - name: Upload signed native driver package
         uses: actions/upload-artifact@v4
         with:
-          name: HOSACO-HC630-Driver-Win11-x64-Test
+          name: HOSACO-HC630-Driver-Windows-8-to-11-x64-Test
           path: |
-            artifacts\HOSACO-HC630-Driver-Win11-x64-Test
+            artifacts\HOSACO-HC630-Driver-Windows-8-to-11-x64-Test
             artifacts\native-build-status.txt
             artifacts\native-package-hashes.txt
             artifacts\driver-package-SHA256.txt
