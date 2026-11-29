@@ -1112,6 +1112,20 @@ jobs:
                 throw "Inbox Unidrv queue verification mismatch: driver='$($inboxUnidrvQueue.DriverName)', port='$($inboxUnidrvQueue.PortName)'."
               }
               $inboxUnidrvQueueStatus = 'PASS: inbox Generic / Text Only Unidrv queue created. PrintProcessor=' + $inboxUnidrvQueue.PrintProcessor + '; Datatype=' + $inboxUnidrvQueue.Datatype
+
+              # Preserve the exact inbox Unidrv package used by this successful control test.
+              # The INF/GPD can be compared against the HOSACO diagnostic packages.
+              $inboxPackageSource = Split-Path -Parent $inboxUnidrvDriver.InfPath
+              $inboxPackageDestination = Join-Path $PWD 'artifacts\Inbox-Generic-Text-Only'
+              New-Item -ItemType Directory -Force -Path $inboxPackageDestination | Out-Null
+              if (Test-Path -LiteralPath $inboxPackageSource) {
+                Copy-Item -Path (Join-Path $inboxPackageSource '*') -Destination $inboxPackageDestination -Recurse -Force
+              }
+              if (Test-Path -LiteralPath $inboxUnidrvDriver.DataFile) {
+                Copy-Item -LiteralPath $inboxUnidrvDriver.DataFile -Destination $inboxPackageDestination -Force
+              }
+              Get-ChildItem -LiteralPath $inboxPackageDestination -File -Recurse |
+                Get-FileHash -Algorithm SHA256 | Format-Table -AutoSize | Out-String | Write-Host
             } catch {
               $inboxUnidrvException = $_.Exception
               $inboxUnidrvMessage = $inboxUnidrvException.Message
@@ -1861,6 +1875,7 @@ jobs:
             artifacts\native-package-hashes.txt
             artifacts\driver-package-SHA256.txt
             artifacts\queue-smoke-test.txt
+            artifacts\Inbox-Generic-Text-Only
           if-no-files-found: error
           retention-days: 30
 
