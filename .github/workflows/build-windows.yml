@@ -751,6 +751,64 @@ jobs:
           Get-ChildItem -LiteralPath $minimalDir -File | Get-FileHash -Algorithm SHA256 |
             Format-Table -AutoSize | Out-String | Write-Host
 
+          # No-Hardware-ID V3 Unidrv control package. Its GPD is identical in features
+          # to the complete minimal Unidrv test, with only file/model identity changed.
+          $noHwidDir = '.\artifacts\HOSACO-V3-No-Hardware-ID'
+          New-Item -ItemType Directory -Force -Path $noHwidDir | Out-Null
+          $noHwidGpd = Get-Content -LiteralPath (Join-Path $minimalDir 'HOSACO-V3-MINIMAL.gpd') -Raw
+          $noHwidGpd = $noHwidGpd.Replace('*GPDFileName: "HOSACO-V3-MINIMAL.gpd"', '*GPDFileName: "HOSACO-V3-NOHWID.gpd"')
+          $noHwidGpd = $noHwidGpd.Replace('*ModelName: "HOSACO Minimal Unidrv V3 Diagnostic"', '*ModelName: "HOSACO Minimal Unidrv V3 No-HWID Diagnostic"')
+          [System.IO.File]::WriteAllText((Join-Path $noHwidDir 'HOSACO-V3-NOHWID.gpd'), $noHwidGpd, [System.Text.Encoding]::ASCII)
+
+          @'
+          [Version]
+          Signature="$Windows NT$"
+          Provider="Ashk Ghalam Company"
+          Class=Printer
+          ClassGUID={4D36E979-E325-11CE-BFC1-08002BE10318}
+          CatalogFile=HOSACO-V3-NOHWID.cat
+          DriverVer=11/29/2026,0.4.5.0
+          PnpLockdown=1
+
+          [Manufacturer]
+          "Ashk Ghalam Company"=HOSACONOHWID,NTamd64.6.2
+
+          [HOSACONOHWID.NTamd64.6.2]
+          "HOSACO Minimal Unidrv V3 No-HWID Diagnostic"=HOSACO_NOHWID_INSTALL
+
+          [HOSACO_NOHWID_INSTALL]
+          CopyFiles=HOSACO_NOHWID_FILES
+          DataFile=HOSACO-V3-NOHWID.gpd
+          CoreDriverSections="{D20EA372-DD35-4950-9ED8-A6335AFE79F0},UNIDRV.OEM,UNIDRV_DATA,TTFSUB.OEM"
+
+          [HOSACO_NOHWID_FILES]
+          HOSACO-V3-NOHWID.gpd
+
+          [SourceDisksNames.amd64]
+          1=%DiskName%,,,
+
+          [DestinationDirs]
+          DefaultDestDir=66000
+
+          [SourceDisksFiles]
+          HOSACO-V3-NOHWID.gpd=1
+
+          [PrinterPackageInstallation.amd64]
+          PackageAware=TRUE
+          CoreDriverDependencies={D20EA372-DD35-4950-9ED8-A6335AFE79F0}
+
+          [Strings]
+          DiskName="HOSACO V3 Unidrv No-Hardware-ID Control"
+          '@ | Set-Content -LiteralPath (Join-Path $noHwidDir 'HOSACO-V3-NOHWID.inf') -Encoding ASCII
+
+          & $inf2cat.FullName "/driver:$noHwidDir" '/os:10_25H2_X64'
+          if ($LASTEXITCODE -ne 0) { throw "No-HWID V3 Inf2Cat failed: $LASTEXITCODE" }
+          $noHwidCat = Join-Path $noHwidDir 'HOSACO-V3-NOHWID.cat'
+          & $signtool.FullName sign /fd SHA256 /sha1 $env:CERT_THUMBPRINT $noHwidCat
+          if ($LASTEXITCODE -ne 0) { throw "No-HWID V3 catalog signing failed: $LASTEXITCODE" }
+          Get-ChildItem -LiteralPath $noHwidDir -File | Get-FileHash -Algorithm SHA256 |
+            Format-Table -AutoSize | Out-String | Write-Host
+
       - name: Validate GPD syntax with WDK GPDCheck when available
         shell: pwsh
         run: |
@@ -826,6 +884,19 @@ jobs:
               Pop-Location
             }
           }
+          $noHwidGpdDir = Join-Path $PWD 'artifacts\HOSACO-V3-No-Hardware-ID'
+          if (Test-Path (Join-Path $noHwidGpdDir 'HOSACO-V3-NOHWID.gpd')) {
+            Push-Location $noHwidGpdDir
+            try {
+              Write-Host 'Running GPDCheck in V3 mode for the no-Hardware-ID Unidrv package.'
+              & $tool.FullName '-x' 'HOSACO-V3-NOHWID.gpd'
+              $noHwidGpdExit = $LASTEXITCODE
+              Write-Host "GPDCheck no-HWID V3 GPD exit code: $noHwidGpdExit"
+              if ($noHwidGpdExit -ne 0) { throw "No-HWID V3 GPDCheck failed: $noHwidGpdExit" }
+            } finally {
+              Pop-Location
+            }
+          }
           $basicGpdDir = Join-Path $PWD 'artifacts\HOSACO-Basic-V4-Isolation'
           if (Test-Path (Join-Path $basicGpdDir 'HOSACO-Basic.gpd')) {
             Push-Location $basicGpdDir
@@ -869,6 +940,13 @@ jobs:
           $minimalV3QueueStatus = 'NOT RUN'
           $minimalV3DriverDetails = ''
           $minimalV3Phase = 'Not started'
+          $noHwidDriverName = 'HOSACO Minimal Unidrv V3 No-HWID Diagnostic'
+          $noHwidPrinterName = 'HOSACO-CI-V3-NOHWID'
+          $noHwidInf = Join-Path (Join-Path $PWD 'artifacts\HOSACO-V3-No-Hardware-ID') 'HOSACO-V3-NOHWID.inf'
+          $noHwidPublishedInf = $null
+          $noHwidQueueStatus = 'NOT RUN'
+          $noHwidDriverDetails = ''
+          $noHwidPhase = 'Not started'
           $diagDriverName = 'HOSACO HC-630 Minimal V4 Diagnostic'
           $diagPrinterName = 'HOSACO-CI-MINIMAL-V4'
           $diagInf = Join-Path (Join-Path $PWD 'artifacts\HOSACO-Minimal-V4-Isolation') 'HOSACO-Minimal.inf'
@@ -1318,6 +1396,57 @@ jobs:
               Write-Host $basicQueueStatus -ForegroundColor Yellow
               if ($basicDriverDetails) { Write-Host $basicDriverDetails }
             }
+            # No-Hardware-ID V3 Unidrv test: same complete GPD feature set and CoreDriverSections,
+            # but the model entry contains no artificial ROOT\... identifier.
+            try {
+              $noHwidPhase = 'Stage no-Hardware-ID V3 Unidrv package in Driver Store'
+              if (-not (Test-Path -LiteralPath $noHwidInf)) { throw "No-HWID V3 INF missing: $noHwidInf" }
+              $noHwidPnpOutput = @(& pnputil.exe /add-driver $noHwidInf 2>&1)
+              $noHwidPnpExit = $LASTEXITCODE
+              $noHwidPnpOutput | ForEach-Object { Write-Host $_ }
+              if ($noHwidPnpExit -ne 0) { throw "No-HWID V3 package staging failed: $noHwidPnpExit" }
+
+              foreach ($line in $noHwidPnpOutput) {
+                if ([string]$line -match 'Published Name:\s*(oem\d+\.inf)') {
+                  $noHwidPublishedInf = $Matches[1]
+                  break
+                }
+              }
+              if (-not $noHwidPublishedInf) { throw 'No-HWID V3 staging did not report a published oemXX.inf.' }
+              $noHwidStoreInf = Join-Path (Join-Path $env:windir 'INF') $noHwidPublishedInf
+              if (-not (Test-Path -LiteralPath $noHwidStoreInf)) { throw "No-HWID V3 Driver Store INF not found: $noHwidStoreInf" }
+
+              $noHwidPhase = 'Register no-Hardware-ID V3 Unidrv driver'
+              Add-PrinterDriver -Name $noHwidDriverName -InfPath $noHwidStoreInf -PrinterEnvironment 'Windows x64' -ErrorAction Stop
+
+              $noHwidPhase = 'Verify no-Hardware-ID V3 Unidrv driver'
+              $noHwidDriver = Get-PrinterDriver -Name $noHwidDriverName -ErrorAction Stop
+              $noHwidDriverDetails = $noHwidDriver | Format-List Name,PrinterEnvironment,MajorVersion,DriverPath,ConfigFile,DataFile,InfPath,IsPackageAware,DependentFiles | Out-String
+              if ($noHwidDriver.MajorVersion -ne 3) {
+                throw "Expected no-HWID V3 Unidrv MajorVersion=3, got $($noHwidDriver.MajorVersion)."
+              }
+
+              $noHwidPhase = 'Create no-Hardware-ID V3 Unidrv local-port queue'
+              Add-Printer -Name $noHwidPrinterName -DriverName $noHwidDriverName -PortName $portName -ErrorAction Stop
+
+              $noHwidPhase = 'Verify no-Hardware-ID V3 Unidrv local-port queue'
+              $noHwidQueue = Get-Printer -Name $noHwidPrinterName -ErrorAction Stop
+              if ($noHwidQueue.DriverName -ne $noHwidDriverName -or $noHwidQueue.PortName -ne $portName) {
+                throw "No-HWID queue verification mismatch: driver='$($noHwidQueue.DriverName)', port='$($noHwidQueue.PortName)'."
+              }
+              $noHwidQueueStatus = 'PASS: no-Hardware-ID V3 Unidrv queue created. PrintProcessor=' + $noHwidQueue.PrintProcessor + '; Datatype=' + $noHwidQueue.Datatype
+            } catch {
+              $noHwidException = $_.Exception
+              $noHwidQueueStatus = @(
+                "FAILED AT: $noHwidPhase"
+                "Message: $($noHwidException.Message)"
+                ('HResult: 0x{0:X8}' -f ($noHwidException.HResult -band 0xffffffffL))
+                "Exception: $($noHwidException.ToString())"
+              ) -join [Environment]::NewLine
+              Write-Host $noHwidQueueStatus -ForegroundColor Yellow
+              if ($noHwidDriverDetails) { Write-Host $noHwidDriverDetails }
+            }
+
             # Minimal V3 Unidrv diagnostic: a small GPD with no HC-630 commands,
             # paper geometry, XPS include, XPS pipeline or custom filter.
             try {
@@ -1365,7 +1494,10 @@ jobs:
                 $minimalV3QueueStatus = 'PASS: Add-Printer driver defaults. PrintProcessor=' + $minimalV3Queue.PrintProcessor + '; Datatype=' + $minimalV3Queue.Datatype
               } catch {
                 $minimalV3QueueFailures += "Add-Printer defaults: $($_.Exception.ToString())"
-                try { Remove-Printer -Name $minimalV3PrinterName -ErrorAction SilentlyContinue } catch {}
+                try { Remove-Printer -Name $noHwidPrinterName -ErrorAction SilentlyContinue } catch {}
+            try { Remove-PrinterDriver -Name $noHwidDriverName -PrinterEnvironment 'Windows x64' -ErrorAction SilentlyContinue } catch {}
+            if ($noHwidPublishedInf) { try { pnputil.exe /delete-driver $noHwidPublishedInf /uninstall | Out-Null } catch {} }
+            try { Remove-Printer -Name $minimalV3PrinterName -ErrorAction SilentlyContinue } catch {}
               }
 
               # Attempt 2: explicitly request the standard Unidrv RAW path.
@@ -1689,6 +1821,8 @@ jobs:
 
           $summary = @(
             'HOSACO queue smoke test: ' + $(if ($passed) { 'PASS' } else { 'FAIL' })
+            'No-Hardware-ID V3 Unidrv queue: ' + $noHwidQueueStatus
+            'No-Hardware-ID V3 Unidrv driver details:' + [Environment]::NewLine + $noHwidDriverDetails
             'Minimal V3 Unidrv queue: ' + $minimalV3QueueStatus
             'Minimal V3 Unidrv driver details:' + [Environment]::NewLine + $minimalV3DriverDetails
             'V3 plain Unidrv baseline queue: ' + $v3UnidrvQueueStatus
