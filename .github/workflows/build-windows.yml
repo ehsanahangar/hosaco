@@ -240,7 +240,7 @@ jobs:
           Target: Windows 11 25H2 x64 (Inf2Cat 10_25H2_X64)
           Toolchain: Visual Studio 2022 + WDK/SDK NuGet 10.0.26100.6584
           Signing: ephemeral self-signed CI test certificate; not WHQL / not commercial publisher trust.
-          Control Center: use the separately delivered Control Center executable from the previous release; it is intentionally omitted from this driver-only incremental package.
+          Installer: guarded Install-HOSACO-Queue.ps1 now registers the signed test package and attempts queue creation; it sends no plotter movement commands.
           Filter: vector XPS Path content only; Glyphs, raster images, brush resources and resource Path.Data are not supported.
           Physical HC-630 and CorelDRAW/Illustrator/AutoCAD acceptance testing remains required.
           "@
