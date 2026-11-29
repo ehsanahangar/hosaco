@@ -32,7 +32,7 @@ internal sealed class MainForm : Form
     private readonly ComboBox ports = new();
     private readonly CheckBox trust = new(), blade = new(), paper = new(), online = new();
     private readonly Button language = new(), inspect = new(), install = new(), refresh = new();
-    private readonly Button updatePort = new(), openProperties = new(), portHelp = new(), send = new();
+    private readonly Button updatePort = new(), openProperties = new(), openPreferences = new(), portHelp = new(), send = new();
     private readonly GroupBox packageGroup = new(), connectionGroup = new(), testGroup = new();
     private bool fa = true, busy;
     private string packageText = "";
@@ -98,6 +98,8 @@ internal sealed class MainForm : Form
         Add(connectionGroup, updatePort);
         openProperties.AutoSize = true; openProperties.Click += (_, _) => OpenPrinterProperties();
         Add(connectionGroup, openProperties);
+        openPreferences.AutoSize = true; openPreferences.Click += (_, _) => OpenPrintingPreferences();
+        Add(connectionGroup, openPreferences);
         portHelp.AutoSize = true; portHelp.Click += (_, _) => ShowPortHelp();
         Add(connectionGroup, portHelp);
 
@@ -180,7 +182,8 @@ internal sealed class MainForm : Form
         portLabel.Text = fa ? "پورت CH341 متصل به HC-630:" : "CH341 COM port connected to HC-630:";
         refresh.Text = fa ? "بازخوانی پورت‌ها" : "Refresh ports";
         updatePort.Text = fa ? "اعمال پورت انتخابی به چاپگر نصب‌شده" : "Apply selected port to installed printer";
-        openProperties.Text = fa ? "تنظیمات چاپگر و سریال" : "Printer and serial-port settings";
+        openProperties.Text = fa ? "ویژگی‌های چاپگر و تنظیمات سریال" : "Printer properties and serial settings";
+        openPreferences.Text = fa ? "تنظیم اندازه کاغذ و متریال" : "Paper and media size preferences";
         portHelp.Text = fa ? "راهنمای تغییر COM و تنظیمات سریال" : "COM change and serial settings guide";
         blade.Text = fa ? "تیغه خارج شده و قلم نصب است" : "Blade removed; pen installed";
         paper.Text = fa ? "کاغذ ثابت است و مسیر هد خالی است" : "Paper secured; head travel area is clear";
@@ -277,7 +280,10 @@ internal sealed class MainForm : Form
         try
         {
             using var searcher = new ManagementObjectSearcher(
-                "SELECT Name, PNPDeviceID FROM Win32_PnPEntity WHERE PNPDeviceID LIKE '%VID_4348&PID_5523%'");
+                "SELECT Name, PNPDeviceID FROM Win32_PnPEntity WHERE " +
+                "Name LIKE '%CH341%' OR Name LIKE '%CH340%' OR " +
+                "PNPDeviceID LIKE '%VID_1A86&PID_7523%' OR " +
+                "PNPDeviceID LIKE '%VID_4348&PID_5523%'");
             foreach (ManagementObject device in searcher.Get())
             {
                 var name = device["Name"]?.ToString() ?? "";
@@ -430,6 +436,20 @@ internal sealed class MainForm : Form
             };
             Process.Start(start);
             ShowPortHelp();
+        }
+        catch (Exception ex) { ShowError(ex); }
+    }
+
+    private void OpenPrintingPreferences()
+    {
+        try
+        {
+            var start = new ProcessStartInfo("rundll32.exe")
+            {
+                UseShellExecute = true,
+                Arguments = "printui.dll,PrintUIEntry /e /n \\"" + PrinterName + "\\""
+            };
+            Process.Start(start);
         }
         catch (Exception ex) { ShowError(ex); }
     }
