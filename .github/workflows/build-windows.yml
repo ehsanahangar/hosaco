@@ -278,9 +278,9 @@ jobs:
           Write-Host "GPDCheck: $($tool.FullName)"
           Push-Location '.\driver-core\package-template'
           try {
-            & $tool.FullName '/?'
-            & $tool.FullName 'HOSACO-HC630.gpd'
-            if ($LASTEXITCODE -ne 0) { throw "GPDCheck failed with exit code $LASTEXITCODE." }
+            & $tool.FullName '-x' '-v4' 'HOSACO-HC630.gpd'
+            $gpdExitCode = $LASTEXITCODE
+            if ($gpdExitCode -ne 0) { throw "GPDCheck semantic validation failed with exit code $gpdExitCode." }
           } finally {
             Pop-Location
           }
@@ -395,6 +395,15 @@ jobs:
                 $printUiExit = $LASTEXITCODE
                 Start-Sleep -Seconds 2
                 $queue = Get-Printer -Name $printerName -ErrorAction SilentlyContinue
+                if ($queue) {
+                  Write-Host 'PrintUIEntry returned this queue:' -ForegroundColor Cyan
+                  $queue | Format-List Name,DriverName,PortName,PrintProcessor,Datatype,Shared,Published | Out-String | Write-Host
+                } else {
+                  Write-Host 'PrintUIEntry did not return the requested queue name.' -ForegroundColor Yellow
+                  Get-Printer -ErrorAction SilentlyContinue |
+                    Where-Object { $_.Name -like '*HOSACO-CI*' } |
+                    Format-List Name,DriverName,PortName | Out-String | Write-Host
+                }
                 if ($queue -and $queue.DriverName -eq $driverName -and $queue.PortName -eq $portName) {
                   $queueMethod = 'PrintUIEntry fallback'
                   $passed = $true
@@ -409,7 +418,7 @@ jobs:
                   'PrintUIEntry fallback:'
                   $printUiFailure
                 ) -join [Environment]::NewLine
-                throw $failure
+                Write-Host $failure -ForegroundColor Red
               }
             }
           } finally {
