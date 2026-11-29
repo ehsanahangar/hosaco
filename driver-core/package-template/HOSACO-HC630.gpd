@@ -10,10 +10,29 @@
 *PrinterType: PAGE
 *MaxCopies: 1
 
-*% Media is a user-defined roll/page. The XPS filter applies a 10 mm safety origin.
+*% Required data-block command for the Unidrv GPD model.
+*Command: CmdSendBlockData
+{
+    *Cmd: ""
+}
+
+*Feature: Orientation
+{
+    *rcNameID: =ORIENTATION_DISPLAY
+    *DefaultOption: PORTRAIT
+    *Option: PORTRAIT
+    {
+        *rcNameID: =PORTRAIT_DISPLAY
+    }
+    *Option: LANDSCAPE_CC90
+    {
+        *rcNameID: =LANDSCAPE_DISPLAY
+    }
+}
+
 *Feature: PaperSize
 {
-    *Name: "Media size"
+    *rcNameID: =PAPER_SIZE_DISPLAY
     *DefaultOption: CUSTOMSIZE
     *Option: CUSTOMSIZE
     {
@@ -37,19 +56,5 @@
             *Order: DOC_SETUP.1
             *Cmd: ""
         }
-    }
-}
-
-*Feature: Orientation
-{
-    *Name: "Orientation"
-    *DefaultOption: PORTRAIT
-    *Option: PORTRAIT
-    {
-        *Name: "Portrait"
-    }
-    *Option: LANDSCAPE_CC90
-    {
-        *Name: "Landscape"
     }
 }
