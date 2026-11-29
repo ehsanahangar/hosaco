@@ -809,6 +809,88 @@ jobs:
           Get-ChildItem -LiteralPath $noHwidDir -File | Get-FileHash -Algorithm SHA256 |
             Format-Table -AutoSize | Out-String | Write-Host
 
+      - name: Build Generic-style V3 Unidrv package for INF layout isolation
+        shell: pwsh
+        env:
+          CERT_THUMBPRINT: ${{ steps.testcert.outputs.thumbprint }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $source = '.\driver-core\package-template'
+          $diagDir = '.\artifacts\HOSACO-V3-Generic-Style-INF'
+          New-Item -ItemType Directory -Force -Path $diagDir | Out-Null
+
+          # Keep HOSACO GPD features/commands unchanged. Only update the model/file identity.
+          $genericGpd = Get-Content -LiteralPath (Join-Path $source 'HOSACO-HC630.gpd') -Raw
+          $oldGpdFileName = '*GPDFileName: "HOSACO-HC630.gpd"'
+          $oldModelName = '*ModelName: "HOSACO HC-630 Plotter"'
+          if (-not $genericGpd.Contains($oldGpdFileName) -or -not $genericGpd.Contains($oldModelName)) {
+            throw 'The source HOSACO GPD did not contain expected file/model identity markers.'
+          }
+          $genericGpd = $genericGpd.Replace($oldGpdFileName, '*GPDFileName: "HOSACO-HC630-GENERIC-V3.gpd"')
+          $genericGpd = $genericGpd.Replace($oldModelName, '*ModelName: "HOSACO HC-630 Generic-style V3 Diagnostic"')
+          [System.IO.File]::WriteAllText(
+            (Join-Path $diagDir 'HOSACO-HC630-GENERIC-V3.gpd'),
+            $genericGpd,
+            [System.Text.Encoding]::ASCII
+          )
+
+          # Mirror the known-good inbox Generic/Text Only INF layout:
+          # the DDInstall section name matches DataFile, CopyFiles uses @file,
+          # and the model line supplies both hardware and compatible identifiers.
+          @'
+          [Version]
+          Signature="$Windows NT$"
+          Provider="Ashk Ghalam Company"
+          Class=Printer
+          ClassGUID={4D36E979-E325-11CE-BFC1-08002BE10318}
+          CatalogFile=HOSACO-HC630-GENERIC-V3.cat
+          DriverVer=11/29/2026,0.4.6.0
+          PnpLockdown=1
+
+          [Manufacturer]
+          "Ashk Ghalam Company"=HOSACOGenericV3,NTamd64.6.2
+
+          [HOSACOGenericV3.NTamd64.6.2]
+          "HOSACO HC-630 Generic-style V3 Diagnostic"=HOSACO-HC630-GENERIC-V3.gpd,HOSACO_HC630_V3_GENERIC,HOSACO_HC630_V3_PLOTTER
+
+          [HOSACO-HC630-GENERIC-V3.gpd]
+          CopyFiles=@HOSACO-HC630-GENERIC-V3.gpd
+          DataFile=HOSACO-HC630-GENERIC-V3.gpd
+          CoreDriverSections="{D20EA372-DD35-4950-9ED8-A6335AFE79F0},UNIDRV.OEM,UNIDRV_DATA"
+
+          [SourceDisksNames.amd64]
+          1=%DiskName%,,,
+
+          [DestinationDirs]
+          DefaultDestDir=66000
+
+          [SourceDisksFiles]
+          HOSACO-HC630-GENERIC-V3.gpd=1
+
+          [PrinterPackageInstallation.amd64]
+          PackageAware=TRUE
+          CoreDriverDependencies={D20EA372-DD35-4950-9ED8-A6335AFE79F0}
+
+          [Strings]
+          DiskName="HOSACO HC-630 Generic-style V3 INF diagnostic"
+          '@ | Set-Content -LiteralPath (Join-Path $diagDir 'HOSACO-HC630-GENERIC-V3.inf') -Encoding ASCII
+
+          $inf2cat = Get-ChildItem -LiteralPath '.\packages' -Filter 'Inf2Cat.exe' -File -Recurse |
+            Sort-Object FullName -Descending | Select-Object -First 1
+          $signtool = Get-ChildItem -LiteralPath '.\packages' -Filter 'signtool.exe' -File -Recurse |
+            Where-Object { $_.FullName -like '*\x64\signtool.exe' } |
+            Sort-Object FullName -Descending | Select-Object -First 1
+          if (-not $inf2cat) { throw 'Inf2Cat.exe was not found for the Generic-style V3 INF diagnostic.' }
+          if (-not $signtool) { throw 'x64 signtool.exe was not found for the Generic-style V3 INF diagnostic.' }
+
+          & $inf2cat.FullName "/driver:$diagDir" '/os:10_25H2_X64'
+          if ($LASTEXITCODE -ne 0) { throw "Generic-style V3 Inf2Cat failed: $LASTEXITCODE" }
+          $genericCat = Join-Path $diagDir 'HOSACO-HC630-GENERIC-V3.cat'
+          & $signtool.FullName sign /fd SHA256 /sha1 $env:CERT_THUMBPRINT $genericCat
+          if ($LASTEXITCODE -ne 0) { throw "Generic-style V3 catalog signing failed: $LASTEXITCODE" }
+          Get-ChildItem -LiteralPath $diagDir -File | Get-FileHash -Algorithm SHA256 |
+            Format-Table -AutoSize | Out-String | Write-Host
+
       - name: Validate GPD syntax with WDK GPDCheck when available
         shell: pwsh
         run: |
@@ -897,6 +979,19 @@ jobs:
               Pop-Location
             }
           }
+          $genericV3GpdDir = Join-Path $PWD 'artifacts\HOSACO-V3-Generic-Style-INF'
+          if (Test-Path (Join-Path $genericV3GpdDir 'HOSACO-HC630-GENERIC-V3.gpd')) {
+            Push-Location $genericV3GpdDir
+            try {
+              Write-Host 'Running GPDCheck in V3 mode for the Generic-style INF diagnostic.'
+              & $tool.FullName '-x' 'HOSACO-HC630-GENERIC-V3.gpd'
+              $genericV3GpdExit = $LASTEXITCODE
+              Write-Host "GPDCheck Generic-style V3 exit code: $genericV3GpdExit"
+              if ($genericV3GpdExit -ne 0) { throw "Generic-style V3 GPDCheck failed: $genericV3GpdExit" }
+            } finally {
+              Pop-Location
+            }
+          }
           $basicGpdDir = Join-Path $PWD 'artifacts\HOSACO-Basic-V4-Isolation'
           if (Test-Path (Join-Path $basicGpdDir 'HOSACO-Basic.gpd')) {
             Push-Location $basicGpdDir
@@ -947,6 +1042,13 @@ jobs:
           $noHwidQueueStatus = 'NOT RUN'
           $noHwidDriverDetails = ''
           $noHwidPhase = 'Not started'
+          $genericV3DriverName = 'HOSACO HC-630 Generic-style V3 Diagnostic'
+          $genericV3PrinterName = 'HOSACO-CI-V3-GENERIC-STYLE'
+          $genericV3Inf = Join-Path (Join-Path $PWD 'artifacts\HOSACO-V3-Generic-Style-INF') 'HOSACO-HC630-GENERIC-V3.inf'
+          $genericV3PublishedInf = $null
+          $genericV3QueueStatus = 'NOT RUN'
+          $genericV3DriverDetails = ''
+          $genericV3Phase = 'Not started'
           $diagDriverName = 'HOSACO HC-630 Minimal V4 Diagnostic'
           $diagPrinterName = 'HOSACO-CI-MINIMAL-V4'
           $diagInf = Join-Path (Join-Path $PWD 'artifacts\HOSACO-Minimal-V4-Isolation') 'HOSACO-Minimal.inf'
@@ -1456,6 +1558,58 @@ jobs:
               Write-Host $basicQueueStatus -ForegroundColor Yellow
               if ($basicDriverDetails) { Write-Host $basicDriverDetails }
             }
+            # Generic-style V3 INF test: keep the HOSACO GPD content, but match the
+            # working inbox Unidrv INF layout (GPD-named install section, @file CopyFiles,
+            # and a two-identifier model declaration). This isolates the INF layout.
+            try {
+              $genericV3Phase = 'Stage Generic-style V3 package in Driver Store'
+              if (-not (Test-Path -LiteralPath $genericV3Inf)) { throw "Generic-style V3 INF missing: $genericV3Inf" }
+              $genericV3PnpOutput = @(& pnputil.exe /add-driver $genericV3Inf 2>&1)
+              $genericV3PnpExit = $LASTEXITCODE
+              $genericV3PnpOutput | ForEach-Object { Write-Host $_ }
+              if ($genericV3PnpExit -ne 0) { throw "Generic-style V3 staging failed: $genericV3PnpExit" }
+
+              foreach ($line in $genericV3PnpOutput) {
+                if ([string]$line -match 'Published Name:\s*(oem\d+\.inf)') {
+                  $genericV3PublishedInf = $Matches[1]
+                  break
+                }
+              }
+              if (-not $genericV3PublishedInf) { throw 'Generic-style V3 staging did not report a published oemXX.inf.' }
+              $genericV3StoreInf = Join-Path (Join-Path $env:windir 'INF') $genericV3PublishedInf
+              if (-not (Test-Path -LiteralPath $genericV3StoreInf)) { throw "Generic-style V3 Driver Store INF not found: $genericV3StoreInf" }
+
+              $genericV3Phase = 'Register Generic-style V3 Unidrv driver'
+              Add-PrinterDriver -Name $genericV3DriverName -InfPath $genericV3StoreInf -PrinterEnvironment 'Windows x64' -ErrorAction Stop
+
+              $genericV3Phase = 'Verify Generic-style V3 Unidrv driver'
+              $genericV3Driver = Get-PrinterDriver -Name $genericV3DriverName -ErrorAction Stop
+              $genericV3DriverDetails = $genericV3Driver | Format-List Name,PrinterEnvironment,MajorVersion,DriverPath,ConfigFile,DataFile,InfPath,IsPackageAware,DependentFiles | Out-String
+              if ($genericV3Driver.MajorVersion -ne 3) {
+                throw "Expected Generic-style V3 MajorVersion=3, got MajorVersion=$($genericV3Driver.MajorVersion)."
+              }
+
+              $genericV3Phase = 'Create Generic-style V3 local-port queue'
+              Add-Printer -Name $genericV3PrinterName -DriverName $genericV3DriverName -PortName $portName -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop
+
+              $genericV3Phase = 'Verify Generic-style V3 local-port queue'
+              $genericV3Queue = Get-Printer -Name $genericV3PrinterName -ErrorAction Stop
+              if ($genericV3Queue.DriverName -ne $genericV3DriverName -or $genericV3Queue.PortName -ne $portName) {
+                throw "Generic-style V3 queue verification mismatch: driver='$($genericV3Queue.DriverName)', port='$($genericV3Queue.PortName)'."
+              }
+              $genericV3QueueStatus = 'PASS: Generic-style V3 Unidrv queue created. PrintProcessor=' + $genericV3Queue.PrintProcessor + '; Datatype=' + $genericV3Queue.Datatype
+            } catch {
+              $genericV3Exception = $_.Exception
+              $genericV3QueueStatus = @(
+                "FAILED AT: $genericV3Phase"
+                "Message: $($genericV3Exception.Message)"
+                ('HResult: 0x{0:X8}' -f ($genericV3Exception.HResult -band 0xffffffffL))
+                "Exception: $($genericV3Exception.ToString())"
+              ) -join [Environment]::NewLine
+              Write-Host $genericV3QueueStatus -ForegroundColor Yellow
+              if ($genericV3DriverDetails) { Write-Host $genericV3DriverDetails }
+            }
+
             # No-Hardware-ID V3 Unidrv test: same complete GPD feature set and CoreDriverSections,
             # but the model entry contains no artificial ROOT\... identifier.
             try {
@@ -1554,7 +1708,10 @@ jobs:
                 $minimalV3QueueStatus = 'PASS: Add-Printer driver defaults. PrintProcessor=' + $minimalV3Queue.PrintProcessor + '; Datatype=' + $minimalV3Queue.Datatype
               } catch {
                 $minimalV3QueueFailures += "Add-Printer defaults: $($_.Exception.ToString())"
-                try { Remove-Printer -Name $noHwidPrinterName -ErrorAction SilentlyContinue } catch {}
+                try { Remove-Printer -Name $genericV3PrinterName -ErrorAction SilentlyContinue } catch {}
+            try { Remove-PrinterDriver -Name $genericV3DriverName -PrinterEnvironment 'Windows x64' -ErrorAction SilentlyContinue } catch {}
+            if ($genericV3PublishedInf) { try { pnputil.exe /delete-driver $genericV3PublishedInf /uninstall | Out-Null } catch {} }
+            try { Remove-Printer -Name $noHwidPrinterName -ErrorAction SilentlyContinue } catch {}
             try { Remove-PrinterDriver -Name $noHwidDriverName -PrinterEnvironment 'Windows x64' -ErrorAction SilentlyContinue } catch {}
             if ($noHwidPublishedInf) { try { pnputil.exe /delete-driver $noHwidPublishedInf /uninstall | Out-Null } catch {} }
             try { Remove-Printer -Name $minimalV3PrinterName -ErrorAction SilentlyContinue } catch {}
@@ -1882,6 +2039,8 @@ jobs:
           $summary = @(
             'HOSACO queue smoke test: ' + $(if ($passed) { 'PASS' } else { 'FAIL' })
             'No-Hardware-ID V3 Unidrv queue: ' + $noHwidQueueStatus
+            'Generic-style V3 Unidrv queue: ' + $genericV3QueueStatus
+            'Generic-style V3 Unidrv driver details:' + [Environment]::NewLine + $genericV3DriverDetails
             'No-Hardware-ID V3 Unidrv driver details:' + [Environment]::NewLine + $noHwidDriverDetails
             'Minimal V3 Unidrv queue: ' + $minimalV3QueueStatus
             'Minimal V3 Unidrv driver details:' + [Environment]::NewLine + $minimalV3DriverDetails
@@ -1922,6 +2081,7 @@ jobs:
             artifacts\driver-package-SHA256.txt
             artifacts\queue-smoke-test.txt
             artifacts\Inbox-Generic-TextOnly-Reference
+            artifacts\HOSACO-V3-Generic-Style-INF
             artifacts\Inbox-Generic-Text-Only
           if-no-files-found: error
           retention-days: 30
