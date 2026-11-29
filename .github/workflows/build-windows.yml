@@ -4546,47 +4546,47 @@ jobs:
               }
 
               $inboxMirrorInfText = @'
-[Version]
-Signature="$Windows NT$"
-Provider="Ashk Ghalam Company"
-Class=Printer
-ClassGUID={4D36E979-E325-11CE-BFC1-08002BE10318}
-CatalogFile=HOSACO-Inbox-TTY-GPD-Mirror.cat
-DriverVer=11/29/2026,0.4.7.0
-PnpLockdown=1
-
-[Manufacturer]
-"Generic"=Generic,NTamd64
-
-[Generic.NTamd64]
-"HOSACO Inbox TTY GPD Reference"=HOSACO-TTY-REFERENCE.GPD,HOSACO_INBOX_TTY_REFERENCE,HOSACO_INBOX_TTY_REFERENCE_COMPAT
-
-[HOSACO-TTY-REFERENCE.GPD]
-CopyFiles=@TTYRES.DLL,@TTY.INI,@TTY.DLL,@TTYUI.DLL,@HOSACO-TTY-REFERENCE.GPD,@TTYUI.HLP
-DataFile=HOSACO-TTY-REFERENCE.GPD
-CoreDriverSections="{D20EA372-DD35-4950-9ED8-A6335AFE79F0},UNIDRV.OEM,UNIDRV_DATA"
-
-[SourceDisksNames.amd64]
-1=%Disk1%,,,
-
-[DestinationDirs]
-DefaultDestDir=66000
-
-[SourceDisksFiles]
-TTYRES.DLL=1
-TTY.INI=1
-TTY.DLL=1
-TTYUI.DLL=1
-HOSACO-TTY-REFERENCE.GPD=1
-TTYUI.HLP=1
-
-[PrinterPackageInstallation.amd64]
-PackageAware=TRUE
-CoreDriverDependencies={D20EA372-DD35-4950-9ED8-A6335AFE79F0}
-
-[Strings]
-Disk1="Windows Installation Disc"
-'@
+          [Version]
+          Signature="$Windows NT$"
+          Provider="Ashk Ghalam Company"
+          Class=Printer
+          ClassGUID={4D36E979-E325-11CE-BFC1-08002BE10318}
+          CatalogFile=HOSACO-Inbox-TTY-GPD-Mirror.cat
+          DriverVer=11/29/2026,0.4.7.0
+          PnpLockdown=1
+          
+          [Manufacturer]
+          "Generic"=Generic,NTamd64
+          
+          [Generic.NTamd64]
+          "HOSACO Inbox TTY GPD Reference"=HOSACO-TTY-REFERENCE.GPD,HOSACO_INBOX_TTY_REFERENCE,HOSACO_INBOX_TTY_REFERENCE_COMPAT
+          
+          [HOSACO-TTY-REFERENCE.GPD]
+          CopyFiles=@TTYRES.DLL,@TTY.INI,@TTY.DLL,@TTYUI.DLL,@HOSACO-TTY-REFERENCE.GPD,@TTYUI.HLP
+          DataFile=HOSACO-TTY-REFERENCE.GPD
+          CoreDriverSections="{D20EA372-DD35-4950-9ED8-A6335AFE79F0},UNIDRV.OEM,UNIDRV_DATA"
+          
+          [SourceDisksNames.amd64]
+          1=%Disk1%,,,
+          
+          [DestinationDirs]
+          DefaultDestDir=66000
+          
+          [SourceDisksFiles]
+          TTYRES.DLL=1
+          TTY.INI=1
+          TTY.DLL=1
+          TTYUI.DLL=1
+          HOSACO-TTY-REFERENCE.GPD=1
+          TTYUI.HLP=1
+          
+          [PrinterPackageInstallation.amd64]
+          PackageAware=TRUE
+          CoreDriverDependencies={D20EA372-DD35-4950-9ED8-A6335AFE79F0}
+          
+          [Strings]
+          Disk1="Windows Installation Disc"
+          '@
               Set-Content -LiteralPath $inboxMirrorInf -Value $inboxMirrorInfText -Encoding ASCII
 
               $inboxMirrorInf2Cat = Get-ChildItem -LiteralPath '.\\packages' -Filter 'Inf2Cat.exe' -File -Recurse |
