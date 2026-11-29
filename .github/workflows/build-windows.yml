@@ -526,6 +526,7 @@ jobs:
                 }
                 if (-not $passed) { Write-Host $failure -ForegroundColor Red }
               }
+            }
           } finally {
             foreach ($logName in @('Microsoft-Windows-PrintService/Admin','Microsoft-Windows-PrintService/Operational')) {
               try {
