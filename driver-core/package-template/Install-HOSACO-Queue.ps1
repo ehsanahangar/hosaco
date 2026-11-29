@@ -149,12 +149,35 @@ if (-not (Get-PrinterPort -Name $PortName -ErrorAction SilentlyContinue)) {
 }
 Write-Host 'Creating the Windows printer queue...' -ForegroundColor Cyan
 try {
-    Add-Printer -Name $PrinterName -DriverName $DriverName -PortName $PortName -ErrorAction Stop
+    Add-Printer -Name $PrinterName -DriverName $DriverName -PortName $PortName -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop
 } catch {
+    $exception = $_.Exception
+    $errorData = ''
+    try {
+        if ($exception.ErrorData) { $errorData = $exception.ErrorData | Format-List * -Force | Out-String }
+    } catch {}
+    $details = @(
+        "Message: $($exception.Message)"
+        ('HResult: 0x{0:X8}' -f ($exception.HResult -band 0xffffffffL))
+        "StatusCode: $($exception.StatusCode)"
+        "NativeErrorCode: $($exception.NativeErrorCode)"
+        "ErrorSource: $($exception.ErrorSource)"
+        "ErrorType: $($exception.ErrorType)"
+        "MessageId: $($exception.MessageId)"
+        "ErrorData: $errorData"
+        "ErrorRecord: $($_ | Format-List * -Force | Out-String)"
+    ) -join [Environment]::NewLine
     Write-Host 'Printer queue creation failed. Error details:' -ForegroundColor Red
-    Write-Host ($_ | Out-String)
+    Write-Host $details
     Write-Host 'Registered driver details:' -ForegroundColor Yellow
-    Get-PrinterDriver -Name $DriverName | Format-List Name, PrinterEnvironment, MajorVersion, DriverPath, ConfigFile, DataFile
+    Get-PrinterDriver -Name $DriverName | Format-List Name, PrinterEnvironment, MajorVersion, DriverPath, ConfigFile, DataFile, InfPath, IsPackageAware, DependentFiles
+    foreach ($logName in @('Microsoft-Windows-PrintService/Admin','Microsoft-Windows-PrintService/Operational')) {
+        try {
+            Get-WinEvent -LogName $logName -MaxEvents 20 -ErrorAction Stop |
+                Select-Object TimeCreated,Id,LevelDisplayName,ProviderName,Message |
+                Format-List | Out-String | Write-Host
+        } catch {}
+    }
     throw
 }
 
