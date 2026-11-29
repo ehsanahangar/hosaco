@@ -361,9 +361,10 @@ internal sealed class MainForm : Form
             var portName = selected.ToUpperInvariant() + ":";
             var script =
                 "$ErrorActionPreference='Stop'; $driver='" + PsQuote(DriverName) + "'; $printer='" + PsQuote(PrinterName) + "'; $port='" + PsQuote(portName) + "'; " +
-                "$inf=Join-Path $env:windir ('INF\\' + '" + PsQuote(publishedInf) + "'); " +
-                "if (!(Test-Path -LiteralPath $inf)) { throw ('Driver Store INF missing: ' + $inf) }; " +
-                "if (!(Get-PrinterDriver -Name $driver -ErrorAction SilentlyContinue)) { Add-PrinterDriver -Name $driver -InfPath $inf -PrinterEnvironment 'Windows x64' -ErrorAction Stop }; " +
+                "$sourceInf='" + PsQuote(inf) + "'; $publishedInfPath=Join-Path $env:windir ('INF\\' + '" + PsQuote(publishedInf) + "'); " +
+                "if (!(Test-Path -LiteralPath $sourceInf)) { throw ('Original package INF missing: ' + $sourceInf) }; " +
+                "if (!(Test-Path -LiteralPath $publishedInfPath)) { throw ('Published Driver Store INF missing: ' + $publishedInfPath) }; " +
+                "if (!(Get-PrinterDriver -Name $driver -ErrorAction SilentlyContinue)) { Add-PrinterDriver -Name $driver -InfPath $sourceInf -PrinterEnvironment 'Windows x64' -ErrorAction Stop }; " +
                 "if (!(Get-PrinterPort -Name $port -ErrorAction SilentlyContinue)) { Add-PrinterPort -Name $port -ErrorAction Stop }; " +
                 "$queue=Get-Printer -Name $printer -ErrorAction SilentlyContinue; " +
                 "if ($queue) { Set-Printer -Name $printer -PortName $port -ErrorAction Stop } " +
