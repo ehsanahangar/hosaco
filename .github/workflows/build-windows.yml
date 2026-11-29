@@ -1143,6 +1143,52 @@ jobs:
               if ($inboxUnidrvDriverDetails) { Write-Host $inboxUnidrvDriverDetails }
             }
 
+            # Preserve the known-good inbox Unidrv reference package before cleanup.
+            # This allows a byte-for-byte comparison of its INF, GPD and dependent files with HOSACO.
+            try {
+              $inboxReferenceDir = Join-Path $PWD 'artifacts\Inbox-Generic-TextOnly-Reference'
+              New-Item -ItemType Directory -Force -Path $inboxReferenceDir | Out-Null
+              $inboxReferencePaths = @(
+                [string]$inboxUnidrvDriver.InfPath
+                [string]$inboxUnidrvDriver.DataFile
+                [string]$inboxUnidrvDriver.ConfigFile
+                [string]$inboxUnidrvDriver.HelpFile
+                [string]$inboxUnidrvDriver.DriverPath
+              ) + @($inboxUnidrvDriver.DependentFiles)
+              $inboxReferencePaths = @($inboxReferencePaths | Where-Object { $_ } | Sort-Object -Unique)
+
+              $inboxReferenceReport = Join-Path $inboxReferenceDir 'inbox-unidrv-reference.txt'
+              @(
+                '--- Generic / Text Only registered driver object ---'
+                ($inboxUnidrvDriver | Format-List * | Out-String)
+                '--- Version-3 spooler registry entry ---'
+              ) | Set-Content -LiteralPath $inboxReferenceReport -Encoding UTF8
+
+              $inboxRegistryKey = 'HKLM:\SYSTEM\CurrentControlSet\Control\Print\Environments\Windows x64\Drivers\Version-3\Generic / Text Only'
+              if (Test-Path -LiteralPath $inboxRegistryKey) {
+                Get-ItemProperty -LiteralPath $inboxRegistryKey | Format-List * | Out-String |
+                  Add-Content -LiteralPath $inboxReferenceReport
+              }
+
+              $inboxCopied = @()
+              foreach ($referencePath in $inboxReferencePaths) {
+                if (Test-Path -LiteralPath $referencePath -PathType Leaf) {
+                  $destination = Join-Path $inboxReferenceDir ([System.IO.Path]::GetFileName($referencePath))
+                  Copy-Item -LiteralPath $referencePath -Destination $destination -Force
+                  $inboxCopied += $destination
+                } else {
+                  ("MISSING: " + $referencePath) | Add-Content -LiteralPath $inboxReferenceReport
+                }
+              }
+
+              ([Environment]::NewLine + '--- Copied reference-file hashes ---') | Add-Content -LiteralPath $inboxReferenceReport
+              $inboxCopied | ForEach-Object { Get-FileHash -LiteralPath $_ -Algorithm SHA256 } |
+                Format-Table -AutoSize | Out-String | Add-Content -LiteralPath $inboxReferenceReport
+              Get-Content -LiteralPath $inboxReferenceReport | Write-Host
+            } catch {
+              Write-Warning "Could not preserve every inbox Unidrv reference file: $($_.Exception.Message)"
+            }
+
             $pnputilOutput = @(& pnputil.exe /add-driver $inf /install 2>&1)
             $pnputilExit = $LASTEXITCODE
             $pnputilOutput | ForEach-Object { Write-Host $_ }
@@ -1875,6 +1921,7 @@ jobs:
             artifacts\native-package-hashes.txt
             artifacts\driver-package-SHA256.txt
             artifacts\queue-smoke-test.txt
+            artifacts\Inbox-Generic-TextOnly-Reference
             artifacts\Inbox-Generic-Text-Only
           if-no-files-found: error
           retention-days: 30
