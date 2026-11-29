@@ -47,6 +47,19 @@ jobs:
           ctest --test-dir .\build -C Release --output-on-failure
           if ($LASTEXITCODE -ne 0) { throw "CTest failed: $LASTEXITCODE" }
 
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Publish HOSACO Control Center
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dotnet publish .\tools\HOSACO-ControlCenter\HOSACO.ControlCenter.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:DebugSymbols=false -o .\artifacts\HOSACO-ControlCenter
+          if ($LASTEXITCODE -ne 0) { throw "Control Center publish failed: $LASTEXITCODE" }
+          if (-not (Test-Path '.\artifacts\HOSACO-ControlCenter\HOSACO-ControlCenter.exe')) { throw 'Control Center EXE missing.' }
+
       - name: Assemble HC-630 pen-test package
         shell: pwsh
         run: |
@@ -56,6 +69,7 @@ jobs:
           Copy-Item '.\build\Release\HosacoSquareTest.exe' $stage
           Copy-Item '.\build\Release\ProtocolTests.exe' $stage
           Copy-Item '.\build\Release\XpsGeometryTests.exe' $stage
+          Copy-Item '.\artifacts\HOSACO-ControlCenter\HOSACO-ControlCenter.exe' $stage
 
           @'
           [CmdletBinding()]
@@ -135,6 +149,14 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      - name: Upload standalone HOSACO Control Center
+        uses: actions/upload-artifact@v4
+        with:
+          name: HOSACO-ControlCenter-Windows-x64
+          path: artifacts\HOSACO-ControlCenter\HOSACO-ControlCenter.exe
+          if-no-files-found: error
+          retention-days: 30
+
   native-driver-package:
     name: Build and sign XPS printer-driver test package
     needs: build-test-pack
@@ -144,6 +166,12 @@ jobs:
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
+
+      - name: Download Control Center
+        uses: actions/download-artifact@v4
+        with:
+          name: HOSACO-ControlCenter-Windows-x64
+          path: artifacts\control-center
 
       - name: Restore official WDK and Windows SDK NuGet packages
         shell: pwsh
@@ -212,25 +240,34 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $package = '.\driver-core\package-template'
+          $controlCenter = '.\artifacts\control-center\HOSACO-ControlCenter.exe'
+          if (-not (Test-Path -LiteralPath $controlCenter)) { throw 'Control Center EXE missing.' }
+          Copy-Item -LiteralPath $controlCenter -Destination $package -Force
           $report = @"
           HOSACO HC-630 — Windows 11 x64 XPS printer-driver test package
           Commit: $env:GITHUB_SHA
           Target: Windows 11 25H2 x64 (Inf2Cat 10_25H2_X64)
           Toolchain: Visual Studio 2022 + WDK/SDK NuGet 10.0.26100.6584
           Signing: ephemeral self-signed CI test certificate; not WHQL / not commercial publisher trust.
+          Control Center: self-contained GUI for package validation/staging and guarded pen test; queue creation remains disabled pending V4 Add-Printer validation.
           Filter: vector XPS Path content only; Glyphs, raster images, brush resources and resource Path.Data are not supported.
           Physical HC-630 and CorelDRAW/Illustrator/AutoCAD acceptance testing remains required.
           "@
           $report | Set-Content (Join-Path $package 'BUILD-REPORT-FA.txt') -Encoding UTF8
-          Compress-Archive -Path (Join-Path $package '*') -DestinationPath '.\artifacts\HOSACO-HC630-Driver-Win11-x64-Test.zip' -Force
-          Get-FileHash '.\artifacts\HOSACO-HC630-Driver-Win11-x64-Test.zip' -Algorithm SHA256 | Format-List | Out-File '.\artifacts\driver-package-SHA256.txt' -Encoding UTF8
+          $stage = '.\artifacts\HOSACO-HC630-Driver-Win11-x64-Test'
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item -Path (Join-Path $package '*') -Destination $stage -Recurse -Force
+          Get-ChildItem -LiteralPath $stage -File -Recurse | ForEach-Object {
+            $hash = Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256
+            [PSCustomObject]@{ Path = $_.FullName.Substring($stage.Length + 1); SHA256 = $hash.Hash }
+          } | Export-Csv '.\artifacts\driver-package-SHA256.txt' -NoTypeInformation -Encoding UTF8
 
       - name: Upload signed native driver package
         uses: actions/upload-artifact@v4
         with:
           name: HOSACO-HC630-Driver-Win11-x64-Test
           path: |
-            artifacts\HOSACO-HC630-Driver-Win11-x64-Test.zip
+            artifacts\HOSACO-HC630-Driver-Win11-x64-Test
             artifacts\native-build-status.txt
             artifacts\native-package-hashes.txt
             artifacts\driver-package-SHA256.txt
