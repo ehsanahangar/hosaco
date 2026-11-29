@@ -319,7 +319,22 @@ jobs:
           $inf2cat = Get-ChildItem -LiteralPath '.\packages' -Filter 'Inf2Cat.exe' -File -Recurse |
             Sort-Object FullName -Descending | Select-Object -First 1
           $signtool = Get-ChildItem -LiteralPath '.\packages' -Filter 'signtool.exe' -File -Recurse |
-            Where-Object { $_.FullName -match '\\x64\\signtool\.exe        shell: pwsh
+            Where-Object { $_.FullName -like '*\x64\signtool.exe' } |
+            Sort-Object FullName -Descending | Select-Object -First 1
+          if (-not $inf2cat) { throw 'Inf2Cat.exe was not found for the diagnostic package.' }
+          if (-not $signtool) { throw 'x64 signtool.exe was not found for the diagnostic package.' }
+
+          & $inf2cat.FullName "/driver:$diagDir" '/os:10_25H2_X64'
+          if ($LASTEXITCODE -ne 0) { throw "Diagnostic Inf2Cat failed: $LASTEXITCODE" }
+          $diagCat = Join-Path $diagDir 'HOSACO-Minimal.cat'
+          & $signtool.FullName sign /fd SHA256 /sha1 $env:CERT_THUMBPRINT $diagCat
+          if ($LASTEXITCODE -ne 0) { throw "Diagnostic catalog signing failed: $LASTEXITCODE" }
+
+          Get-ChildItem -LiteralPath $diagDir -File | Get-FileHash -Algorithm SHA256 |
+            Format-Table -AutoSize | Out-String | Write-Host
+
+      - name: Validate GPD syntax with WDK GPDCheck when available
+        shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $roots = @(
@@ -597,12 +612,9 @@ jobs:
               }
             }
 
-            # Install a separate minimal V4 package that reuses the GPD but omits
-            # HOSACOFilter.dll and pipelineconfig.xml. This isolates the custom XPS filter.
+            # Re-run the queue creation against a minimal V4 package that has no custom XPS filter files.
             try {
-              if (-not (Test-Path -LiteralPath $diagInf)) {
-                throw "Minimal V4 diagnostic INF is missing: $diagInf"
-              }
+              if (-not (Test-Path -LiteralPath $diagInf)) { throw "Minimal V4 diagnostic INF is missing: $diagInf" }
               $diagPnpOutput = @(& pnputil.exe /add-driver $diagInf 2>&1)
               $diagPnpExit = $LASTEXITCODE
               $diagPnpOutput | ForEach-Object { Write-Host $_ }
@@ -614,14 +626,9 @@ jobs:
                   break
                 }
               }
-              if (-not $diagPublishedInf) {
-                throw 'Minimal V4 package staging did not report a published oemXX.inf.'
-              }
-
+              if (-not $diagPublishedInf) { throw 'Minimal V4 package did not report a published oemXX.inf.' }
               $diagStoreInf = Join-Path (Join-Path $env:windir 'INF') $diagPublishedInf
-              if (-not (Test-Path -LiteralPath $diagStoreInf)) {
-                throw "Minimal V4 Driver Store INF not found: $diagStoreInf"
-              }
+              if (-not (Test-Path -LiteralPath $diagStoreInf)) { throw "Minimal V4 Driver Store INF not found: $diagStoreInf" }
 
               Add-PrinterDriver -Name $diagDriverName -InfPath $diagStoreInf -PrinterEnvironment 'Windows x64' -ErrorAction Stop
               Add-Printer -Name $diagPrinterName -DriverName $diagDriverName -PortName $portName -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop
@@ -672,355 +679,6 @@ jobs:
             'Control queue: ' + $controlStatus
             'V4 control queue: ' + $v4ControlStatus
             'Minimal V4 isolation queue: ' + $diagQueueStatus
-            'HOSACO queue creation method: ' + $queueMethod
-            'Driver details:'
-            $driverDetails
-            'Failure details:'
-            $failure
-          ) -join [Environment]::NewLine
-          $summary | Add-Content -LiteralPath $report -Encoding UTF8
-          "passed=$($passed.ToString().ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-          Get-Content -LiteralPath $report | Write-Host
-
-      - name: Upload signed native driver package
-        uses: actions/upload-artifact@v4
-        with:
-          name: HOSACO-HC630-Driver-Windows-8-to-11-x64-Test
-          path: |
-            artifacts\HOSACO-HC630-Driver-Windows-8-to-11-x64-Test
-            artifacts\native-build-status.txt
-            artifacts\native-package-hashes.txt
-            artifacts\driver-package-SHA256.txt
-            artifacts\queue-smoke-test.txt
-          if-no-files-found: error
-          retention-days: 30
-
-      - name: Fail the workflow if queue creation did not pass
-        if: steps.queue-smoke.outputs.passed != 'true'
-        shell: pwsh
-        run: |
-          throw 'The native V4 queue-creation smoke test failed. Download queue-smoke-test.txt and inspect the PrintService events.'
- } |
-            Sort-Object FullName -Descending | Select-Object -First 1
-          if (-not $inf2cat) { throw 'Inf2Cat.exe was not found for the diagnostic package.' }
-          if (-not $signtool) { throw 'x64 signtool.exe was not found for the diagnostic package.' }
-
-          & $inf2cat.FullName "/driver:$diagDir" '/os:10_25H2_X64'
-          if ($LASTEXITCODE -ne 0) { throw "Diagnostic Inf2Cat failed: $LASTEXITCODE" }
-          $diagCat = Join-Path $diagDir 'HOSACO-Minimal.cat'
-          & $signtool.FullName sign /fd SHA256 /sha1 $env:CERT_THUMBPRINT $diagCat
-          if ($LASTEXITCODE -ne 0) { throw "Diagnostic catalog signing failed: $LASTEXITCODE" }
-
-          Get-ChildItem -LiteralPath $diagDir -File | Get-FileHash -Algorithm SHA256 |
-            Format-Table -AutoSize | Out-String | Write-Host
-
-      - name: Validate GPD syntax with WDK GPDCheck when available
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $roots = @(
-            (Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\tools'),
-            (Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'),
-            (Join-Path $env:ProgramFiles 'Windows Kits\10\tools'),
-            (Join-Path $env:ProgramFiles 'Windows Kits\10\bin'),
-            '.\packages'
-          ) | Where-Object { Test-Path -LiteralPath $_ }
-          $tool = $null
-          foreach ($root in $roots) {
-            $tool = Get-ChildItem -LiteralPath $root -Filter 'gpdcheck.exe' -File -Recurse -ErrorAction SilentlyContinue |
-              Sort-Object FullName -Descending | Select-Object -First 1
-            if ($tool) { break }
-          }
-          if (-not $tool) {
-            Write-Warning 'GPDCheck.exe is not present on this runner; INF and catalog validation still run.'
-            exit 0
-          }
-          Write-Host "GPDCheck: $($tool.FullName)"
-          Push-Location '.\driver-core\package-template'
-          try {
-            & $tool.FullName '-x' '-v4' 'HOSACO-HC630.gpd'
-            $gpdExitCode = $LASTEXITCODE
-            if ($gpdExitCode -ne 0) { throw "GPDCheck semantic validation failed with exit code $gpdExitCode." }
-          } finally {
-            Pop-Location
-          }
-
-      - name: Smoke-test native driver registration and queue creation
-        id: queue-smoke
-        continue-on-error: true
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $package = '.\driver-core\package-template'
-          $inf = Join-Path $package 'HOSACO-HC630.inf'
-          $cer = Join-Path $package 'HOSACO-HC630-TestSigning.cer'
-          $driverName = 'HOSACO HC-630 Plotter'
-          $printerName = 'HOSACO-CI-QUEUE-SMOKE'
-          $controlPrinter = 'HOSACO-CI-CONTROL'
-          $portName = 'HOSACO-CI-NULL:'
-          $publishedInf = $null
-          $createdPort = $false
-          $passed = $false
-          $controlStatus = 'NOT RUN'
-          $failure = ''
-          $driverDetails = ''
-          $queueMethod = 'NOT CREATED'
-          $testStarted = Get-Date
-          $report = Join-Path $PWD 'artifacts\queue-smoke-test.txt'
-          New-Item -ItemType Directory -Force -Path (Split-Path $report -Parent) | Out-Null
-
-          try {
-            if (-not (Test-Path -LiteralPath $inf) -or -not (Test-Path -LiteralPath $cer)) {
-              throw 'The INF or CI test certificate is missing.'
-            }
-            Set-Service -Name Spooler -StartupType Automatic
-            Start-Service -Name Spooler
-            foreach ($logName in @('Microsoft-Windows-PrintService/Admin','Microsoft-Windows-PrintService/Operational')) {
-              try { wevtutil.exe sl $logName /e:true 2>$null | Out-Null } catch {}
-            }
-
-            Import-Certificate -FilePath $cer -CertStoreLocation 'Cert:\LocalMachine\Root' | Out-Null
-            Import-Certificate -FilePath $cer -CertStoreLocation 'Cert:\LocalMachine\TrustedPublisher' | Out-Null
-
-            # Control A: inbox class driver on the same inert local port.
-            if (Get-PrinterDriver -Name 'Microsoft Print To PDF' -ErrorAction SilentlyContinue) {
-              try {
-                if (-not (Get-PrinterPort -Name $portName -ErrorAction SilentlyContinue)) {
-                  Add-PrinterPort -Name $portName -ErrorAction Stop
-                  $createdPort = $true
-                }
-                Add-Printer -Name $controlPrinter -DriverName 'Microsoft Print To PDF' -PortName $portName -ErrorAction Stop
-                $controlStatus = 'PASS: Microsoft Print To PDF queue created on the same port.'
-              } catch {
-                $controlStatus = 'FAIL: ' + $_.Exception.ToString()
-              } finally {
-                try { Remove-Printer -Name $controlPrinter -ErrorAction SilentlyContinue } catch {}
-              }
-            } else {
-              $controlStatus = 'SKIPPED: Microsoft Print To PDF driver is not installed on this runner.'
-            }
-
-            # Control B: test an inbox V4 print driver using the exact same queue path.
-            $v4ControlStatus = 'SKIPPED: no inbox V4 print driver was found.'
-            $v4Candidates = @(Get-PrinterDriver -ErrorAction SilentlyContinue |
-              Where-Object { $_.MajorVersion -eq 4 -and $_.Name -notlike '*HOSACO*' } |
-              Sort-Object @{Expression={ if ($_.Name -match 'XPS Document Writer.*v4') { 0 } elseif ($_.Name -match 'IPP Class Driver') { 1 } else { 2 } }},Name)
-            foreach ($v4Driver in $v4Candidates) {
-              try {
-                $candidateQueue = 'HOSACO-CI-V4-CONTROL'
-                Add-Printer -Name $candidateQueue -DriverName $v4Driver.Name -PortName $portName -ErrorAction Stop
-                $v4Queue = Get-Printer -Name $candidateQueue -ErrorAction Stop
-                $v4ControlStatus = "PASS: V4 control queue created with '$($v4Driver.Name)' (MajorVersion=$($v4Driver.MajorVersion))."
-                Remove-Printer -Name $candidateQueue -ErrorAction SilentlyContinue
-                break
-              } catch {
-                $v4ControlStatus = "FAIL with '$($v4Driver.Name)': $($_.Exception.ToString())"
-                try { Remove-Printer -Name 'HOSACO-CI-V4-CONTROL' -ErrorAction SilentlyContinue } catch {}
-              }
-            }
-
-            $pnputilOutput = @(& pnputil.exe /add-driver $inf /install 2>&1)
-            $pnputilExit = $LASTEXITCODE
-            $pnputilOutput | ForEach-Object { Write-Host $_ }
-            if ($pnputilExit -ne 0) { throw "pnputil /add-driver failed with exit code $pnputilExit." }
-
-            foreach ($line in $pnputilOutput) {
-              if ([string]$line -match 'Published Name:\s*(oem\d+\.inf)') {
-                $publishedInf = $Matches[1]
-                break
-              }
-            }
-            if (-not $publishedInf) { throw 'pnputil did not report the published oemXX.inf name.' }
-
-            $driverStoreInf = Join-Path (Join-Path $env:windir 'INF') $publishedInf
-            if (-not (Test-Path -LiteralPath $driverStoreInf)) {
-              throw "Published INF was not found in Driver Store: $driverStoreInf"
-            }
-
-            Add-PrinterDriver -Name $driverName -InfPath $driverStoreInf -PrinterEnvironment 'Windows x64' -ErrorAction Stop
-            $driver = Get-PrinterDriver -Name $driverName -ErrorAction Stop
-            $driverDetails = $driver | Format-List Name,PrinterEnvironment,MajorVersion,DriverPath,ConfigFile,DataFile,InfPath,IsPackageAware,DependentFiles | Out-String
-
-            if (-not (Get-PrinterPort -Name $portName -ErrorAction SilentlyContinue)) {
-              Add-PrinterPort -Name $portName -ErrorAction Stop
-              $createdPort = $true
-            }
-
-            try {
-              Add-Printer -Name $printerName -DriverName $driverName -PortName $portName -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop
-              $queue = Get-Printer -Name $printerName -ErrorAction Stop
-              if ($queue.DriverName -ne $driverName -or $queue.PortName -ne $portName) {
-                throw "Add-Printer queue verification mismatch: driver='$($queue.DriverName)', port='$($queue.PortName)'."
-              }
-              $queueMethod = 'Add-Printer'
-              $passed = $true
-            } catch {
-              $cimException = $_.Exception
-              $errorData = ''
-              try {
-                if ($cimException.ErrorData) { $errorData = $cimException.ErrorData | Format-List * -Force | Out-String }
-              } catch {}
-              $errorRecord = $_ | Format-List * -Force | Out-String
-              $addPrinterFailure = @(
-                "Message: $($cimException.Message)"
-                ('HResult: 0x{0:X8}' -f ($cimException.HResult -band 0xffffffffL))
-                "StatusCode: $($cimException.StatusCode)"
-                "NativeErrorCode: $($cimException.NativeErrorCode)"
-                "ErrorSource: $($cimException.ErrorSource)"
-                "ErrorType: $($cimException.ErrorType)"
-                "MessageId: $($cimException.MessageId)"
-                "ErrorData: $errorData"
-                "ErrorRecord: $errorRecord"
-              ) -join [Environment]::NewLine
-              Write-Host ("Add-Printer failed: " + $addPrinterFailure) -ForegroundColor Yellow
-              # Try the Windows PrintUI installation path as an independent fallback.
-              # This does not send a job or any movement data to the plotter.
-              try {
-                $printUiArgs = @(
-                  'printui.dll,PrintUIEntry',
-                  '/if',
-                  '/b', $printerName,
-                  '/f', $inf,
-                  '/m', $driverName,
-                  '/r', $portName,
-                  '/u',
-                  '/q'
-                )
-                & rundll32.exe @printUiArgs
-                $printUiExit = $LASTEXITCODE
-                Start-Sleep -Seconds 2
-                $queue = Get-Printer -Name $printerName -ErrorAction SilentlyContinue
-                if ($queue) {
-                  Write-Host 'PrintUIEntry returned this queue:' -ForegroundColor Cyan
-                  $queue | Format-List Name,DriverName,PortName,PrintProcessor,Datatype,Shared,Published | Out-String | Write-Host
-                } else {
-                  Write-Host 'PrintUIEntry did not return the requested queue name.' -ForegroundColor Yellow
-                  Get-Printer -ErrorAction SilentlyContinue |
-                    Where-Object { $_.Name -like '*HOSACO-CI*' } |
-                    Format-List Name,DriverName,PortName | Out-String | Write-Host
-                }
-                if ($queue -and $queue.DriverName -eq $driverName -and $queue.PortName -eq $portName) {
-                  $queueMethod = 'PrintUIEntry fallback'
-                  $passed = $true
-                } else {
-                  throw "PrintUIEntry did not create the expected queue (rundll32 exit code: $printUiExit)."
-                }
-              } catch {
-                $printUiFailure = $_.Exception.ToString()
-                Write-Host ("PrintUIEntry failed: " + $printUiFailure) -ForegroundColor Yellow
-
-                # Call native Win32 AddPrinterW to capture GetLastError without CIM translation.
-                try {
-                  if (-not ('HosacoNativePrinter' -as [type])) {
-                  $nativeSource = @(
-                    'using System;'
-                    'using System.Runtime.InteropServices;'
-                    '[StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]'
-                    'public struct HosacoPrinterInfo2 {'
-                    '  [MarshalAs(UnmanagedType.LPWStr)] public string pServerName;'
-                    '  [MarshalAs(UnmanagedType.LPWStr)] public string pPrinterName;'
-                    '  [MarshalAs(UnmanagedType.LPWStr)] public string pShareName;'
-                    '  [MarshalAs(UnmanagedType.LPWStr)] public string pPortName;'
-                    '  [MarshalAs(UnmanagedType.LPWStr)] public string pDriverName;'
-                    '  [MarshalAs(UnmanagedType.LPWStr)] public string pComment;'
-                    '  [MarshalAs(UnmanagedType.LPWStr)] public string pLocation;'
-                    '  public IntPtr pDevMode;'
-                    '  [MarshalAs(UnmanagedType.LPWStr)] public string pSepFile;'
-                    '  [MarshalAs(UnmanagedType.LPWStr)] public string pPrintProcessor;'
-                    '  [MarshalAs(UnmanagedType.LPWStr)] public string pDatatype;'
-                    '  [MarshalAs(UnmanagedType.LPWStr)] public string pParameters;'
-                    '  public IntPtr pSecurityDescriptor;'
-                    '  public uint Attributes; public uint Priority; public uint DefaultPriority;'
-                    '  public uint StartTime; public uint UntilTime; public uint Status;'
-                    '  public uint cJobs; public uint AveragePPM;'
-                    '}'
-                    'public static class HosacoNativePrinter {'
-                    '  [DllImport("winspool.drv", EntryPoint = "AddPrinterW", CharSet = CharSet.Unicode, SetLastError = true)]'
-                    '  public static extern IntPtr AddPrinter(string serverName, uint level, ref HosacoPrinterInfo2 info);'
-                    '  [DllImport("winspool.drv", EntryPoint = "ClosePrinter", SetLastError = true)]'
-                    '  [return: MarshalAs(UnmanagedType.Bool)] public static extern bool ClosePrinter(IntPtr printer);'
-                    '}'
-                  )
-                  Add-Type -TypeDefinition ($nativeSource -join [Environment]::NewLine)
-                }
-
-                  $nativeInfo = New-Object HosacoPrinterInfo2
-                  $nativeInfo.pPrinterName = $printerName
-                  $nativeInfo.pPortName = $portName
-                  $nativeInfo.pDriverName = $driverName
-                  $nativeInfo.pPrintProcessor = 'WinPrint'
-                  $nativeInfo.pDatatype = 'RAW'
-                  $nativeInfo.Attributes = 0x40
-                  $nativeHandle = [HosacoNativePrinter]::AddPrinter($null, 2, [ref]$nativeInfo)
-                  if ($nativeHandle -ne [IntPtr]::Zero) {
-                    [HosacoNativePrinter]::ClosePrinter($nativeHandle) | Out-Null
-                    Start-Sleep -Milliseconds 500
-                    $nativeQueue = Get-Printer -Name $printerName -ErrorAction SilentlyContinue
-                    if ($nativeQueue -and $nativeQueue.DriverName -eq $driverName -and $nativeQueue.PortName -eq $portName) {
-                      $queueMethod = 'Win32 AddPrinterW'
-                      $passed = $true
-                    } else {
-                      $failure = 'AddPrinterW returned a handle but Get-Printer could not verify the queue.'
-                    }
-                  } else {
-                    $nativeError = [Runtime.InteropServices.Marshal]::GetLastWin32Error()
-                    $nativeMessage = (New-Object ComponentModel.Win32Exception($nativeError)).Message
-                    $failure = @(
-                      'Add-Printer attempt:'
-                      $addPrinterFailure
-                      'PrintUIEntry fallback:'
-                      $printUiFailure
-                      "Native AddPrinterW GetLastError: $nativeError ($nativeMessage)"
-                    ) -join [Environment]::NewLine
-                  }
-                } catch {
-                  $nativeFailure = $_.Exception.ToString()
-                  $failure = @(
-                    'Add-Printer attempt:'
-                    $addPrinterFailure
-                    'PrintUIEntry fallback:'
-                    $printUiFailure
-                    'Native AddPrinterW attempt:'
-                    $nativeFailure
-                  ) -join [Environment]::NewLine
-                }
-                if (-not $passed) { Write-Host $failure -ForegroundColor Red }
-              }
-            }
-          } finally {
-            foreach ($logName in @('Microsoft-Windows-PrintService/Admin','Microsoft-Windows-PrintService/Operational')) {
-              try {
-                $events = Get-WinEvent -FilterHashtable @{LogName=$logName; StartTime=$testStarted} -ErrorAction Stop
-                ([Environment]::NewLine + '--- ' + $logName + ' ---') | Add-Content -LiteralPath $report
-                $events | Select-Object TimeCreated,Id,LevelDisplayName,ProviderName,Message |
-                  Format-List | Out-String | Add-Content -LiteralPath $report
-              } catch {
-                ([Environment]::NewLine + '--- ' + $logName + ' (no events or unavailable) ---') | Add-Content -LiteralPath $report
-              }
-            }
-            foreach ($logName in @('System','Application')) {
-              try {
-                $events = Get-WinEvent -FilterHashtable @{LogName=$logName; StartTime=$testStarted; Level=2} -ErrorAction Stop
-                ([Environment]::NewLine + '--- ' + $logName + ' Errors ---') | Add-Content -LiteralPath $report
-                $events | Select-Object TimeCreated,Id,LevelDisplayName,ProviderName,Message |
-                  Format-List | Out-String | Add-Content -LiteralPath $report
-              } catch {}
-            }
-            try { Remove-Printer -Name $printerName -ErrorAction SilentlyContinue } catch {}
-            try { Remove-Printer -Name $controlPrinter -ErrorAction SilentlyContinue } catch {}
-            try { Remove-PrinterDriver -Name $driverName -PrinterEnvironment 'Windows x64' -ErrorAction SilentlyContinue } catch {}
-            if ($createdPort) {
-              try { Remove-PrinterPort -Name $portName -ErrorAction SilentlyContinue } catch {}
-            }
-            if ($publishedInf) {
-              try { pnputil.exe /delete-driver $publishedInf /uninstall | Out-Null } catch {}
-            }
-          }
-
-          $summary = @(
-            'HOSACO queue smoke test: ' + $(if ($passed) { 'PASS' } else { 'FAIL' })
-            'Control queue: ' + $controlStatus
-            'V4 control queue: ' + $v4ControlStatus
             'HOSACO queue creation method: ' + $queueMethod
             'Driver details:'
             $driverDetails
