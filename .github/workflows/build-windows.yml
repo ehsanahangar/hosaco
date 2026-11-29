@@ -359,6 +359,11 @@ jobs:
           $inf = Join-Path $package 'HOSACO-HC630.inf'
           $cer = Join-Path $package 'HOSACO-HC630-TestSigning.cer'
           $driverName = 'HOSACO HC-630 Plotter'
+          $diagDriverName = 'HOSACO HC-630 Minimal V4 Diagnostic'
+          $diagPrinterName = 'HOSACO-CI-MINIMAL-V4'
+          $diagInf = Join-Path (Join-Path $PWD 'artifacts\HOSACO-Minimal-V4-Isolation') 'HOSACO-Minimal.inf'
+          $diagPublishedInf = $null
+          $diagQueueStatus = 'NOT RUN'
           $printerName = 'HOSACO-CI-QUEUE-SMOKE'
           $controlPrinter = 'HOSACO-CI-CONTROL'
           $portName = 'HOSACO-CI-NULL:'
@@ -591,6 +596,44 @@ jobs:
                 if (-not $passed) { Write-Host $failure -ForegroundColor Red }
               }
             }
+
+            # Install a separate minimal V4 package that reuses the GPD but omits
+            # HOSACOFilter.dll and pipelineconfig.xml. This isolates the custom XPS filter.
+            try {
+              if (-not (Test-Path -LiteralPath $diagInf)) {
+                throw "Minimal V4 diagnostic INF is missing: $diagInf"
+              }
+              $diagPnpOutput = @(& pnputil.exe /add-driver $diagInf 2>&1)
+              $diagPnpExit = $LASTEXITCODE
+              $diagPnpOutput | ForEach-Object { Write-Host $_ }
+              if ($diagPnpExit -ne 0) { throw "Minimal V4 package staging failed: $diagPnpExit" }
+
+              foreach ($line in $diagPnpOutput) {
+                if ([string]$line -match 'Published Name:\s*(oem\d+\.inf)') {
+                  $diagPublishedInf = $Matches[1]
+                  break
+                }
+              }
+              if (-not $diagPublishedInf) {
+                throw 'Minimal V4 package staging did not report a published oemXX.inf.'
+              }
+
+              $diagStoreInf = Join-Path (Join-Path $env:windir 'INF') $diagPublishedInf
+              if (-not (Test-Path -LiteralPath $diagStoreInf)) {
+                throw "Minimal V4 Driver Store INF not found: $diagStoreInf"
+              }
+
+              Add-PrinterDriver -Name $diagDriverName -InfPath $diagStoreInf -PrinterEnvironment 'Windows x64' -ErrorAction Stop
+              Add-Printer -Name $diagPrinterName -DriverName $diagDriverName -PortName $portName -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop
+              $diagQueue = Get-Printer -Name $diagPrinterName -ErrorAction Stop
+              if ($diagQueue.DriverName -ne $diagDriverName -or $diagQueue.PortName -ne $portName) {
+                throw "Minimal V4 queue verification mismatch: driver='$($diagQueue.DriverName)', port='$($diagQueue.PortName)'."
+              }
+              $diagQueueStatus = 'PASS: minimal V4 GPD/manifest queue created without custom XPS filter files.'
+            } catch {
+              $diagQueueStatus = 'FAIL: ' + $_.Exception.ToString()
+              Write-Host $diagQueueStatus -ForegroundColor Yellow
+            }
           } finally {
             foreach ($logName in @('Microsoft-Windows-PrintService/Admin','Microsoft-Windows-PrintService/Operational')) {
               try {
@@ -610,6 +653,9 @@ jobs:
                   Format-List | Out-String | Add-Content -LiteralPath $report
               } catch {}
             }
+            try { Remove-Printer -Name $diagPrinterName -ErrorAction SilentlyContinue } catch {}
+            try { Remove-PrinterDriver -Name $diagDriverName -PrinterEnvironment 'Windows x64' -ErrorAction SilentlyContinue } catch {}
+            if ($diagPublishedInf) { try { pnputil.exe /delete-driver $diagPublishedInf /uninstall | Out-Null } catch {} }
             try { Remove-Printer -Name $printerName -ErrorAction SilentlyContinue } catch {}
             try { Remove-Printer -Name $controlPrinter -ErrorAction SilentlyContinue } catch {}
             try { Remove-PrinterDriver -Name $driverName -PrinterEnvironment 'Windows x64' -ErrorAction SilentlyContinue } catch {}
@@ -625,6 +671,7 @@ jobs:
             'HOSACO queue smoke test: ' + $(if ($passed) { 'PASS' } else { 'FAIL' })
             'Control queue: ' + $controlStatus
             'V4 control queue: ' + $v4ControlStatus
+            'Minimal V4 isolation queue: ' + $diagQueueStatus
             'HOSACO queue creation method: ' + $queueMethod
             'Driver details:'
             $driverDetails
