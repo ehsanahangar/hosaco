@@ -17,7 +17,7 @@ enamldef HOSACOHC630Manifest(PluginManifest):
 
         DeviceProtocol:
             id = 'hosaco-hc630'
-            name = 'HOSACO HC-630 (40 units/mm)'
+            name = 'HOSACO HC-630 native protocol (40 units/mm)'
             factory = hosaco_protocol_factory
 
     Extension:
@@ -25,7 +25,9 @@ enamldef HOSACOHC630Manifest(PluginManifest):
         point = 'inkcut.device.driver'
 
         DeviceDriver:
-            id = 'hosaco.hc630'
+            # Inkcut's Add-device dialog displays driver.id. Keep this
+            # human-readable so users can distinguish it from Generic Driver.
+            id = 'HOSACO HC-630'
             manufacturer = 'HOSACO'
             model = 'HC-630'
             width = '630mm'
@@ -37,7 +39,7 @@ enamldef HOSACOHC630Manifest(PluginManifest):
                 'scale': [1.0, 1.0],
                 'connection': {
                     'qtserial': {
-                        'port': 'COM7',
+                        'port': 'COM8',
                         'baudrate': 9600,
                         'bytesize': 8,
                         'parity': 0,
