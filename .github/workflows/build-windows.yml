@@ -452,50 +452,45 @@ jobs:
                 # Call native Win32 AddPrinterW to capture GetLastError without CIM translation.
                 try {
                   if (-not ('HosacoNativePrinter' -as [type])) {
-                    Add-Type -TypeDefinition @'
-using System;
-using System.Runtime.InteropServices;
-public static class HosacoNativePrinter {
-    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-    public struct PRINTER_INFO_2 {
-        public string pServerName;
-        public string pPrinterName;
-        public string pShareName;
-        public string pPortName;
-        public string pDriverName;
-        public string pComment;
-        public string pLocation;
-        public IntPtr pDevMode;
-        public string pSepFile;
-        public string pPrintProcessor;
-        public string pDatatype;
-        public string pParameters;
-        public IntPtr pSecurityDescriptor;
-        public uint Attributes;
-        public uint Priority;
-        public uint DefaultPriority;
-        public uint StartTime;
-        public uint UntilTime;
-        public uint Status;
-        public uint cJobs;
-        public uint AveragePPM;
-    }
-    [DllImport("winspool.drv", EntryPoint = "AddPrinterW", CharSet = CharSet.Unicode, SetLastError = true)]
-    public static extern IntPtr AddPrinter(string serverName, uint level, ref PRINTER_INFO_2 info);
-    [DllImport("winspool.drv", EntryPoint = "ClosePrinter", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    public static extern bool ClosePrinter(IntPtr printer);
-}
-'@
-                  }
+                  $nativeSource = @(
+                    'using System;'
+                    'using System.Runtime.InteropServices;'
+                    '[StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]'
+                    'public struct HosacoPrinterInfo2 {'
+                    '  [MarshalAs(UnmanagedType.LPWStr)] public string pServerName;'
+                    '  [MarshalAs(UnmanagedType.LPWStr)] public string pPrinterName;'
+                    '  [MarshalAs(UnmanagedType.LPWStr)] public string pShareName;'
+                    '  [MarshalAs(UnmanagedType.LPWStr)] public string pPortName;'
+                    '  [MarshalAs(UnmanagedType.LPWStr)] public string pDriverName;'
+                    '  [MarshalAs(UnmanagedType.LPWStr)] public string pComment;'
+                    '  [MarshalAs(UnmanagedType.LPWStr)] public string pLocation;'
+                    '  public IntPtr pDevMode;'
+                    '  [MarshalAs(UnmanagedType.LPWStr)] public string pSepFile;'
+                    '  [MarshalAs(UnmanagedType.LPWStr)] public string pPrintProcessor;'
+                    '  [MarshalAs(UnmanagedType.LPWStr)] public string pDatatype;'
+                    '  [MarshalAs(UnmanagedType.LPWStr)] public string pParameters;'
+                    '  public IntPtr pSecurityDescriptor;'
+                    '  public uint Attributes; public uint Priority; public uint DefaultPriority;'
+                    '  public uint StartTime; public uint UntilTime; public uint Status;'
+                    '  public uint cJobs; public uint AveragePPM;'
+                    '}'
+                    'public static class HosacoNativePrinter {'
+                    '  [DllImport("winspool.drv", EntryPoint = "AddPrinterW", CharSet = CharSet.Unicode, SetLastError = true)]'
+                    '  public static extern IntPtr AddPrinter(string serverName, uint level, ref HosacoPrinterInfo2 info);'
+                    '  [DllImport("winspool.drv", EntryPoint = "ClosePrinter", SetLastError = true)]'
+                    '  [return: MarshalAs(UnmanagedType.Bool)] public static extern bool ClosePrinter(IntPtr printer);'
+                    '}'
+                  )
+                  Add-Type -TypeDefinition ($nativeSource -join [Environment]::NewLine)
+                }
 
-                  $nativeInfo = New-Object HosacoNativePrinter+PRINTER_INFO_2
+                  $nativeInfo = New-Object HosacoPrinterInfo2
                   $nativeInfo.pPrinterName = $printerName
                   $nativeInfo.pPortName = $portName
                   $nativeInfo.pDriverName = $driverName
                   $nativeInfo.pPrintProcessor = 'WinPrint'
                   $nativeInfo.pDatatype = 'RAW'
-                  $nativeInfo.Attributes = 0
+                  $nativeInfo.Attributes = 0x40
                   $nativeHandle = [HosacoNativePrinter]::AddPrinter($null, 2, [ref]$nativeInfo)
                   if ($nativeHandle -ne [IntPtr]::Zero) {
                     [HosacoNativePrinter]::ClosePrinter($nativeHandle) | Out-Null
