@@ -77,15 +77,36 @@ foreach ($storePath in @('Cert:\LocalMachine\Root', 'Cert:\LocalMachine\TrustedP
 Write-Host 'Public test certificate is present in the local Windows trust stores.' -ForegroundColor Green
 
 Write-Host 'Staging the driver package...' -ForegroundColor Cyan
-& pnputil.exe /add-driver $inf /install
-if ($LASTEXITCODE -ne 0) { throw "pnputil failed with exit code $LASTEXITCODE." }
+$pnputilOutput = @(& pnputil.exe /add-driver $inf /install 2>&1)
+$pnputilExitCode = $LASTEXITCODE
+$pnputilOutput | ForEach-Object { Write-Host $_ }
+if ($pnputilExitCode -ne 0) { throw "pnputil failed with exit code $pnputilExitCode." }
+
+# Add-PrinterDriver requires the INF path inside the Driver Store, not the
+# original extracted package directory. Capture the published oemXX.inf name
+# reported by pnputil and pass its Windows\INF path to the spooler.
+$publishedInf = $null
+foreach ($line in $pnputilOutput) {
+    if ([string]$line -match 'Published Name:\s*(oem\d+\.inf)') {
+        $publishedInf = $Matches[1]
+        break
+    }
+}
+if (-not $publishedInf) {
+    throw 'pnputil succeeded but did not report a Published Name (oemXX.inf). Cannot register the printer driver safely.'
+}
+$driverStoreInf = Join-Path (Join-Path $env:windir 'INF') $publishedInf
+if (-not (Test-Path -LiteralPath $driverStoreInf)) {
+    throw "The published driver INF was not found in the Driver Store: $driverStoreInf"
+}
+Write-Host "Published driver INF: $driverStoreInf" -ForegroundColor Green
 
 $existingDriver = Get-PrinterDriver -Name $DriverName -ErrorAction SilentlyContinue
 if ($existingDriver) {
     Write-Host 'Replacing the previous spooler registration for this test driver...' -ForegroundColor Cyan
     Remove-PrinterDriver -Name $DriverName -PrinterEnvironment 'Windows x64' -ErrorAction Stop
 }
-Add-PrinterDriver -Name $DriverName -InfPath $inf -PrinterEnvironment 'Windows x64' -ErrorAction Stop
+Add-PrinterDriver -Name $DriverName -InfPath $driverStoreInf -PrinterEnvironment 'Windows x64' -ErrorAction Stop
 
 $registeredDriver = Get-PrinterDriver -Name $DriverName -ErrorAction Stop
 if ([System.IO.Path]::GetFileName($registeredDriver.DataFile) -ne 'HOSACO-HC630.gpd') {
