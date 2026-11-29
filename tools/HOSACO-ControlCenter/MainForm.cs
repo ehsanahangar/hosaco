@@ -447,7 +447,7 @@ internal sealed class MainForm : Form
             var start = new ProcessStartInfo("rundll32.exe")
             {
                 UseShellExecute = true,
-                Arguments = "printui.dll,PrintUIEntry /e /n \\"" + PrinterName + "\\""
+                Arguments = "printui.dll,PrintUIEntry /e /n \"" + PrinterName + "\""
             };
             Process.Start(start);
         }
