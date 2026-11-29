@@ -16,10 +16,10 @@ PnpLockdown=1
 [AshkGhalam.NTamd64]
 "HOSACO HC-630 Plotter"=HOSACO_HC630,{E982F2F0-68C7-4E2F-90A2-F1B1FDF0A630}
 
-[DriverInstall]
-CopyFiles=DriverFiles
+[HOSACO_HC630]
+CopyFiles=HOSACO_HC630_FILES
 
-[DriverFiles]
+[HOSACO_HC630_FILES]
 HOSACO-HC630.gpd
 HOSACO-HC630-pipelineconfig.xml
 HOSACO-HC630-manifest.ini
