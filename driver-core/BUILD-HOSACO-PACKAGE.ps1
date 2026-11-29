@@ -57,6 +57,9 @@ function Find-WindowsKitTool {
     )) {
         if ($candidate -and (Test-Path -LiteralPath $candidate)) { $roots.Add($candidate) }
     }
+    # CI restores official WDK/SDK NuGet packages into the repository-level packages folder.
+    $repoPackages = Join-Path (Split-Path $PSScriptRoot -Parent) 'packages'
+    if (Test-Path -LiteralPath $repoPackages) { $roots.Add($repoPackages) }
 
     $fromPath = Get-Command $Name -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($fromPath) {

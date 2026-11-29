@@ -134,3 +134,105 @@ jobs:
           path: artifacts\*
           if-no-files-found: error
           retention-days: 30
+
+  native-driver-package:
+    name: Build and sign XPS printer-driver test package
+    needs: build-test-pack
+    runs-on: windows-2025
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Restore official WDK and Windows SDK NuGet packages
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $nuget = Get-Command nuget.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($nuget) {
+            $nugetPath = if ($nuget.Source) { $nuget.Source } else { $nuget.Path }
+          } else {
+            $nugetPath = Join-Path $env:RUNNER_TEMP 'nuget.exe'
+            Invoke-WebRequest -Uri 'https://dist.nuget.org/win-x86-commandline/latest/nuget.exe' -OutFile $nugetPath
+          }
+          & $nugetPath restore .\packages.config -PackagesDirectory .\packages -NonInteractive -Verbosity normal
+          if ($LASTEXITCODE -ne 0) { throw "WDK/SDK NuGet restore failed: $LASTEXITCODE" }
+
+          $wdkProps = '.\packages\Microsoft.Windows.WDK.x64.10.0.26100.6584\build\native\Microsoft.Windows.WDK.x64.props'
+          $sdkProps = '.\packages\Microsoft.Windows.SDK.CPP.x64.10.0.26100.6584\build\native\Microsoft.Windows.SDK.cpp.x64.props'
+          foreach ($file in @($wdkProps,$sdkProps)) {
+            if (-not (Test-Path -LiteralPath $file)) { throw "Required WDK/SDK props file missing after restore: $file" }
+          }
+          New-Item -ItemType Directory -Force -Path .\artifacts | Out-Null
+          'WDK / SDK 10.0.26100.6584 restored from nuget.org.' | Set-Content .\artifacts\native-build-status.txt -Encoding UTF8
+
+      - name: Locate Visual Studio
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          if (-not (Test-Path -LiteralPath $vswhere)) { throw 'vswhere.exe not found on hosted runner.' }
+          $vs = & $vswhere -latest -products '*' -requires Microsoft.Component.MSBuild -property installationPath
+          if (-not $vs) { throw 'Visual Studio with MSBuild was not found.' }
+          $msbuild = Join-Path $vs.Trim() 'MSBuild\Current\Bin\MSBuild.exe'
+          if (-not (Test-Path -LiteralPath $msbuild)) { throw "MSBuild not found: $msbuild" }
+          Write-Host "Visual Studio: $vs"
+          & $msbuild -version -nologo
+
+      - name: Create ephemeral local test-signing certificate
+        id: testcert
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=HOSACO HC-630 CI Test Signing' -CertStoreLocation 'Cert:\CurrentUser\My' -HashAlgorithm SHA256 -NotAfter (Get-Date).AddYears(1)
+          if (-not $cert -or -not $cert.Thumbprint) { throw 'Could not create a code-signing test certificate.' }
+          $publicCert = Join-Path $PWD 'driver-core\package-template\HOSACO-HC630-TestSigning.cer'
+          Export-Certificate -Cert $cert -FilePath $publicCert -Force | Out-Null
+          "thumbprint=$($cert.Thumbprint)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "Created ephemeral self-signed test certificate: $($cert.Thumbprint)"
+
+      - name: Build XPS filter, create CAT and sign package
+        shell: pwsh
+        env:
+          CERT_THUMBPRINT: ${{ steps.testcert.outputs.thumbprint }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & .\driver-core\BUILD-HOSACO-PACKAGE.ps1 -Configuration Release -Inf2CatOs 10_25H2_X64 -SignThumbprint $env:CERT_THUMBPRINT
+          if ($LASTEXITCODE -ne 0) { throw "Native driver package build failed: $LASTEXITCODE" }
+          $dll = '.\driver-core\package-template\amd64\HOSACOFilter.dll'
+          $cat = '.\driver-core\package-template\HOSACO-HC630.cat'
+          foreach ($file in @($dll,$cat,'.\driver-core\package-template\HOSACO-HC630-TestSigning.cer')) {
+            if (-not (Test-Path -LiteralPath $file)) { throw "Native package output missing: $file" }
+          }
+          Get-FileHash $dll,$cat -Algorithm SHA256 | Format-Table -AutoSize | Out-String | Set-Content .\artifacts\native-package-hashes.txt -Encoding UTF8
+
+      - name: Assemble signed x64 driver test package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $package = '.\driver-core\package-template'
+          $report = @"
+          HOSACO HC-630 — Windows 11 x64 XPS printer-driver test package
+          Commit: $env:GITHUB_SHA
+          Target: Windows 11 25H2 x64 (Inf2Cat 10_25H2_X64)
+          Toolchain: Visual Studio 2022 + WDK/SDK NuGet 10.0.26100.6584
+          Signing: ephemeral self-signed CI test certificate; not WHQL / not commercial publisher trust.
+          Filter: vector XPS Path content only; Glyphs, raster images, brush resources and resource Path.Data are not supported.
+          Physical HC-630 and CorelDRAW/Illustrator/AutoCAD acceptance testing remains required.
+          "@
+          $report | Set-Content (Join-Path $package 'BUILD-REPORT-FA.txt') -Encoding UTF8
+          Compress-Archive -Path (Join-Path $package '*') -DestinationPath '.\artifacts\HOSACO-HC630-Driver-Win11-x64-Test.zip' -Force
+          Get-FileHash '.\artifacts\HOSACO-HC630-Driver-Win11-x64-Test.zip' -Algorithm SHA256 | Format-List | Out-File '.\artifacts\driver-package-SHA256.txt' -Encoding UTF8
+
+      - name: Upload signed native driver package
+        uses: actions/upload-artifact@v4
+        with:
+          name: HOSACO-HC630-Driver-Win11-x64-Test
+          path: |
+            artifacts\HOSACO-HC630-Driver-Win11-x64-Test.zip
+            artifacts\native-build-status.txt
+            artifacts\native-package-hashes.txt
+            artifacts\driver-package-SHA256.txt
+          if-no-files-found: error
+          retention-days: 30
