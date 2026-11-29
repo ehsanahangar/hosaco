@@ -2,7 +2,7 @@ from setuptools import find_packages, setup
 
 setup(
     name="hosaco-inkcut-plugin",
-    version="0.1.0",
+    version="0.1.1",
     description="Inkcut device profile and verified motion adapter for HOSACO HC-630",
     packages=find_packages(),
     package_data={"hosaco_inkcut": ["manifest.enaml"]},
