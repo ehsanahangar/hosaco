@@ -1474,6 +1474,17 @@ jobs:
               }
               $gpdCompareGpd = $gpdCompareGpd.Replace($originalGpdFileName, '*GPDFileName: "HOSACO-TTY-HC630-GPD.gpd"')
               $gpdCompareGpd = $gpdCompareGpd.Replace($originalModelName, '*ModelName: "HOSACO HC-630 GPD in inbox XPSGPD package diagnostic"')
+
+              # Diagnostic normalization: keep only the documented relative-to-largest
+              # CUSTOMSIZE method (CustPrintable*/CustCursorOrigin*), not the fixed-origin
+              # explicit-size attributes at the same time.
+              $fixedSizePattern = '(?m)^[ \t]*\*(?:MinLeftMargin|TopMargin|BottomMargin|CenterPrintable\?|CursorOrigin):[^\r\n]*\r?\n'
+              $fixedSizeAttributesRemoved = [regex]::Matches($gpdCompareGpd, $fixedSizePattern).Count
+              if ($fixedSizeAttributesRemoved -ne 5) {
+                throw "Expected to remove five fixed-origin CUSTOMSIZE attributes; found $fixedSizeAttributesRemoved."
+              }
+              $gpdCompareGpd = [regex]::Replace($gpdCompareGpd, $fixedSizePattern, '')
+
               [System.IO.File]::WriteAllText(
                 (Join-Path $gpdCompareDir 'HOSACO-TTY-HC630-GPD.gpd'),
                 $gpdCompareGpd,
