@@ -8,9 +8,9 @@ def test_hosaco_plugin_is_loaded_by_inkcut_entry_point():
     from hosaco_inkcut import manifest
 
     discovered = InkcutPlugin().load_ext_plugins()
-    manifest_class = manifest()
-    assert manifest_class in discovered
-    assert manifest_class().id == "hosaco.hc630"
+    assert manifest in discovered
+    manifest_instance = manifest()
+    assert manifest_instance.id == "hosaco.hc630"
 
 
 def test_protocol_uses_the_verified_40_units_per_mm_scale():
