@@ -1,10 +1,43 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <OutputType>WinExe</OutputType><TargetFramework>net8.0-windows</TargetFramework><UseWindowsForms>true</UseWindowsForms>
-    <Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings><ApplicationManifest>app.manifest</ApplicationManifest>
-    <AssemblyName>HOSACO-ControlCenter</AssemblyName><RootNamespace>Hosaco.ControlCenter</RootNamespace>
-    <Version>0.1.0</Version><FileVersion>0.1.0.0</FileVersion><AssemblyVersion>0.1.0.0</AssemblyVersion>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AssemblyName>HOSACO-HC630-Setup</AssemblyName>
+    <RootNamespace>Hosaco.ControlCenter</RootNamespace>
+    <Version>0.5.0</Version>
+    <FileVersion>0.5.0.0</FileVersion>
+    <AssemblyVersion>0.5.0.0</AssemblyVersion>
   </PropertyGroup>
-  <ItemGroup><PackageReference Include="System.IO.Ports" Version="8.0.0" /></ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="System.IO.Ports" Version="8.0.0" />
+    <PackageReference Include="System.Management" Version="8.0.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\driver-core\package-template\HOSACO-HC630.inf" Condition="Exists('..\..\driver-core\package-template\HOSACO-HC630.inf')">
+      <LogicalName>Hosaco.Package.HOSACO-HC630.inf</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\..\driver-core\package-template\HOSACO-HC630.cat" Condition="Exists('..\..\driver-core\package-template\HOSACO-HC630.cat')">
+      <LogicalName>Hosaco.Package.HOSACO-HC630.cat</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\..\driver-core\package-template\HOSACO-HC630.gpd" Condition="Exists('..\..\driver-core\package-template\HOSACO-HC630.gpd')">
+      <LogicalName>Hosaco.Package.HOSACO-HC630.gpd</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\..\driver-core\package-template\HOSACO-HC630-manifest.ini" Condition="Exists('..\..\driver-core\package-template\HOSACO-HC630-manifest.ini')">
+      <LogicalName>Hosaco.Package.HOSACO-HC630-manifest.ini</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\..\driver-core\package-template\HOSACO-HC630-pipelineconfig.xml" Condition="Exists('..\..\driver-core\package-template\HOSACO-HC630-pipelineconfig.xml')">
+      <LogicalName>Hosaco.Package.HOSACO-HC630-pipelineconfig.xml</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\..\driver-core\package-template\HOSACO-HC630-TestSigning.cer" Condition="Exists('..\..\driver-core\package-template\HOSACO-HC630-TestSigning.cer')">
+      <LogicalName>Hosaco.Package.HOSACO-HC630-TestSigning.cer</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\..\driver-core\package-template\amd64\HOSACOFilter.dll" Condition="Exists('..\..\driver-core\package-template\amd64\HOSACOFilter.dll')">
+      <LogicalName>Hosaco.Package.HOSACOFilter.dll</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
 </Project>
