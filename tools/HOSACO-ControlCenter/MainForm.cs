@@ -81,7 +81,7 @@ internal sealed class MainForm : Form
         testGroup.Text = fa ? "آزمون قلم دستگاه" : "Hardware pen test";
         language.Text = fa ? "English" : "فارسی";
         inspect.Text = fa ? "بررسی بسته" : "Inspect package";
-        stage.Text = fa ? "ثبت درایور آزمایشی در ویندوز" : "Stage test driver in Windows";
+        stage.Text = fa ? "نصب درایور و ایجاد صف چاپگر" : "Install driver and create printer queue";
         trust.Text = fa ? "اعتماد به گواهی آزمایشی خودامضا (فقط تست؛ غیر WHQL)" : "Trust self-signed test certificate (test only; not WHQL)";
         portLabel.Text = fa ? "پورت دستگاه:" : "Device COM port:";
         refresh.Text = fa ? "به‌روزرسانی پورت‌ها" : "Refresh ports";
@@ -93,8 +93,8 @@ internal sealed class MainForm : Form
         packageInfo.Text = packageText;
         var note = Controls.Find("limitations", true).FirstOrDefault();
         if (note != null) note.Text = fa
-            ? "این برنامه برای تست و ثبت بسته آزمایشی است. ایجاد صف چاپگر تا رفع خطای V4 غیرفعال است. فیلتر فعلی فقط مسیرهای برداری XPS را پردازش می‌کند؛ متن و تصاویر رستری پشتیبانی نمی‌شوند. پنجره استاندارد Print ویندوز تغییر نمی‌کند."
-            : "This is a test and package-staging utility. Printer queue creation is disabled pending resolution of the V4 issue. The current filter supports vector XPS paths only; text and raster images are unsupported. The standard Windows Print dialog is unchanged.";
+            ? "این برنامه بسته را ثبت می‌کند، درایور چاپ را به ویندوز معرفی و صف چاپگر را روی پورت COM انتخابی می‌سازد. فیلتر فعلی فقط مسیرهای برداری XPS را پردازش می‌کند؛ متن و تصاویر رستری هنوز پشتیبانی نمی‌شوند."
+            : "This utility stages the package, registers the printer driver with Windows, and creates a queue on the selected COM port. The current filter supports vector XPS paths only; text and raster images are not yet supported.";
     }
 
     private void RefreshPorts()
@@ -134,14 +134,19 @@ internal sealed class MainForm : Form
     private async Task RequestStage()
     {
         if (busy || !CheckPackage(true)) return;
+        if (ports.SelectedItem == null)
+        {
+            MessageBox.Show(this, fa ? "ابتدا پورت COM دستگاه را انتخاب کنید." : "Select the plotter COM port first.");
+            return;
+        }
         if (!trust.Checked)
         {
             MessageBox.Show(this, fa ? "برای اعتماد به گواهی آزمایشی، ابتدا کادر مربوط را علامت بزنید." : "Check the test-certificate consent box first.");
             return;
         }
         var prompt = fa
-            ? "گواهی خودامضای آزمایشی مورد اعتماد می‌شود و بسته به Driver Store افزوده خواهد شد. صف چاپگر ساخته نمی‌شود و فرمانی به دستگاه ارسال نمی‌شود. ادامه؟"
-            : "The self-signed test certificate will be trusted and the package staged in the Driver Store. No printer queue or plotter command will be created. Continue?";
+            ? "گواهی تست مورد اعتماد می‌شود، درایور در ویندوز ثبت و صف چاپگر روی پورت انتخابی ساخته می‌شود. هنوز فرمانی به دستگاه ارسال نمی‌شود. ادامه؟"
+            : "The test certificate will be trusted, the driver registered in Windows, and a printer queue created on the selected COM port. No plotter command will be sent.";
         if (MessageBox.Show(this, prompt, "Test package", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
         if (!IsAdmin())
         {
@@ -182,8 +187,35 @@ internal sealed class MainForm : Form
             var output = (await stdout) + Environment.NewLine + (await stderr);
             WriteLog(output);
             if (proc.ExitCode != 0) throw new InvalidOperationException("pnputil failed: " + output);
-            SetStatus(fa ? "بسته ثبت شد؛ صف چاپگر ساخته نشده است." : "Package staged; no printer queue was created.");
-            MessageBox.Show(this, fa ? "بسته به Driver Store افزوده شد. ایجاد صف چاپگر همچنان غیرفعال است." : "Package staged. Printer queue creation remains disabled.", "Completed");
+            var published = Regex.Match(output, @"Published Name:\s*(oem\d+\.inf)", RegexOptions.IgnoreCase);
+            if (!published.Success)
+                throw new InvalidOperationException("Package was staged, but pnputil did not return its published oem INF name. Driver registration was not attempted. Output: " + output);
+            var com = ports.SelectedItem?.ToString() ?? throw new InvalidOperationException("No COM port selected.");
+            if (!Regex.IsMatch(com, @"^COM\d+$", RegexOptions.IgnoreCase)) throw new InvalidOperationException("Invalid COM port name.");
+            var portName = com + ":";
+            var ps = "$ErrorActionPreference='Stop'; " +
+                "$driver='HOSACO HC-630 Plotter'; " +
+                "$inf=Join-Path $env:windir 'INF\\" + published.Groups[1].Value + "'; " +
+                "$port='" + portName + "'; " +
+                "if (!(Test-Path -LiteralPath $inf)) { throw ('Driver Store INF not found: ' + $inf) }; " +
+                "if (!(Get-PrinterDriver -Name $driver -ErrorAction SilentlyContinue)) { Add-PrinterDriver -Name $driver -InfPath $inf -PrinterEnvironment 'Windows x64' -ErrorAction Stop }; " +
+                "if (!(Get-PrinterPort -Name $port -ErrorAction SilentlyContinue)) { Add-PrinterPort -Name $port -ErrorAction Stop }; " +
+                "if (!(Get-Printer -Name 'HOSACO HC-630' -ErrorAction SilentlyContinue)) { Add-Printer -Name 'HOSACO HC-630' -DriverName $driver -PortName $port -ErrorAction Stop }; " +
+                "Get-Printer -Name 'HOSACO HC-630' | Format-List Name,DriverName,PortName";
+            var encoded = Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(ps));
+            using var reg = new Process();
+            reg.StartInfo = new ProcessStartInfo("powershell.exe") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+            reg.StartInfo.ArgumentList.Add("-NoProfile"); reg.StartInfo.ArgumentList.Add("-NonInteractive");
+            reg.StartInfo.ArgumentList.Add("-ExecutionPolicy"); reg.StartInfo.ArgumentList.Add("Bypass");
+            reg.StartInfo.ArgumentList.Add("-EncodedCommand"); reg.StartInfo.ArgumentList.Add(encoded);
+            if (!reg.Start()) throw new InvalidOperationException("Could not start printer registration.");
+            var regOut = reg.StandardOutput.ReadToEndAsync(); var regErr = reg.StandardError.ReadToEndAsync();
+            await reg.WaitForExitAsync();
+            var regText = (await regOut) + Environment.NewLine + (await regErr);
+            WriteLog(regText);
+            if (reg.ExitCode != 0) throw new InvalidOperationException("Driver registration / printer queue creation failed. " + regText);
+            SetStatus(fa ? "درایور ثبت و صف چاپگر ایجاد شد. آماده تست چاپ واقعی است." : "Driver registered and printer queue created. Ready for a real print test.");
+            MessageBox.Show(this, fa ? "صف چاپگر HOSACO HC-630 ایجاد شد. هنوز یک طرح آزمایشی کوچک ارسال کنید." : "HOSACO HC-630 queue created. Send a small vector test job next.", "Completed");
         }
         catch (Exception ex) { ShowError(ex); }
         finally { busy = false; stage.Enabled = true; }
