@@ -6,7 +6,7 @@ Provider="Ashk Ghalam Company"
 Class=Printer
 ClassGUID={4D36E979-E325-11CE-BFC1-08002BE10318}
 CatalogFile=HOSACO-HC630.cat
-DriverVer=11/29/2026,0.3.3.0
+DriverVer=11/29/2026,0.3.4.0
 ClassVer=4.0
 PnpLockdown=1
 
@@ -14,6 +14,9 @@ PnpLockdown=1
 "Ashk Ghalam Company"=AshkGhalam,NTamd64
 
 [AshkGhalam.NTamd64]
+; Generic model ID for manual/local installation; it does not bind the CH341 serial device.
+"HOSACO HC-630 Plotter"=HOSACO_HC630,HOSACO_HC630
+; PrinterDriverID model line required for v4 driver compatibility.
 "HOSACO HC-630 Plotter"=HOSACO_HC630,{E982F2F0-68C7-4E2F-90A2-F1B1FDF0A630}
 
 [HOSACO_HC630]
