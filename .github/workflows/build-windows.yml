@@ -893,6 +893,11 @@ jobs:
           $passed = $false
           $controlStatus = 'NOT RUN'
           $v3ControlStatus = 'SKIPPED: no inbox V3 driver was found.'
+            $inboxUnidrvDriverName = 'Generic / Text Only'
+            $inboxUnidrvPrinterName = 'HOSACO-CI-INBOX-UNIDRV'
+            $inboxUnidrvDriverWasInstalled = $false
+            $inboxUnidrvQueueStatus = 'SKIPPED: inbox Generic / Text Only driver has not been checked.'
+            $inboxUnidrvDriverDetails = ''
           $failure = ''
           $driverDetails = ''
           $queueMethod = 'NOT CREATED'
@@ -998,7 +1003,55 @@ jobs:
               }
             }
 
-            $pnputilOutput = @(& pnputil.exe /add-driver $inf /install 2>&1)
+                        # Control D: test the inbox Generic / Text Only V3 Unidrv driver, if available.
+            # This uses Windows' own Unidrv INF/GPD, independently of all HOSACO package files.
+            try {
+              $inboxUnidrvPhase = 'Locate inbox Generic / Text Only driver'
+              $existingInboxUnidrv = Get-PrinterDriver -Name $inboxUnidrvDriverName -ErrorAction SilentlyContinue
+              if ($existingInboxUnidrv) {
+                $inboxUnidrvDriverWasInstalled = $true
+              } else {
+                $inboxUnidrvPhase = 'Register inbox Generic / Text Only driver'
+                Add-PrinterDriver -Name $inboxUnidrvDriverName -PrinterEnvironment 'Windows x64' -ErrorAction Stop
+              }
+
+              $inboxUnidrvPhase = 'Verify inbox Generic / Text Only driver'
+              $inboxUnidrvDriver = Get-PrinterDriver -Name $inboxUnidrvDriverName -ErrorAction Stop
+              $inboxUnidrvDriverDetails = $inboxUnidrvDriver |
+                Format-List Name,PrinterEnvironment,MajorVersion,DriverPath,ConfigFile,DataFile,InfPath,IsPackageAware,DependentFiles |
+                Out-String
+              $inboxUnidrvConfigFile = [System.IO.Path]::GetFileName([string]$inboxUnidrvDriver.ConfigFile)
+              if ($inboxUnidrvDriver.MajorVersion -ne 3 -or $inboxUnidrvConfigFile -ine 'UNIDRVUI.DLL') {
+                throw "The Generic / Text Only entry is not a V3 Unidrv driver. MajorVersion=$($inboxUnidrvDriver.MajorVersion); ConfigFile=$($inboxUnidrvDriver.ConfigFile)"
+              }
+
+              $inboxUnidrvPhase = 'Create inbox Generic / Text Only queue on inert local port'
+              Add-Printer -Name $inboxUnidrvPrinterName -DriverName $inboxUnidrvDriverName -PortName $portName -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop
+
+              $inboxUnidrvPhase = 'Verify inbox Generic / Text Only queue'
+              $inboxUnidrvQueue = Get-Printer -Name $inboxUnidrvPrinterName -ErrorAction Stop
+              if ($inboxUnidrvQueue.DriverName -ne $inboxUnidrvDriverName -or $inboxUnidrvQueue.PortName -ne $portName) {
+                throw "Inbox Unidrv queue verification mismatch: driver='$($inboxUnidrvQueue.DriverName)', port='$($inboxUnidrvQueue.PortName)'."
+              }
+              $inboxUnidrvQueueStatus = 'PASS: inbox Generic / Text Only Unidrv queue created. PrintProcessor=' + $inboxUnidrvQueue.PrintProcessor + '; Datatype=' + $inboxUnidrvQueue.Datatype
+            } catch {
+              $inboxUnidrvException = $_.Exception
+              $inboxUnidrvMessage = $inboxUnidrvException.Message
+              if ($inboxUnidrvMessage -match '(?i)not found|no matching|does not exist|cannot find') {
+                $inboxUnidrvQueueStatus = "UNAVAILABLE: inbox Generic / Text Only driver is not present. Phase=$inboxUnidrvPhase. Message=$inboxUnidrvMessage"
+              } else {
+                $inboxUnidrvQueueStatus = @(
+                  "FAILED AT: $inboxUnidrvPhase"
+                  "Message: $inboxUnidrvMessage"
+                  ('HResult: 0x{0:X8}' -f ($inboxUnidrvException.HResult -band 0xffffffffL))
+                  "Exception: $($inboxUnidrvException.ToString())"
+                ) -join [Environment]::NewLine
+              }
+              Write-Host $inboxUnidrvQueueStatus -ForegroundColor Yellow
+              if ($inboxUnidrvDriverDetails) { Write-Host $inboxUnidrvDriverDetails }
+            }
+
+$pnputilOutput = @(& pnputil.exe /add-driver $inf /install 2>&1)
             $pnputilExit = $LASTEXITCODE
             $pnputilOutput | ForEach-Object { Write-Host $_ }
             if ($pnputilExit -ne 0) { throw "pnputil /add-driver failed with exit code $pnputilExit." }
@@ -1620,7 +1673,11 @@ jobs:
             try { Remove-PrinterDriver -Name $v3DriverName -PrinterEnvironment 'Windows x64' -ErrorAction SilentlyContinue } catch {}
             if ($v3PublishedInf) { try { pnputil.exe /delete-driver $v3PublishedInf /uninstall | Out-Null } catch {} }
             try { Remove-Printer -Name $printerName -ErrorAction SilentlyContinue } catch {}
-            try { Remove-Printer -Name $controlPrinter -ErrorAction SilentlyContinue } catch {}
+                        try { Remove-Printer -Name $inboxUnidrvPrinterName -ErrorAction SilentlyContinue } catch {}
+            if (-not $inboxUnidrvDriverWasInstalled) {
+              try { Remove-PrinterDriver -Name $inboxUnidrvDriverName -PrinterEnvironment 'Windows x64' -ErrorAction SilentlyContinue } catch {}
+            }
+try { Remove-Printer -Name $controlPrinter -ErrorAction SilentlyContinue } catch {}
             try { Remove-PrinterDriver -Name $driverName -PrinterEnvironment 'Windows x64' -ErrorAction SilentlyContinue } catch {}
             if ($createdPort) {
               try { Remove-PrinterPort -Name $portName -ErrorAction SilentlyContinue } catch {}
@@ -1641,6 +1698,8 @@ jobs:
             'Control queue: ' + $controlStatus
             'V4 control queue: ' + $v4ControlStatus
             'Existing V3 control queue: ' + $v3ControlStatus
+            'Inbox Generic / Text Only Unidrv control queue: ' + $inboxUnidrvQueueStatus
+            'Inbox Generic / Text Only Unidrv driver details:' + [Environment]::NewLine + $inboxUnidrvDriverDetails
             'Initial driver inventory:' + [Environment]::NewLine + $initialDriverInventory
             'Initial print processor inventory:' + [Environment]::NewLine + $initialProcessorInventory
             'Minimal V4 isolation queue: ' + $diagQueueStatus
