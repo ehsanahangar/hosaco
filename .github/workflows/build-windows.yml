@@ -431,6 +431,86 @@ jobs:
           Get-ChildItem -LiteralPath $diagDir -File | Get-FileHash -Algorithm SHA256 |
             Format-Table -AutoSize | Out-String | Write-Host
 
+      - name: Build V3 XPSDrv package for local serial queue compatibility
+        shell: pwsh
+        env:
+          CERT_THUMBPRINT: ${{ steps.testcert.outputs.thumbprint }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $source = '.\driver-core\package-template'
+          $filter = Join-Path $source 'amd64\HOSACOFilter.dll'
+          $diagDir = '.\artifacts\HOSACO-V3-XPSDrv-Serial'
+          New-Item -ItemType Directory -Force -Path $diagDir | Out-Null
+
+          foreach ($name in @('HOSACO-HC630.gpd','HOSACO-HC630-pipelineconfig.xml')) {
+            Copy-Item -LiteralPath (Join-Path $source $name) -Destination $diagDir -Force
+          }
+          if (-not (Test-Path -LiteralPath $filter)) { throw "XPS filter DLL missing: $filter" }
+          Copy-Item -LiteralPath $filter -Destination (Join-Path $diagDir 'HOSACOFilter.dll') -Force
+
+          @'
+          [Version]
+          Signature="$Windows NT$"
+          Provider="Ashk Ghalam Company"
+          Class=Printer
+          ClassGUID={4D36E979-E325-11CE-BFC1-08002BE10318}
+          CatalogFile=HOSACO-HC630-V3.cat
+          DriverVer=11/29/2026,0.4.2.0
+          PnpLockdown=1
+
+          [Manufacturer]
+          "Ashk Ghalam Company"=HOSACOV3,NTamd64.6.2
+
+          [HOSACOV3.NTamd64.6.2]
+          "HOSACO HC-630 XPSDrv V3 Diagnostic"=HOSACO_V3_INSTALL
+
+          [HOSACO_V3_INSTALL]
+          CopyFiles=HOSACO_V3_FILES
+          DriverFile=mxdwdrv.dll
+          ConfigFile=unidrvui.dll
+          HelpFile=unidrv.HLP
+          DataFile=HOSACO-HC630.gpd
+          Include=NTPRINT.INF
+          Needs=UNIDRV.OEM,XPSGPD.OEM,XPSDRV.OEM
+
+          [HOSACO_V3_FILES]
+          HOSACO-HC630.gpd
+          HOSACO-HC630-pipelineconfig.xml
+          HOSACOFilter.dll
+
+          [SourceDisksNames.amd64]
+          1=%DiskName%,,,
+          2=%DiskName%,,,amd64
+
+          [DestinationDirs]
+          DefaultDestDir=66000
+
+          [SourceDisksFiles]
+          HOSACO-HC630.gpd=1
+          HOSACO-HC630-pipelineconfig.xml=1
+          HOSACOFilter.dll=2
+
+          [Strings]
+          DiskName="HOSACO HC-630 V3 XPSDrv Diagnostic"
+          '@ | Set-Content -LiteralPath (Join-Path $diagDir 'HOSACO-HC630-V3.inf') -Encoding ASCII
+
+          $inf2cat = Get-ChildItem -LiteralPath '.\packages' -Filter 'Inf2Cat.exe' -File -Recurse |
+            Sort-Object FullName -Descending | Select-Object -First 1
+          $signtool = Get-ChildItem -LiteralPath '.\packages' -Filter 'signtool.exe' -File -Recurse |
+            Where-Object { $_.FullName -like '*\x64\signtool.exe' } |
+            Sort-Object FullName -Descending | Select-Object -First 1
+          if (-not $inf2cat) { throw 'Inf2Cat.exe was not found for the V3 XPSDrv package.' }
+          if (-not $signtool) { throw 'x64 signtool.exe was not found for the V3 XPSDrv package.' }
+
+          & $inf2cat.FullName "/driver:$diagDir" '/os:10_25H2_X64'
+          if ($LASTEXITCODE -ne 0) { throw "V3 XPSDrv Inf2Cat failed: $LASTEXITCODE" }
+          $v3Cat = Join-Path $diagDir 'HOSACO-HC630-V3.cat'
+          & $signtool.FullName sign /fd SHA256 /sha1 $env:CERT_THUMBPRINT $v3Cat
+          if ($LASTEXITCODE -ne 0) { throw "V3 XPSDrv catalog signing failed: $LASTEXITCODE" }
+
+          Get-ChildItem -LiteralPath $diagDir -File | Get-FileHash -Algorithm SHA256 |
+            Format-Table -AutoSize | Out-String | Write-Host
+
       - name: Validate GPD syntax with WDK GPDCheck when available
         shell: pwsh
         run: |
@@ -483,6 +563,13 @@ jobs:
           $inf = Join-Path $package 'HOSACO-HC630.inf'
           $cer = Join-Path $package 'HOSACO-HC630-TestSigning.cer'
           $driverName = 'HOSACO HC-630 Plotter'
+          $v3DriverName = 'HOSACO HC-630 XPSDrv V3 Diagnostic'
+          $v3PrinterName = 'HOSACO-CI-V3-XPSDRV'
+          $v3Inf = Join-Path (Join-Path $PWD 'artifacts\HOSACO-V3-XPSDrv-Serial') 'HOSACO-HC630-V3.inf'
+          $v3PublishedInf = $null
+          $v3Phase = 'Not started'
+          $v3QueueStatus = 'NOT RUN'
+          $v3DriverDetails = ''
           $diagDriverName = 'HOSACO HC-630 Minimal V4 Diagnostic'
           $diagPrinterName = 'HOSACO-CI-MINIMAL-V4'
           $diagInf = Join-Path (Join-Path $PWD 'artifacts\HOSACO-Minimal-V4-Isolation') 'HOSACO-Minimal.inf'
@@ -832,6 +919,56 @@ jobs:
               Write-Host $basicQueueStatus -ForegroundColor Yellow
               if ($basicDriverDetails) { Write-Host $basicDriverDetails }
             }
+            # V3 XPSDrv diagnostic: same GPD, same custom XPS filter, conventional V3 Unidrv setup.
+            # This is the compatibility path intended for local COM/LPT printer queues.
+            try {
+              $v3Phase = 'Stage V3 XPSDrv package in Driver Store'
+              if (-not (Test-Path -LiteralPath $v3Inf)) { throw "V3 XPSDrv INF missing: $v3Inf" }
+              $v3PnpOutput = @(& pnputil.exe /add-driver $v3Inf 2>&1)
+              $v3PnpExit = $LASTEXITCODE
+              $v3PnpOutput | ForEach-Object { Write-Host $_ }
+              if ($v3PnpExit -ne 0) { throw "V3 XPSDrv staging failed: $v3PnpExit" }
+
+              foreach ($line in $v3PnpOutput) {
+                if ([string]$line -match 'Published Name:\s*(oem\d+\.inf)') {
+                  $v3PublishedInf = $Matches[1]
+                  break
+                }
+              }
+              if (-not $v3PublishedInf) { throw 'V3 XPSDrv staging did not report a published oemXX.inf.' }
+              $v3StoreInf = Join-Path (Join-Path $env:windir 'INF') $v3PublishedInf
+              if (-not (Test-Path -LiteralPath $v3StoreInf)) { throw "V3 XPSDrv Driver Store INF not found: $v3StoreInf" }
+
+              $v3Phase = 'Register V3 XPSDrv printer driver'
+              Add-PrinterDriver -Name $v3DriverName -InfPath $v3StoreInf -PrinterEnvironment 'Windows x64' -ErrorAction Stop
+
+              $v3Phase = 'Verify V3 XPSDrv printer driver'
+              $v3Driver = Get-PrinterDriver -Name $v3DriverName -ErrorAction Stop
+              $v3DriverDetails = $v3Driver | Format-List Name,PrinterEnvironment,MajorVersion,DriverPath,ConfigFile,DataFile,InfPath,IsPackageAware,DependentFiles | Out-String
+              if ($v3Driver.MajorVersion -ne 3) {
+                throw "Expected a V3 driver (MajorVersion=3), got MajorVersion=$($v3Driver.MajorVersion)."
+              }
+
+              $v3Phase = 'Create V3 XPSDrv local-port queue'
+              Add-Printer -Name $v3PrinterName -DriverName $v3DriverName -PortName $portName -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop
+
+              $v3Phase = 'Verify V3 XPSDrv local-port queue'
+              $v3Queue = Get-Printer -Name $v3PrinterName -ErrorAction Stop
+              if ($v3Queue.DriverName -ne $v3DriverName -or $v3Queue.PortName -ne $portName) {
+                throw "V3 XPSDrv queue verification mismatch: driver='$($v3Queue.DriverName)', port='$($v3Queue.PortName)'."
+              }
+              $v3QueueStatus = 'PASS: V3 XPSDrv queue created on the inert local port.'
+            } catch {
+              $v3Exception = $_.Exception
+              $v3QueueStatus = @(
+                "FAILED AT: $v3Phase"
+                "Message: $($v3Exception.Message)"
+                ('HResult: 0x{0:X8}' -f ($v3Exception.HResult -band 0xffffffffL))
+                "Exception: $($v3Exception.ToString())"
+              ) -join [Environment]::NewLine
+              Write-Host $v3QueueStatus -ForegroundColor Yellow
+              if ($v3DriverDetails) { Write-Host $v3DriverDetails }
+            }
           } finally {
             foreach ($logName in @('Microsoft-Windows-PrintService/Admin','Microsoft-Windows-PrintService/Operational')) {
               try {
@@ -860,6 +997,9 @@ jobs:
             try { Remove-PrinterDriver -Name $diagDriverName -PrinterEnvironment 'Windows x64' -ErrorAction SilentlyContinue } catch {}
             if ($basicPublishedInf) { try { pnputil.exe /delete-driver $basicPublishedInf /uninstall | Out-Null } catch {} }
             if ($diagPublishedInf) { try { pnputil.exe /delete-driver $diagPublishedInf /uninstall | Out-Null } catch {} }
+            try { Remove-Printer -Name $v3PrinterName -ErrorAction SilentlyContinue } catch {}
+            try { Remove-PrinterDriver -Name $v3DriverName -PrinterEnvironment 'Windows x64' -ErrorAction SilentlyContinue } catch {}
+            if ($v3PublishedInf) { try { pnputil.exe /delete-driver $v3PublishedInf /uninstall | Out-Null } catch {} }
             try { Remove-Printer -Name $printerName -ErrorAction SilentlyContinue } catch {}
             try { Remove-Printer -Name $controlPrinter -ErrorAction SilentlyContinue } catch {}
             try { Remove-PrinterDriver -Name $driverName -PrinterEnvironment 'Windows x64' -ErrorAction SilentlyContinue } catch {}
@@ -873,6 +1013,8 @@ jobs:
 
           $summary = @(
             'HOSACO queue smoke test: ' + $(if ($passed) { 'PASS' } else { 'FAIL' })
+            'V3 XPSDrv local queue: ' + $v3QueueStatus
+            'V3 XPSDrv driver details:' + [Environment]::NewLine + $v3DriverDetails
             'Control queue: ' + $controlStatus
             'V4 control queue: ' + $v4ControlStatus
             'Minimal V4 isolation queue: ' + $diagQueueStatus
