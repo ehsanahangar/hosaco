@@ -540,22 +540,20 @@ jobs:
           $diagDir = '.\artifacts\HOSACO-V3-Unidrv-Baseline'
           New-Item -ItemType Directory -Force -Path $diagDir | Out-Null
 
-          # This baseline deliberately excludes the custom XPS pipeline and filter DLL.
-          $baselineGpd = Get-Content -LiteralPath (Join-Path $source 'HOSACO-HC630.gpd') -Raw
-          $oldGpdFileName = '*GPDFileName: "HOSACO-HC630.gpd"'
-          $oldModelName = '*ModelName: "HOSACO HC-630 Plotter"'
-          $oldXpsInclude = '*Include: "MSxpsinc.gpd"'
-          if (-not $baselineGpd.Contains($oldGpdFileName) -or -not $baselineGpd.Contains($oldModelName) -or -not $baselineGpd.Contains($oldXpsInclude)) {
-            throw 'The source GPD did not contain the expected V4 file/model/XPS include markers.'
-          }
-          # The Unidrv-only baseline must not depend on MSXPSINC.GPD or XPSGPD core sections.
-          # Remove the XPS include before packaging this control driver.
-          $baselineGpd = $baselineGpd.Replace($oldXpsInclude + [Environment]::NewLine, '')
-          $baselineGpd = $baselineGpd.Replace($oldGpdFileName, '*GPDFileName: "HOSACO-HC630-UNIDRV-V3.gpd"')
-          $baselineGpd = $baselineGpd.Replace($oldModelName, '*ModelName: "HOSACO HC-630 Unidrv V3 Diagnostic"')
-          if ($baselineGpd.Contains($oldXpsInclude)) {
-            throw 'The plain V3 Unidrv baseline still references MSxpsinc.gpd.'
-          }
+          # This baseline deliberately excludes the custom XPS pipeline, filter DLL,
+          # MSxpsinc.gpd and all printer-specific Features/Commands.
+          # It tests only whether a valid Unidrv core package can create a local queue.
+          $baselineGpd = @'
+          *GPDSpecVersion: "1.0"
+          *GPDFileVersion: "1.0"
+          *GPDFileName: "HOSACO-HC630-UNIDRV-V3.gpd"
+          *Include: "StdNames.gpd"
+          *ModelName: "HOSACO HC-630 Unidrv V3 Diagnostic"
+          *MasterUnits: PAIR(1200, 1200)
+          *ResourceDLL: "unires.dll"
+          *PrinterType: PAGE
+          *MaxCopies: 1
+          '@
           [System.IO.File]::WriteAllText(
             (Join-Path $diagDir 'HOSACO-HC630-UNIDRV-V3.gpd'),
             $baselineGpd,
