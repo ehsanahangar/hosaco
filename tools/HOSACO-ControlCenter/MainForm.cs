@@ -193,19 +193,24 @@ internal sealed class MainForm : Form
             var com = ports.SelectedItem?.ToString() ?? throw new InvalidOperationException("No COM port selected.");
             if (!Regex.IsMatch(com, @"^COM\d+$", RegexOptions.IgnoreCase)) throw new InvalidOperationException("Invalid COM port name.");
             var portName = com + ":";
-            var ps = "$ErrorActionPreference='Stop'; " +
+            var ps = "$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; " +
                 "$driver='HOSACO HC-630 Plotter'; " +
-                "$inf=Join-Path $env:windir 'INF\\" + published.Groups[1].Value + "'; " +
+                "$inf=Join-Path $env:windir ('INF\\' + '" + published.Groups[1].Value + "'); " +
                 "$port='" + portName + "'; " +
                 "if (!(Test-Path -LiteralPath $inf)) { throw ('Driver Store INF not found: ' + $inf) }; " +
                 "if (!(Get-PrinterDriver -Name $driver -ErrorAction SilentlyContinue)) { Add-PrinterDriver -Name $driver -InfPath $inf -PrinterEnvironment 'Windows x64' -ErrorAction Stop }; " +
+                "Write-Output '=== DRIVER DETAILS ==='; Get-PrinterDriver -Name $driver | Format-List * | Out-String | Write-Output; " +
                 "if (!(Get-PrinterPort -Name $port -ErrorAction SilentlyContinue)) { Add-PrinterPort -Name $port -ErrorAction Stop }; " +
-                "if (!(Get-Printer -Name 'HOSACO HC-630' -ErrorAction SilentlyContinue)) { Add-Printer -Name 'HOSACO HC-630' -DriverName $driver -PortName $port -ErrorAction Stop }; " +
-                "Get-Printer -Name 'HOSACO HC-630' | Format-List Name,DriverName,PortName";
+                "Write-Output '=== PORT DETAILS ==='; Get-PrinterPort -Name $port | Format-List * | Out-String | Write-Output; " +
+                "try { if (!(Get-Printer -Name 'HOSACO HC-630' -ErrorAction SilentlyContinue)) { Add-Printer -Name 'HOSACO HC-630' -DriverName $driver -PortName $port -ErrorAction Stop }; Get-Printer -Name 'HOSACO HC-630' | Format-List Name,DriverName,PortName | Out-String | Write-Output } " +
+                "catch { Write-Output '=== ADD-PRINTER EXCEPTION ==='; ($_ | Format-List * -Force | Out-String) | Write-Output; " +
+                "foreach ($ln in @('Microsoft-Windows-PrintService/Admin','Microsoft-Windows-PrintService/Operational')) { " +
+                "Write-Output ('=== EVENT LOG: ' + $ln + ' ==='); try { Get-WinEvent -FilterHashtable @{LogName=$ln; StartTime=(Get-Date).AddMinutes(-15)} -MaxEvents 30 -ErrorAction Stop | Where-Object {$_.LevelDisplayName -in @('Error','Warning')} | Select-Object TimeCreated,Id,LevelDisplayName,Message | Format-List | Out-String | Write-Output } catch { Write-Output ('Event log unavailable: ' + $_.Exception.Message) } }; " +
+                "Write-Output '=== SETUPAPI DRIVER INSTALL ENTRIES ==='; try { Select-String -Path (Join-Path $env:windir 'INF\\setupapi.dev.log') -SimpleMatch -Pattern '" + published.Groups[1].Value + "' -Context 2,5 | Select-Object -Last 12 | Out-String | Write-Output } catch { Write-Output $_.Exception.Message }; throw }";
             var encoded = Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(ps));
             using var reg = new Process();
             reg.StartInfo = new ProcessStartInfo("powershell.exe") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
-            reg.StartInfo.ArgumentList.Add("-NoProfile"); reg.StartInfo.ArgumentList.Add("-NonInteractive");
+            reg.StartInfo.ArgumentList.Add("-NoLogo"); reg.StartInfo.ArgumentList.Add("-NoProfile"); reg.StartInfo.ArgumentList.Add("-NonInteractive"); reg.StartInfo.ArgumentList.Add("-OutputFormat"); reg.StartInfo.ArgumentList.Add("Text");
             reg.StartInfo.ArgumentList.Add("-ExecutionPolicy"); reg.StartInfo.ArgumentList.Add("Bypass");
             reg.StartInfo.ArgumentList.Add("-EncodedCommand"); reg.StartInfo.ArgumentList.Add(encoded);
             if (!reg.Start()) throw new InvalidOperationException("Could not start printer registration.");
