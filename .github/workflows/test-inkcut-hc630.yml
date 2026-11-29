@@ -35,7 +35,7 @@ jobs:
       - name: Install pinned Inkcut and Qt serial support
         run: |
           python -m pip install "PyQt5==5.15.11"
-          python -m pip install "inkcut @ git+https://github.com/inkcut/inkcut.git@2e1462bf12424063defc7803fcfbc13f5a98ab10"
+          python -m pip install "https://github.com/inkcut/inkcut/archive/2e1462bf12424063defc7803fcfbc13f5a98ab10.zip"
           python -m pip install ./inkcut-plugin
           python -m pip check
       - name: Verify Inkcut discovers the HOSACO device and Qt serial settings
