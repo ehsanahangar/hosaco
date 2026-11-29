@@ -1,0 +1,3 @@
+# Install the Qt binding before Inkcut, as recommended by Inkcut's Windows setup.
+PyQt5==5.15.11
+inkcut @ git+https://github.com/inkcut/inkcut.git@2e1462bf12424063defc7803fcfbc13f5a98ab10
