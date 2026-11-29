@@ -3,7 +3,8 @@ param(
     # Optional: py, python, or a full path to python.exe.
     # When omitted, the installer discovers Python automatically.
     [string]$PythonLauncher = "",
-    [string]$PythonVersion = "3.11"
+    [string]$PythonVersion = "3.11",
+    [switch]$CheckPythonOnly
 )
 
 $ErrorActionPreference = "Stop"
@@ -29,6 +30,58 @@ if (-not [string]::IsNullOrWhiteSpace($PythonLauncher)) {
     )
 }
 
+function Test-PythonCandidate {
+    param(
+        [Parameter(Mandatory = $true)][string]$Executable,
+        [string[]]$Prefix = @()
+    )
+
+    # Run the candidate through .NET Process rather than PowerShell's native
+    # command pipeline. A failing executable (notably the Microsoft Store
+    # app-execution alias) can write to stderr; with ErrorActionPreference=Stop
+    # PowerShell may turn that stderr into a terminating NativeCommandError.
+    # Capturing both streams here makes a bad candidate a normal False result.
+    $probe = "import platform,sys; assert sys.version_info[:2] == (3,11); assert platform.architecture()[0] == '64bit'; print(sys.version)"
+    $arguments = @()
+    if ($Prefix) { $arguments += $Prefix }
+    $arguments += @("-c", $probe)
+    $quotedArguments = foreach ($argument in $arguments) {
+        '"' + ([string]$argument).Replace('"', '\"') + '"'
+    }
+
+    $startInfo = New-Object System.Diagnostics.ProcessStartInfo
+    $startInfo.FileName = $Executable
+    $startInfo.Arguments = $quotedArguments -join " "
+    $startInfo.UseShellExecute = $false
+    $startInfo.CreateNoWindow = $true
+    $startInfo.RedirectStandardOutput = $true
+    $startInfo.RedirectStandardError = $true
+
+    $process = New-Object System.Diagnostics.Process
+    $process.StartInfo = $startInfo
+    try {
+        if (-not $process.Start()) { return $false }
+        $stdout = $process.StandardOutput.ReadToEnd()
+        $stderr = $process.StandardError.ReadToEnd()
+        $process.WaitForExit()
+        if ($process.ExitCode -eq 0) {
+            if (-not [string]::IsNullOrWhiteSpace($stdout)) {
+                Write-Host "  $($stdout.Trim())"
+            }
+            return $true
+        }
+        if (-not [string]::IsNullOrWhiteSpace($stderr)) {
+            Write-Host "  Candidate check failed: $($stderr.Trim())" -ForegroundColor DarkGray
+        }
+        return $false
+    } catch {
+        Write-Host "  Could not run candidate: $($_.Exception.Message)" -ForegroundColor DarkGray
+        return $false
+    } finally {
+        $process.Dispose()
+    }
+}
+
 $PythonExecutable = $null
 $PythonPrefix = @()
 foreach ($candidate in $candidates) {
@@ -44,6 +97,13 @@ foreach ($candidate in $candidates) {
     }
     if (-not $resolvedPath) { continue }
 
+    # The WindowsApps entry is only Microsoft's Store-installation shortcut,
+    # not a reliable Python installation path. Ignore it and keep searching.
+    if ($resolvedPath -match '\\Microsoft\\WindowsApps\\python(?:3\.11)?\.exe$') {
+        Write-Host "Ignoring Microsoft Store Python execution alias: $resolvedPath"
+        continue
+    }
+
     # Only py.exe accepts the -3.11 selector. A direct python.exe is checked in place.
     $candidatePrefix = @()
     if ([System.IO.Path]::GetFileName($resolvedPath) -ieq "py.exe") {
@@ -51,8 +111,7 @@ foreach ($candidate in $candidates) {
     }
 
     Write-Host "Checking Python candidate: $resolvedPath"
-    & $resolvedPath @candidatePrefix -c "import platform,sys; assert sys.version_info[:2] == (3,11); assert platform.architecture()[0] == '64bit'; print(sys.version)" 2>$null
-    if ($LASTEXITCODE -eq 0) {
+    if (Test-PythonCandidate -Executable $resolvedPath -Prefix $candidatePrefix) {
         $PythonExecutable = $resolvedPath
         $PythonPrefix = $candidatePrefix
         break
@@ -61,10 +120,15 @@ foreach ($candidate in $candidates) {
 }
 
 if (-not $PythonExecutable) {
-    throw "Python $PythonVersion x64 was not found. Install it from python.org, or rerun with -PythonLauncher 'C:\Path\To\python.exe'. The separate 'py.exe' launcher is not required."
+    throw "Python $PythonVersion x64 was not found. The Microsoft Store execution alias was skipped. Install Python 3.11 x64 from python.org, make sure it is installed (not just the WindowsApps alias), or rerun with -PythonLauncher 'C:\Path\To\python.exe'. The separate 'py.exe' launcher is not required."
 }
 
 Write-Host "Using Python executable: $PythonExecutable"
+
+if ($CheckPythonOnly) {
+    Write-Host "Python discovery check passed." -ForegroundColor Green
+    exit 0
+}
 
 if (-not (Test-Path -LiteralPath $VenvPython)) {
     & $PythonExecutable @PythonPrefix -m venv $Venv
