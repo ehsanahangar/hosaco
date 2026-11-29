@@ -530,6 +530,89 @@ jobs:
           Get-ChildItem -LiteralPath $diagDir -File | Get-FileHash -Algorithm SHA256 |
             Format-Table -AutoSize | Out-String | Write-Host
 
+      - name: Build plain V3 Unidrv baseline package for queue isolation
+        shell: pwsh
+        env:
+          CERT_THUMBPRINT: ${{ steps.testcert.outputs.thumbprint }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $source = '.\driver-core\package-template'
+          $diagDir = '.\artifacts\HOSACO-V3-Unidrv-Baseline'
+          New-Item -ItemType Directory -Force -Path $diagDir | Out-Null
+
+          # This baseline deliberately excludes the custom XPS pipeline and filter DLL.
+          $baselineGpd = Get-Content -LiteralPath (Join-Path $source 'HOSACO-HC630.gpd') -Raw
+          $oldGpdFileName = '*GPDFileName: "HOSACO-HC630.gpd"'
+          $oldModelName = '*ModelName: "HOSACO HC-630 Plotter"'
+          if (-not $baselineGpd.Contains($oldGpdFileName) -or -not $baselineGpd.Contains($oldModelName)) {
+            throw 'The source GPD did not contain the expected V4 file/model identity markers.'
+          }
+          $baselineGpd = $baselineGpd.Replace($oldGpdFileName, '*GPDFileName: "HOSACO-HC630-UNIDRV-V3.gpd"')
+          $baselineGpd = $baselineGpd.Replace($oldModelName, '*ModelName: "HOSACO HC-630 Unidrv V3 Diagnostic"')
+          [System.IO.File]::WriteAllText(
+            (Join-Path $diagDir 'HOSACO-HC630-UNIDRV-V3.gpd'),
+            $baselineGpd,
+            [System.Text.Encoding]::ASCII
+          )
+
+          @'
+          [Version]
+          Signature="$Windows NT$"
+          Provider="Ashk Ghalam Company"
+          Class=Printer
+          ClassGUID={4D36E979-E325-11CE-BFC1-08002BE10318}
+          CatalogFile=HOSACO-HC630-UNIDRV-V3.cat
+          DriverVer=11/29/2026,0.4.3.0
+          PnpLockdown=1
+
+          [Manufacturer]
+          "Ashk Ghalam Company"=HOSACOUNIDRV,NTamd64.6.2
+
+          [HOSACOUNIDRV.NTamd64.6.2]
+          "HOSACO HC-630 Unidrv V3 Diagnostic"=HOSACO_UNIDRV_V3_INSTALL,ROOT\HOSACO_HC630_UNIDRV_V3_BASELINE
+
+          [HOSACO_UNIDRV_V3_INSTALL]
+          CopyFiles=HOSACO_UNIDRV_V3_FILES
+          DataFile=HOSACO-HC630-UNIDRV-V3.gpd
+          CoreDriverSections="{D20EA372-DD35-4950-9ED8-A6335AFE79F0},UNIDRV.OEM,UNIDRV_DATA,TTFSUB.OEM"
+
+          [HOSACO_UNIDRV_V3_FILES]
+          HOSACO-HC630-UNIDRV-V3.gpd
+
+          [SourceDisksNames.amd64]
+          1=%DiskName%,,,
+
+          [DestinationDirs]
+          DefaultDestDir=66000
+
+          [SourceDisksFiles]
+          HOSACO-HC630-UNIDRV-V3.gpd=1
+
+          [PrinterPackageInstallation.amd64]
+          PackageAware=TRUE
+          CoreDriverDependencies={D20EA372-DD35-4950-9ED8-A6335AFE79F0}
+
+          [Strings]
+          DiskName="HOSACO HC-630 V3 Unidrv Baseline"
+          '@ | Set-Content -LiteralPath (Join-Path $diagDir 'HOSACO-HC630-UNIDRV-V3.inf') -Encoding ASCII
+
+          $inf2cat = Get-ChildItem -LiteralPath '.\packages' -Filter 'Inf2Cat.exe' -File -Recurse |
+            Sort-Object FullName -Descending | Select-Object -First 1
+          $signtool = Get-ChildItem -LiteralPath '.\packages' -Filter 'signtool.exe' -File -Recurse |
+            Where-Object { $_.FullName -like '*\x64\signtool.exe' } |
+            Sort-Object FullName -Descending | Select-Object -First 1
+          if (-not $inf2cat) { throw 'Inf2Cat.exe was not found for the V3 Unidrv baseline package.' }
+          if (-not $signtool) { throw 'x64 signtool.exe was not found for the V3 Unidrv baseline package.' }
+
+          & $inf2cat.FullName "/driver:$diagDir" '/os:10_25H2_X64'
+          if ($LASTEXITCODE -ne 0) { throw "V3 Unidrv baseline Inf2Cat failed: $LASTEXITCODE" }
+          $baselineCat = Join-Path $diagDir 'HOSACO-HC630-UNIDRV-V3.cat'
+          & $signtool.FullName sign /fd SHA256 /sha1 $env:CERT_THUMBPRINT $baselineCat
+          if ($LASTEXITCODE -ne 0) { throw "V3 Unidrv baseline catalog signing failed: $LASTEXITCODE" }
+
+          Get-ChildItem -LiteralPath $diagDir -File | Get-FileHash -Algorithm SHA256 |
+            Format-Table -AutoSize | Out-String | Write-Host
+
       - name: Validate GPD syntax with WDK GPDCheck when available
         shell: pwsh
         run: |
@@ -575,6 +658,21 @@ jobs:
               Pop-Location
             }
           }
+          $v3UnidrvGpdDir = Join-Path $PWD 'artifacts\HOSACO-V3-Unidrv-Baseline'
+          if (Test-Path (Join-Path $v3UnidrvGpdDir 'HOSACO-HC630-UNIDRV-V3.gpd')) {
+            Push-Location $v3UnidrvGpdDir
+            try {
+              Write-Host 'Running GPDCheck in V3 mode for the plain Unidrv baseline package.'
+              & $tool.FullName '-x' 'HOSACO-HC630-UNIDRV-V3.gpd'
+              $v3UnidrvGpdExit = $LASTEXITCODE
+              Write-Host "GPDCheck plain V3 Unidrv exit code: $v3UnidrvGpdExit"
+              if ($v3UnidrvGpdExit -ne 0) {
+                throw "Plain V3 Unidrv baseline GPDCheck failed: $v3UnidrvGpdExit"
+              }
+            } finally {
+              Pop-Location
+            }
+          }
           $basicGpdDir = Join-Path $PWD 'artifacts\HOSACO-Basic-V4-Isolation'
           if (Test-Path (Join-Path $basicGpdDir 'HOSACO-Basic.gpd')) {
             Push-Location $basicGpdDir
@@ -604,6 +702,13 @@ jobs:
           $v3Phase = 'Not started'
           $v3QueueStatus = 'NOT RUN'
           $v3DriverDetails = ''
+          $v3UnidrvDriverName = 'HOSACO HC-630 Unidrv V3 Diagnostic'
+          $v3UnidrvPrinterName = 'HOSACO-CI-V3-UNIDRV-BASELINE'
+          $v3UnidrvInf = Join-Path (Join-Path $PWD 'artifacts\HOSACO-V3-Unidrv-Baseline') 'HOSACO-HC630-UNIDRV-V3.inf'
+          $v3UnidrvPublishedInf = $null
+          $v3UnidrvQueueStatus = 'NOT RUN'
+          $v3UnidrvDriverDetails = ''
+          $v3UnidrvPhase = 'Not started'
           $diagDriverName = 'HOSACO HC-630 Minimal V4 Diagnostic'
           $diagPrinterName = 'HOSACO-CI-MINIMAL-V4'
           $diagInf = Join-Path (Join-Path $PWD 'artifacts\HOSACO-Minimal-V4-Isolation') 'HOSACO-Minimal.inf'
@@ -1000,6 +1105,59 @@ jobs:
               Write-Host $basicQueueStatus -ForegroundColor Yellow
               if ($basicDriverDetails) { Write-Host $basicDriverDetails }
             }
+            # Plain V3 Unidrv baseline: same source GPD design but no XPS pipeline or custom filter.
+            # If this queue succeeds while the XPSDrv queue fails, the failure is isolated to XPSDrv setup.
+            try {
+              $v3UnidrvPhase = 'Stage plain V3 Unidrv baseline package in Driver Store'
+              if (-not (Test-Path -LiteralPath $v3UnidrvInf)) { throw "V3 Unidrv baseline INF missing: $v3UnidrvInf" }
+              $v3UnidrvPnpOutput = @(& pnputil.exe /add-driver $v3UnidrvInf 2>&1)
+              $v3UnidrvPnpExit = $LASTEXITCODE
+              $v3UnidrvPnpOutput | ForEach-Object { Write-Host $_ }
+              if ($v3UnidrvPnpExit -ne 0) { throw "V3 Unidrv baseline staging failed: $v3UnidrvPnpExit" }
+
+              foreach ($line in $v3UnidrvPnpOutput) {
+                if ([string]$line -match 'Published Name:\s*(oem\d+\.inf)') {
+                  $v3UnidrvPublishedInf = $Matches[1]
+                  break
+                }
+              }
+              if (-not $v3UnidrvPublishedInf) { throw 'V3 Unidrv baseline staging did not report a published oemXX.inf.' }
+              $v3UnidrvStoreInf = Join-Path (Join-Path $env:windir 'INF') $v3UnidrvPublishedInf
+              if (-not (Test-Path -LiteralPath $v3UnidrvStoreInf)) {
+                throw "V3 Unidrv baseline Driver Store INF not found: $v3UnidrvStoreInf"
+              }
+
+              $v3UnidrvPhase = 'Register plain V3 Unidrv baseline driver'
+              Add-PrinterDriver -Name $v3UnidrvDriverName -InfPath $v3UnidrvStoreInf -PrinterEnvironment 'Windows x64' -ErrorAction Stop
+
+              $v3UnidrvPhase = 'Verify plain V3 Unidrv baseline driver'
+              $v3UnidrvDriver = Get-PrinterDriver -Name $v3UnidrvDriverName -ErrorAction Stop
+              $v3UnidrvDriverDetails = $v3UnidrvDriver | Format-List Name,PrinterEnvironment,MajorVersion,DriverPath,ConfigFile,DataFile,InfPath,IsPackageAware,DependentFiles | Out-String
+              if ($v3UnidrvDriver.MajorVersion -ne 3) {
+                throw "Expected baseline V3 Unidrv MajorVersion=3, got $($v3UnidrvDriver.MajorVersion)."
+              }
+
+              $v3UnidrvPhase = 'Create plain V3 Unidrv baseline local-port queue'
+              Add-Printer -Name $v3UnidrvPrinterName -DriverName $v3UnidrvDriverName -PortName $portName -ErrorAction Stop
+
+              $v3UnidrvPhase = 'Verify plain V3 Unidrv baseline local-port queue'
+              $v3UnidrvQueue = Get-Printer -Name $v3UnidrvPrinterName -ErrorAction Stop
+              if ($v3UnidrvQueue.DriverName -ne $v3UnidrvDriverName -or $v3UnidrvQueue.PortName -ne $portName) {
+                throw "V3 Unidrv baseline verification mismatch: driver='$($v3UnidrvQueue.DriverName)', port='$($v3UnidrvQueue.PortName)'."
+              }
+              $v3UnidrvQueueStatus = 'PASS: plain V3 Unidrv baseline queue created. PrintProcessor=' + $v3UnidrvQueue.PrintProcessor + '; Datatype=' + $v3UnidrvQueue.Datatype
+            } catch {
+              $v3UnidrvException = $_.Exception
+              $v3UnidrvQueueStatus = @(
+                "FAILED AT: $v3UnidrvPhase"
+                "Message: $($v3UnidrvException.Message)"
+                ('HResult: 0x{0:X8}' -f ($v3UnidrvException.HResult -band 0xffffffffL))
+                "Exception: $($v3UnidrvException.ToString())"
+              ) -join [Environment]::NewLine
+              Write-Host $v3UnidrvQueueStatus -ForegroundColor Yellow
+              if ($v3UnidrvDriverDetails) { Write-Host $v3UnidrvDriverDetails }
+            }
+
             # V3 XPSDrv diagnostic: same GPD, same custom XPS filter, conventional V3 Unidrv setup.
             # This is the compatibility path intended for local COM/LPT printer queues.
             try {
@@ -1110,6 +1268,9 @@ jobs:
             try { Remove-PrinterDriver -Name $diagDriverName -PrinterEnvironment 'Windows x64' -ErrorAction SilentlyContinue } catch {}
             if ($basicPublishedInf) { try { pnputil.exe /delete-driver $basicPublishedInf /uninstall | Out-Null } catch {} }
             if ($diagPublishedInf) { try { pnputil.exe /delete-driver $diagPublishedInf /uninstall | Out-Null } catch {} }
+            try { Remove-Printer -Name $v3UnidrvPrinterName -ErrorAction SilentlyContinue } catch {}
+            try { Remove-PrinterDriver -Name $v3UnidrvDriverName -PrinterEnvironment 'Windows x64' -ErrorAction SilentlyContinue } catch {}
+            if ($v3UnidrvPublishedInf) { try { pnputil.exe /delete-driver $v3UnidrvPublishedInf /uninstall | Out-Null } catch {} }
             try { Remove-Printer -Name $v3PrinterName -ErrorAction SilentlyContinue } catch {}
             try { Remove-PrinterDriver -Name $v3DriverName -PrinterEnvironment 'Windows x64' -ErrorAction SilentlyContinue } catch {}
             if ($v3PublishedInf) { try { pnputil.exe /delete-driver $v3PublishedInf /uninstall | Out-Null } catch {} }
@@ -1126,6 +1287,8 @@ jobs:
 
           $summary = @(
             'HOSACO queue smoke test: ' + $(if ($passed) { 'PASS' } else { 'FAIL' })
+            'V3 plain Unidrv baseline queue: ' + $v3UnidrvQueueStatus
+            'V3 plain Unidrv baseline driver details:' + [Environment]::NewLine + $v3UnidrvDriverDetails
             'V3 XPSDrv local queue: ' + $v3QueueStatus
             'V3 XPSDrv driver details:' + [Environment]::NewLine + $v3DriverDetails
             'Control queue: ' + $controlStatus
