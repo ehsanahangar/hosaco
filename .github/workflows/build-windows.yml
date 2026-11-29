@@ -683,7 +683,7 @@ jobs:
             }
 
             try {
-              Add-Printer -Name $printerName -DriverName $driverName -PortName $portName -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop
+              Add-Printer -Name $printerName -DriverName $driverName -PortName $portName -ErrorAction Stop
               $queue = Get-Printer -Name $printerName -ErrorAction Stop
               if ($queue.DriverName -ne $driverName -or $queue.PortName -ne $portName) {
                 throw "Add-Printer queue verification mismatch: driver='$($queue.DriverName)', port='$($queue.PortName)'."
@@ -784,8 +784,6 @@ jobs:
                   $nativeInfo.pPrinterName = $printerName
                   $nativeInfo.pPortName = $portName
                   $nativeInfo.pDriverName = $driverName
-                  $nativeInfo.pPrintProcessor = 'WinPrint'
-                  $nativeInfo.pDatatype = 'RAW'
                   $nativeInfo.Attributes = 0x40
                   $nativeHandle = [HosacoNativePrinter]::AddPrinter($null, 2, [ref]$nativeInfo)
                   if ($nativeHandle -ne [IntPtr]::Zero) {
@@ -851,7 +849,7 @@ jobs:
               $diagDriverDetails = $diagDriver | Format-List Name,PrinterEnvironment,MajorVersion,DriverPath,ConfigFile,DataFile,InfPath,IsPackageAware,DependentFiles | Out-String
 
               $diagPhase = 'Create minimal V4 queue'
-              Add-Printer -Name $diagPrinterName -DriverName $diagDriverName -PortName $portName -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop
+              Add-Printer -Name $diagPrinterName -DriverName $diagDriverName -PortName $portName -ErrorAction Stop
 
               $diagPhase = 'Verify minimal V4 queue'
               $diagQueue = Get-Printer -Name $diagPrinterName -ErrorAction Stop
@@ -900,7 +898,7 @@ jobs:
               $basicDriverDetails = $basicDriver | Format-List Name,PrinterEnvironment,MajorVersion,DriverPath,ConfigFile,DataFile,InfPath,IsPackageAware,DependentFiles | Out-String
 
               $basicPhase = 'Create basic V4 queue'
-              Add-Printer -Name $basicPrinterName -DriverName $basicDriverName -PortName $portName -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop
+              Add-Printer -Name $basicPrinterName -DriverName $basicDriverName -PortName $portName -ErrorAction Stop
 
               $basicPhase = 'Verify basic V4 queue'
               $basicQueue = Get-Printer -Name $basicPrinterName -ErrorAction Stop
@@ -955,14 +953,14 @@ jobs:
               }
 
               $v3Phase = 'Create V3 XPSDrv local-port queue'
-              Add-Printer -Name $v3PrinterName -DriverName $v3DriverName -PortName $portName -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop
+              Add-Printer -Name $v3PrinterName -DriverName $v3DriverName -PortName $portName -ErrorAction Stop
 
               $v3Phase = 'Verify V3 XPSDrv local-port queue'
               $v3Queue = Get-Printer -Name $v3PrinterName -ErrorAction Stop
               if ($v3Queue.DriverName -ne $v3DriverName -or $v3Queue.PortName -ne $portName) {
                 throw "V3 XPSDrv queue verification mismatch: driver='$($v3Queue.DriverName)', port='$($v3Queue.PortName)'."
               }
-              $v3QueueStatus = 'PASS: V3 XPSDrv queue created on the inert local port.'
+              $v3QueueStatus = 'PASS: V3 XPSDrv queue created with driver defaults. PrintProcessor=' + $v3Queue.PrintProcessor + '; Datatype=' + $v3Queue.Datatype
             } catch {
               $v3Exception = $_.Exception
               $v3QueueStatus = @(
