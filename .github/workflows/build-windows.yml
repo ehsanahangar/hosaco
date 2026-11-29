@@ -1533,13 +1533,12 @@ jobs:
           '@
               Set-Content -LiteralPath $gpdCompareInf -Value $gpdCompareInfText -Encoding ASCII
 
-              $gpdCompareInf2Cat = Get-ChildItem -LiteralPath '.\\packages' -Filter 'Inf2Cat.exe' -File -Recurse |
-                Sort-Object FullName -Descending | Select-Object -First 1
-              $gpdCompareSignTool = Get-ChildItem -LiteralPath '.\\packages' -Filter 'signtool.exe' -File -Recurse |
-                Where-Object { $_.FullName -like '*\\x64\\signtool.exe' } |
-                Sort-Object FullName -Descending | Select-Object -First 1
+              # Reuse the exact WDK tools already discovered and successfully used
+              # to sign the TTY mirror package immediately above.
+              $gpdCompareInf2Cat = $inboxMirrorInf2Cat
+              $gpdCompareSignTool = $inboxMirrorSignTool
               if (-not $gpdCompareInf2Cat -or -not $gpdCompareSignTool) {
-                throw 'Inf2Cat.exe or x64 signtool.exe was not found for the HOSACO GPD comparison package.'
+                throw 'The previously validated WDK Inf2Cat.exe or x64 signtool.exe handle is unavailable.'
               }
 
               $gpdComparePhase = 'Validate and sign the HOSACO GPD comparison package'
