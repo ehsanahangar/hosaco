@@ -1297,15 +1297,144 @@ jobs:
                 throw "Expected minimal V3 Unidrv MajorVersion=3, got $($minimalV3Driver.MajorVersion)."
               }
 
-              $minimalV3Phase = 'Create minimal V3 Unidrv local-port queue'
-              Add-Printer -Name $minimalV3PrinterName -DriverName $minimalV3DriverName -PortName $portName -ErrorAction Stop
+              $minimalV3QueueCreated = $false
+              $minimalV3QueueFailures = @()
 
-              $minimalV3Phase = 'Verify minimal V3 Unidrv local-port queue'
-              $minimalV3Queue = Get-Printer -Name $minimalV3PrinterName -ErrorAction Stop
-              if ($minimalV3Queue.DriverName -ne $minimalV3DriverName -or $minimalV3Queue.PortName -ne $portName) {
-                throw "Minimal V3 Unidrv verification mismatch: driver='$($minimalV3Queue.DriverName)', port='$($minimalV3Queue.PortName)'."
+              # Attempt 1: let Windows choose the driver's default processor and datatype.
+              $minimalV3Phase = 'Create minimal V3 Unidrv queue with driver defaults'
+              try {
+                Add-Printer -Name $minimalV3PrinterName -DriverName $minimalV3DriverName -PortName $portName -ErrorAction Stop
+                $minimalV3Queue = Get-Printer -Name $minimalV3PrinterName -ErrorAction Stop
+                if ($minimalV3Queue.DriverName -ne $minimalV3DriverName -or $minimalV3Queue.PortName -ne $portName) {
+                  throw "Default queue verification mismatch: driver='$($minimalV3Queue.DriverName)', port='$($minimalV3Queue.PortName)'."
+                }
+                $minimalV3QueueCreated = $true
+                $minimalV3QueueStatus = 'PASS: Add-Printer driver defaults. PrintProcessor=' + $minimalV3Queue.PrintProcessor + '; Datatype=' + $minimalV3Queue.Datatype
+              } catch {
+                $minimalV3QueueFailures += "Add-Printer defaults: $($_.Exception.ToString())"
+                try { Remove-Printer -Name $minimalV3PrinterName -ErrorAction SilentlyContinue } catch {}
               }
-              $minimalV3QueueStatus = 'PASS: minimal V3 Unidrv queue created. PrintProcessor=' + $minimalV3Queue.PrintProcessor + '; Datatype=' + $minimalV3Queue.Datatype
+
+              # Attempt 2: explicitly request the standard Unidrv RAW path.
+              if (-not $minimalV3QueueCreated) {
+                $minimalV3Phase = 'Create minimal V3 Unidrv queue with WinPrint/RAW'
+                try {
+                  Add-Printer -Name $minimalV3PrinterName -DriverName $minimalV3DriverName -PortName $portName -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop
+                  $minimalV3Queue = Get-Printer -Name $minimalV3PrinterName -ErrorAction Stop
+                  if ($minimalV3Queue.DriverName -ne $minimalV3DriverName -or $minimalV3Queue.PortName -ne $portName) {
+                    throw "WinPrint/RAW queue verification mismatch: driver='$($minimalV3Queue.DriverName)', port='$($minimalV3Queue.PortName)'."
+                  }
+                  $minimalV3QueueCreated = $true
+                  $minimalV3QueueStatus = 'PASS: Add-Printer WinPrint/RAW. PrintProcessor=' + $minimalV3Queue.PrintProcessor + '; Datatype=' + $minimalV3Queue.Datatype
+                } catch {
+                  $minimalV3QueueFailures += "Add-Printer WinPrint/RAW: $($_.Exception.ToString())"
+                  try { Remove-Printer -Name $minimalV3PrinterName -ErrorAction SilentlyContinue } catch {}
+                }
+              }
+
+              # Attempt 3: use PrintUIEntry independently of the PrintManagement cmdlet.
+              if (-not $minimalV3QueueCreated) {
+                $minimalV3Phase = 'Create minimal V3 Unidrv queue with PrintUIEntry'
+                try {
+                  $minimalV3PrintUiArgs = @(
+                    'printui.dll,PrintUIEntry',
+                    '/if',
+                    '/b', $minimalV3PrinterName,
+                    '/f', $minimalV3Inf,
+                    '/m', $minimalV3DriverName,
+                    '/r', $portName,
+                    '/u',
+                    '/q'
+                  )
+                  & rundll32.exe @minimalV3PrintUiArgs
+                  $minimalV3PrintUiExit = $LASTEXITCODE
+                  Start-Sleep -Seconds 2
+                  $minimalV3Queue = Get-Printer -Name $minimalV3PrinterName -ErrorAction SilentlyContinue
+                  if ($minimalV3Queue -and $minimalV3Queue.DriverName -eq $minimalV3DriverName -and $minimalV3Queue.PortName -eq $portName) {
+                    $minimalV3QueueCreated = $true
+                    $minimalV3QueueStatus = 'PASS: PrintUIEntry. PrintProcessor=' + $minimalV3Queue.PrintProcessor + '; Datatype=' + $minimalV3Queue.Datatype
+                  } else {
+                    throw "PrintUIEntry did not create the expected queue (rundll32 exit code: $minimalV3PrintUiExit)."
+                  }
+                } catch {
+                  $minimalV3QueueFailures += "PrintUIEntry: $($_.Exception.ToString())"
+                  try { Remove-Printer -Name $minimalV3PrinterName -ErrorAction SilentlyContinue } catch {}
+                }
+              }
+
+              # Attempt 4: call Win32 AddPrinterW and capture the native GetLastError.
+              if (-not $minimalV3QueueCreated) {
+                $minimalV3Phase = 'Create minimal V3 Unidrv queue with native AddPrinterW'
+                try {
+                  if (-not ('HosacoNativePrinter' -as [type])) {
+                    $nativeSource = @(
+                      'using System;'
+                      'using System.Runtime.InteropServices;'
+                      '[StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]'
+                      'public struct HosacoPrinterInfo2 {'
+                      '  [MarshalAs(UnmanagedType.LPWStr)] public string pServerName;'
+                      '  [MarshalAs(UnmanagedType.LPWStr)] public string pPrinterName;'
+                      '  [MarshalAs(UnmanagedType.LPWStr)] public string pShareName;'
+                      '  [MarshalAs(UnmanagedType.LPWStr)] public string pPortName;'
+                      '  [MarshalAs(UnmanagedType.LPWStr)] public string pDriverName;'
+                      '  [MarshalAs(UnmanagedType.LPWStr)] public string pComment;'
+                      '  [MarshalAs(UnmanagedType.LPWStr)] public string pLocation;'
+                      '  public IntPtr pDevMode;'
+                      '  [MarshalAs(UnmanagedType.LPWStr)] public string pSepFile;'
+                      '  [MarshalAs(UnmanagedType.LPWStr)] public string pPrintProcessor;'
+                      '  [MarshalAs(UnmanagedType.LPWStr)] public string pDatatype;'
+                      '  [MarshalAs(UnmanagedType.LPWStr)] public string pParameters;'
+                      '  public IntPtr pSecurityDescriptor;'
+                      '  public uint Attributes; public uint Priority; public uint DefaultPriority;'
+                      '  public uint StartTime; public uint UntilTime; public uint Status;'
+                      '  public uint cJobs; public uint AveragePPM;'
+                      '}'
+                      'public static class HosacoNativePrinter {'
+                      '  [DllImport("winspool.drv", EntryPoint = "AddPrinterW", CharSet = CharSet.Unicode, SetLastError = true)]'
+                      '  public static extern IntPtr AddPrinter(string serverName, uint level, ref HosacoPrinterInfo2 info);'
+                      '  [DllImport("winspool.drv", EntryPoint = "ClosePrinter", SetLastError = true)]'
+                      '  [return: MarshalAs(UnmanagedType.Bool)] public static extern bool ClosePrinter(IntPtr printer);'
+                      '}'
+                    )
+                    Add-Type -TypeDefinition ($nativeSource -join [Environment]::NewLine)
+                  }
+
+                  $minimalV3NativeInfo = New-Object HosacoPrinterInfo2
+                  $minimalV3NativeInfo.pPrinterName = $minimalV3PrinterName
+                  $minimalV3NativeInfo.pPortName = $portName
+                  $minimalV3NativeInfo.pDriverName = $minimalV3DriverName
+                  $minimalV3NativeInfo.pPrintProcessor = 'WinPrint'
+                  $minimalV3NativeInfo.pDatatype = 'RAW'
+                  $minimalV3NativeInfo.Attributes = 0x40
+                  $minimalV3NativeHandle = [HosacoNativePrinter]::AddPrinter($null, 2, [ref]$minimalV3NativeInfo)
+                  if ($minimalV3NativeHandle -ne [IntPtr]::Zero) {
+                    [HosacoNativePrinter]::ClosePrinter($minimalV3NativeHandle) | Out-Null
+                    Start-Sleep -Milliseconds 500
+                    $minimalV3Queue = Get-Printer -Name $minimalV3PrinterName -ErrorAction SilentlyContinue
+                    if ($minimalV3Queue -and $minimalV3Queue.DriverName -eq $minimalV3DriverName -and $minimalV3Queue.PortName -eq $portName) {
+                      $minimalV3QueueCreated = $true
+                      $minimalV3QueueStatus = 'PASS: Win32 AddPrinterW WinPrint/RAW. PrintProcessor=' + $minimalV3Queue.PrintProcessor + '; Datatype=' + $minimalV3Queue.Datatype
+                    } else {
+                      throw 'AddPrinterW returned a handle but Get-Printer could not verify the queue.'
+                    }
+                  } else {
+                    $minimalV3NativeError = [Runtime.InteropServices.Marshal]::GetLastWin32Error()
+                    $minimalV3NativeMessage = (New-Object ComponentModel.Win32Exception($minimalV3NativeError)).Message
+                    throw "AddPrinterW GetLastError: $minimalV3NativeError ($minimalV3NativeMessage)"
+                  }
+                } catch {
+                  $minimalV3QueueFailures += "AddPrinterW: $($_.Exception.ToString())"
+                  try { Remove-Printer -Name $minimalV3PrinterName -ErrorAction SilentlyContinue } catch {}
+                }
+              }
+
+              if (-not $minimalV3QueueCreated) {
+                $minimalV3QueueStatus = @(
+                  'FAILED: all queue-creation methods failed.'
+                  $minimalV3QueueFailures
+                ) -join [Environment]::NewLine
+                Write-Host $minimalV3QueueStatus -ForegroundColor Yellow
+              }
             } catch {
               $minimalV3Exception = $_.Exception
               $minimalV3QueueStatus = @(
