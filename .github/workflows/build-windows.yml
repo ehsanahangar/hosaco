@@ -542,9 +542,24 @@ jobs:
           try {
             & $tool.FullName '-x' '-v4' 'HOSACO-HC630.gpd'
             $gpdExitCode = $LASTEXITCODE
-            if ($gpdExitCode -ne 0) { throw "GPDCheck semantic validation failed with exit code $gpdExitCode." }
+            if ($gpdExitCode -ne 0) { throw "GPDCheck V4 semantic validation failed with exit code $gpdExitCode." }
           } finally {
             Pop-Location
+          }
+          $v3GpdDir = Join-Path $PWD 'artifacts\HOSACO-V3-XPSDrv-Serial'
+          if (Test-Path (Join-Path $v3GpdDir 'HOSACO-HC630.gpd')) {
+            Push-Location $v3GpdDir
+            try {
+              Write-Host 'Running GPDCheck in the default (V3) mode for the V3 XPSDrv package.'
+              & $tool.FullName '-x' 'HOSACO-HC630.gpd'
+              $v3GpdExit = $LASTEXITCODE
+              Write-Host "GPDCheck V3-mode exit code: $v3GpdExit"
+              if ($v3GpdExit -ne 0) {
+                Write-Warning "The shared HOSACO GPD did not pass the default V3 GPDCheck mode: $v3GpdExit"
+              }
+            } finally {
+              Pop-Location
+            }
           }
           $basicGpdDir = Join-Path $PWD 'artifacts\HOSACO-Basic-V4-Isolation'
           if (Test-Path (Join-Path $basicGpdDir 'HOSACO-Basic.gpd')) {
@@ -598,6 +613,7 @@ jobs:
           $createdPort = $false
           $passed = $false
           $controlStatus = 'NOT RUN'
+          $v3ControlStatus = 'SKIPPED: no inbox V3 driver was found.'
           $failure = ''
           $driverDetails = ''
           $queueMethod = 'NOT CREATED'
@@ -617,6 +633,20 @@ jobs:
 
             Import-Certificate -FilePath $cer -CertStoreLocation 'Cert:\LocalMachine\Root' | Out-Null
             Import-Certificate -FilePath $cer -CertStoreLocation 'Cert:\LocalMachine\TrustedPublisher' | Out-Null
+
+            # Preserve the runner's pre-test printer driver and print processor inventory.
+            $initialDrivers = @(Get-PrinterDriver -ErrorAction SilentlyContinue | Sort-Object MajorVersion,Name)
+            $initialDriverInventory = $initialDrivers |
+              Select-Object Name,PrinterEnvironment,MajorVersion,DriverPath,ConfigFile,DataFile,InfPath,IsPackageAware |
+              Format-List | Out-String
+            $initialProcessors = @(Get-PrintProcessor -ErrorAction SilentlyContinue)
+            $initialProcessorInventory = $initialProcessors |
+              Select-Object Name,Environment,DriverName |
+              Format-List | Out-String
+            Write-Host 'Initial printer driver inventory:' -ForegroundColor Cyan
+            Write-Host $initialDriverInventory
+            Write-Host 'Initial print processor inventory:' -ForegroundColor Cyan
+            Write-Host $initialProcessorInventory
 
             # Control A: inbox class driver on the same inert local port.
             if (Get-PrinterDriver -Name 'Microsoft Print To PDF' -ErrorAction SilentlyContinue) {
@@ -652,6 +682,35 @@ jobs:
               } catch {
                 $v4ControlStatus = "FAIL with '$($v4Driver.Name)': $($_.Exception.ToString())"
                 try { Remove-Printer -Name 'HOSACO-CI-V4-CONTROL' -ErrorAction SilentlyContinue } catch {}
+              }
+            }
+
+            # Control C: test installed inbox V3 drivers on the exact same inert local port.
+            # This distinguishes a HOSACO package defect from a runner-wide V3 queue restriction.
+            $v3Candidates = @($initialDrivers |
+              Where-Object { $_.MajorVersion -eq 3 -and $_.Name -notlike '*HOSACO*' } |
+              Sort-Object @{Expression={ if ($_.Name -match 'Generic.*Text|Text Only') { 0 } elseif ($_.Name -match 'Microsoft') { 1 } else { 2 } }},Name)
+            if ($v3Candidates.Count -gt 0) {
+              $v3ControlFailures = @()
+              foreach ($candidate in ($v3Candidates | Select-Object -First 3)) {
+                $candidateQueue = 'HOSACO-CI-V3-CONTROL'
+                try {
+                  Add-Printer -Name $candidateQueue -DriverName $candidate.Name -PortName $portName -ErrorAction Stop
+                  $candidateResult = Get-Printer -Name $candidateQueue -ErrorAction Stop
+                  if ($candidateResult.DriverName -ne $candidate.Name -or $candidateResult.PortName -ne $portName) {
+                    throw "V3 control verification mismatch: driver='$($candidateResult.DriverName)', port='$($candidateResult.PortName)'."
+                  }
+                  $v3ControlStatus = "PASS: existing V3 driver '$($candidate.Name)' created a queue."
+                  break
+                } catch {
+                  $v3ControlFailures += "FAIL with '$($candidate.Name)': $($_.Exception.ToString())"
+                  try { Remove-Printer -Name $candidateQueue -ErrorAction SilentlyContinue } catch {}
+                } finally {
+                  try { Remove-Printer -Name $candidateQueue -ErrorAction SilentlyContinue } catch {}
+                }
+              }
+              if ($v3ControlStatus -notlike 'PASS:*' -and $v3ControlFailures.Count -gt 0) {
+                $v3ControlStatus = $v3ControlFailures -join [Environment]::NewLine
               }
             }
 
@@ -973,6 +1032,33 @@ jobs:
               if ($v3DriverDetails) { Write-Host $v3DriverDetails }
             }
           } finally {
+            # Capture spooler registrations and recent SetupAPI details before removing test drivers.
+            try {
+              ([Environment]::NewLine + '--- Printer driver inventory after registration attempts ---') | Add-Content -LiteralPath $report
+              Get-PrinterDriver -ErrorAction SilentlyContinue |
+                Select-Object Name,PrinterEnvironment,MajorVersion,DriverPath,ConfigFile,DataFile,InfPath,IsPackageAware,DependentFiles |
+                Format-List | Out-String | Add-Content -LiteralPath $report
+              ([Environment]::NewLine + '--- Print processors ---') | Add-Content -LiteralPath $report
+              Get-PrintProcessor -ErrorAction SilentlyContinue |
+                Select-Object Name,Environment,DriverName | Format-List | Out-String | Add-Content -LiteralPath $report
+            } catch {}
+            foreach ($versionKey in @('Version-3','Version-4')) {
+              $registryPath = "HKLM:\SYSTEM\CurrentControlSet\Control\Print\Environments\Windows x64\Drivers\$versionKey"
+              try {
+                ([Environment]::NewLine + "--- Registry: $registryPath ---") | Add-Content -LiteralPath $report
+                Get-ChildItem -LiteralPath $registryPath -ErrorAction Stop | ForEach-Object {
+                  Get-ItemProperty -LiteralPath $_.PSPath | Format-List * | Out-String | Add-Content -LiteralPath $report
+                }
+              } catch {
+                ("Registry path unavailable: $registryPath :: " + $_.Exception.Message) | Add-Content -LiteralPath $report
+              }
+            }
+            $setupApiLog = Join-Path $env:windir 'INF\setupapi.dev.log'
+            if (Test-Path -LiteralPath $setupApiLog) {
+              ([Environment]::NewLine + '--- SetupAPI.dev.log tail (last 1200 lines) ---') | Add-Content -LiteralPath $report
+              Get-Content -LiteralPath $setupApiLog -Tail 1200 | Add-Content -LiteralPath $report
+            }
+
             foreach ($logName in @('Microsoft-Windows-PrintService/Admin','Microsoft-Windows-PrintService/Operational')) {
               try {
                 $events = Get-WinEvent -FilterHashtable @{LogName=$logName; StartTime=$testStarted} -ErrorAction Stop
@@ -1020,6 +1106,9 @@ jobs:
             'V3 XPSDrv driver details:' + [Environment]::NewLine + $v3DriverDetails
             'Control queue: ' + $controlStatus
             'V4 control queue: ' + $v4ControlStatus
+            'Existing V3 control queue: ' + $v3ControlStatus
+            'Initial driver inventory:' + [Environment]::NewLine + $initialDriverInventory
+            'Initial print processor inventory:' + [Environment]::NewLine + $initialProcessorInventory
             'Minimal V4 isolation queue: ' + $diagQueueStatus
             'Minimal V4 registered driver details:' + [Environment]::NewLine + $diagDriverDetails
             'Basic V4 isolation queue: ' + $basicQueueStatus
