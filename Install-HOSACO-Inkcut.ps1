@@ -30,37 +30,41 @@ if (-not [string]::IsNullOrWhiteSpace($PythonLauncher)) {
 }
 
 $PythonExecutable = $null
+$PythonPrefix = @()
 foreach ($candidate in $candidates) {
     if ([string]::IsNullOrWhiteSpace($candidate)) { continue }
 
+    $resolvedPath = $null
     if (Test-Path -LiteralPath $candidate -PathType Leaf) {
-        $PythonExecutable = (Resolve-Path -LiteralPath $candidate).Path
-        break
+        $resolvedPath = (Resolve-Path -LiteralPath $candidate).Path
+    } else {
+        $resolved = Get-Command $candidate -CommandType Application -ErrorAction SilentlyContinue |
+            Select-Object -First 1
+        if ($resolved) { $resolvedPath = $resolved.Source }
+    }
+    if (-not $resolvedPath) { continue }
+
+    # Only py.exe accepts the -3.11 selector. A direct python.exe is checked in place.
+    $candidatePrefix = @()
+    if ([System.IO.Path]::GetFileName($resolvedPath) -ieq "py.exe") {
+        $candidatePrefix = @("-$PythonVersion")
     }
 
-    $resolved = Get-Command $candidate -CommandType Application -ErrorAction SilentlyContinue |
-        Select-Object -First 1
-    if ($resolved) {
-        $PythonExecutable = $resolved.Source
+    Write-Host "Checking Python candidate: $resolvedPath"
+    & $resolvedPath @candidatePrefix -c "import platform,sys; assert sys.version_info[:2] == (3,11); assert platform.architecture()[0] == '64bit'; print(sys.version)" 2>$null
+    if ($LASTEXITCODE -eq 0) {
+        $PythonExecutable = $resolvedPath
+        $PythonPrefix = $candidatePrefix
         break
     }
+    Write-Host "Skipping candidate: it is not Python $PythonVersion x64."
 }
 
 if (-not $PythonExecutable) {
-    throw "Python was not found. Install Python $PythonVersion x64 from python.org, or rerun with -PythonLauncher 'C:\Path\To\python.exe'. The separate 'py.exe' launcher is not required."
-}
-
-# Only py.exe accepts the -3.11 selector. A direct python.exe is checked in place.
-$PythonPrefix = @()
-if ([System.IO.Path]::GetFileName($PythonExecutable) -ieq "py.exe") {
-    $PythonPrefix = @("-$PythonVersion")
+    throw "Python $PythonVersion x64 was not found. Install it from python.org, or rerun with -PythonLauncher 'C:\Path\To\python.exe'. The separate 'py.exe' launcher is not required."
 }
 
 Write-Host "Using Python executable: $PythonExecutable"
-& $PythonExecutable @PythonPrefix -c "import platform,sys; assert sys.version_info[:2] == (3,11), 'Python 3.11 required, found: ' + sys.version; assert platform.architecture()[0] == '64bit', '64-bit Python required'; print(sys.version)"
-if ($LASTEXITCODE -ne 0) {
-    throw "The selected Python is not Python $PythonVersion x64. Install the correct version or pass its python.exe using -PythonLauncher."
-}
 
 if (-not (Test-Path -LiteralPath $VenvPython)) {
     & $PythonExecutable @PythonPrefix -m venv $Venv
