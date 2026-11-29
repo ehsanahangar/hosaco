@@ -1,6 +1,8 @@
 [CmdletBinding()]
 param(
-    [string]$PythonLauncher = "py",
+    # Optional: py, python, or a full path to python.exe.
+    # When omitted, the installer discovers Python automatically.
+    [string]$PythonLauncher = "",
     [string]$PythonVersion = "3.11"
 )
 
@@ -12,17 +14,56 @@ $InkcutCommit = "2e1462bf12424063defc7803fcfbc13f5a98ab10"
 $InkcutArchive = "https://github.com/inkcut/inkcut/archive/$InkcutCommit.zip"
 
 Write-Host "HOSACO HC-630 / Inkcut setup" -ForegroundColor Cyan
-Write-Host "Using Python $PythonVersion x64"
+Write-Host "Required Python: $PythonVersion x64"
 
-if (-not (Get-Command $PythonLauncher -ErrorAction SilentlyContinue)) {
-    throw "Python launcher '$PythonLauncher' was not found. Install Python 3.11 x64 with the Python launcher, then retry."
+# Find a Python executable. The Python Launcher (py.exe) is optional.
+$candidates = @()
+if (-not [string]::IsNullOrWhiteSpace($PythonLauncher)) {
+    $candidates += $PythonLauncher
+} else {
+    $candidates += @("py", "python", "python3.11")
+    $candidates += @(
+        (Join-Path $env:LocalAppData "Programs\Python\Python311\python.exe"),
+        (Join-Path $env:ProgramFiles "Python311\python.exe"),
+        "C:\Python311\python.exe"
+    )
 }
 
-& $PythonLauncher "-$PythonVersion" -c "import platform,sys; assert sys.version_info[:2] == (3,11), sys.version; assert platform.architecture()[0] == '64bit'; print(sys.version)"
-if ($LASTEXITCODE -ne 0) { throw "Python $PythonVersion x64 is required." }
+$PythonExecutable = $null
+foreach ($candidate in $candidates) {
+    if ([string]::IsNullOrWhiteSpace($candidate)) { continue }
+
+    if (Test-Path -LiteralPath $candidate -PathType Leaf) {
+        $PythonExecutable = (Resolve-Path -LiteralPath $candidate).Path
+        break
+    }
+
+    $resolved = Get-Command $candidate -CommandType Application -ErrorAction SilentlyContinue |
+        Select-Object -First 1
+    if ($resolved) {
+        $PythonExecutable = $resolved.Source
+        break
+    }
+}
+
+if (-not $PythonExecutable) {
+    throw "Python was not found. Install Python $PythonVersion x64 from python.org, or rerun with -PythonLauncher 'C:\Path\To\python.exe'. The separate 'py.exe' launcher is not required."
+}
+
+# Only py.exe accepts the -3.11 selector. A direct python.exe is checked in place.
+$PythonPrefix = @()
+if ([System.IO.Path]::GetFileName($PythonExecutable) -ieq "py.exe") {
+    $PythonPrefix = @("-$PythonVersion")
+}
+
+Write-Host "Using Python executable: $PythonExecutable"
+& $PythonExecutable @PythonPrefix -c "import platform,sys; assert sys.version_info[:2] == (3,11), 'Python 3.11 required, found: ' + sys.version; assert platform.architecture()[0] == '64bit', '64-bit Python required'; print(sys.version)"
+if ($LASTEXITCODE -ne 0) {
+    throw "The selected Python is not Python $PythonVersion x64. Install the correct version or pass its python.exe using -PythonLauncher."
+}
 
 if (-not (Test-Path -LiteralPath $VenvPython)) {
-    & $PythonLauncher "-$PythonVersion" -m venv $Venv
+    & $PythonExecutable @PythonPrefix -m venv $Venv
     if ($LASTEXITCODE -ne 0) { throw "Could not create virtual environment." }
 }
 
