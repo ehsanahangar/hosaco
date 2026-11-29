@@ -39,7 +39,7 @@ enamldef HOSACOHC630Manifest(PluginManifest):
                 'scale': [1.0, 1.0],
                 'connection': {
                     'qtserial': {
-                        'port': 'COM8',
+                        'port': 'COM7',
                         'baudrate': 9600,
                         'bytesize': 8,
                         'parity': 0,
