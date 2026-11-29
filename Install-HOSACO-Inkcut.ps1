@@ -9,6 +9,7 @@ $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Venv = Join-Path $Root ".venv"
 $VenvPython = Join-Path $Venv "Scripts\python.exe"
 $InkcutCommit = "2e1462bf12424063defc7803fcfbc13f5a98ab10"
+$InkcutArchive = "https://github.com/inkcut/inkcut/archive/$InkcutCommit.zip"
 
 Write-Host "HOSACO HC-630 / Inkcut setup" -ForegroundColor Cyan
 Write-Host "Using Python $PythonVersion x64"
@@ -31,9 +32,9 @@ if ($LASTEXITCODE -ne 0) { throw "Could not update pip tooling." }
 & $VenvPython -m pip install "PyQt5==5.15.11"
 if ($LASTEXITCODE -ne 0) { throw "Could not install PyQt5." }
 
-$InkcutSpec = "inkcut @ git+https://github.com/inkcut/inkcut.git@$InkcutCommit"
-& $VenvPython -m pip install $InkcutSpec
-if ($LASTEXITCODE -ne 0) { throw "Could not install the pinned Inkcut source." }
+# Install the pinned Inkcut source archive. No Git command-line tool is needed.
+& $VenvPython -m pip install $InkcutArchive
+if ($LASTEXITCODE -ne 0) { throw "Could not install the pinned Inkcut source archive." }
 
 & $VenvPython -m pip install (Join-Path $Root "inkcut-plugin")
 if ($LASTEXITCODE -ne 0) { throw "Could not install the HOSACO HC-630 Inkcut plugin." }
