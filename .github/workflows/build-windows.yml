@@ -472,8 +472,7 @@ jobs:
           ConfigFile=unidrvui.dll
           HelpFile=unidrv.HLP
           DataFile=HOSACO-HC630.gpd
-          Include=NTPRINT.INF
-          Needs=UNIDRV.OEM,XPSGPD.OEM,XPSDRV.OEM
+          CoreDriverSections="{D20EA372-DD35-4950-9ED8-A6335AFE79F0},UNIDRV.OEM", "{D20EA372-DD35-4950-9ED8-A6335AFE79F5},XPSDRV.OEM,XPSGPD.OEM"
 
           [HOSACO_V3_FILES]
           HOSACO-HC630.gpd
@@ -491,6 +490,10 @@ jobs:
           HOSACO-HC630.gpd=1
           HOSACO-HC630-pipelineconfig.xml=1
           HOSACOFilter.dll=2
+
+          [PrinterPackageInstallation.amd64]
+          PackageAware=TRUE
+          CoreDriverDependencies={D20EA372-DD35-4950-9ED8-A6335AFE79F0}, {D20EA372-DD35-4950-9ED8-A6335AFE79F5}
 
           [Strings]
           DiskName="HOSACO HC-630 V3 XPSDrv Diagnostic"
