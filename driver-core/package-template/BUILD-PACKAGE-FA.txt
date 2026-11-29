@@ -6,7 +6,9 @@ the native HOSACOFilter.dll, a signed catalog and a public CI test certificate.
 The native filter is built with the Windows 8 API baseline (_WIN32_WINNT=0x0602) and the
 Visual C++ runtime is statically linked. The filter does not require a separately installed
 Visual C++ 2015-2022 redistributable. The INF model section is decorated with NTamd64.6.2
-so the driver is offered only from Windows 8 x64 onward.
+so the driver is offered only from Windows 8 x64 onward. It includes a root-enumerated software HardwareID
+for a future virtual devnode and a separate PrinterDriverID model line; it does not bind the CH341
+USB-serial adapter as a printer.
 
 Install-HOSACO-Queue.ps1 is an active, guarded queue installer. After explicit INSTALL consent,
 it trusts the local test certificate, stages the driver using the Windows 8 legacy PnPUtil

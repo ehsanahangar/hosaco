@@ -368,7 +368,7 @@ jobs:
             }
 
             try {
-              Add-Printer -Name $printerName -DriverName $driverName -PortName $portName -ErrorAction Stop
+              Add-Printer -Name $printerName -DriverName $driverName -PortName $portName -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop
               $queue = Get-Printer -Name $printerName -ErrorAction Stop
               if ($queue.DriverName -ne $driverName -or $queue.PortName -ne $portName) {
                 throw "Add-Printer queue verification mismatch: driver='$($queue.DriverName)', port='$($queue.PortName)'."
@@ -376,7 +376,23 @@ jobs:
               $queueMethod = 'Add-Printer'
               $passed = $true
             } catch {
-              $addPrinterFailure = $_.Exception.ToString()
+              $cimException = $_.Exception
+              $errorData = ''
+              try {
+                if ($cimException.ErrorData) { $errorData = $cimException.ErrorData | Format-List * -Force | Out-String }
+              } catch {}
+              $errorRecord = $_ | Format-List * -Force | Out-String
+              $addPrinterFailure = @(
+                "Message: $($cimException.Message)"
+                ('HResult: 0x{0:X8}' -f ($cimException.HResult -band 0xffffffffL))
+                "StatusCode: $($cimException.StatusCode)"
+                "NativeErrorCode: $($cimException.NativeErrorCode)"
+                "ErrorSource: $($cimException.ErrorSource)"
+                "ErrorType: $($cimException.ErrorType)"
+                "MessageId: $($cimException.MessageId)"
+                "ErrorData: $errorData"
+                "ErrorRecord: $errorRecord"
+              ) -join [Environment]::NewLine
               Write-Host ("Add-Printer failed: " + $addPrinterFailure) -ForegroundColor Yellow
               # Try the Windows PrintUI installation path as an independent fallback.
               # This does not send a job or any movement data to the plotter.
