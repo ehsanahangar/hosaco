@@ -44,3 +44,20 @@ jobs:
         run: python -m pytest -q inkcut-plugin/tests
       - name: Build plugin wheel
         run: python -m build inkcut-plugin --wheel
+      - name: Assemble Windows install bundle
+        shell: pwsh
+        run: |
+          $bundle = Join-Path $env:RUNNER_TEMP "HOSACO-HC630-Inkcut"
+          New-Item -ItemType Directory -Force -Path $bundle | Out-Null
+          Copy-Item "Install-HOSACO-Inkcut.ps1" $bundle
+          Copy-Item "Start-HOSACO-Inkcut.cmd" $bundle
+          Copy-Item "inkcut-plugin/README-FA.md" (Join-Path $bundle "README-FA.md")
+          Copy-Item "inkcut-plugin" (Join-Path $bundle "inkcut-plugin") -Recurse
+          $zip = Join-Path $env:GITHUB_WORKSPACE "HOSACO-HC630-Inkcut-0.1.0.zip"
+          Compress-Archive -Path (Join-Path $bundle "*") -DestinationPath $zip -Force
+      - name: Upload Windows install bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: HOSACO-HC630-Inkcut-0.1.0
+          path: HOSACO-HC630-Inkcut-0.1.0.zip
+          if-no-files-found: error
