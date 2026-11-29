@@ -14,9 +14,7 @@ PnpLockdown=1
 "Ashk Ghalam Company"=AshkGhalam,NTamd64
 
 [AshkGhalam.NTamd64]
-; Generic model ID for manual/local installation; it does not bind the CH341 serial device.
-"HOSACO HC-630 Plotter"=HOSACO_HC630,HOSACO_HC630
-; PrinterDriverID model line required for v4 driver compatibility.
+; Use the single V4 model declaration with its PrinterDriverID.
 "HOSACO HC-630 Plotter"=HOSACO_HC630,{E982F2F0-68C7-4E2F-90A2-F1B1FDF0A630}
 
 [HOSACO_HC630]
