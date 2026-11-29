@@ -18,22 +18,24 @@
 
 *Feature: Orientation
 {
-    *rcNameID: =ORIENTATION_DISPLAY
+    *Name: "Orientation"
+    *PrintSchemaKeywordMap: "PageOrientation"
     *DefaultOption: PORTRAIT
     *Option: PORTRAIT
     {
-        *rcNameID: =PORTRAIT_DISPLAY
+        *Name: "Portrait"
     }
     *Option: LANDSCAPE_CC90
     {
-        *rcNameID: =LANDSCAPE_DISPLAY
+        *Name: "Landscape"
     }
 }
 
-*% Required media-source feature for the HC-630 roll-feed plotter.
+*% HC-630 is a roll-fed device. The media source is fixed to roll.
 *Feature: InputBin
 {
     *Name: "Media source"
+    *PrintSchemaKeywordMap: "JobInputBin"
     *DefaultOption: ROLL
     *ConcealFromUI?: TRUE
     *Option: ROLL
@@ -47,8 +49,7 @@
     }
 }
 
-*% Required vector coordinate grid. The renderer uses the controller's verified
-*% scale of 40 units/mm (equivalent to 1016 coordinate units per inch).
+*% Native 1016-unit/in grid is equivalent to 40 controller units per millimeter.
 *Feature: Resolution
 {
     *Name: "Vector precision"
@@ -70,11 +71,12 @@
 
 *Feature: PaperSize
 {
-    *rcNameID: =PAPER_SIZE_DISPLAY
+    *Name: "Media size"
+    *PrintSchemaKeywordMap: "PageMediaSize"
     *DefaultOption: CUSTOMSIZE
     *Option: CUSTOMSIZE
     {
-        *rcNameID: =USER_DEFINED_SIZE_DISPLAY
+        *Name: "Custom roll size"
         *MinSize: PAIR(473, 473)
         *MaxSize: PAIR(28819, 235276)
         *MaxPrintableWidth: 28819
