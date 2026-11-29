@@ -62,9 +62,13 @@ if ($LASTEXITCODE -ne 0) { throw "pnputil failed with exit code $LASTEXITCODE" }
 
 if (-not (Get-PrinterDriver -Name $DriverName -ErrorAction SilentlyContinue)) { Add-PrinterDriver -Name $DriverName }
 if (-not (Get-PrinterPort -Name $PortName -ErrorAction SilentlyContinue)) { Add-PrinterPort -Name $PortName }
-Add-Printer -Name $PrinterName -DriverName $DriverName -PortName $PortName
+Add-Printer -Name $PrinterName -DriverName $DriverName -PortName $PortName -ErrorAction Stop
+$createdQueue = Get-Printer -Name $PrinterName -ErrorAction Stop
+if ($createdQueue.DriverName -ne $DriverName -or $createdQueue.PortName -ne $PortName) {
+    throw "Printer queue verification failed: expected driver '$DriverName' and port '$PortName'."
+}
 
-Write-Host "Printer queue created: $PrinterName -> $PortName" -ForegroundColor Green
+Write-Host "Printer queue created and verified: $PrinterName -> $PortName" -ForegroundColor Green
 Write-Host 'اکنون Properties > Ports > Configure Port را باز و 9600 / 8 / None / 1 / XON-XOFF را تنظیم کنید.'
 Write-Host 'ابتدا فقط یک طرح برداری کوچک را با قلم آزمایش کنید. متن و تصاویر رستری هنوز پشتیبانی نمی‌شوند.'
 Start-Process -FilePath 'rundll32.exe' -ArgumentList @('printui.dll,PrintUIEntry','/p','/n',$PrinterName)
