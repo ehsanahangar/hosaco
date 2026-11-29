@@ -19,13 +19,19 @@
 
 ## نصب در Windows 10/11 x64
 
-پیش‌نیاز: Python 3.11 x64 و دسترسی به PyPI و GitHub برای دریافت وابستگی‌ها. نصب Git یا Python Launcher با نام `py.exe` لازم نیست؛ نصب‌کننده فرمان `python` و مسیرهای معمول نصب Python را نیز بررسی می‌کند. اگر Python در مسیر غیرمعمول نصب شده، می‌توان مسیر کامل `python.exe` را به پارامتر `-PythonLauncher` داد.
+پیش‌نیاز: Python 3.11 x64 و دسترسی به PyPI و GitHub برای دریافت وابستگی‌ها. نصب Git یا Python Launcher با نام `py.exe` لازم نیست؛ نصب‌کننده فرمان `python` و مسیرهای معمول نصب Python را نیز بررسی می‌کند و میان‌بُر ناقص Microsoft Store را نادیده می‌گیرد. اگر Python در مسیر غیرمعمول نصب شده، می‌توان مسیر کامل `python.exe` را به پارامتر `-PythonLauncher` داد.
 
 از PowerShell در پوشهٔ اصلی بسته اجرا کنید:
 
 ```powershell
 Set-ExecutionPolicy -Scope Process Bypass -Force
 .\Install-HOSACO-Inkcut.ps1
+```
+
+برای بررسی صرفِ شناسایی Python، بدون نصب وابستگی‌ها، این فرمان را اجرا کنید:
+
+```powershell
+.\Install-HOSACO-Inkcut.ps1 -CheckPythonOnly
 ```
 
 نصب‌کننده یک محیط مجازی در پوشهٔ `.venv` می‌سازد، PyQt5، نسخهٔ ثابت‌شدهٔ Inkcut و افزونهٔ HC-630 را نصب می‌کند. سپس برنامه را با `Start-HOSACO-Inkcut.cmd` اجرا کنید.
