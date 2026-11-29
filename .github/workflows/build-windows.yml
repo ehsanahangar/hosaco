@@ -304,10 +304,10 @@ jobs:
           "HOSACO HC-630 Minimal V4 Diagnostic (Root serial)"=HOSACO_MINIMAL,ROOT\HOSACO_HC630_MINIMAL
           "HOSACO HC-630 Minimal V4 Diagnostic"=HOSACO_MINIMAL,{4B17E12A-C9A8-497F-AB08-C87DF5D5DE2A}
 
-          [DriverInstall]
-          CopyFiles=DriverFiles
+          [HOSACO_MINIMAL]
+          CopyFiles=HOSACO_MINIMAL_FILES
 
-          [DriverFiles]
+          [HOSACO_MINIMAL_FILES]
           HOSACO-Minimal.gpd
           HOSACO-Minimal-pipelineconfig.xml
           HOSACO-Minimal-manifest.ini
@@ -396,10 +396,10 @@ jobs:
           "HOSACO Basic V4 Diagnostic (Root serial)"=HOSACO_BASIC,ROOT\HOSACO_BASIC_V4
           "HOSACO Basic V4 Diagnostic"=HOSACO_BASIC,{D2A0BB9E-332B-4A0B-8E3C-E8A5A8DCC5F1}
 
-          [DriverInstall]
-          CopyFiles=DriverFiles
+          [HOSACO_BASIC]
+          CopyFiles=HOSACO_BASIC_FILES
 
-          [DriverFiles]
+          [HOSACO_BASIC_FILES]
           HOSACO-Basic.gpd
           HOSACO-Basic-pipelineconfig.xml
           HOSACO-Basic-manifest.ini
