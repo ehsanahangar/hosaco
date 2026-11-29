@@ -13,6 +13,42 @@ def test_hosaco_plugin_is_loaded_by_inkcut_entry_point():
     assert manifest_instance.id == "hosaco.hc630"
 
 
+def test_manifest_exposes_a_named_hosaco_driver_and_native_protocol():
+    from enaml.workbench.api import Extension
+    from inkcut.device.extensions import DeviceDriver, DeviceProtocol
+    from hosaco_inkcut import manifest
+
+    manifest_instance = manifest()
+    extensions = manifest_instance.get_children(Extension)
+
+    driver_extensions = [e for e in extensions if e.id == "hosaco_hc630_driver"]
+    protocol_extensions = [e for e in extensions if e.id == "hosaco_hc630_protocol"]
+    assert len(driver_extensions) == 1
+    assert len(protocol_extensions) == 1
+
+    drivers = driver_extensions[0].get_children(DeviceDriver)
+    protocols = protocol_extensions[0].get_children(DeviceProtocol)
+    assert len(drivers) == 1
+    assert len(protocols) == 1
+
+    driver = drivers[0]
+    protocol = protocols[0]
+    assert driver.id == "HOSACO HC-630"
+    assert driver.manufacturer == "HOSACO"
+    assert driver.model == "HC-630"
+    assert driver.protocols == ["hosaco-hc630"]
+    assert driver.connections == ["qtserial"]
+    assert driver.get_connection_config("qtserial") == {
+        "port": "COM8",
+        "baudrate": 9600,
+        "bytesize": 8,
+        "parity": 0,
+        "stopbits": 1,
+        "flowcontrol": 2,
+    }
+    assert protocol.id == "hosaco-hc630"
+
+
 def test_protocol_uses_the_verified_40_units_per_mm_scale():
     from hosaco_inkcut.protocol import HOSACOHC630Protocol
 
@@ -25,14 +61,14 @@ def test_qt_serial_transport_defaults_match_the_hc630_connection():
     from PyQt5.QtSerialPort import QSerialPort
 
     config = QtSerialConfig(
-        port="COM7",
+        port="COM8",
         baudrate=9600,
         bytesize=8,
         parity=QSerialPort.NoParity,
         stopbits=QSerialPort.OneStop,
         flowcontrol=QSerialPort.SoftwareControl,
     )
-    assert config.port == "COM7"
+    assert config.port == "COM8"
     assert config.baudrate == 9600
     assert config.bytesize == 8
     assert config.parity == QSerialPort.NoParity
