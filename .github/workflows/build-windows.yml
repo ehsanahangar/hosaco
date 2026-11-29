@@ -639,10 +639,15 @@ jobs:
             $initialDriverInventory = $initialDrivers |
               Select-Object Name,PrinterEnvironment,MajorVersion,DriverPath,ConfigFile,DataFile,InfPath,IsPackageAware |
               Format-List | Out-String
-            $initialProcessors = @(Get-PrintProcessor -ErrorAction SilentlyContinue)
-            $initialProcessorInventory = $initialProcessors |
-              Select-Object Name,Environment,DriverName |
-              Format-List | Out-String
+            $processorRegistryPath = 'HKLM:\SYSTEM\CurrentControlSet\Control\Print\Environments\Windows x64\Print Processors'
+            $initialProcessorInventory = 'Print processor registry path not found.'
+            if (Test-Path -LiteralPath $processorRegistryPath) {
+              $initialProcessorInventory = Get-ChildItem -LiteralPath $processorRegistryPath -ErrorAction SilentlyContinue |
+                ForEach-Object {
+                  $properties = Get-ItemProperty -LiteralPath $_.PSPath -ErrorAction SilentlyContinue
+                  [PSCustomObject]@{ Name = $_.PSChildName; Driver = $properties.Driver }
+                } | Format-List | Out-String
+            }
             Write-Host 'Initial printer driver inventory:' -ForegroundColor Cyan
             Write-Host $initialDriverInventory
             Write-Host 'Initial print processor inventory:' -ForegroundColor Cyan
@@ -1038,9 +1043,14 @@ jobs:
               Get-PrinterDriver -ErrorAction SilentlyContinue |
                 Select-Object Name,PrinterEnvironment,MajorVersion,DriverPath,ConfigFile,DataFile,InfPath,IsPackageAware,DependentFiles |
                 Format-List | Out-String | Add-Content -LiteralPath $report
-              ([Environment]::NewLine + '--- Print processors ---') | Add-Content -LiteralPath $report
-              Get-PrintProcessor -ErrorAction SilentlyContinue |
-                Select-Object Name,Environment,DriverName | Format-List | Out-String | Add-Content -LiteralPath $report
+              ([Environment]::NewLine + '--- Print processor registry ---') | Add-Content -LiteralPath $report
+              if (Test-Path -LiteralPath $processorRegistryPath) {
+                Get-ChildItem -LiteralPath $processorRegistryPath -ErrorAction SilentlyContinue |
+                  ForEach-Object {
+                    $properties = Get-ItemProperty -LiteralPath $_.PSPath -ErrorAction SilentlyContinue
+                    [PSCustomObject]@{ Name = $_.PSChildName; Driver = $properties.Driver }
+                  } | Format-List | Out-String | Add-Content -LiteralPath $report
+              }
             } catch {}
             foreach ($versionKey in @('Version-3','Version-4')) {
               $registryPath = "HKLM:\SYSTEM\CurrentControlSet\Control\Print\Environments\Windows x64\Drivers\$versionKey"
