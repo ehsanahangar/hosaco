@@ -1,11 +1,23 @@
-HOSACO HC-630 - Windows 11 x64 test package
+HOSACO HC-630 - Windows 8 through Windows 11 x64 test package
 
-The Windows CI workflow produces the native XPS filter DLL, INF, signed catalog, public CI test certificate and HOSACO-ControlCenter.exe.
+This package contains the V4 printer INF, GPD, manifest, XPS rendering-filter pipeline configuration,
+the native HOSACOFilter.dll, a signed catalog and a public CI test certificate.
 
-Run HOSACO-ControlCenter.exe for graphical package validation, explicit test-certificate consent, Driver Store staging and a guarded pen test. English is the default app language; Persian is selectable.
+The native filter is built with the Windows 8 API baseline (_WIN32_WINNT=0x0602) and the
+Visual C++ runtime is statically linked. The filter does not require a separately installed
+Visual C++ 2015-2022 redistributable.
 
-Printer queue creation is disabled because the V4 Add-Printer path has not passed validation on the target Windows 11 system. The queue-install script is a safety stub.
+Install-HOSACO-Queue.ps1 is an active, guarded queue installer. After explicit INSTALL consent,
+it trusts the local test certificate, stages the driver, registers the V4 printer driver and
+attempts to create the Windows queue. It sends no plotter movement commands.
 
-The certificate is self-signed and intended only for local test machines. It is not WHQL or a commercial driver signature.
+A successful build is not proof that a queue can be created or that a job can be plotted.
+The workflow runs a queue-creation smoke test on its Windows build host; see queue-smoke-test.txt
+in the workflow artifacts. Physical HC-630 testing is still required after queue creation.
 
-The filter supports vector XPS Path content only. Text, raster images, brush resources and resource Path.Data are not currently supported. Hardware and design-application acceptance tests remain mandatory.
+The certificate is self-signed and intended only for local test machines. It is not WHQL or
+a commercial publisher signature.
+
+Current rendering scope: explicit vector XPS Path geometry. Glyphs/text, raster images,
+brush resources, resource-based Path.Data and application-specific XPS variations are not
+yet fully supported and must not be treated as validated.
