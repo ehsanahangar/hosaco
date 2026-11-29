@@ -167,12 +167,6 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v4
 
-      - name: Download Control Center
-        uses: actions/download-artifact@v4
-        with:
-          name: HOSACO-ControlCenter-Windows-x64
-          path: artifacts\control-center
-
       - name: Restore official WDK and Windows SDK NuGet packages
         shell: pwsh
         run: |
@@ -240,16 +234,13 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $package = '.\driver-core\package-template'
-          $controlCenter = '.\artifacts\control-center\HOSACO-ControlCenter.exe'
-          if (-not (Test-Path -LiteralPath $controlCenter)) { throw 'Control Center EXE missing.' }
-          Copy-Item -LiteralPath $controlCenter -Destination $package -Force
           $report = @"
           HOSACO HC-630 — Windows 11 x64 XPS printer-driver test package
           Commit: $env:GITHUB_SHA
           Target: Windows 11 25H2 x64 (Inf2Cat 10_25H2_X64)
           Toolchain: Visual Studio 2022 + WDK/SDK NuGet 10.0.26100.6584
           Signing: ephemeral self-signed CI test certificate; not WHQL / not commercial publisher trust.
-          Control Center: self-contained GUI for package validation/staging and guarded pen test; queue creation remains disabled pending V4 Add-Printer validation.
+          Control Center: use the separately delivered Control Center executable from the previous release; it is intentionally omitted from this driver-only incremental package.
           Filter: vector XPS Path content only; Glyphs, raster images, brush resources and resource Path.Data are not supported.
           Physical HC-630 and CorelDRAW/Illustrator/AutoCAD acceptance testing remains required.
           "@
