@@ -1,5 +1,4 @@
 import asyncio
-import importlib.metadata
 import math
 
 
@@ -39,7 +38,7 @@ def test_manifest_exposes_a_named_hosaco_driver_and_native_protocol():
     assert driver.protocols == ["hosaco-hc630"]
     assert driver.connections == ["qtserial"]
     assert driver.get_connection_config("qtserial") == {
-        "port": "COM8",
+        "port": "COM7",
         "baudrate": 9600,
         "bytesize": 8,
         "parity": 0,
@@ -61,14 +60,14 @@ def test_qt_serial_transport_defaults_match_the_hc630_connection():
     from PyQt5.QtSerialPort import QSerialPort
 
     config = QtSerialConfig(
-        port="COM8",
+        port="COM7",
         baudrate=9600,
         bytesize=8,
         parity=QSerialPort.NoParity,
         stopbits=QSerialPort.OneStop,
         flowcontrol=QSerialPort.SoftwareControl,
     )
-    assert config.port == "COM8"
+    assert config.port == "COM7"
     assert config.baudrate == 9600
     assert config.bytesize == 8
     assert config.parity == QSerialPort.NoParity
@@ -76,7 +75,7 @@ def test_qt_serial_transport_defaults_match_the_hc630_connection():
     assert config.flowcontrol == QSerialPort.SoftwareControl
 
 
-def test_protocol_stream_matches_confirmed_physical_square_sequence():
+def test_protocol_stream_matches_hc630_square_command_sequence():
     from inkcut.device.plugin import DebugTransport
     from hosaco_inkcut.protocol import HOSACOHC630Protocol
 
@@ -85,15 +84,12 @@ def test_protocol_stream_matches_confirmed_physical_square_sequence():
 
     async def run():
         await transport.connect()
-        # Inkcut uses 90-DPI internal units. The physical test was from
-        # (25,25) mm to (65,65) mm and used 40 controller units/mm.
         dip = lambda mm: mm * 90.0 / 25.4
         await protocol.move(dip(25), dip(25), 0)
         await protocol.move(dip(65), dip(25), 1)
         await protocol.move(dip(65), dip(65), 1)
         await protocol.move(dip(25), dip(65), 1)
         await protocol.move(dip(25), dip(25), 1)
-        # Inkcut lifts the pen after the path; finish then returns to origin.
         await protocol.finish()
         await transport.disconnect()
 
