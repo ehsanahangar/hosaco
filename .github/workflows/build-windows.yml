@@ -1,4 +1,4 @@
-name: Build HOSACO HC-630 x64
+name: HOSACO HC-630 Windows x64 validation
 
 on:
   workflow_dispatch:
@@ -9,88 +9,128 @@ permissions:
   contents: read
 
 jobs:
-  build:
-    name: Build, test, package and upload HOSACO x64
+  build-test-pack:
+    name: Build and test Windows core; package hardware test utility
     runs-on: windows-2022
-    timeout-minutes: 60
+    timeout-minutes: 30
 
     steps:
       - name: Checkout source
-        uses: actions/checkout@v6
+        uses: actions/checkout@v4
 
-      - name: Prepare artifact folder
+      - name: Configure x64 build
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          New-Item -ItemType Directory -Force -Path .\artifacts | Out-Null
-          "Started: $(Get-Date -Format o)" | Set-Content .\artifacts\build-status.txt -Encoding UTF8
+          cmake -S .\driver-core -B .\build -A x64
+          if ($LASTEXITCODE -ne 0) { throw "CMake configure failed: $LASTEXITCODE" }
 
-      - name: Verify source tree
+      - name: Build core and serial test sender
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+          cmake --build .\build --config Release --parallel
+          if ($LASTEXITCODE -ne 0) { throw "Build failed: $LASTEXITCODE" }
           $required = @(
-            '.\driver-core\CMakeLists.txt',
-            '.\driver-core\BUILD-HOSACO-PACKAGE.ps1',
-            '.\driver-core\windows-filter\HOSACOFilter.sln',
-            '.\driver-core\package-template\HOSACO-HC630.inf'
+            '.\build\Release\ProtocolTests.exe',
+            '.\build\Release\XpsGeometryTests.exe',
+            '.\build\Release\HosacoSquareTest.exe'
           )
           foreach ($file in $required) {
-            if (-not (Test-Path -LiteralPath $file)) { throw "Missing project file: $file. Upload the CONTENTS of the project root to the repository root." }
+            if (-not (Test-Path -LiteralPath $file)) { throw "Build output missing: $file" }
           }
-          Get-ChildItem .\driver-core -Force | Select-Object Name, Mode | Format-Table -AutoSize
 
-      - name: Locate Visual Studio, SDK and WDK
-        id: toolchain
+      - name: Run automated tests
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
-          if (-not (Test-Path -LiteralPath $vswhere)) { throw "vswhere.exe not found: $vswhere" }
-          $vsOutput = & $vswhere -latest -products '*' -requires Microsoft.Component.MSBuild -property installationPath
-          $vs = ($vsOutput | Select-Object -First 1)
-          if ([string]::IsNullOrWhiteSpace($vs)) { throw 'Visual Studio with MSBuild was not found.' }
-          $vs = $vs.Trim()
-          $msbuild = Join-Path $vs 'MSBuild\Current\Bin\MSBuild.exe'
-          if (-not (Test-Path -LiteralPath $msbuild)) { throw "MSBuild.exe not found: $msbuild" }
+          ctest --test-dir .\build -C Release --output-on-failure
+          if ($LASTEXITCODE -ne 0) { throw "CTest failed: $LASTEXITCODE" }
 
-          $roots = [System.Collections.Generic.List[string]]::new()
-          foreach ($keyPath in @('HKLM:\SOFTWARE\Microsoft\Windows Kits\Installed Roots','HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows Kits\Installed Roots')) {
-            $key = Get-ItemProperty -Path $keyPath -ErrorAction SilentlyContinue
-            if ($null -eq $key) { continue }
-            foreach ($name in @('WdkBinRootVersioned','WdkBinRoot')) {
-              $value = $key.$name
-              if ($value -and (Test-Path -LiteralPath $value)) { $roots.Add($value) }
-            }
-            if ($key.KitsRoot10 -and (Test-Path -LiteralPath $key.KitsRoot10)) { $roots.Add((Join-Path $key.KitsRoot10 'bin')) }
-          }
-          foreach ($candidate in @((Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'),(Join-Path $env:ProgramFiles 'Windows Kits\10\bin'))) {
-            if (Test-Path -LiteralPath $candidate) { $roots.Add($candidate) }
-          }
-
-          $inf2cat = Get-Command Inf2Cat.exe -ErrorAction SilentlyContinue | Select-Object -First 1
-          if (-not $inf2cat) {
-            foreach ($root in ($roots | Select-Object -Unique)) {
-              $inf2cat = Get-ChildItem -LiteralPath $root -Filter Inf2Cat.exe -File -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
-              if ($inf2cat) { break }
-            }
-          }
-          if (-not $inf2cat) { throw "Inf2Cat.exe not found. Checked roots: $($roots -join '; ')" }
-          $inf2catPath = if ($inf2cat.Source) { $inf2cat.Source } else { $inf2cat.FullName }
-          @("Visual Studio: $vs","MSBuild: $msbuild","Inf2Cat: $inf2catPath","WDK roots: $($roots -join '; ')") | Set-Content .\artifacts\toolchain.txt -Encoding UTF8
-          Write-Host "Visual Studio: $vs"
-          Write-Host "MSBuild: $msbuild"
-          Write-Host "Inf2Cat: $inf2catPath"
-
-      - name: Configure and build protocol core
+      - name: Assemble HC-630 pen-test package
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          cmake -S .\driver-core -B .\driver-core\build -A x64
-          if ($LASTEXITCODE -ne 0) { throw "CMake configure failed: $LASTEXITCODE" }
-          cmake --build .\driver-core\build --config Release --parallel
-          if ($LASTEXITCODE -ne 0) { throw "Core build failed: $LASTEXITCODE" }
-          Copy-Item .\driver-core\build\Release\ProtocolTests.exe .\artifacts\ -Force
-          Copy-Item .\driver-core\build\Release\XpsGeometryTests.exe .\artifacts\ -Force
+          $stage = Join-Path $PWD 'artifacts\HOSACO-HC630-Pen-Test'
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item '.\build\Release\HosacoSquareTest.exe' $stage
+          Copy-Item '.\build\Release\ProtocolTests.exe' $stage
+          Copy-Item '.\build\Release\XpsGeometryTests.exe' $stage
 
-      - name: Run protocol and geometry tests
+          @'
+          [CmdletBinding()]
+          param([string]$Port = '')
+          $ErrorActionPreference = 'Stop'
+          $exe = Join-Path $PSScriptRoot 'HosacoSquareTest.exe'
+          if (-not (Test-Path -LiteralPath $exe)) { throw "Missing test sender: $exe" }
+          if ([string]::IsNullOrWhiteSpace($Port)) {
+              $found = @()
+              $devices = Get-CimInstance Win32_PnPEntity -ErrorAction SilentlyContinue |
+                  Where-Object { $_.PNPDeviceID -like 'USB\VID_4348&PID_5523*' }
+              foreach ($device in $devices) {
+                  if ($device.Name -match '\((COM\d+)\)') { $found += $Matches[1] }
+              }
+              $found = @($found | Select-Object -Unique)
+              if ($found.Count -eq 1) { $Port = $found[0] }
+              elseif ($found.Count -gt 1) {
+                  $Port = Read-Host ("Several CH341 ports found ({0}); enter one (e.g. COM7)" -f ($found -join ', '))
+              } else {
+                  $ports = [System.IO.Ports.SerialPort]::GetPortNames() | Sort-Object
+                  if (-not $ports) { throw 'No COM port found. Connect the CH341 adapter and install its WCH driver.' }
+                  Write-Host ("Available COM ports: " + ($ports -join ', '))
+                  $Port = Read-Host 'Enter the HC-630 COM port (e.g. COM7)'
+              }
+          }
+          if ($Port -notmatch '^COM\d+$') { throw "Invalid COM port: $Port" }
+          Write-Host ''
+          Write-Host 'SAFETY CHECK:' -ForegroundColor Yellow
+          Write-Host '1) Remove the blade and install a pen.'
+          Write-Host '2) Secure paper and make sure the head can travel freely.'
+          Write-Host '3) Put the HC-630 online. Test geometry is 40 x 40 mm.'
+          $ok = Read-Host 'Type PEN to continue'
+          if ($ok -cne 'PEN') { Write-Host 'Cancelled; nothing sent.'; exit 0 }
+          & $exe $Port
+          exit $LASTEXITCODE
+          '@ | Set-Content (Join-Path $stage 'Run-HOSACO-Pen-Test.ps1') -Encoding UTF8
+
+          @'
+          HOSACO HC-630 — Windows x64 pen-test utility
+
+          This package is a HARDWARE COMMUNICATION TEST, not the installable printer driver.
+          It sends the previously verified 40 x 40 mm square command to the selected COM port.
+
+          Test settings:
+            9600 baud, 8 data bits, no parity, 1 stop bit, XON/XOFF
+            DTR disabled, RTS disabled
+            CH341 hardware ID: USB\VID_4348&PID_5523
+            Controller scale: 40 units/mm
+
+          Before testing:
+            - Remove the cutting blade and install a pen.
+            - Secure paper and clear the plotter travel area.
+            - Keep the HC-630 online.
+            - Do not test with a blade installed.
+
+          Run in PowerShell from this folder:
+            .\Run-HOSACO-Pen-Test.ps1
+          Or select the port explicitly:
+            .\Run-HOSACO-Pen-Test.ps1 -Port COM7
+
+          The script auto-detects the CH341 COM port when possible. The console sender asks
+          for a second explicit SEND confirmation before transmitting. The test square starts
+          at 25 mm, 25 mm and is 40 mm on each side.
+
+          The included ProtocolTests.exe and XpsGeometryTests.exe are automated software tests.
+          '@ | Set-Content (Join-Path $stage 'README-TEST-FA.txt') -Encoding UTF8
+
+          Compress-Archive -Path (Join-Path $stage '*') -DestinationPath '.\artifacts\HOSACO-HC630-Pen-Test-Windows-x64.zip' -Force
+          Get-FileHash '.\artifacts\HOSACO-HC630-Pen-Test-Windows-x64.zip' -Algorithm SHA256 |
+            Format-List | Out-File '.\artifacts\SHA256.txt' -Encoding UTF8
+
+      - name: Upload Windows x64 test package
+        uses: actions/upload-artifact@v4
+        with:
+          name: HOSACO-HC630-Pen-Test-Windows-x64
+          path: artifacts\*
+          if-no-files-found: error
+          retention-days: 30
