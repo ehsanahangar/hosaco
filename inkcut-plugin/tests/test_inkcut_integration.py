@@ -57,7 +57,7 @@ def test_protocol_stream_matches_confirmed_physical_square_sequence():
         await protocol.move(dip(65), dip(65), 1)
         await protocol.move(dip(25), dip(65), 1)
         await protocol.move(dip(25), dip(25), 1)
-        await protocol.move(dip(0), dip(0), 0)
+        # Inkcut lifts the pen after the path; finish then returns to origin.
         await protocol.finish()
         await transport.disconnect()
 
@@ -69,7 +69,6 @@ def test_protocol_stream_matches_confirmed_physical_square_sequence():
         ";PD2600,2600"
         ";PD1000,2600"
         ";PD1000,1000"
-        ";PU0,0"
         ";PU0,0;!PG;"
     )
     assert transport.buffer.getvalue().decode("ascii") == expected
