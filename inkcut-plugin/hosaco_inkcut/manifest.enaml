@@ -1,0 +1,49 @@
+from enaml.workbench.api import Extension
+from enaml.workbench.plugin_manifest import PluginManifest
+from inkcut.device.extensions import DeviceDriver, DeviceProtocol
+
+
+def hosaco_protocol_factory(driver, declaration):
+    from .protocol import HOSACOHC630Protocol
+    return HOSACOHC630Protocol(declaration=declaration)
+
+
+enamldef HOSACOHC630Manifest(PluginManifest):
+    id = 'hosaco.hc630'
+
+    Extension:
+        id = 'hosaco_hc630_protocol'
+        point = 'inkcut.device.protocols'
+
+        DeviceProtocol:
+            id = 'hosaco-hc630'
+            name = 'HOSACO HC-630 (40 units/mm)'
+            factory = hosaco_protocol_factory
+
+    Extension:
+        id = 'hosaco_hc630_driver'
+        point = 'inkcut.device.driver'
+
+        DeviceDriver:
+            id = 'hosaco.hc630'
+            manufacturer = 'HOSACO'
+            model = 'HC-630'
+            width = '630mm'
+            # A roll cutter has no fixed feed length in the Inkcut model.
+            length = ''
+            protocols = ['hosaco-hc630']
+            connections = ['qtserial']
+            default_config = {
+                'scale': [1.0, 1.0],
+                'connection': {
+                    'qtserial': {
+                        'port': 'COM7',
+                        'baudrate': 9600,
+                        'bytesize': 8,
+                        'parity': 0,
+                        'stopbits': 1,
+                        # QSerialPort.SoftwareControl (XON/XOFF).
+                        'flowcontrol': 2
+                    }
+                }
+            }
