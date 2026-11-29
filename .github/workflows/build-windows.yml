@@ -635,6 +635,11 @@ jobs:
           *PrinterType: PAGE
           *MaxCopies: 1
 
+          *Command: CmdSendBlockData
+          {
+              *Cmd: ""
+          }
+
           *Feature: Orientation
           {
               *rcNameID: =ORIENTATION_DISPLAY
@@ -646,6 +651,55 @@ jobs:
               *Option: LANDSCAPE_CC90
               {
                   *rcNameID: =LANDSCAPE_DISPLAY
+              }
+          }
+
+          *Feature: InputBin
+          {
+              *Name: "Media source"
+              *DefaultOption: ROLL
+              *Option: ROLL
+              {
+                  *Name: "Roll feed"
+                  *Command: CmdSelect
+                  {
+                      *Order: DOC_SETUP.2
+                      *Cmd: ""
+                  }
+              }
+          }
+
+          *Feature: PaperSize
+          {
+              *DefaultOption: LETTER
+              *Option: LETTER
+              {
+                  *rcNameID: =RCID_DMPAPER_SYSTEM_NAME
+                  *PrintableArea: PAIR(10200, 13200)
+                  *PrintableOrigin: PAIR(0, 0)
+                  *Command: CmdSelect
+                  {
+                      *Order: DOC_SETUP.1
+                      *Cmd: ""
+                  }
+              }
+          }
+
+          *Feature: Resolution
+          {
+              *Name: "Print resolution"
+              *DefaultOption: DPI_300
+              *Option: DPI_300
+              {
+                  *Name: "300 dpi"
+                  *DPI: PAIR(300, 300)
+                  *TextDPI: PAIR(300, 300)
+                  *SpotDiameter: 100
+                  *Command: CmdSelect
+                  {
+                      *Order: DOC_SETUP.3
+                      *Cmd: ""
+                  }
               }
           }
           '@ | Set-Content -LiteralPath (Join-Path $minimalDir 'HOSACO-V3-MINIMAL.gpd') -Encoding ASCII
