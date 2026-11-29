@@ -1756,7 +1756,7 @@ jobs:
               throw "Published INF was not found in Driver Store: $driverStoreInf"
             }
 
-            Add-PrinterDriver -Name $driverName -InfPath $driverStoreInf -PrinterEnvironment 'Windows x64' -ErrorAction Stop
+            Add-PrinterDriver -Name $driverName -InfPath $inf -PrinterEnvironment 'Windows x64' -ErrorAction Stop
             $driver = Get-PrinterDriver -Name $driverName -ErrorAction Stop
             $driverDetails = $driver | Format-List Name,PrinterEnvironment,MajorVersion,DriverPath,ConfigFile,DataFile,InfPath,IsPackageAware,DependentFiles | Out-String
 
@@ -1925,7 +1925,7 @@ jobs:
               if (-not (Test-Path -LiteralPath $diagStoreInf)) { throw "Minimal V4 Driver Store INF not found: $diagStoreInf" }
 
               $diagPhase = 'Register minimal V4 driver'
-              Add-PrinterDriver -Name $diagDriverName -InfPath $diagStoreInf -PrinterEnvironment 'Windows x64' -ErrorAction Stop
+              Add-PrinterDriver -Name $diagDriverName -InfPath $diagInf -PrinterEnvironment 'Windows x64' -ErrorAction Stop
 
               $diagPhase = 'Verify minimal V4 driver registration'
               $diagDriver = Get-PrinterDriver -Name $diagDriverName -ErrorAction Stop
@@ -1974,7 +1974,7 @@ jobs:
               if (-not (Test-Path -LiteralPath $basicStoreInf)) { throw "Basic V4 Driver Store INF not found: $basicStoreInf" }
 
               $basicPhase = 'Register basic V4 driver'
-              Add-PrinterDriver -Name $basicDriverName -InfPath $basicStoreInf -PrinterEnvironment 'Windows x64' -ErrorAction Stop
+              Add-PrinterDriver -Name $basicDriverName -InfPath $basicInf -PrinterEnvironment 'Windows x64' -ErrorAction Stop
 
               $basicPhase = 'Verify basic V4 driver registration'
               $basicDriver = Get-PrinterDriver -Name $basicDriverName -ErrorAction Stop
