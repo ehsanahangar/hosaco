@@ -77,14 +77,25 @@ foreach ($storePath in @('Cert:\LocalMachine\Root', 'Cert:\LocalMachine\TrustedP
 Write-Host 'Public test certificate is present in the local Windows trust stores.' -ForegroundColor Green
 
 Write-Host 'Staging the driver package...' -ForegroundColor Cyan
-$pnputilOutput = @(& pnputil.exe /add-driver $inf /install 2>&1)
+
+# PnPUtil's /add-driver syntax was introduced in Windows 10 version 1607.
+# Windows 8 and 8.1 require the legacy -a syntax. We only stage the package;
+# the CH341 USB-serial adapter is not itself the HC-630 printer PnP device.
+$pnputilHelp = @(& pnputil.exe /? 2>&1 | ForEach-Object { [string]$_ })
+$pnputilSupportsModernSyntax = (($pnputilHelp -join [Environment]::NewLine) -match '(?i)/add-driver')
+if ($pnputilSupportsModernSyntax) {
+    $pnputilOutput = @(& pnputil.exe /add-driver $inf 2>&1)
+} else {
+    $pnputilOutput = @(& pnputil.exe -a $inf 2>&1)
+}
 $pnputilExitCode = $LASTEXITCODE
 $pnputilOutput | ForEach-Object { Write-Host $_ }
 if ($pnputilExitCode -ne 0) { throw "pnputil failed with exit code $pnputilExitCode." }
 
 # Add-PrinterDriver requires the INF path inside the Driver Store, not the
-# original extracted package directory. Capture the published oemXX.inf name
-# reported by pnputil and pass its Windows\INF path to the spooler.
+# original extracted package directory. Prefer pnputil's published-name
+# output; older Windows versions may omit it, so fall back to an exact SHA-256
+# match against the OEM INF copies in %windir%\INF.
 $publishedInf = $null
 foreach ($line in $pnputilOutput) {
     if ([string]$line -match 'Published Name:\s*(oem\d+\.inf)') {
@@ -93,7 +104,27 @@ foreach ($line in $pnputilOutput) {
     }
 }
 if (-not $publishedInf) {
-    throw 'pnputil succeeded but did not report a Published Name (oemXX.inf). Cannot register the printer driver safely.'
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        $sourceHash = [BitConverter]::ToString(
+            $sha.ComputeHash([System.IO.File]::ReadAllBytes($inf))
+        ).Replace('-', '')
+        $infDirectory = Join-Path $env:windir 'INF'
+        foreach ($candidate in (Get-ChildItem -LiteralPath $infDirectory -Filter 'oem*.inf' -ErrorAction Stop)) {
+            $candidateHash = [BitConverter]::ToString(
+                $sha.ComputeHash([System.IO.File]::ReadAllBytes($candidate.FullName))
+            ).Replace('-', '')
+            if ($candidateHash -eq $sourceHash) {
+                $publishedInf = $candidate.Name
+                break
+            }
+        }
+    } finally {
+        $sha.Dispose()
+    }
+}
+if (-not $publishedInf) {
+    throw 'pnputil staged the package but its published oemXX.inf could not be identified safely.'
 }
 $driverStoreInf = Join-Path (Join-Path $env:windir 'INF') $publishedInf
 if (-not (Test-Path -LiteralPath $driverStoreInf)) {

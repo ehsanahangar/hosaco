@@ -11,9 +11,9 @@ ClassVer=4.0
 PnpLockdown=1
 
 [Manufacturer]
-"Ashk Ghalam Company"=AshkGhalam,NTamd64
+"Ashk Ghalam Company"=AshkGhalam,NTamd64.6.2
 
-[AshkGhalam.NTamd64]
+[AshkGhalam.NTamd64.6.2]
 ; Use the single V4 model declaration with its PrinterDriverID.
 "HOSACO HC-630 Plotter"=HOSACO_HC630,{E982F2F0-68C7-4E2F-90A2-F1B1FDF0A630}
 
