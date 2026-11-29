@@ -1080,7 +1080,7 @@ jobs:
             $inboxUnidrvDriverWasInstalled = $false
             $inboxUnidrvQueueStatus = 'SKIPPED: inbox Generic / Text Only driver has not been checked.'
             $inboxUnidrvDriverDetails = ''
-          $inboxMirrorDriverName = 'HOSACO Inbox TTY GPD Reference V3 Diagnostic'
+          $inboxMirrorDriverName = 'HOSACO Inbox TTY GPD Reference'
           $inboxMirrorPrinterName = 'HOSACO-CI-INBOX-TTY-GPD-MIRROR'
           $inboxMirrorInf = Join-Path (Join-Path $PWD 'artifacts\HOSACO-Inbox-TTY-GPD-Mirror') 'HOSACO-Inbox-TTY-GPD-Mirror.inf'
           $inboxMirrorPublishedInf = $null
