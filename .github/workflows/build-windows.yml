@@ -1608,6 +1608,131 @@ jobs:
               Write-Host $gpdCompareQueueStatus -ForegroundColor Yellow
               if ($gpdCompareDriverDetails) { Write-Host $gpdCompareDriverDetails }
             }
+            # Root-attribute matrix: start from the Run #75 known-good TTY GPD with the
+            # HC-630 CUSTOMSIZE PaperSize block; change exactly one root attribute per case.
+            $rootVariantStatuses = [System.Collections.Generic.List[string]]::new()
+            if ($inboxMirrorQueueStatus -like 'PASS:*' -and $inboxMirrorSourceGpd -and $inboxMirrorInfText -and $inboxMirrorInf2Cat -and $inboxMirrorSignTool) {
+              try {
+                $rootBaseGpd = Get-Content -LiteralPath $inboxMirrorSourceGpd -Raw
+                $rootBaseGpd = $rootBaseGpd.Replace('*GPDFileName: "tty.gpd"', '*GPDFileName: "HOSACO-TTY-ROOT-BASE.GPD"')
+                $rootBaseGpd = $rootBaseGpd.Replace('*ModelName: "Generic / Text Only"', '*ModelName: "HOSACO HC-630 Root Attribute Baseline"')
+                $hosacoRootSource = Get-Content -LiteralPath (Join-Path $package 'HOSACO-HC630.gpd') -Raw
+
+                function Get-GpdFeatureBlockForRootTest {
+                  param([Parameter(Mandatory)][string]$Text,[Parameter(Mandatory)][string]$FeatureName)
+                  $featureMarker = '*Feature: ' + $FeatureName
+                  $featureStart = $Text.IndexOf($featureMarker,[System.StringComparison]::OrdinalIgnoreCase)
+                  if ($featureStart -lt 0) { throw "Root matrix: GPD feature '$FeatureName' was not found." }
+                  $openBrace = $Text.IndexOf('{',$featureStart)
+                  if ($openBrace -lt 0) { throw "Root matrix: GPD feature '$FeatureName' has no opening brace." }
+                  $depth = 0
+                  for ($i = $openBrace; $i -lt $Text.Length; $i++) {
+                    if ($Text[$i] -eq '{') { $depth++ }
+                    elseif ($Text[$i] -eq '}') {
+                      $depth--
+                      if ($depth -eq 0) { return $Text.Substring($featureStart,$i - $featureStart + 1) }
+                    }
+                  }
+                  throw "Root matrix: GPD feature '$FeatureName' has unbalanced braces."
+                }
+
+                $rootTtyPaper = Get-GpdFeatureBlockForRootTest -Text $rootBaseGpd -FeatureName 'PaperSize'
+                $rootHosacoPaper = Get-GpdFeatureBlockForRootTest -Text $hosacoRootSource -FeatureName 'PaperSize'
+                $rootFixedPattern = '(?m)^[ \t]*\*(?:MinLeftMargin|TopMargin|BottomMargin|CenterPrintable\?|CursorOrigin):[^\r\n]*\r?\n'
+                $rootFixedCount = [regex]::Matches($rootHosacoPaper,$rootFixedPattern).Count
+                if ($rootFixedCount -ne 5) { throw "Root matrix: expected five fixed-origin attributes, found $rootFixedCount." }
+                $rootHosacoPaper = [regex]::Replace($rootHosacoPaper,$rootFixedPattern,'')
+                $rootBaseGpd = $rootBaseGpd.Replace($rootTtyPaper,$rootHosacoPaper)
+                if ($rootBaseGpd.Contains($rootTtyPaper)) { throw 'Root matrix: the HC-630 PaperSize feature was not inserted.' }
+
+                $rootVariants = @(
+                  @{ Name='MASTERUNITS'; Description='MasterUnits only'; Old='*MasterUnits: PAIR(600, 600)'; New='*MasterUnits: PAIR(1200, 1200)' }
+                  @{ Name='RESOURCEDLL'; Description='ResourceDLL only'; Old='*ResourceDLL: "ttyres.dll"'; New='*ResourceDLL: "unires.dll"' }
+                  @{ Name='PRINTERTYPE'; Description='PrinterType only'; Old='*PrinterType: TTY'; New='*PrinterType: PAGE' }
+                  @{ Name='MAXCOPIES'; Description='MaxCopies only'; Old='*PrinterType: TTY'; New='*PrinterType: TTY' + [Environment]::NewLine + '*MaxCopies: 1' }
+                )
+                $rootVariantIndex = 0
+                foreach ($variant in $rootVariants) {
+                  $rootVariantIndex++
+                  $variantKey = [string]$variant.Name
+                  $variantDir = Join-Path $PWD ("artifacts\HOSACO-TTY-Root-Variants\" + $variantKey)
+                  $variantPublishedInf = $null
+                  $variantPrinterName = "HOSACO-CI-ROOT-" + $variantKey
+                  $variantDriverName = "HOSACO HC-630 Root " + $variantKey + " isolation"
+                  $variantPhase = 'Prepare one-attribute GPD'
+                  try {
+                    New-Item -ItemType Directory -Force -Path $variantDir | Out-Null
+                    $variantFileName = "HOSACO-TTY-ROOT-$variantKey.GPD"
+                    $variantGpd = $rootBaseGpd.Replace('HOSACO-TTY-ROOT-BASE.GPD',$variantFileName)
+                    $variantGpd = $variantGpd.Replace('HOSACO HC-630 Root Attribute Baseline',$variantDriverName)
+                    if (-not $variantGpd.Contains([string]$variant.Old)) {
+                      throw "Root matrix: expected source attribute for $variantKey was not found."
+                    }
+                    $variantGpd = $variantGpd.Replace([string]$variant.Old,[string]$variant.New)
+                    [System.IO.File]::WriteAllText((Join-Path $variantDir $variantFileName),$variantGpd,[System.Text.Encoding]::ASCII)
+
+                    $variantInfName = "HOSACO-TTY-ROOT-$variantKey.inf"
+                    $variantCatName = "HOSACO-TTY-ROOT-$variantKey.cat"
+                    $variantId = "HOSACO_TTY_ROOT_$variantKey"
+                    $variantInfText = $inboxMirrorInfText
+                    $variantInfText = $variantInfText.Replace('HOSACO-Inbox-TTY-GPD-Mirror.cat',$variantCatName)
+                    $variantInfText = $variantInfText.Replace('HOSACO-TTY-REFERENCE.GPD',$variantFileName)
+                    $variantInfText = $variantInfText.Replace('HOSACO Inbox TTY GPD Reference',$variantDriverName)
+                    $variantInfText = $variantInfText.Replace('HOSACO_INBOX_TTY_REFERENCE_COMPAT',$variantId + '_COMPAT')
+                    $variantInfText = $variantInfText.Replace('HOSACO_INBOX_TTY_REFERENCE',$variantId)
+                    $variantInfText = $variantInfText.Replace('0.4.7.0',("0.4.10." + $rootVariantIndex))
+                    Set-Content -LiteralPath (Join-Path $variantDir $variantInfName) -Value $variantInfText -Encoding ASCII
+
+                    foreach ($fileName in @('TTYRES.DLL','TTY.INI','TTY.DLL','TTYUI.DLL','TTYUI.HLP')) {
+                      $sourceFile = Join-Path $inboxMirrorSourceDir $fileName
+                      if (-not (Test-Path -LiteralPath $sourceFile)) { throw "Root matrix: missing support file $sourceFile" }
+                      Copy-Item -LiteralPath $sourceFile -Destination (Join-Path $variantDir $fileName) -Force
+                    }
+
+                    $variantPhase = 'Validate and sign one-attribute package'
+                    & $inboxMirrorInf2Cat.FullName "/driver:$variantDir" '/os:10_25H2_X64'
+                    if ($LASTEXITCODE -ne 0) { throw ("Root matrix Inf2Cat failed for " + $variantKey + ": " + $LASTEXITCODE) }
+                    & $inboxMirrorSignTool.FullName sign /fd SHA256 /sha1 $env:CERT_THUMBPRINT (Join-Path $variantDir $variantCatName)
+                    if ($LASTEXITCODE -ne 0) { throw ("Root matrix catalog signing failed for " + $variantKey + ": " + $LASTEXITCODE) }
+
+                    $variantPhase = 'Stage one-attribute package'
+                    $variantPnpOutput = @(& pnputil.exe /add-driver (Join-Path $variantDir $variantInfName) 2>&1)
+                    $variantPnpExit = $LASTEXITCODE
+                    $variantPnpOutput | ForEach-Object { Write-Host $_ }
+                    if ($variantPnpExit -ne 0) { throw ("Root matrix staging failed for " + $variantKey + ": " + $variantPnpExit) }
+                    foreach ($line in $variantPnpOutput) {
+                      if ([string]$line -match 'Published Name:\s*(oem\d+\.inf)') { $variantPublishedInf = $Matches[1]; break }
+                    }
+                    if (-not $variantPublishedInf) { throw "Root matrix did not receive a published INF for $variantKey." }
+                    $variantStoreInf = Join-Path (Join-Path $env:windir 'INF') $variantPublishedInf
+                    if (-not (Test-Path -LiteralPath $variantStoreInf)) { throw "Root matrix published INF missing: $variantStoreInf" }
+
+                    $variantPhase = 'Register one-attribute driver and create queue'
+                    Add-PrinterDriver -Name $variantDriverName -InfPath $variantStoreInf -PrinterEnvironment 'Windows x64' -ErrorAction Stop
+                    Add-Printer -Name $variantPrinterName -DriverName $variantDriverName -PortName $portName -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop
+                    $variantQueue = Get-Printer -Name $variantPrinterName -ErrorAction Stop
+                    if ($variantQueue.DriverName -ne $variantDriverName -or $variantQueue.PortName -ne $portName) {
+                      throw "Root matrix queue verification mismatch for $variantKey."
+                    }
+                    $rootVariantStatuses.Add("$variantKey ($($variant.Description)): PASS")
+                  } catch {
+                    $variantException = $_.Exception
+                    $rootVariantStatuses.Add("$variantKey ($($variant.Description)): FAIL at $variantPhase; $($variantException.Message)")
+                    Write-Host ("Root attribute variant " + $variantKey + " failed at " + $variantPhase + ": " + $variantException.ToString()) -ForegroundColor Yellow
+                  } finally {
+                    try { Remove-Printer -Name $variantPrinterName -ErrorAction SilentlyContinue } catch {}
+                    try { Remove-PrinterDriver -Name $variantDriverName -PrinterEnvironment 'Windows x64' -ErrorAction SilentlyContinue } catch {}
+                    if ($variantPublishedInf) { try { pnputil.exe /delete-driver $variantPublishedInf /uninstall | Out-Null } catch {} }
+                  }
+                }
+              } catch {
+                $rootVariantStatuses.Add("MATRIX SETUP FAILED: $($_.Exception.Message)")
+                Write-Host "Root attribute matrix setup failed: $($_.Exception.ToString())" -ForegroundColor Yellow
+              }
+            } else {
+              $rootVariantStatuses.Add('SKIPPED: the known-good TTY reference queue was not available.')
+            }
+
             $pnputilOutput = @(& pnputil.exe /add-driver $inf /install 2>&1)
             $pnputilExit = $LASTEXITCODE
             $pnputilOutput | ForEach-Object { Write-Host $_ }
@@ -2376,6 +2501,7 @@ jobs:
             'Existing V3 control queue: ' + $v3ControlStatus
             'HC-630 CUSTOMSIZE PaperSize isolation queue: ' + $gpdCompareQueueStatus
             'HC-630 CUSTOMSIZE PaperSize isolation driver details:' + [Environment]::NewLine + $gpdCompareDriverDetails
+            'HC-630 root-attribute isolation matrix:' + [Environment]::NewLine + ($rootVariantStatuses -join [Environment]::NewLine)
             'Inbox TTY GPD mirror V3 queue: ' + $inboxMirrorQueueStatus
             'Inbox TTY GPD mirror driver details:' + [Environment]::NewLine + $inboxMirrorDriverDetails
             'Inbox Generic / Text Only Unidrv control queue: ' + $inboxUnidrvQueueStatus
@@ -2409,6 +2535,7 @@ jobs:
             artifacts\queue-smoke-test.txt
             artifacts\Inbox-Generic-TextOnly-Reference
             artifacts\HOSACO-Inbox-TTY-GPD-Mirror
+            artifacts\HOSACO-TTY-Root-Variants
             artifacts\HOSACO-TTY-HC630-PAPERSIZE
             artifacts\HOSACO-V3-Generic-Style-INF
             artifacts\Inbox-Generic-Text-Only
