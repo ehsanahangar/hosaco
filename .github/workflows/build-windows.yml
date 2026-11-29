@@ -442,9 +442,23 @@ jobs:
           $diagDir = '.\artifacts\HOSACO-V3-XPSDrv-Serial'
           New-Item -ItemType Directory -Force -Path $diagDir | Out-Null
 
-          foreach ($name in @('HOSACO-HC630.gpd','HOSACO-HC630-pipelineconfig.xml')) {
-            Copy-Item -LiteralPath (Join-Path $source $name) -Destination $diagDir -Force
+          Copy-Item -LiteralPath (Join-Path $source 'HOSACO-HC630-pipelineconfig.xml') -Destination $diagDir -Force
+
+          # Keep the V3 model description, GPD file name and INF model name identical.
+          # A distinct file also prevents the V3 diagnostic GPD from aliasing the V4 package's DataFile.
+          $v3Gpd = Get-Content -LiteralPath (Join-Path $source 'HOSACO-HC630.gpd') -Raw
+          $oldGpdFileName = '*GPDFileName: "HOSACO-HC630.gpd"'
+          $oldModelName = '*ModelName: "HOSACO HC-630 Plotter"'
+          if (-not $v3Gpd.Contains($oldGpdFileName) -or -not $v3Gpd.Contains($oldModelName)) {
+            throw 'The source GPD did not contain the expected V4 file/model identity markers.'
           }
+          $v3Gpd = $v3Gpd.Replace($oldGpdFileName, '*GPDFileName: "HOSACO-HC630-V3.gpd"')
+          $v3Gpd = $v3Gpd.Replace($oldModelName, '*ModelName: "HOSACO HC-630 XPSDrv V3 Diagnostic"')
+          [System.IO.File]::WriteAllText(
+            (Join-Path $diagDir 'HOSACO-HC630-V3.gpd'),
+            $v3Gpd,
+            [System.Text.Encoding]::ASCII
+          )
           if (-not (Test-Path -LiteralPath $filter)) { throw "XPS filter DLL missing: $filter" }
           $amd64Dir = Join-Path $diagDir 'amd64'
           New-Item -ItemType Directory -Force -Path $amd64Dir | Out-Null
@@ -471,11 +485,11 @@ jobs:
           DriverFile=mxdwdrv.dll
           ConfigFile=unidrvui.dll
           HelpFile=unidrv.HLP
-          DataFile=HOSACO-HC630.gpd
+          DataFile=HOSACO-HC630-V3.gpd
           CoreDriverSections="{D20EA372-DD35-4950-9ED8-A6335AFE79F0},UNIDRV.OEM", "{D20EA372-DD35-4950-9ED8-A6335AFE79F5},XPSDRV.OEM,XPSGPD.OEM"
 
           [HOSACO_V3_FILES]
-          HOSACO-HC630.gpd
+          HOSACO-HC630-V3.gpd
           HOSACO-HC630-pipelineconfig.xml
           HOSACOFilter.dll
 
@@ -487,7 +501,7 @@ jobs:
           DefaultDestDir=66000
 
           [SourceDisksFiles]
-          HOSACO-HC630.gpd=1
+          HOSACO-HC630-V3.gpd=1
           HOSACO-HC630-pipelineconfig.xml=1
           HOSACOFilter.dll=2
 
@@ -547,11 +561,11 @@ jobs:
             Pop-Location
           }
           $v3GpdDir = Join-Path $PWD 'artifacts\HOSACO-V3-XPSDrv-Serial'
-          if (Test-Path (Join-Path $v3GpdDir 'HOSACO-HC630.gpd')) {
+          if (Test-Path (Join-Path $v3GpdDir 'HOSACO-HC630-V3.gpd')) {
             Push-Location $v3GpdDir
             try {
               Write-Host 'Running GPDCheck in the default (V3) mode for the V3 XPSDrv package.'
-              & $tool.FullName '-x' 'HOSACO-HC630.gpd'
+              & $tool.FullName '-x' 'HOSACO-HC630-V3.gpd'
               $v3GpdExit = $LASTEXITCODE
               Write-Host "GPDCheck V3-mode exit code: $v3GpdExit"
               if ($v3GpdExit -ne 0) {
