@@ -333,6 +333,92 @@ jobs:
           Get-ChildItem -LiteralPath $diagDir -File | Get-FileHash -Algorithm SHA256 |
             Format-Table -AutoSize | Out-String | Write-Host
 
+      - name: Build plain baseline V4 package for queue isolation
+        shell: pwsh
+        env:
+          CERT_THUMBPRINT: ${{ steps.testcert.outputs.thumbprint }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $diagDir = '.\artifacts\HOSACO-Basic-V4-Isolation'
+          New-Item -ItemType Directory -Force -Path $diagDir | Out-Null
+
+          @'
+          *GPDSpecVersion: "1.0"
+          *GPDFileVersion: "1.0"
+          *GPDFileName: "HOSACO-Basic.gpd"
+          *Include: "StdNames.gpd"
+          *Include: "MSxpsinc.gpd"
+          *ModelName: "HOSACO Basic V4 Diagnostic"
+          *MasterUnits: PAIR(1200, 1200)
+          *ResourceDLL: "unires.dll"
+          *PrinterType: PAGE
+          *MaxCopies: 1
+          '@ | Set-Content -LiteralPath (Join-Path $diagDir 'HOSACO-Basic.gpd') -Encoding ASCII
+
+          @'
+          [DriverConfig]
+          DataFile=HOSACO-Basic.gpd
+          RequiredFiles=UNIRES.DLL,STDNAMES.GPD,STDDTYPE.GDL,STDSCHEM.GDL,STDSCHMX.GDL,XPSSVCS.DLL,MSXPSINC.GPD
+          PrinterDriverID={D2A0BB9E-332B-4A0B-8E3C-E8A5A8DCC5F1}
+          DriverCategory=PrintFax.Printer
+          '@ | Set-Content -LiteralPath (Join-Path $diagDir 'HOSACO-Basic-manifest.ini') -Encoding ASCII
+
+          @'
+          [Version]
+          Signature="$Windows NT$"
+          Provider="Ashk Ghalam Company"
+          Class=Printer
+          ClassGUID={4D36E979-E325-11CE-BFC1-08002BE10318}
+          CatalogFile=HOSACO-Basic.cat
+          DriverVer=11/29/2026,0.4.1.3
+          ClassVer=4.0
+          PnpLockdown=1
+
+          [Manufacturer]
+          "Ashk Ghalam Company"=HOSACOBasic,NTamd64.6.2
+
+          [HOSACOBasic.NTamd64.6.2]
+          "HOSACO Basic V4 Diagnostic (Root serial)"=HOSACO_BASIC,ROOT\HOSACO_BASIC_V4
+          "HOSACO Basic V4 Diagnostic"=HOSACO_BASIC,{D2A0BB9E-332B-4A0B-8E3C-E8A5A8DCC5F1}
+
+          [HOSACO_BASIC]
+          CopyFiles=HOSACO_BASIC_FILES
+
+          [HOSACO_BASIC_FILES]
+          HOSACO-Basic.gpd
+          HOSACO-Basic-manifest.ini
+
+          [SourceDisksNames.amd64]
+          1=%DiskName%,,,
+
+          [DestinationDirs]
+          DefaultDestDir=66000
+
+          [SourceDisksFiles]
+          HOSACO-Basic.gpd=1
+          HOSACO-Basic-manifest.ini=1
+
+          [Strings]
+          DiskName="HOSACO Basic V4 Queue Isolation"
+          '@ | Set-Content -LiteralPath (Join-Path $diagDir 'HOSACO-Basic.inf') -Encoding ASCII
+
+          $inf2cat = Get-ChildItem -LiteralPath '.\packages' -Filter 'Inf2Cat.exe' -File -Recurse |
+            Sort-Object FullName -Descending | Select-Object -First 1
+          $signtool = Get-ChildItem -LiteralPath '.\packages' -Filter 'signtool.exe' -File -Recurse |
+            Where-Object { $_.FullName -like '*\x64\signtool.exe' } |
+            Sort-Object FullName -Descending | Select-Object -First 1
+          if (-not $inf2cat) { throw 'Inf2Cat.exe was not found for the basic V4 package.' }
+          if (-not $signtool) { throw 'x64 signtool.exe was not found for the basic V4 package.' }
+
+          & $inf2cat.FullName "/driver:$diagDir" '/os:10_25H2_X64'
+          if ($LASTEXITCODE -ne 0) { throw "Basic V4 Inf2Cat failed: $LASTEXITCODE" }
+          $diagCat = Join-Path $diagDir 'HOSACO-Basic.cat'
+          & $signtool.FullName sign /fd SHA256 /sha1 $env:CERT_THUMBPRINT $diagCat
+          if ($LASTEXITCODE -ne 0) { throw "Basic V4 catalog signing failed: $LASTEXITCODE" }
+
+          Get-ChildItem -LiteralPath $diagDir -File | Get-FileHash -Algorithm SHA256 |
+            Format-Table -AutoSize | Out-String | Write-Host
+
       - name: Validate GPD syntax with WDK GPDCheck when available
         shell: pwsh
         run: |
@@ -363,6 +449,17 @@ jobs:
           } finally {
             Pop-Location
           }
+          $basicGpdDir = Join-Path $PWD 'artifacts\HOSACO-Basic-V4-Isolation'
+          if (Test-Path (Join-Path $basicGpdDir 'HOSACO-Basic.gpd')) {
+            Push-Location $basicGpdDir
+            try {
+              & $tool.FullName '-x' '-v4' 'HOSACO-Basic.gpd'
+              $basicGpdExit = $LASTEXITCODE
+              if ($basicGpdExit -ne 0) { throw "Basic V4 GPDCheck semantic validation failed: $basicGpdExit" }
+            } finally {
+              Pop-Location
+            }
+          }
 
       - name: Smoke-test native driver registration and queue creation
         id: queue-smoke
@@ -379,6 +476,15 @@ jobs:
           $diagInf = Join-Path (Join-Path $PWD 'artifacts\HOSACO-Minimal-V4-Isolation') 'HOSACO-Minimal.inf'
           $diagPublishedInf = $null
           $diagQueueStatus = 'NOT RUN'
+          $diagPhase = 'Not started'
+          $diagDriverDetails = ''
+          $basicDriverName = 'HOSACO Basic V4 Diagnostic'
+          $basicPrinterName = 'HOSACO-CI-BASIC-V4'
+          $basicInf = Join-Path (Join-Path $PWD 'artifacts\HOSACO-Basic-V4-Isolation') 'HOSACO-Basic.inf'
+          $basicPublishedInf = $null
+          $basicQueueStatus = 'NOT RUN'
+          $basicDriverDetails = ''
+          $basicPhase = 'Not started'
           $diagPhase = 'Not started'
           $diagDriverDetails = ''
           $printerName = 'HOSACO-CI-QUEUE-SMOKE'
@@ -614,10 +720,10 @@ jobs:
               }
             }
 
-            # Re-run the queue creation against a minimal V4 package that has no custom XPS filter files.
+            # Minimal V4 diagnostic package, without custom filter files.
             try {
-              if (-not (Test-Path -LiteralPath $diagInf)) { throw "Minimal V4 diagnostic INF is missing: $diagInf" }
               $diagPhase = 'Stage minimal package in Driver Store'
+              if (-not (Test-Path -LiteralPath $diagInf)) { throw "Minimal V4 diagnostic INF is missing: $diagInf" }
               $diagPnpOutput = @(& pnputil.exe /add-driver $diagInf 2>&1)
               $diagPnpExit = $LASTEXITCODE
               $diagPnpOutput | ForEach-Object { Write-Host $_ }
@@ -633,24 +739,26 @@ jobs:
               $diagStoreInf = Join-Path (Join-Path $env:windir 'INF') $diagPublishedInf
               if (-not (Test-Path -LiteralPath $diagStoreInf)) { throw "Minimal V4 Driver Store INF not found: $diagStoreInf" }
 
-              $diagPhase = 'Register minimal V4 printer driver'
+              $diagPhase = 'Register minimal V4 driver'
               Add-PrinterDriver -Name $diagDriverName -InfPath $diagStoreInf -PrinterEnvironment 'Windows x64' -ErrorAction Stop
-              $diagPhase = 'Verify minimal V4 printer driver registration'
+
+              $diagPhase = 'Verify minimal V4 driver registration'
               $diagDriver = Get-PrinterDriver -Name $diagDriverName -ErrorAction Stop
               $diagDriverDetails = $diagDriver | Format-List Name,PrinterEnvironment,MajorVersion,DriverPath,ConfigFile,DataFile,InfPath,IsPackageAware,DependentFiles | Out-String
-              $diagPhase = 'Create minimal V4 queue with Add-Printer'
+
+              $diagPhase = 'Create minimal V4 queue'
               Add-Printer -Name $diagPrinterName -DriverName $diagDriverName -PortName $portName -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop
+
+              $diagPhase = 'Verify minimal V4 queue'
               $diagQueue = Get-Printer -Name $diagPrinterName -ErrorAction Stop
               if ($diagQueue.DriverName -ne $diagDriverName -or $diagQueue.PortName -ne $portName) {
                 throw "Minimal V4 queue verification mismatch: driver='$($diagQueue.DriverName)', port='$($diagQueue.PortName)'."
               }
-              $diagQueueStatus = 'PASS: minimal V4 GPD/manifest queue created without custom XPS filter files.'
+              $diagQueueStatus = 'PASS: minimal V4 queue created without custom XPS filter files.'
             } catch {
               $diagException = $_.Exception
               $diagErrorData = ''
-              try {
-                if ($diagException.ErrorData) { $diagErrorData = $diagException.ErrorData | Format-List * -Force | Out-String }
-              } catch {}
+              try { if ($diagException.ErrorData) { $diagErrorData = $diagException.ErrorData | Format-List * -Force | Out-String } } catch {}
               $diagQueueStatus = @(
                 "FAILED AT: $diagPhase"
                 "Message: $($diagException.Message)"
@@ -662,6 +770,55 @@ jobs:
               ) -join [Environment]::NewLine
               Write-Host $diagQueueStatus -ForegroundColor Yellow
               if ($diagDriverDetails) { Write-Host $diagDriverDetails }
+            }
+
+            # Baseline V4 diagnostic package uses only the official GPD header,
+            # standard NTPrint dependencies and the V4 manifest. No custom features or filter.
+            try {
+              $basicPhase = 'Stage basic V4 package in Driver Store'
+              if (-not (Test-Path -LiteralPath $basicInf)) { throw "Basic V4 diagnostic INF is missing: $basicInf" }
+              $basicPnpOutput = @(& pnputil.exe /add-driver $basicInf 2>&1)
+              $basicPnpExit = $LASTEXITCODE
+              $basicPnpOutput | ForEach-Object { Write-Host $_ }
+              if ($basicPnpExit -ne 0) { throw "Basic V4 package staging failed: $basicPnpExit" }
+              foreach ($line in $basicPnpOutput) {
+                if ([string]$line -match 'Published Name:\s*(oem\d+\.inf)') { $basicPublishedInf = $Matches[1]; break }
+              }
+              if (-not $basicPublishedInf) { throw 'Basic V4 package did not report a published oemXX.inf.' }
+              $basicStoreInf = Join-Path (Join-Path $env:windir 'INF') $basicPublishedInf
+              if (-not (Test-Path -LiteralPath $basicStoreInf)) { throw "Basic V4 Driver Store INF not found: $basicStoreInf" }
+
+              $basicPhase = 'Register basic V4 driver'
+              Add-PrinterDriver -Name $basicDriverName -InfPath $basicStoreInf -PrinterEnvironment 'Windows x64' -ErrorAction Stop
+
+              $basicPhase = 'Verify basic V4 driver registration'
+              $basicDriver = Get-PrinterDriver -Name $basicDriverName -ErrorAction Stop
+              $basicDriverDetails = $basicDriver | Format-List Name,PrinterEnvironment,MajorVersion,DriverPath,ConfigFile,DataFile,InfPath,IsPackageAware,DependentFiles | Out-String
+
+              $basicPhase = 'Create basic V4 queue'
+              Add-Printer -Name $basicPrinterName -DriverName $basicDriverName -PortName $portName -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop
+
+              $basicPhase = 'Verify basic V4 queue'
+              $basicQueue = Get-Printer -Name $basicPrinterName -ErrorAction Stop
+              if ($basicQueue.DriverName -ne $basicDriverName -or $basicQueue.PortName -ne $portName) {
+                throw "Basic V4 queue verification mismatch: driver='$($basicQueue.DriverName)', port='$($basicQueue.PortName)'."
+              }
+              $basicQueueStatus = 'PASS: plain baseline V4 queue created with the official-shape GPD and no custom filter.'
+            } catch {
+              $basicException = $_.Exception
+              $basicErrorData = ''
+              try { if ($basicException.ErrorData) { $basicErrorData = $basicException.ErrorData | Format-List * -Force | Out-String } } catch {}
+              $basicQueueStatus = @(
+                "FAILED AT: $basicPhase"
+                "Message: $($basicException.Message)"
+                ('HResult: 0x{0:X8}' -f ($basicException.HResult -band 0xffffffffL))
+                "StatusCode: $($basicException.StatusCode)"
+                "MessageId: $($basicException.MessageId)"
+                "ErrorData: $basicErrorData"
+                "Exception: $($basicException.ToString())"
+              ) -join [Environment]::NewLine
+              Write-Host $basicQueueStatus -ForegroundColor Yellow
+              if ($basicDriverDetails) { Write-Host $basicDriverDetails }
             }
           } finally {
             foreach ($logName in @('Microsoft-Windows-PrintService/Admin','Microsoft-Windows-PrintService/Operational')) {
@@ -685,6 +842,12 @@ jobs:
             try { Remove-Printer -Name $diagPrinterName -ErrorAction SilentlyContinue } catch {}
             try { Remove-PrinterDriver -Name $diagDriverName -PrinterEnvironment 'Windows x64' -ErrorAction SilentlyContinue } catch {}
             if ($diagPublishedInf) { try { pnputil.exe /delete-driver $diagPublishedInf /uninstall | Out-Null } catch {} }
+            try { Remove-Printer -Name $basicPrinterName -ErrorAction SilentlyContinue } catch {}
+            try { Remove-Printer -Name $diagPrinterName -ErrorAction SilentlyContinue } catch {}
+            try { Remove-PrinterDriver -Name $basicDriverName -PrinterEnvironment 'Windows x64' -ErrorAction SilentlyContinue } catch {}
+            try { Remove-PrinterDriver -Name $diagDriverName -PrinterEnvironment 'Windows x64' -ErrorAction SilentlyContinue } catch {}
+            if ($basicPublishedInf) { try { pnputil.exe /delete-driver $basicPublishedInf /uninstall | Out-Null } catch {} }
+            if ($diagPublishedInf) { try { pnputil.exe /delete-driver $diagPublishedInf /uninstall | Out-Null } catch {} }
             try { Remove-Printer -Name $printerName -ErrorAction SilentlyContinue } catch {}
             try { Remove-Printer -Name $controlPrinter -ErrorAction SilentlyContinue } catch {}
             try { Remove-PrinterDriver -Name $driverName -PrinterEnvironment 'Windows x64' -ErrorAction SilentlyContinue } catch {}
@@ -701,6 +864,9 @@ jobs:
             'Control queue: ' + $controlStatus
             'V4 control queue: ' + $v4ControlStatus
             'Minimal V4 isolation queue: ' + $diagQueueStatus
+            'Minimal V4 registered driver details:' + [Environment]::NewLine + $diagDriverDetails
+            'Basic V4 isolation queue: ' + $basicQueueStatus
+            'Basic V4 registered driver details:' + [Environment]::NewLine + $basicDriverDetails
             'Minimal V4 registered driver details:' + [Environment]::NewLine + $diagDriverDetails
             'HOSACO queue creation method: ' + $queueMethod
             'Driver details:'
