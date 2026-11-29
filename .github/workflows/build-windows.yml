@@ -3,7 +3,7 @@ name: HOSACO HC-630 Windows x64 validation
 on:
   workflow_dispatch:
   push:
-    branches: [ main, master ]
+    branches: [ main, master, hosaco-standalone-driver-v0.5 ]
 
 permissions:
   contents: read
