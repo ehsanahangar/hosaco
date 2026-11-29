@@ -354,7 +354,5 @@ extern "C" HRESULT STDAPICALLTYPE HosacoDllCanUnloadNow() {
     return (g_objects.load() == 0 && g_locks.load() == 0) ? S_OK : S_FALSE;
 }
 
-BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
-    if (reason == DLL_PROCESS_ATTACH) DisableThreadLibraryCalls(instance);
-    return TRUE;
-}
+// Do not provide a custom DllMain. The statically linked CRT's
+// _DllMainCRTStartup must receive DLL_THREAD_ATTACH/DETACH notifications.
