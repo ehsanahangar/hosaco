@@ -1087,9 +1087,9 @@ jobs:
           $inboxMirrorQueueStatus = 'NOT RUN'
           $inboxMirrorDriverDetails = ''
           $inboxMirrorPhase = 'Not started'
-          $gpdCompareDriverName = 'HOSACO HC-630 GPD in inbox XPSGPD package diagnostic'
-          $gpdComparePrinterName = 'HOSACO-CI-TTY-CORE-HOSACO-GPD'
-          $gpdCompareInf = Join-Path (Join-Path $PWD 'artifacts\HOSACO-TTY-HC630-GPD') 'HOSACO-TTY-HC630-GPD.inf'
+          $gpdCompareDriverName = 'HOSACO HC-630 CUSTOMSIZE TTY isolation'
+          $gpdComparePrinterName = 'HOSACO-CI-TTY-CUSTOMSIZE-ISOLATION'
+          $gpdCompareInf = Join-Path (Join-Path $PWD 'artifacts\HOSACO-TTY-HC630-PAPERSIZE') 'HOSACO-TTY-HC630-PAPERSIZE.inf'
           $gpdComparePublishedInf = $null
           $gpdCompareQueueStatus = 'NOT RUN'
           $gpdCompareDriverDetails = ''
@@ -1459,141 +1459,135 @@ jobs:
               if ($inboxMirrorDriverDetails) { Write-Host $inboxMirrorDriverDetails }
             }
 
-            # Compare the original HC-630 GPD using the same proven inbox Unidrv package layout.
-            # Unlike the TTY mirror, this package also declares the XPSGPD core dependency
-            # required by MSxpsinc.gpd, but deliberately omits the HOSACO XPS filter/pipeline.
+            # Controlled GPD isolation: retain the known-good inbox TTY GPD and replace
+            # only its PaperSize feature with the normalized HC-630 CUSTOMSIZE feature.
+            # The INF and dependent files are cloned from the queue that passed in Run #74.
             try {
-              $gpdComparePhase = 'Prepare original HOSACO GPD with a distinct model/file identity'
+              $gpdComparePhase = 'Prepare inbox TTY GPD with only HC-630 CUSTOMSIZE PaperSize feature'
+              if ($inboxMirrorQueueStatus -notlike 'PASS:*' -or -not $inboxMirrorInfText -or -not $inboxMirrorSourceGpd) {
+                throw 'The known-good inbox TTY mirror inputs are unavailable; the PaperSize isolation test cannot run.'
+              }
+
               $gpdCompareDir = Split-Path -Parent $gpdCompareInf
               New-Item -ItemType Directory -Force -Path $gpdCompareDir | Out-Null
-              $gpdCompareGpd = Get-Content -LiteralPath (Join-Path $package 'HOSACO-HC630.gpd') -Raw
-              $originalGpdFileName = '*GPDFileName: "HOSACO-HC630.gpd"'
-              $originalModelName = '*ModelName: "HOSACO HC-630 Plotter"'
+              $gpdCompareGpd = Get-Content -LiteralPath $inboxMirrorSourceGpd -Raw
+              $originalGpdFileName = '*GPDFileName: "tty.gpd"'
+              $originalModelName = '*ModelName: "Generic / Text Only"'
               if (-not $gpdCompareGpd.Contains($originalGpdFileName) -or -not $gpdCompareGpd.Contains($originalModelName)) {
-                throw 'The production HOSACO GPD did not contain the expected original file/model markers.'
+                throw 'The inbox TTY GPD did not contain its expected file/model identity markers.'
               }
-              $gpdCompareGpd = $gpdCompareGpd.Replace($originalGpdFileName, '*GPDFileName: "HOSACO-TTY-HC630-GPD.gpd"')
-              $gpdCompareGpd = $gpdCompareGpd.Replace($originalModelName, '*ModelName: "HOSACO HC-630 GPD in inbox XPSGPD package diagnostic"')
+              $gpdCompareGpd = $gpdCompareGpd.Replace($originalGpdFileName, '*GPDFileName: "HOSACO-TTY-HC630-PAPERSIZE.GPD"')
+              $gpdCompareGpd = $gpdCompareGpd.Replace($originalModelName, '*ModelName: "HOSACO HC-630 CUSTOMSIZE TTY isolation"')
 
-              # Diagnostic normalization: keep only the documented relative-to-largest
-              # CUSTOMSIZE method (CustPrintable*/CustCursorOrigin*), not the fixed-origin
-              # explicit-size attributes at the same time.
-              $fixedSizePattern = '(?m)^[ \t]*\*(?:MinLeftMargin|TopMargin|BottomMargin|CenterPrintable\?|CursorOrigin):[^\r\n]*\r?\n'
-              $fixedSizeAttributesRemoved = [regex]::Matches($gpdCompareGpd, $fixedSizePattern).Count
-              if ($fixedSizeAttributesRemoved -ne 5) {
-                throw "Expected to remove five fixed-origin CUSTOMSIZE attributes; found $fixedSizeAttributesRemoved."
+              $hosacoSourceGpd = Get-Content -LiteralPath (Join-Path $package 'HOSACO-HC630.gpd') -Raw
+              function Get-GpdFeatureBlock {
+                param([Parameter(Mandatory)][string]$Text,[Parameter(Mandatory)][string]$FeatureName)
+                $featureMarker = '*Feature: ' + $FeatureName
+                $featureStart = $Text.IndexOf($featureMarker,[System.StringComparison]::OrdinalIgnoreCase)
+                if ($featureStart -lt 0) { throw "GPD feature '$FeatureName' was not found." }
+                $openBrace = $Text.IndexOf('{',$featureStart)
+                if ($openBrace -lt 0) { throw "GPD feature '$FeatureName' has no opening brace." }
+                $depth = 0
+                for ($i = $openBrace; $i -lt $Text.Length; $i++) {
+                  if ($Text[$i] -eq '{') { $depth++ }
+                  elseif ($Text[$i] -eq '}') {
+                    $depth--
+                    if ($depth -eq 0) { return $Text.Substring($featureStart,$i - $featureStart + 1) }
+                  }
+                }
+                throw "GPD feature '$FeatureName' has unbalanced braces."
               }
-              $gpdCompareGpd = [regex]::Replace($gpdCompareGpd, $fixedSizePattern, '')
+
+              $ttyPaperSizeBlock = Get-GpdFeatureBlock -Text $gpdCompareGpd -FeatureName 'PaperSize'
+              $hosacoPaperSizeBlock = Get-GpdFeatureBlock -Text $hosacoSourceGpd -FeatureName 'PaperSize'
+              # Match the last Run #74 diagnostic: remove the five mutually exclusive
+              # fixed-origin attributes and keep the documented CustPrintable* method.
+              $fixedSizePattern = '(?m)^[ \t]*\*(?:MinLeftMargin|TopMargin|BottomMargin|CenterPrintable\?|CursorOrigin):[^\r\n]*\r?\n'
+              $fixedSizeAttributesRemoved = [regex]::Matches($hosacoPaperSizeBlock,$fixedSizePattern).Count
+              if ($fixedSizeAttributesRemoved -ne 5) {
+                throw "Expected five fixed-origin attributes in HC-630 PaperSize; found $fixedSizeAttributesRemoved."
+              }
+              $hosacoPaperSizeBlock = [regex]::Replace($hosacoPaperSizeBlock,$fixedSizePattern,'')
+              $gpdCompareGpd = $gpdCompareGpd.Replace($ttyPaperSizeBlock,$hosacoPaperSizeBlock)
+              if ($gpdCompareGpd.Contains($ttyPaperSizeBlock)) {
+                throw 'The inbox TTY PaperSize feature was not replaced.'
+              }
 
               [System.IO.File]::WriteAllText(
-                (Join-Path $gpdCompareDir 'HOSACO-TTY-HC630-GPD.gpd'),
+                (Join-Path $gpdCompareDir 'HOSACO-TTY-HC630-PAPERSIZE.GPD'),
                 $gpdCompareGpd,
                 [System.Text.Encoding]::ASCII
               )
 
               $gpdComparePhase = 'Copy known-good inbox Unidrv support files'
               foreach ($fileName in @('TTYRES.DLL','TTY.INI','TTY.DLL','TTYUI.DLL','TTYUI.HLP')) {
-                $sourceFile = Join-Path $inboxMirrorDir $fileName
+                $sourceFile = Join-Path $inboxMirrorSourceDir $fileName
                 if (-not (Test-Path -LiteralPath $sourceFile)) {
-                  throw "Inbox Unidrv support file is missing for the HOSACO GPD comparison: $sourceFile"
+                  throw "Inbox Unidrv support file is missing for the PaperSize isolation package: $sourceFile"
                 }
                 Copy-Item -LiteralPath $sourceFile -Destination (Join-Path $gpdCompareDir $fileName) -Force
               }
 
-              $gpdCompareInfText = @'
-          [Version]
-          Signature="$Windows NT$"
-          Provider="Ashk Ghalam Company"
-          Class=Printer
-          ClassGUID={4D36E979-E325-11CE-BFC1-08002BE10318}
-          CatalogFile=HOSACO-TTY-HC630-GPD.cat
-          DriverVer=11/29/2026,0.4.8.0
-          PnpLockdown=1
-
-          [Manufacturer]
-          "Generic"=Generic,NTamd64
-
-          [Generic.NTamd64]
-          "HOSACO HC-630 GPD in inbox XPSGPD package diagnostic"=HOSACO-TTY-HC630-GPD.gpd,HOSACO_HC630_TTY_GPD_COMPARE,HOSACO_HC630_TTY_GPD_COMPARE_COMPAT
-
-          [HOSACO-TTY-HC630-GPD.gpd]
-          CopyFiles=@TTYRES.DLL,@TTY.INI,@TTY.DLL,@TTYUI.DLL,@HOSACO-TTY-HC630-GPD.gpd,@TTYUI.HLP
-          DataFile=HOSACO-TTY-HC630-GPD.gpd
-          CoreDriverSections="{D20EA372-DD35-4950-9ED8-A6335AFE79F0},UNIDRV.OEM,UNIDRV_DATA", "{D20EA372-DD35-4950-9ED8-A6335AFE79F5},XPSDRV.OEM,XPSGPD.OEM"
-
-          [SourceDisksNames.amd64]
-          1=%Disk1%,,,
-
-          [DestinationDirs]
-          DefaultDestDir=66000
-
-          [SourceDisksFiles]
-          TTYRES.DLL=1
-          TTY.INI=1
-          TTY.DLL=1
-          TTYUI.DLL=1
-          HOSACO-TTY-HC630-GPD.gpd=1
-          TTYUI.HLP=1
-
-          [PrinterPackageInstallation.amd64]
-          PackageAware=TRUE
-          CoreDriverDependencies={D20EA372-DD35-4950-9ED8-A6335AFE79F0}, {D20EA372-DD35-4950-9ED8-A6335AFE79F5}
-
-          [Strings]
-          Disk1="Windows Installation Disc"
-          '@
+              $gpdCompareInfText = $inboxMirrorInfText.
+                Replace('HOSACO-Inbox-TTY-GPD-Mirror.cat','HOSACO-TTY-HC630-PAPERSIZE.cat').
+                Replace('HOSACO-TTY-REFERENCE.GPD','HOSACO-TTY-HC630-PAPERSIZE.GPD').
+                Replace('HOSACO Inbox TTY GPD Reference','HOSACO HC-630 CUSTOMSIZE TTY isolation').
+                Replace('HOSACO_INBOX_TTY_REFERENCE_COMPAT','HOSACO_HC630_CUSTOMSIZE_COMPAT').
+                Replace('HOSACO_INBOX_TTY_REFERENCE','HOSACO_HC630_CUSTOMSIZE').
+                Replace('0.4.7.0','0.4.9.0')
+              if ($gpdCompareInfText -match 'XPSGPD|XPSDRV') {
+                throw 'PaperSize isolation INF unexpectedly retained XPS core dependencies.'
+              }
               Set-Content -LiteralPath $gpdCompareInf -Value $gpdCompareInfText -Encoding ASCII
 
-              # Reuse the exact WDK tools already discovered and successfully used
-              # to sign the TTY mirror package immediately above.
               $gpdCompareInf2Cat = $inboxMirrorInf2Cat
               $gpdCompareSignTool = $inboxMirrorSignTool
               if (-not $gpdCompareInf2Cat -or -not $gpdCompareSignTool) {
                 throw 'The previously validated WDK Inf2Cat.exe or x64 signtool.exe handle is unavailable.'
               }
 
-              $gpdComparePhase = 'Validate and sign the HOSACO GPD comparison package'
+              $gpdComparePhase = 'Validate and sign the HC-630 PaperSize isolation package'
               & $gpdCompareInf2Cat.FullName "/driver:$gpdCompareDir" '/os:10_25H2_X64'
-              if ($LASTEXITCODE -ne 0) { throw "HOSACO GPD comparison Inf2Cat failed: $LASTEXITCODE" }
-              $gpdCompareCat = Join-Path $gpdCompareDir 'HOSACO-TTY-HC630-GPD.cat'
+              if ($LASTEXITCODE -ne 0) { throw "HC-630 PaperSize isolation Inf2Cat failed: $LASTEXITCODE" }
+              $gpdCompareCat = Join-Path $gpdCompareDir 'HOSACO-TTY-HC630-PAPERSIZE.cat'
               & $gpdCompareSignTool.FullName sign /fd SHA256 /sha1 $env:CERT_THUMBPRINT $gpdCompareCat
-              if ($LASTEXITCODE -ne 0) { throw "HOSACO GPD comparison catalog signing failed: $LASTEXITCODE" }
+              if ($LASTEXITCODE -ne 0) { throw "HC-630 PaperSize isolation catalog signing failed: $LASTEXITCODE" }
 
-              $gpdComparePhase = 'Stage HOSACO GPD comparison package in Driver Store'
+              $gpdComparePhase = 'Stage HC-630 PaperSize isolation package in Driver Store'
               $gpdComparePnpOutput = @(& pnputil.exe /add-driver $gpdCompareInf 2>&1)
               $gpdComparePnpExit = $LASTEXITCODE
               $gpdComparePnpOutput | ForEach-Object { Write-Host $_ }
-              if ($gpdComparePnpExit -ne 0) { throw "HOSACO GPD comparison staging failed: $gpdComparePnpExit" }
+              if ($gpdComparePnpExit -ne 0) { throw "HC-630 PaperSize isolation staging failed: $gpdComparePnpExit" }
               foreach ($line in $gpdComparePnpOutput) {
                 if ([string]$line -match 'Published Name:\s*(oem\d+\.inf)') {
                   $gpdComparePublishedInf = $Matches[1]
                   break
                 }
               }
-              if (-not $gpdComparePublishedInf) { throw 'HOSACO GPD comparison staging did not report a published oemXX.inf.' }
+              if (-not $gpdComparePublishedInf) { throw 'HC-630 PaperSize isolation staging did not report a published oemXX.inf.' }
 
               $gpdCompareStoreInf = Join-Path (Join-Path $env:windir 'INF') $gpdComparePublishedInf
               if (-not (Test-Path -LiteralPath $gpdCompareStoreInf)) {
-                throw "HOSACO GPD comparison Driver Store INF was not found: $gpdCompareStoreInf"
+                throw "HC-630 PaperSize isolation Driver Store INF was not found: $gpdCompareStoreInf"
               }
 
-              $gpdComparePhase = 'Register HOSACO GPD with inbox XPSGPD core dependencies'
+              $gpdComparePhase = 'Register HC-630 CUSTOMSIZE GPD with inbox Unidrv core'
               Add-PrinterDriver -Name $gpdCompareDriverName -InfPath $gpdCompareStoreInf -PrinterEnvironment 'Windows x64' -ErrorAction Stop
               $gpdCompareDriver = Get-PrinterDriver -Name $gpdCompareDriverName -ErrorAction Stop
               $gpdCompareDriverDetails = $gpdCompareDriver |
                 Format-List Name,PrinterEnvironment,MajorVersion,DriverPath,ConfigFile,DataFile,InfPath,IsPackageAware,DependentFiles |
                 Out-String
               if ($gpdCompareDriver.MajorVersion -ne 3) {
-                throw "Expected HOSACO GPD comparison MajorVersion=3, got $($gpdCompareDriver.MajorVersion)."
+                throw "Expected HC-630 PaperSize isolation MajorVersion=3, got $($gpdCompareDriver.MajorVersion)."
               }
 
-              $gpdComparePhase = 'Create queue using HOSACO GPD and inbox Unidrv/XPSGPD cores'
+              $gpdComparePhase = 'Create queue using inbox TTY GPD plus HC-630 CUSTOMSIZE PaperSize feature'
               Add-Printer -Name $gpdComparePrinterName -DriverName $gpdCompareDriverName -PortName $portName -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop
               $gpdCompareQueue = Get-Printer -Name $gpdComparePrinterName -ErrorAction Stop
               if ($gpdCompareQueue.DriverName -ne $gpdCompareDriverName -or $gpdCompareQueue.PortName -ne $portName) {
-                throw "HOSACO GPD comparison queue verification mismatch: driver='$($gpdCompareQueue.DriverName)', port='$($gpdCompareQueue.PortName)'."
+                throw "PaperSize isolation queue verification mismatch: driver='$($gpdCompareQueue.DriverName)', port='$($gpdCompareQueue.PortName)'."
               }
-              $gpdCompareQueueStatus = 'PASS: HOSACO GPD queue created with inbox Unidrv/XPSGPD cores and no custom XPS filter. PrintProcessor=' + $gpdCompareQueue.PrintProcessor + '; Datatype=' + $gpdCompareQueue.Datatype
+              $gpdCompareQueueStatus = 'PASS: inbox TTY GPD plus HC-630 CUSTOMSIZE PaperSize queue created with the original Unidrv INF layout. PrintProcessor=' + $gpdCompareQueue.PrintProcessor + '; Datatype=' + $gpdCompareQueue.Datatype
             } catch {
               $gpdCompareException = $_.Exception
               $gpdCompareQueueStatus = @(
@@ -1605,7 +1599,6 @@ jobs:
               Write-Host $gpdCompareQueueStatus -ForegroundColor Yellow
               if ($gpdCompareDriverDetails) { Write-Host $gpdCompareDriverDetails }
             }
-
             $pnputilOutput = @(& pnputil.exe /add-driver $inf /install 2>&1)
             $pnputilExit = $LASTEXITCODE
             $pnputilOutput | ForEach-Object { Write-Host $_ }
@@ -2372,8 +2365,8 @@ jobs:
             'Control queue: ' + $controlStatus
             'V4 control queue: ' + $v4ControlStatus
             'Existing V3 control queue: ' + $v3ControlStatus
-            'HOSACO GPD + inbox XPSGPD core comparison queue: ' + $gpdCompareQueueStatus
-            'HOSACO GPD + inbox XPSGPD core comparison driver details:' + [Environment]::NewLine + $gpdCompareDriverDetails
+            'HC-630 CUSTOMSIZE PaperSize isolation queue: ' + $gpdCompareQueueStatus
+            'HC-630 CUSTOMSIZE PaperSize isolation driver details:' + [Environment]::NewLine + $gpdCompareDriverDetails
             'Inbox TTY GPD mirror V3 queue: ' + $inboxMirrorQueueStatus
             'Inbox TTY GPD mirror driver details:' + [Environment]::NewLine + $inboxMirrorDriverDetails
             'Inbox Generic / Text Only Unidrv control queue: ' + $inboxUnidrvQueueStatus
@@ -2407,7 +2400,7 @@ jobs:
             artifacts\queue-smoke-test.txt
             artifacts\Inbox-Generic-TextOnly-Reference
             artifacts\HOSACO-Inbox-TTY-GPD-Mirror
-            artifacts\HOSACO-TTY-HC630-GPD
+            artifacts\HOSACO-TTY-HC630-PAPERSIZE
             artifacts\HOSACO-V3-Generic-Style-INF
             artifacts\Inbox-Generic-Text-Only
           if-no-files-found: error
