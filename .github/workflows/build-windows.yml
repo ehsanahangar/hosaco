@@ -446,7 +446,9 @@ jobs:
             Copy-Item -LiteralPath (Join-Path $source $name) -Destination $diagDir -Force
           }
           if (-not (Test-Path -LiteralPath $filter)) { throw "XPS filter DLL missing: $filter" }
-          Copy-Item -LiteralPath $filter -Destination (Join-Path $diagDir 'HOSACOFilter.dll') -Force
+          $amd64Dir = Join-Path $diagDir 'amd64'
+          New-Item -ItemType Directory -Force -Path $amd64Dir | Out-Null
+          Copy-Item -LiteralPath $filter -Destination (Join-Path $amd64Dir 'HOSACOFilter.dll') -Force
 
           @'
           [Version]
@@ -462,7 +464,7 @@ jobs:
           "Ashk Ghalam Company"=HOSACOV3,NTamd64.6.2
 
           [HOSACOV3.NTamd64.6.2]
-          "HOSACO HC-630 XPSDrv V3 Diagnostic"=HOSACO_V3_INSTALL
+          "HOSACO HC-630 XPSDrv V3 Diagnostic"=HOSACO_V3_INSTALL,ROOT\HOSACO_HC630_V3_SERIAL
 
           [HOSACO_V3_INSTALL]
           CopyFiles=HOSACO_V3_FILES
