@@ -15,6 +15,9 @@ PnpLockdown=1
 
 [AshkGhalam.NTamd64.6.2]
 ; Use the single V4 model declaration with its PrinterDriverID.
+; Generic logical ID for a manually assigned local COM/serial queue; not the CH341 USB adapter ID.
+"HOSACO HC-630 Plotter"=HOSACO_HC630,HOSACO_HC630
+; V4 PrinterDriverID model line for driver compatibility.
 "HOSACO HC-630 Plotter"=HOSACO_HC630,{E982F2F0-68C7-4E2F-90A2-F1B1FDF0A630}
 
 [HOSACO_HC630]
