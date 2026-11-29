@@ -44,10 +44,12 @@ function Find-WindowsKitTool {
         $key = Get-ItemProperty -Path $keyPath -ErrorAction SilentlyContinue
         if ($null -eq $key) { continue }
         foreach ($propertyName in @('WdkBinRootVersioned', 'WdkBinRoot')) {
-            $value = $key.$propertyName
+            $property = $key.PSObject.Properties[$propertyName]
+            $value = if ($property) { $property.Value } else { $null }
             if ($value -and (Test-Path -LiteralPath $value)) { $roots.Add($value) }
         }
-        $kitsRoot = $key.KitsRoot10
+        $kitsRootProperty = $key.PSObject.Properties['KitsRoot10']
+        $kitsRoot = if ($kitsRootProperty) { $kitsRootProperty.Value } else { $null }
         if ($kitsRoot -and (Test-Path -LiteralPath $kitsRoot)) { $roots.Add((Join-Path $kitsRoot 'bin')) }
     }
 
