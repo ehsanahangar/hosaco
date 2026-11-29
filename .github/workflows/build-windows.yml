@@ -47,19 +47,6 @@ jobs:
           ctest --test-dir .\build -C Release --output-on-failure
           if ($LASTEXITCODE -ne 0) { throw "CTest failed: $LASTEXITCODE" }
 
-      - name: Set up .NET 8
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '8.0.x'
-
-      - name: Publish HOSACO Control Center
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          dotnet publish .\tools\HOSACO-ControlCenter\HOSACO.ControlCenter.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:DebugSymbols=false -o .\artifacts\HOSACO-ControlCenter
-          if ($LASTEXITCODE -ne 0) { throw "Control Center publish failed: $LASTEXITCODE" }
-          if (-not (Test-Path '.\artifacts\HOSACO-ControlCenter\HOSACO-ControlCenter.exe')) { throw 'Control Center EXE missing.' }
-
       - name: Assemble HC-630 pen-test package
         shell: pwsh
         run: |
@@ -69,7 +56,6 @@ jobs:
           Copy-Item '.\build\Release\HosacoSquareTest.exe' $stage
           Copy-Item '.\build\Release\ProtocolTests.exe' $stage
           Copy-Item '.\build\Release\XpsGeometryTests.exe' $stage
-          Copy-Item '.\artifacts\HOSACO-ControlCenter\HOSACO-ControlCenter.exe' $stage
 
           @'
           [CmdletBinding()]
@@ -149,14 +135,6 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Upload standalone HOSACO Control Center
-        uses: actions/upload-artifact@v4
-        with:
-          name: HOSACO-ControlCenter-Windows-x64
-          path: artifacts\HOSACO-ControlCenter\HOSACO-ControlCenter.exe
-          if-no-files-found: error
-          retention-days: 30
-
   native-driver-package:
     name: Build and sign XPS printer-driver test package
     needs: build-test-pack
@@ -228,6 +206,33 @@ jobs:
             if (-not (Test-Path -LiteralPath $file)) { throw "Native package output missing: $file" }
           }
           Get-FileHash $dll,$cat -Algorithm SHA256 | Format-Table -AutoSize | Out-String | Set-Content .\artifacts\native-package-hashes.txt -Encoding UTF8
+
+      - name: Set up .NET 8 for the self-contained HOSACO installer
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Build self-contained single-file HC-630 installer with signed driver package embedded
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $required = @(
+            '.\driver-core\package-template\HOSACO-HC630.inf',
+            '.\driver-core\package-template\HOSACO-HC630.cat',
+            '.\driver-core\package-template\HOSACO-HC630.gpd',
+            '.\driver-core\package-template\HOSACO-HC630-manifest.ini',
+            '.\driver-core\package-template\HOSACO-HC630-pipelineconfig.xml',
+            '.\driver-core\package-template\HOSACO-HC630-TestSigning.cer',
+            '.\driver-core\package-template\amd64\HOSACOFilter.dll'
+          )
+          foreach ($file in $required) {
+            if (-not (Test-Path -LiteralPath $file)) { throw "Installer input is missing: $file" }
+          }
+          dotnet publish .\tools\HOSACO-ControlCenter\HOSACO.ControlCenter.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:DebugSymbols=false -o .\artifacts\HOSACO-HC630-Standalone-Installer
+          if ($LASTEXITCODE -ne 0) { throw "Standalone installer publish failed: $LASTEXITCODE" }
+          $exe = '.\artifacts\HOSACO-HC630-Standalone-Installer\HOSACO-HC630-Setup.exe'
+          if (-not (Test-Path -LiteralPath $exe)) { throw "Standalone installer executable was not produced: $exe" }
+          Get-FileHash $exe -Algorithm SHA256 | Format-List | Out-String | Write-Host
 
       - name: Assemble signed x64 driver test package
         shell: pwsh
@@ -2522,6 +2527,15 @@ jobs:
           $summary | Add-Content -LiteralPath $report -Encoding UTF8
           "passed=$($passed.ToString().ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           Get-Content -LiteralPath $report | Write-Host
+
+      - name: Upload standalone HOSACO HC-630 installer
+        if: steps.queue-smoke.outputs.passed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: HOSACO-HC630-Setup-Windows-x64
+          path: artifacts\\HOSACO-HC630-Standalone-Installer\\HOSACO-HC630-Setup.exe
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Upload signed native driver package
         uses: actions/upload-artifact@v4
