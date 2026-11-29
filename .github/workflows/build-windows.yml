@@ -620,6 +620,85 @@ jobs:
           Get-ChildItem -LiteralPath $diagDir -File | Get-FileHash -Algorithm SHA256 |
             Format-Table -AutoSize | Out-String | Write-Host
 
+          # Create a deliberately small Unidrv GPD to separate basic parser/INF loading
+          # from HC-630 feature definitions, commands and custom paper geometry.
+          $minimalDir = '.\artifacts\HOSACO-V3-Minimal-GPD'
+          New-Item -ItemType Directory -Force -Path $minimalDir | Out-Null
+          @'
+          *GPDSpecVersion: "1.0"
+          *GPDFileVersion: "1.0"
+          *GPDFileName: "HOSACO-V3-MINIMAL.gpd"
+          *Include: "StdNames.gpd"
+          *ModelName: "HOSACO Minimal Unidrv V3 Diagnostic"
+          *MasterUnits: PAIR(1200, 1200)
+          *ResourceDLL: "unires.dll"
+          *PrinterType: PAGE
+          *MaxCopies: 1
+
+          *Feature: Orientation
+          {
+              *rcNameID: =ORIENTATION_DISPLAY
+              *DefaultOption: PORTRAIT
+              *Option: PORTRAIT
+              {
+                  *rcNameID: =PORTRAIT_DISPLAY
+              }
+              *Option: LANDSCAPE_CC90
+              {
+                  *rcNameID: =LANDSCAPE_DISPLAY
+              }
+          }
+          '@ | Set-Content -LiteralPath (Join-Path $minimalDir 'HOSACO-V3-MINIMAL.gpd') -Encoding ASCII
+
+          @'
+          [Version]
+          Signature="$Windows NT$"
+          Provider="Ashk Ghalam Company"
+          Class=Printer
+          ClassGUID={4D36E979-E325-11CE-BFC1-08002BE10318}
+          CatalogFile=HOSACO-V3-MINIMAL.cat
+          DriverVer=11/29/2026,0.4.4.0
+          PnpLockdown=1
+
+          [Manufacturer]
+          "Ashk Ghalam Company"=HOSACOMIN,NTamd64.6.2
+
+          [HOSACOMIN.NTamd64.6.2]
+          "HOSACO Minimal Unidrv V3 Diagnostic"=HOSACO_MIN_INSTALL,ROOT\HOSACO_V3_MINIMAL_GPD
+
+          [HOSACO_MIN_INSTALL]
+          CopyFiles=HOSACO_MIN_FILES
+          DataFile=HOSACO-V3-MINIMAL.gpd
+          CoreDriverSections="{D20EA372-DD35-4950-9ED8-A6335AFE79F0},UNIDRV.OEM,UNIDRV_DATA,TTFSUB.OEM"
+
+          [HOSACO_MIN_FILES]
+          HOSACO-V3-MINIMAL.gpd
+
+          [SourceDisksNames.amd64]
+          1=%DiskName%,,,
+
+          [DestinationDirs]
+          DefaultDestDir=66000
+
+          [SourceDisksFiles]
+          HOSACO-V3-MINIMAL.gpd=1
+
+          [PrinterPackageInstallation.amd64]
+          PackageAware=TRUE
+          CoreDriverDependencies={D20EA372-DD35-4950-9ED8-A6335AFE79F0}
+
+          [Strings]
+          DiskName="HOSACO Minimal V3 Unidrv Diagnostic"
+          '@ | Set-Content -LiteralPath (Join-Path $minimalDir 'HOSACO-V3-MINIMAL.inf') -Encoding ASCII
+
+          & $inf2cat.FullName "/driver:$minimalDir" '/os:10_25H2_X64'
+          if ($LASTEXITCODE -ne 0) { throw "Minimal V3 GPD Inf2Cat failed: $LASTEXITCODE" }
+          $minimalCat = Join-Path $minimalDir 'HOSACO-V3-MINIMAL.cat'
+          & $signtool.FullName sign /fd SHA256 /sha1 $env:CERT_THUMBPRINT $minimalCat
+          if ($LASTEXITCODE -ne 0) { throw "Minimal V3 GPD catalog signing failed: $LASTEXITCODE" }
+          Get-ChildItem -LiteralPath $minimalDir -File | Get-FileHash -Algorithm SHA256 |
+            Format-Table -AutoSize | Out-String | Write-Host
+
       - name: Validate GPD syntax with WDK GPDCheck when available
         shell: pwsh
         run: |
@@ -680,6 +759,21 @@ jobs:
               Pop-Location
             }
           }
+          $minimalV3Dir = Join-Path $PWD 'artifacts\HOSACO-V3-Minimal-GPD'
+          if (Test-Path (Join-Path $minimalV3Dir 'HOSACO-V3-MINIMAL.gpd')) {
+            Push-Location $minimalV3Dir
+            try {
+              Write-Host 'Running GPDCheck in V3 mode for the minimal Unidrv GPD.'
+              & $tool.FullName '-x' 'HOSACO-V3-MINIMAL.gpd'
+              $minimalV3GpdExit = $LASTEXITCODE
+              Write-Host "GPDCheck minimal V3 GPD exit code: $minimalV3GpdExit"
+              if ($minimalV3GpdExit -ne 0) {
+                throw "Minimal V3 GPDCheck failed: $minimalV3GpdExit"
+              }
+            } finally {
+              Pop-Location
+            }
+          }
           $basicGpdDir = Join-Path $PWD 'artifacts\HOSACO-Basic-V4-Isolation'
           if (Test-Path (Join-Path $basicGpdDir 'HOSACO-Basic.gpd')) {
             Push-Location $basicGpdDir
@@ -716,6 +810,13 @@ jobs:
           $v3UnidrvQueueStatus = 'NOT RUN'
           $v3UnidrvDriverDetails = ''
           $v3UnidrvPhase = 'Not started'
+          $minimalV3DriverName = 'HOSACO Minimal Unidrv V3 Diagnostic'
+          $minimalV3PrinterName = 'HOSACO-CI-V3-MINIMAL-GPD'
+          $minimalV3Inf = Join-Path (Join-Path $PWD 'artifacts\HOSACO-V3-Minimal-GPD') 'HOSACO-V3-MINIMAL.inf'
+          $minimalV3PublishedInf = $null
+          $minimalV3QueueStatus = 'NOT RUN'
+          $minimalV3DriverDetails = ''
+          $minimalV3Phase = 'Not started'
           $diagDriverName = 'HOSACO HC-630 Minimal V4 Diagnostic'
           $diagPrinterName = 'HOSACO-CI-MINIMAL-V4'
           $diagInf = Join-Path (Join-Path $PWD 'artifacts\HOSACO-Minimal-V4-Isolation') 'HOSACO-Minimal.inf'
@@ -1112,6 +1213,59 @@ jobs:
               Write-Host $basicQueueStatus -ForegroundColor Yellow
               if ($basicDriverDetails) { Write-Host $basicDriverDetails }
             }
+            # Minimal V3 Unidrv diagnostic: a small GPD with no HC-630 commands,
+            # paper geometry, XPS include, XPS pipeline or custom filter.
+            try {
+              $minimalV3Phase = 'Stage minimal V3 Unidrv package in Driver Store'
+              if (-not (Test-Path -LiteralPath $minimalV3Inf)) { throw "Minimal V3 Unidrv INF missing: $minimalV3Inf" }
+              $minimalV3PnpOutput = @(& pnputil.exe /add-driver $minimalV3Inf 2>&1)
+              $minimalV3PnpExit = $LASTEXITCODE
+              $minimalV3PnpOutput | ForEach-Object { Write-Host $_ }
+              if ($minimalV3PnpExit -ne 0) { throw "Minimal V3 Unidrv staging failed: $minimalV3PnpExit" }
+
+              foreach ($line in $minimalV3PnpOutput) {
+                if ([string]$line -match 'Published Name:\s*(oem\d+\.inf)') {
+                  $minimalV3PublishedInf = $Matches[1]
+                  break
+                }
+              }
+              if (-not $minimalV3PublishedInf) { throw 'Minimal V3 Unidrv staging did not report a published oemXX.inf.' }
+              $minimalV3StoreInf = Join-Path (Join-Path $env:windir 'INF') $minimalV3PublishedInf
+              if (-not (Test-Path -LiteralPath $minimalV3StoreInf)) {
+                throw "Minimal V3 Unidrv Driver Store INF not found: $minimalV3StoreInf"
+              }
+
+              $minimalV3Phase = 'Register minimal V3 Unidrv driver'
+              Add-PrinterDriver -Name $minimalV3DriverName -InfPath $minimalV3StoreInf -PrinterEnvironment 'Windows x64' -ErrorAction Stop
+
+              $minimalV3Phase = 'Verify minimal V3 Unidrv driver'
+              $minimalV3Driver = Get-PrinterDriver -Name $minimalV3DriverName -ErrorAction Stop
+              $minimalV3DriverDetails = $minimalV3Driver | Format-List Name,PrinterEnvironment,MajorVersion,DriverPath,ConfigFile,DataFile,InfPath,IsPackageAware,DependentFiles | Out-String
+              if ($minimalV3Driver.MajorVersion -ne 3) {
+                throw "Expected minimal V3 Unidrv MajorVersion=3, got $($minimalV3Driver.MajorVersion)."
+              }
+
+              $minimalV3Phase = 'Create minimal V3 Unidrv local-port queue'
+              Add-Printer -Name $minimalV3PrinterName -DriverName $minimalV3DriverName -PortName $portName -ErrorAction Stop
+
+              $minimalV3Phase = 'Verify minimal V3 Unidrv local-port queue'
+              $minimalV3Queue = Get-Printer -Name $minimalV3PrinterName -ErrorAction Stop
+              if ($minimalV3Queue.DriverName -ne $minimalV3DriverName -or $minimalV3Queue.PortName -ne $portName) {
+                throw "Minimal V3 Unidrv verification mismatch: driver='$($minimalV3Queue.DriverName)', port='$($minimalV3Queue.PortName)'."
+              }
+              $minimalV3QueueStatus = 'PASS: minimal V3 Unidrv queue created. PrintProcessor=' + $minimalV3Queue.PrintProcessor + '; Datatype=' + $minimalV3Queue.Datatype
+            } catch {
+              $minimalV3Exception = $_.Exception
+              $minimalV3QueueStatus = @(
+                "FAILED AT: $minimalV3Phase"
+                "Message: $($minimalV3Exception.Message)"
+                ('HResult: 0x{0:X8}' -f ($minimalV3Exception.HResult -band 0xffffffffL))
+                "Exception: $($minimalV3Exception.ToString())"
+              ) -join [Environment]::NewLine
+              Write-Host $minimalV3QueueStatus -ForegroundColor Yellow
+              if ($minimalV3DriverDetails) { Write-Host $minimalV3DriverDetails }
+            }
+
             # Plain V3 Unidrv baseline: same source GPD design but no XPS pipeline or custom filter.
             # If this queue succeeds while the XPSDrv queue fails, the failure is isolated to XPSDrv setup.
             try {
@@ -1275,6 +1429,9 @@ jobs:
             try { Remove-PrinterDriver -Name $diagDriverName -PrinterEnvironment 'Windows x64' -ErrorAction SilentlyContinue } catch {}
             if ($basicPublishedInf) { try { pnputil.exe /delete-driver $basicPublishedInf /uninstall | Out-Null } catch {} }
             if ($diagPublishedInf) { try { pnputil.exe /delete-driver $diagPublishedInf /uninstall | Out-Null } catch {} }
+            try { Remove-Printer -Name $minimalV3PrinterName -ErrorAction SilentlyContinue } catch {}
+            try { Remove-PrinterDriver -Name $minimalV3DriverName -PrinterEnvironment 'Windows x64' -ErrorAction SilentlyContinue } catch {}
+            if ($minimalV3PublishedInf) { try { pnputil.exe /delete-driver $minimalV3PublishedInf /uninstall | Out-Null } catch {} }
             try { Remove-Printer -Name $v3UnidrvPrinterName -ErrorAction SilentlyContinue } catch {}
             try { Remove-PrinterDriver -Name $v3UnidrvDriverName -PrinterEnvironment 'Windows x64' -ErrorAction SilentlyContinue } catch {}
             if ($v3UnidrvPublishedInf) { try { pnputil.exe /delete-driver $v3UnidrvPublishedInf /uninstall | Out-Null } catch {} }
@@ -1294,6 +1451,8 @@ jobs:
 
           $summary = @(
             'HOSACO queue smoke test: ' + $(if ($passed) { 'PASS' } else { 'FAIL' })
+            'Minimal V3 Unidrv queue: ' + $minimalV3QueueStatus
+            'Minimal V3 Unidrv driver details:' + [Environment]::NewLine + $minimalV3DriverDetails
             'V3 plain Unidrv baseline queue: ' + $v3UnidrvQueueStatus
             'V3 plain Unidrv baseline driver details:' + [Environment]::NewLine + $v3UnidrvDriverDetails
             'V3 XPSDrv local queue: ' + $v3QueueStatus
