@@ -322,7 +322,7 @@ jobs:
             Import-Certificate -FilePath $cer -CertStoreLocation 'Cert:\LocalMachine\Root' | Out-Null
             Import-Certificate -FilePath $cer -CertStoreLocation 'Cert:\LocalMachine\TrustedPublisher' | Out-Null
 
-            # Control: prove that the host can create a queue on the same inert local port.
+            # Control A: inbox class driver on the same inert local port.
             if (Get-PrinterDriver -Name 'Microsoft Print To PDF' -ErrorAction SilentlyContinue) {
               try {
                 if (-not (Get-PrinterPort -Name $portName -ErrorAction SilentlyContinue)) {
@@ -338,6 +338,25 @@ jobs:
               }
             } else {
               $controlStatus = 'SKIPPED: Microsoft Print To PDF driver is not installed on this runner.'
+            }
+
+            # Control B: test an inbox V4 print driver using the exact same queue path.
+            $v4ControlStatus = 'SKIPPED: no inbox V4 print driver was found.'
+            $v4Candidates = @(Get-PrinterDriver -ErrorAction SilentlyContinue |
+              Where-Object { $_.MajorVersion -eq 4 -and $_.Name -notlike '*HOSACO*' } |
+              Sort-Object @{Expression={ if ($_.Name -match 'XPS Document Writer.*v4') { 0 } elseif ($_.Name -match 'IPP Class Driver') { 1 } else { 2 } }},Name)
+            foreach ($v4Driver in $v4Candidates) {
+              try {
+                $candidateQueue = 'HOSACO-CI-V4-CONTROL'
+                Add-Printer -Name $candidateQueue -DriverName $v4Driver.Name -PortName $portName -ErrorAction Stop
+                $v4Queue = Get-Printer -Name $candidateQueue -ErrorAction Stop
+                $v4ControlStatus = "PASS: V4 control queue created with '$($v4Driver.Name)' (MajorVersion=$($v4Driver.MajorVersion))."
+                Remove-Printer -Name $candidateQueue -ErrorAction SilentlyContinue
+                break
+              } catch {
+                $v4ControlStatus = "FAIL with '$($v4Driver.Name)': $($_.Exception.ToString())"
+                try { Remove-Printer -Name 'HOSACO-CI-V4-CONTROL' -ErrorAction SilentlyContinue } catch {}
+              }
             }
 
             $pnputilOutput = @(& pnputil.exe /add-driver $inf /install 2>&1)
@@ -428,15 +447,90 @@ jobs:
                 }
               } catch {
                 $printUiFailure = $_.Exception.ToString()
-                $failure = @(
-                  'Add-Printer attempt:'
-                  $addPrinterFailure
-                  'PrintUIEntry fallback:'
-                  $printUiFailure
-                ) -join [Environment]::NewLine
-                Write-Host $failure -ForegroundColor Red
+                Write-Host ("PrintUIEntry failed: " + $printUiFailure) -ForegroundColor Yellow
+
+                # Call native Win32 AddPrinterW to capture GetLastError without CIM translation.
+                try {
+                  if (-not ('HosacoNativePrinter' -as [type])) {
+                    Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class HosacoNativePrinter {
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    public struct PRINTER_INFO_2 {
+        public string pServerName;
+        public string pPrinterName;
+        public string pShareName;
+        public string pPortName;
+        public string pDriverName;
+        public string pComment;
+        public string pLocation;
+        public IntPtr pDevMode;
+        public string pSepFile;
+        public string pPrintProcessor;
+        public string pDatatype;
+        public string pParameters;
+        public IntPtr pSecurityDescriptor;
+        public uint Attributes;
+        public uint Priority;
+        public uint DefaultPriority;
+        public uint StartTime;
+        public uint UntilTime;
+        public uint Status;
+        public uint cJobs;
+        public uint AveragePPM;
+    }
+    [DllImport("winspool.drv", EntryPoint = "AddPrinterW", CharSet = CharSet.Unicode, SetLastError = true)]
+    public static extern IntPtr AddPrinter(string serverName, uint level, ref PRINTER_INFO_2 info);
+    [DllImport("winspool.drv", EntryPoint = "ClosePrinter", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool ClosePrinter(IntPtr printer);
+}
+'@
+                  }
+
+                  $nativeInfo = New-Object HosacoNativePrinter+PRINTER_INFO_2
+                  $nativeInfo.pPrinterName = $printerName
+                  $nativeInfo.pPortName = $portName
+                  $nativeInfo.pDriverName = $driverName
+                  $nativeInfo.pPrintProcessor = 'WinPrint'
+                  $nativeInfo.pDatatype = 'RAW'
+                  $nativeInfo.Attributes = 0
+                  $nativeHandle = [HosacoNativePrinter]::AddPrinter($null, 2, [ref]$nativeInfo)
+                  if ($nativeHandle -ne [IntPtr]::Zero) {
+                    [HosacoNativePrinter]::ClosePrinter($nativeHandle) | Out-Null
+                    Start-Sleep -Milliseconds 500
+                    $nativeQueue = Get-Printer -Name $printerName -ErrorAction SilentlyContinue
+                    if ($nativeQueue -and $nativeQueue.DriverName -eq $driverName -and $nativeQueue.PortName -eq $portName) {
+                      $queueMethod = 'Win32 AddPrinterW'
+                      $passed = $true
+                    } else {
+                      $failure = 'AddPrinterW returned a handle but Get-Printer could not verify the queue.'
+                    }
+                  } else {
+                    $nativeError = [Runtime.InteropServices.Marshal]::GetLastWin32Error()
+                    $nativeMessage = (New-Object ComponentModel.Win32Exception($nativeError)).Message
+                    $failure = @(
+                      'Add-Printer attempt:'
+                      $addPrinterFailure
+                      'PrintUIEntry fallback:'
+                      $printUiFailure
+                      "Native AddPrinterW GetLastError: $nativeError ($nativeMessage)"
+                    ) -join [Environment]::NewLine
+                  }
+                } catch {
+                  $nativeFailure = $_.Exception.ToString()
+                  $failure = @(
+                    'Add-Printer attempt:'
+                    $addPrinterFailure
+                    'PrintUIEntry fallback:'
+                    $printUiFailure
+                    'Native AddPrinterW attempt:'
+                    $nativeFailure
+                  ) -join [Environment]::NewLine
+                }
+                if (-not $passed) { Write-Host $failure -ForegroundColor Red }
               }
-            }
           } finally {
             foreach ($logName in @('Microsoft-Windows-PrintService/Admin','Microsoft-Windows-PrintService/Operational')) {
               try {
@@ -470,6 +564,7 @@ jobs:
           $summary = @(
             'HOSACO queue smoke test: ' + $(if ($passed) { 'PASS' } else { 'FAIL' })
             'Control queue: ' + $controlStatus
+            'V4 control queue: ' + $v4ControlStatus
             'HOSACO queue creation method: ' + $queueMethod
             'Driver details:'
             $driverDetails
