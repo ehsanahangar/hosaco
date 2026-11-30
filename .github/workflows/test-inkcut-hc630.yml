@@ -70,8 +70,8 @@ jobs:
           Remove-Item -Recurse -Force "inkcut-plugin/dist", "inkcut-plugin/build" -ErrorAction SilentlyContinue
           python -m build inkcut-plugin --wheel
           $wheels = @(Get-ChildItem "inkcut-plugin/dist" -Filter "*.whl")
-          if ($wheels.Count -ne 1 -or $wheels[0].Name -ne "hosaco_inkcut_plugin-0.2.8-py3-none-any.whl") {
-            throw "Expected one clean 0.2.8 wheel; found: $($wheels.Name -join \", \")"
+          if ($wheels.Count -ne 1 -or $wheels[0].Name -ne "hosaco_inkcut_plugin-0.2.9-py3-none-any.whl") {
+            throw "Expected one clean 0.2.9 wheel; found: $($wheels.Name -join \", \")"
           }
       - name: Assemble Windows install bundle
         shell: pwsh
@@ -82,11 +82,11 @@ jobs:
           Copy-Item "Start-HOSACO-Inkcut.cmd" $bundle
           Copy-Item "inkcut-plugin/README-FA.md" (Join-Path $bundle "README-FA.md")
           Copy-Item "inkcut-plugin" (Join-Path $bundle "inkcut-plugin") -Recurse
-          $zip = Join-Path $env:GITHUB_WORKSPACE "HOSACO-HC630-Inkcut-0.2.8.zip"
+          $zip = Join-Path $env:GITHUB_WORKSPACE "HOSACO-HC630-Inkcut-0.2.9.zip"
           Compress-Archive -Path (Join-Path $bundle "*") -DestinationPath $zip -Force
       - name: Upload Windows install bundle
         uses: actions/upload-artifact@v4
         with:
-          name: HOSACO-HC630-Inkcut-0.2.8
-          path: HOSACO-HC630-Inkcut-0.2.8.zip
+          name: HOSACO-HC630-Inkcut-0.2.9
+          path: HOSACO-HC630-Inkcut-0.2.9.zip
           if-no-files-found: error
