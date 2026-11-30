@@ -1771,7 +1771,7 @@ jobs:
             }
 
             try {
-              Add-Printer -Name $printerName -DriverName $driverName -PortName $portName -ErrorAction Stop
+              Add-Printer -Name $printerName -DriverName $driverName -PortName $portName -PrintProcessor 'WinPrint' -Datatype 'XPS_PASS' -ErrorAction Stop
               $queue = Get-Printer -Name $printerName -ErrorAction Stop
               if ($queue.DriverName -ne $driverName -or $queue.PortName -ne $portName) {
                 throw "Add-Printer queue verification mismatch: driver='$($queue.DriverName)', port='$($queue.PortName)'."
@@ -1873,8 +1873,9 @@ jobs:
                   $nativeInfo.pPortName = $portName
                   $nativeInfo.pDriverName = $driverName
                   # AddPrinterW requires an explicit print processor.
-                  # Leave pDatatype null so the spooler selects the driver's supported default.
+                  # Probe the XPSDrv direct-data datatype explicitly; this is diagnostic only.
                   $nativeInfo.pPrintProcessor = 'WinPrint'
+                  $nativeInfo.pDatatype = 'XPS_PASS'
                   $nativeInfo.Attributes = 0x40
                   $nativeHandle = [HosacoNativePrinter]::AddPrinter($null, 2, [ref]$nativeInfo)
                   if ($nativeHandle -ne [IntPtr]::Zero) {
@@ -2004,7 +2005,7 @@ jobs:
               Write-Host $diagRootDeviceStatus -ForegroundColor Cyan
 
               $diagPhase = 'Create minimal V4 queue'
-              Add-Printer -Name $diagPrinterName -DriverName $diagDriverName -PortName $portName -ErrorAction Stop
+              Add-Printer -Name $diagPrinterName -DriverName $diagDriverName -PortName $portName -PrintProcessor 'WinPrint' -Datatype 'XPS_PASS' -ErrorAction Stop
 
               $diagPhase = 'Verify minimal V4 queue'
               $diagQueue = Get-Printer -Name $diagPrinterName -ErrorAction Stop
@@ -2053,7 +2054,7 @@ jobs:
               $basicDriverDetails = $basicDriver | Format-List Name,PrinterEnvironment,MajorVersion,DriverPath,ConfigFile,DataFile,InfPath,IsPackageAware,DependentFiles | Out-String
 
               $basicPhase = 'Create basic V4 queue'
-              Add-Printer -Name $basicPrinterName -DriverName $basicDriverName -PortName $portName -ErrorAction Stop
+              Add-Printer -Name $basicPrinterName -DriverName $basicDriverName -PortName $portName -PrintProcessor 'WinPrint' -Datatype 'XPS_PASS' -ErrorAction Stop
 
               $basicPhase = 'Verify basic V4 queue'
               $basicQueue = Get-Printer -Name $basicPrinterName -ErrorAction Stop
@@ -2452,7 +2453,7 @@ jobs:
               }
 
               $v3Phase = 'Create V3 XPSDrv local-port queue'
-              Add-Printer -Name $v3PrinterName -DriverName $v3DriverName -PortName $portName -ErrorAction Stop
+              Add-Printer -Name $v3PrinterName -DriverName $v3DriverName -PortName $portName -PrintProcessor 'WinPrint' -Datatype 'XPS_PASS' -ErrorAction Stop
 
               $v3Phase = 'Verify V3 XPSDrv local-port queue'
               $v3Queue = Get-Printer -Name $v3PrinterName -ErrorAction Stop
@@ -2586,6 +2587,7 @@ jobs:
             'Initial driver inventory:' + [Environment]::NewLine + $initialDriverInventory
             'Initial print processor inventory:' + [Environment]::NewLine + $initialProcessorInventory
             'Minimal V4 isolation queue: ' + $diagQueueStatus
+            'Minimal V4 software PnP binding test: ' + $diagRootDeviceStatus
             'Minimal V4 registered driver details:' + [Environment]::NewLine + $diagDriverDetails
             'Basic V4 isolation queue: ' + $basicQueueStatus
             'Basic V4 registered driver details:' + [Environment]::NewLine + $basicDriverDetails
