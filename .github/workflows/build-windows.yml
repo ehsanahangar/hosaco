@@ -1067,7 +1067,7 @@ jobs:
           $diagDriverDetails = ''
           $diagRootDeviceInstance = $null
           $diagRootDeviceStatus = 'NOT RUN'
-          $devgen = $null
+          $swDeviceHandle = [IntPtr]::Zero
           $basicDriverName = 'HOSACO Basic V4 Diagnostic'
           $basicPrinterName = 'HOSACO-CI-BASIC-V4'
           $basicInf = Join-Path (Join-Path $PWD 'artifacts\HOSACO-Basic-V4-Isolation') 'HOSACO-Basic.inf'
@@ -1940,38 +1940,118 @@ jobs:
               $diagDriver = Get-PrinterDriver -Name $diagDriverName -ErrorAction Stop
               $diagDriverDetails = $diagDriver | Format-List Name,PrinterEnvironment,MajorVersion,DriverPath,ConfigFile,DataFile,InfPath,IsPackageAware,DependentFiles | Out-String
 
-              # CI-only PnP diagnostic: DevGen is a WDK test tool and is not packaged.
-              $devgenRoots = @(
-                (Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\Tools'),
-                (Join-Path $env:ProgramFiles 'Windows Kits\10\Tools'),
-                (Join-Path $PWD 'packages')
-              ) | Where-Object { Test-Path -LiteralPath $_ }
-              if ($devgenRoots) {
-                $devgen = Get-ChildItem -LiteralPath $devgenRoots -Filter 'devgen.exe' -File -Recurse -ErrorAction SilentlyContinue |
-                  Where-Object { $_.FullName -match 'x64\\devgen\.exe$' -or $_.FullName -match 'amd64\\devgen\.exe$' } |
-                  Select-Object -First 1
-              }
-              $diagRootDeviceStatus = 'SKIPPED: WDK DevGen.exe was not found.'
-              if ($devgen) {
-                # SWD devices are the preferred temporary PnP test devices.
-                $devgenOutput = @(& $devgen.FullName /add /bus SWD /instanceid HOSACOMINIMALV4 /hardwareid 'SWD\HOSACO_HC630_MINIMAL' 2>&1)
-                $devgenExit = $LASTEXITCODE
-                $devgenText = $devgenOutput -join [Environment]::NewLine
-                $devgenOutput | ForEach-Object { Write-Host $_ }
-                if ($devgenExit -ne 0) { throw "DevGen software-device creation failed: $devgenExit" }
+              # CI-only printer-enumerator probe. Unlike DevGen's generic SWD\DEVGEN
+              # node, this creates a software device under the Windows printer enumerator.
+              # The device is diagnostic and is removed when the job finishes.
+              $swDeviceSource = @'
+using System;
+using System.Runtime.InteropServices;
+using System.Threading;
 
-                if ($devgenText -match '(?im)Device Instance ID:\s*(\S+)') {
-                  $diagRootDeviceInstance = $Matches[1]
-                } else {
-                  throw "DevGen did not report a device instance ID. Output: $devgenText"
+[StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+public struct HOSACOSwDeviceCreateInfo {
+    public uint cbSize;
+    [MarshalAs(UnmanagedType.LPWStr)] public string pszInstanceId;
+    public IntPtr pszzHardwareIds;
+    public IntPtr pszzCompatibleIds;
+    public IntPtr pContainerId;
+    public uint CapabilityFlags;
+    [MarshalAs(UnmanagedType.LPWStr)] public string pszDeviceDescription;
+    [MarshalAs(UnmanagedType.LPWStr)] public string pszDeviceLocation;
+    public IntPtr pSecurityDescriptor;
+}
+
+[UnmanagedFunctionPointer(CallingConvention.Winapi)]
+public delegate void HOSACOSwDeviceCreateCallback(
+    IntPtr hSwDevice,
+    int createResult,
+    IntPtr context,
+    [MarshalAs(UnmanagedType.LPWStr)] string instanceId
+);
+
+public static class HOSACOSoftwareDeviceApi {
+    public static readonly ManualResetEvent Created = new ManualResetEvent(false);
+    public static IntPtr CallbackDevice;
+    public static int CallbackResult = unchecked((int)0x80004005);
+    public static string InstanceId = String.Empty;
+
+    public static void OnCreated(IntPtr handle, int result, IntPtr context, string instanceId) {
+        CallbackDevice = handle;
+        CallbackResult = result;
+        InstanceId = instanceId ?? String.Empty;
+        Created.Set();
+    }
+
+    public static readonly HOSACOSwDeviceCreateCallback Callback =
+        new HOSACOSwDeviceCreateCallback(OnCreated);
+
+    [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    public static extern int SwDeviceCreate(
+        string enumeratorName,
+        string parentDeviceInstance,
+        ref HOSACOSwDeviceCreateInfo createInfo,
+        uint propertyCount,
+        IntPtr properties,
+        HOSACOSwDeviceCreateCallback callback,
+        IntPtr context,
+        out IntPtr deviceHandle
+    );
+
+    [DllImport("cfgmgr32.dll", ExactSpelling = true)]
+    public static extern void SwDeviceClose(IntPtr deviceHandle);
+}
+'@
+              Add-Type -TypeDefinition $swDeviceSource
+
+              $diagRootDeviceStatus = 'NOT RUN: SwDeviceCreate was not attempted.'
+              $hardwareIdsBuffer = [IntPtr]::Zero
+              try {
+                # The INF contains a matching SWD\HOSACO_HC630_MINIMAL model line.
+                # Use PRINTENUM so Windows treats the enumerated software device as a printer.
+                $hardwareIdsBuffer = [Runtime.InteropServices.Marshal]::StringToHGlobalUni(
+                  "SWD\HOSACO_HC630_MINIMAL" + [char]0
+                )
+
+                $swInfo = New-Object HOSACOSwDeviceCreateInfo
+                $swInfo.cbSize = [uint32][Runtime.InteropServices.Marshal]::SizeOf([type][HOSACOSwDeviceCreateInfo])
+                $swInfo.pszInstanceId = 'HOSACOHC630MINIMALV4'
+                $swInfo.pszzHardwareIds = $hardwareIdsBuffer
+                $swInfo.CapabilityFlags = 0x0A # DriverRequired + SilentInstall
+                $swInfo.pszDeviceDescription = 'HOSACO HC-630 Plotter'
+                $swInfo.pszDeviceLocation = 'Local serial plotter'
+
+                $createHr = [HOSACOSoftwareDeviceApi]::SwDeviceCreate(
+                  'PRINTENUM',
+                  'HTREE\ROOT\0',
+                  [ref]$swInfo,
+                  0,
+                  [IntPtr]::Zero,
+                  [HOSACOSoftwareDeviceApi]::Callback,
+                  [IntPtr]::Zero,
+                  [ref]$swDeviceHandle
+                )
+                if ($createHr -lt 0) {
+                  [Runtime.InteropServices.Marshal]::ThrowExceptionForHR($createHr)
                 }
 
-                Start-Sleep -Seconds 2
+                if (-not [HOSACOSoftwareDeviceApi]::Created.WaitOne(30000)) {
+                  throw 'SwDeviceCreate did not deliver its PnP creation callback within 30 seconds.'
+                }
+                $callbackHr = [HOSACOSoftwareDeviceApi]::CallbackResult
+                if ($callbackHr -lt 0) {
+                  [Runtime.InteropServices.Marshal]::ThrowExceptionForHR($callbackHr)
+                }
+                $diagRootDeviceInstance = [HOSACOSoftwareDeviceApi]::InstanceId
+                if ([string]::IsNullOrWhiteSpace($diagRootDeviceInstance)) {
+                  throw 'SwDeviceCreate callback did not provide a device instance ID.'
+                }
+
+                Start-Sleep -Seconds 3
                 $softwareDevice = Get-PnpDevice -InstanceId $diagRootDeviceInstance -ErrorAction SilentlyContinue
                 if ($softwareDevice) {
-                  $diagRootDeviceStatus = "PASS: software PnP device '$diagRootDeviceInstance' enumerated (Class=$($softwareDevice.Class); Status=$($softwareDevice.Status))."
+                  $diagRootDeviceStatus = "PASS: PRINTENUM software device '$diagRootDeviceInstance' enumerated (Class=$($softwareDevice.Class); Status=$($softwareDevice.Status))."
                 } else {
-                  $diagRootDeviceStatus = "FAIL: DevGen created '$diagRootDeviceInstance', but Get-PnpDevice could not query it."
+                  $diagRootDeviceStatus = "FAIL: PRINTENUM device '$diagRootDeviceInstance' was not visible to Get-PnpDevice."
                 }
 
                 $deviceProperties = @(Get-PnpDeviceProperty -InstanceId $diagRootDeviceInstance -KeyName @(
@@ -1999,7 +2079,13 @@ jobs:
                 if ($autoQueue) {
                   $diagRootDeviceStatus += " Windows created queue '$($autoQueue.Name)' on port '$($autoQueue.PortName)'."
                 } else {
-                  $diagRootDeviceStatus += ' No printer queue appeared automatically for the software device.'
+                  $diagRootDeviceStatus += ' No printer queue appeared automatically for the PRINTENUM device.'
+                }
+              } catch {
+                $diagRootDeviceStatus = "PRINTENUM SwDeviceCreate failed: $($_.Exception.Message)"
+              } finally {
+                if ($hardwareIdsBuffer -ne [IntPtr]::Zero) {
+                  [Runtime.InteropServices.Marshal]::FreeHGlobal($hardwareIdsBuffer)
                 }
               }
               Write-Host $diagRootDeviceStatus -ForegroundColor Cyan
@@ -2524,6 +2610,10 @@ jobs:
               } catch {}
             }
             try { Remove-Printer -Name $diagPrinterName -ErrorAction SilentlyContinue } catch {}
+            if ($swDeviceHandle -ne [IntPtr]::Zero -and ('HOSACOSoftwareDeviceApi' -as [type])) {
+              try { [HOSACOSoftwareDeviceApi]::SwDeviceClose($swDeviceHandle) } catch {}
+              $swDeviceHandle = [IntPtr]::Zero
+            }
             try { Remove-PrinterDriver -Name $diagDriverName -PrinterEnvironment 'Windows x64' -ErrorAction SilentlyContinue } catch {}
             if ($diagPublishedInf) { try { pnputil.exe /delete-driver $diagPublishedInf /uninstall | Out-Null } catch {} }
             try { Remove-Printer -Name $basicPrinterName -ErrorAction SilentlyContinue } catch {}
