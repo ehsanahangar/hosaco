@@ -23,4 +23,4 @@ ctest --test-dir build -C Release --output-on-failure
 ## وضعیت واقعی
 هسته C++ و تست‌های پورتابل در محیط توسعه ساخته و اجرا شده‌اند. فیلتر COM ویندوز و بسته v4 هنوز باید با Visual Studio 2022 + Windows SDK/WDK روی Windows x64 کامپایل، امضا و روی صف چاپ آزمایش شوند. تا آن زمان، این سورس را درایور نصب‌شدنی نهایی معرفی نمی‌کنیم.
 
-نسخه فعلی فیلتر native مسیرهای برداری XPS را پردازش می‌کند؛ Glyphs، تصاویر، براش‌های تصویری و Path.Data مبتنی بر resource را صریحاً رد می‌کند تا خروجی ناقص به دستگاه نرود. ابزار PowerShell XPS Bridge مسیرهای متنی را نیز از طریق WPF به هندسه تبدیل می‌کند، اما آن هم باید روی XPS واقعی تولیدشده از CorelDRAW/Illustrator/AutoCAD آزمایش شود.
+نسخه فعلی فیلتر native مسیرهای برداری XPS را پردازش می‌کند؛ Glyphs، تصاویر، براش‌های تصویری، Path.Data مبتنی بر resource، مسیرهای دارای Clip/OpacityMask/Opacity غیر از 1، StrokeDashArray و فرم property-element برای Data/Transform را صریحاً رد می‌کند تا خروجی ناقص یا هندسهٔ خارج از ناحیهٔ دید به دستگاه نرود. ابزار PowerShell XPS Bridge مسیرهای متنی را نیز از طریق WPF به هندسه تبدیل می‌کند، اما آن هم باید روی XPS واقعی تولیدشده از CorelDRAW/Illustrator/AutoCAD آزمایش شود.
