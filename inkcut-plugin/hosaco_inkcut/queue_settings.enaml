@@ -1,0 +1,38 @@
+import textwrap
+from enaml.layout.api import hbox, align
+from enaml.widgets.api import Container, Form, Label, ObjectCombo, PushButton
+
+
+enamldef HOSACOQueueSettingsView(Container):
+    attr model
+    padding = 0
+
+    Form:
+        Label:
+            text = "صف چاپگر ویندوز"
+        Container:
+            padding = 0
+            constraints = [
+                hbox(queue_combo, refresh_button),
+                align("v_center", queue_combo, refresh_button)
+            ]
+            ObjectCombo: queue_combo:
+                items << model.printers
+                selected << model.printer
+                to_string = lambda item: item.replace("_", " ")
+                selected ::
+                    if change["value"]:
+                        model.printer = change["value"]
+                tool_tip = textwrap.dedent("""
+                    صف چاپگر نصب‌شدهٔ HOSACO HC-630 را انتخاب کنید.
+                    شمارهٔ پورت COM و تنظیمات سریال در Properties چاپگر ویندوز
+                    و بخش Ports / Configure Port تنظیم می‌شوند، نه در این صفحه.
+                """).strip()
+            PushButton: refresh_button:
+                text = "بازخوانی فهرست چاپگرها"
+                clicked :: model.refresh()
+
+        Label:
+            text = "روش ارسال"
+        Label:
+            text = "ارسال فرمان‌های آمادهٔ HC-630 از طریق صف چاپ ویندوز (XPS_PASS)"
