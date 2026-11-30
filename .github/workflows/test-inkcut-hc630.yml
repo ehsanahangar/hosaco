@@ -71,7 +71,7 @@ jobs:
           python -m build inkcut-plugin --wheel
           $wheels = @(Get-ChildItem "inkcut-plugin/dist" -Filter "*.whl")
           if ($wheels.Count -ne 1 -or $wheels[0].Name -ne "hosaco_inkcut_plugin-0.2.9-py3-none-any.whl") {
-            throw "Expected one clean 0.2.9 wheel; found: $($wheels.Name -join \", \")"
+            throw "Expected one clean 0.2.9 wheel; found: $($wheels.Name -join ', ')"
           }
       - name: Assemble Windows install bundle
         shell: pwsh
