@@ -15,6 +15,21 @@ def _default_order_from_registry(registry):
     raise RuntimeError("Inkcut ordering registry is empty")
 
 
+def _disable_dock_item_icon_rendering(qt_dock_item_module):
+    """Avoid Enaml PNG-to-QIcon conversion for optional dock item icons.
+
+    Enaml 0.20's QtDockItem.set_icon converts bundled Enaml images through
+    QImage_from_Image. On affected Windows Qt builds this causes a native
+    access violation while the workspace is being assembled. The dock icon
+    is decorative, so keep the dock item and its title but install an empty
+    QIcon instead.
+    """
+    def skip_dock_item_icon(self, icon):
+        self.widget.setIcon(qt_dock_item_module.QIcon())
+
+    qt_dock_item_module.QtDockItem.set_icon = skip_dock_item_icon
+
+
 def _patch_localized_job_order_default():
     """Keep Inkcut's default Job.order inside its translated Enum choices.
 
@@ -33,7 +48,21 @@ def _patch_localized_job_order_default():
     Job._default_order = default_order
 
 
+def _make_console_logging_safe():
+    """Prevent localized log messages from raising console encoding errors."""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            try:
+                reconfigure(errors="backslashreplace")
+            except (OSError, ValueError):
+                pass
+
+
 def main():
+    # Keep console diagnostics from failing on legacy Windows code pages.
+    _make_console_logging_safe()
+
     # Force the Qt binding used by the packaged Windows build before importing
     # Inkcut/Qt modules. This keeps the translator and UI on the same binding.
     os.environ.setdefault("QT_API", "pyqt5")
@@ -46,6 +75,7 @@ def main():
         # conversion so the normal menus, workspace and device UI can start.
         from inkcut.core import utils as inkcut_utils
         from inkcut.ui.plugin import InkcutPlugin
+        from enaml.qt import qt_dock_item
 
         def skip_window_icon(self):
             from inkcut.core.utils import log
@@ -55,6 +85,11 @@ def main():
 
         inkcut_utils.menu_icon = lambda name: None
         InkcutPlugin.set_window_icon = skip_window_icon
+        _disable_dock_item_icon_rendering(qt_dock_item)
+        from inkcut.core.utils import log
+        log.info(
+            "Skipping optional dock item icon rendering for Windows Qt compatibility"
+        )
 
     # Patch only Inkcut's locale hand-off. Inkcut keeps its own application,
     # plugin lifecycle, job model, queue and print workflow.
