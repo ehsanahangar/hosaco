@@ -7,6 +7,7 @@ keeping the job inside the Windows print spooler.
 """
 import sys
 
+from atom.api import Bool
 from inkcut.device.transports.printer.plugin import (
     PrinterTransport,
     Win32PrinterConnection,
@@ -17,6 +18,8 @@ class HOSACOQueueConnection(Win32PrinterConnection):
     """A Win32 printer connection for pre-rendered HC-630 command data."""
 
     datatype = "XPS_PASS"
+    _job_complete = Bool(False)
+    _job_failed = Bool(False)
 
     async def open(self):
         if sys.platform != "win32":
@@ -67,6 +70,11 @@ class HOSACOQueueConnection(Win32PrinterConnection):
                 win32print.ClosePrinter(handle)
             except Exception:
                 pass
+            self.printer = None
+            self.job = None
+            self._job_complete = False
+            self._job_failed = False
+            self.transport.connected = False
             raise
 
     async def write(self, data):
