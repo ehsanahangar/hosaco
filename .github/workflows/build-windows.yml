@@ -1831,7 +1831,6 @@ jobs:
                 } catch {}
               }
 
-              if (-not $passed) {
               # Try the Windows PrintUI installation path as an independent fallback.
               # This does not send a job or any movement data to the plotter.
               if (-not $passed) {
