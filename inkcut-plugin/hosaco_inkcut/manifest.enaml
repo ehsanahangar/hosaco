@@ -56,7 +56,7 @@ enamldef HOSACOHC630Manifest(PluginManifest):
 
         DeviceTransport:
             id = "hosaco_queue"
-            name = "صف چاپ ویندوز HOSACO"
+            name = "HOSACO Windows Print Queue"
             factory = hosaco_queue_transport_factory
             config_view = hosaco_queue_config_view_factory
 
