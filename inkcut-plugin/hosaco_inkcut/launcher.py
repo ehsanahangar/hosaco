@@ -3,6 +3,36 @@ import os
 import sys
 
 
+def _default_order_from_registry(registry):
+    """Return a valid order enum value, respecting translated registry labels."""
+    for label, handler in registry.items():
+        if getattr(handler, "__name__", "") == "OrderNormal":
+            return label
+
+    labels = sorted(registry)
+    if labels:
+        return labels[0]
+    raise RuntimeError("Inkcut ordering registry is empty")
+
+
+def _patch_localized_job_order_default():
+    """Keep Inkcut's default Job.order inside its translated Enum choices.
+
+    Inkcut builds ordering.REGISTRY from QApplication.translate() results,
+    but its stock Job._default_order() hardcodes the English label "Normal".
+    When the Persian translator is active before job models are imported,
+    that hardcoded value is not a valid Atom Enum member. Resolve the default
+    from the actual registry key for OrderNormal instead.
+    """
+    from inkcut.job import ordering
+    from inkcut.job.models import Job
+
+    def default_order(self):
+        return _default_order_from_registry(ordering.REGISTRY)
+
+    Job._default_order = default_order
+
+
 def main():
     # Force the Qt binding used by the packaged Windows build before importing
     # Inkcut/Qt modules. This keeps the translator and UI on the same binding.
@@ -37,14 +67,18 @@ def main():
         selected = os.environ.get("HOSACO_LANGUAGE", "fa").strip().lower()
         if selected in ("fa", "fa-ir", "persian", "فارسی"):
             install_persian_translator(workbench)
-            return
-
-        from PyQt5.QtCore import Qt
-        workbench.application._qapp.setLayoutDirection(Qt.LeftToRight)
-        if selected in ("en", "english"):
-            original_set_language(workbench, "English")
         else:
-            original_set_language(workbench, language)
+            from PyQt5.QtCore import Qt
+            workbench.application._qapp.setLayoutDirection(Qt.LeftToRight)
+            if selected in ("en", "english"):
+                original_set_language(workbench, "English")
+            else:
+                original_set_language(workbench, language)
+
+        # The translator must be installed before importing Job models so
+        # their Enum choices use the selected language. Then adapt the default
+        # value to the exact key registered by Inkcut's ordering module.
+        _patch_localized_job_order_default()
 
     InkcutWorkbench.set_language = set_language
 
