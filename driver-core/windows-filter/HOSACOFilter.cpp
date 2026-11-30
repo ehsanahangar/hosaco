@@ -97,7 +97,7 @@ bool IsUnsupportedPropertyElement(const std::wstring& name) {
            name == L"Canvas.Opacity" || name == L"Path.Opacity" ||
            name == L"Canvas.OpacityMask" || name == L"Path.OpacityMask" ||
            name == L"Canvas.RenderTransform" || name == L"Path.RenderTransform" ||
-           name == L"Path.Data";
+           name == L"Path.StrokeDashArray" || name == L"Path.Data";
 }
 
 double ParsePositive(const std::wstring& s) {
