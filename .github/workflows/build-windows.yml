@@ -1797,6 +1797,42 @@ jobs:
                 "ErrorRecord: $errorRecord"
               ) -join [Environment]::NewLine
               Write-Host ("Add-Printer failed: " + $addPrinterFailure) -ForegroundColor Yellow
+
+              # If direct queue creation fails, create an inbox V4 queue on the same port
+              # and test whether Set-Printer can bind the installed HOSACO driver to it.
+              $setPrinterFailure = ''
+              try {
+                $queue = Get-Printer -Name $printerName -ErrorAction SilentlyContinue
+                if (-not $queue) {
+                  $fallbackQueueDriver = Get-PrinterDriver -Name 'Microsoft IPP Class Driver' -ErrorAction SilentlyContinue
+                  if (-not $fallbackQueueDriver) { throw 'Microsoft IPP Class Driver is not available for the Set-Printer fallback.' }
+                  Add-Printer -Name $printerName -DriverName $fallbackQueueDriver.Name -PortName $portName -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop
+                }
+                Set-Printer -Name $printerName -DriverName $driverName -PortName $portName -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop
+                $queue = Get-Printer -Name $printerName -ErrorAction Stop
+                if ($queue.DriverName -ne $driverName -or $queue.PortName -ne $portName) {
+                  throw "Set-Printer verification mismatch: driver='$($queue.DriverName)', port='$($queue.PortName)'."
+                }
+                $queueMethod = 'Create Microsoft IPP queue then Set-Printer to HOSACO'
+                $passed = $true
+                Write-Host 'Set-Printer successfully changed the queue to HOSACO.' -ForegroundColor Green
+                $queue | Format-List Name,DriverName,PortName,PrintProcessor,Datatype | Out-String | Write-Host
+              } catch {
+                $setPrinterFailure = $_.Exception.ToString()
+                Write-Host ("Set-Printer fallback failed: " + $setPrinterFailure) -ForegroundColor Yellow
+                try {
+                  $partialQueue = Get-Printer -Name $printerName -ErrorAction SilentlyContinue
+                  if ($partialQueue -and $partialQueue.DriverName -ne $driverName) {
+                    Remove-Printer -Name $printerName -ErrorAction SilentlyContinue
+                  }
+                } catch {}
+              }
+
+              # PrintUI and native AddPrinterW are attempted only if Set-Printer did not work.
+              if (-not $passed) {
+              # Try the Windows PrintUI installation path as an independent fallback.
+              # This does not send a job or any movement data to the plotter.
+              try {
               # Try the Windows PrintUI installation path as an independent fallback.
               # This does not send a job or any movement data to the plotter.
               try {
@@ -1894,6 +1930,8 @@ jobs:
                     $failure = @(
                       'Add-Printer attempt:'
                       $addPrinterFailure
+                      'Set-Printer fallback:'
+                      $setPrinterFailure
                       'PrintUIEntry fallback:'
                       $printUiFailure
                       "Native AddPrinterW GetLastError: $nativeError ($nativeMessage)"
@@ -1911,6 +1949,7 @@ jobs:
                   ) -join [Environment]::NewLine
                 }
                 if (-not $passed) { Write-Host $failure -ForegroundColor Red }
+              }
               }
             }
 
