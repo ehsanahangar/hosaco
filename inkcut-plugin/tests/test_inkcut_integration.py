@@ -39,6 +39,7 @@ def test_manifest_registers_hc630_protocol_and_windows_queue_transport():
     protocol = protocols[0]
     transport = transports[0]
     assert driver.id == "HOSACO HC-630"
+    assert driver.name == "HOSACO HC-630"
     assert driver.manufacturer == "HOSACO"
     assert driver.model == "HC-630"
     assert driver.protocols == ["hosaco-hc630"]
