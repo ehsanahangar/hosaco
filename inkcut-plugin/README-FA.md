@@ -36,10 +36,10 @@ Set-ExecutionPolicy -Scope Process Bypass -Force
 .\Start-HOSACO-Inkcut.cmd
 ~~~
 
-رابط با ترجمهٔ فارسی و چینش راست‌به‌چپ باز می‌شود. برای اجرای رابط انگلیسی:
+رابط در این مرحله با زبان اصلی انگلیسی و چینش چپ‌به‌راست باز می‌شود. فارسی‌سازی عمداً تا زمان تأیید عملکرد درایور به تعویق افتاده است؛ گزینهٔ زبان بعداً اضافه می‌شود. برای آزمایش دستی ترجمهٔ فارسی، در صورت نیاز:
 
 ~~~powershell
-$env:HOSACO_LANGUAGE = "en"
+$env:HOSACO_LANGUAGE = "fa"
 .\Start-HOSACO-Inkcut.cmd
 ~~~
 
