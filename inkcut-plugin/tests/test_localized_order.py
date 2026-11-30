@@ -102,3 +102,22 @@ def test_image_view_patch_bypasses_enaml_image_decoding_and_keeps_layout_ratio()
 
     assert view.widget.pixmap is None
     assert view.get_aspect_ratio() == 1.0
+
+
+def test_central_enaml_icon_conversion_returns_empty_qicon():
+    from hosaco_inkcut.launcher import _disable_enaml_icon_conversion
+
+    class EmptyIcon:
+        pass
+
+    class FakeResourceHelpers:
+        QIcon = EmptyIcon
+
+        @staticmethod
+        def QIcon_from_Icon(icon):
+            raise AssertionError("PNG decoding must be bypassed")
+
+    _disable_enaml_icon_conversion(FakeResourceHelpers)
+    result = FakeResourceHelpers.QIcon_from_Icon(object())
+
+    assert isinstance(result, EmptyIcon)
