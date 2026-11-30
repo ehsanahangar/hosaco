@@ -1,5 +1,5 @@
-; HOSACO HC-630 XPSDrv printer driver package — Windows x64
-; The COM port is a selectable Windows printer-queue port; CH341 remains a Ports-class device.
+; HOSACO HC-630 V4 printer driver package — Windows x64
+; The model is registered by its PrinterDriverID. CH341 remains a Ports-class COM device.
 [Version]
 Signature="$Windows NT$"
 Provider="Ashk Ghalam Company"
@@ -7,6 +7,7 @@ Class=Printer
 ClassGUID={4D36E979-E325-11CE-BFC1-08002BE10318}
 CatalogFile=HOSACO-HC630.cat
 DriverVer=11/30/2026,0.5.1.0
+ClassVer=4.0
 PnpLockdown=1
 
 [Manufacturer]
@@ -17,11 +18,6 @@ PnpLockdown=1
 
 [HOSACO_HC630]
 CopyFiles=HOSACO_HC630_FILES
-DriverFile=UNIDRV.DLL
-ConfigFile=UNIDRVUI.DLL
-DataFile=HOSACO-HC630.gpd
-Include=NTPRINT.INF
-Needs=UNIDRV.OEM, XPSGPD.OEM, XPSDRV.OEM
 
 [HOSACO_HC630_FILES]
 HOSACO-HC630.gpd
