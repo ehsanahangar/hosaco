@@ -13,7 +13,6 @@ def test_hosaco_plugin_is_loaded_by_inkcut_entry_point():
 
 
 def test_manifest_registers_hc630_protocol_and_windows_queue_transport():
-    from enaml.workbench.api import Extension
     from inkcut.device.extensions import (
         DEVICE_TRANSPORT_POINT,
         DeviceDriver,
@@ -23,7 +22,7 @@ def test_manifest_registers_hc630_protocol_and_windows_queue_transport():
     from hosaco_inkcut import create_manifest
 
     manifest_instance = create_manifest()
-    extensions = manifest_instance.get_children(Extension)
+    extensions = manifest_instance.extensions
 
     driver_ext = next(e for e in extensions if e.id == "hosaco_hc630_driver")
     protocol_ext = next(e for e in extensions if e.id == "hosaco_hc630_protocol")
@@ -31,9 +30,9 @@ def test_manifest_registers_hc630_protocol_and_windows_queue_transport():
     assert protocol_ext.point == "inkcut.device.protocols"
     assert transport_ext.point == DEVICE_TRANSPORT_POINT
 
-    drivers = driver_ext.get_children(DeviceDriver)
-    protocols = protocol_ext.get_children(DeviceProtocol)
-    transports = transport_ext.get_children(DeviceTransport)
+    drivers = [child for child in driver_ext.children if isinstance(child, DeviceDriver)]
+    protocols = [child for child in protocol_ext.children if isinstance(child, DeviceProtocol)]
+    transports = [child for child in transport_ext.children if isinstance(child, DeviceTransport)]
     assert len(drivers) == len(protocols) == len(transports) == 1
 
     driver = drivers[0]
