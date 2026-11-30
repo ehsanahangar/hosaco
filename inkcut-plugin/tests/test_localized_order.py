@@ -36,3 +36,32 @@ def test_default_order_rejects_an_empty_registry():
 
     with pytest.raises(RuntimeError, match="ordering registry is empty"):
         _default_order_from_registry({})
+
+
+def test_dock_item_icon_patch_uses_an_empty_icon_without_converting_enaml_images():
+    from hosaco_inkcut.launcher import _disable_dock_item_icon_rendering
+
+    class EmptyIcon:
+        pass
+
+    class FakeWidget:
+        def setIcon(self, icon):
+            self.icon = icon
+
+    class FakeDockItem:
+        def set_icon(self, icon):
+            raise AssertionError("Original icon conversion should be bypassed")
+
+    class FakeQtDockItemModule:
+        QtDockItem = FakeDockItem
+        QIcon = EmptyIcon
+
+    class Proxy:
+        def __init__(self):
+            self.widget = FakeWidget()
+
+    _disable_dock_item_icon_rendering(FakeQtDockItemModule)
+    proxy = Proxy()
+    FakeQtDockItemModule.QtDockItem.set_icon(proxy, object())
+
+    assert isinstance(proxy.widget.icon, EmptyIcon)
