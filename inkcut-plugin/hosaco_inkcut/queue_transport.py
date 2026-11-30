@@ -49,16 +49,18 @@ class HOSACOQueueConnection(Win32PrinterConnection):
             if not job_id:
                 raise OSError("Windows did not create a spooler job.")
 
-            # Microsoft documents XPS_PASS direct submission as:
-            # StartDocPrinter -> WritePrinter -> EndDocPrinter.
-            # It intentionally bypasses the XPSDrv page/filter rendering path.
+            # A spool job is committed only after the protocol terminator
+            # has been written successfully. Until then, disconnect/error
+            # must abort the spool file rather than submit partial motion data.
             self.printer = handle
             self.job = job_id
+            self._job_complete = False
+            self._job_failed = False
             self.transport.connected = True
         except Exception:
             if job_id:
                 try:
-                    win32print.EndDocPrinter(handle)
+                    win32print.AbortPrinter(handle)
                 except Exception:
                     pass
             try:
@@ -85,13 +87,22 @@ class HOSACOQueueConnection(Win32PrinterConnection):
         except UnicodeDecodeError as exc:
             raise ValueError("HC-630 controller commands must be ASCII.") from exc
 
-        written = printer_plugin.win32print.WritePrinter(self.printer, payload)
-        if written is not None and int(written) != len(payload):
-            raise IOError(
-                "Windows spooler accepted {} of {} bytes.".format(
-                    int(written), len(payload)
+        try:
+            written = printer_plugin.win32print.WritePrinter(self.printer, payload)
+            if written is not None and int(written) != len(payload):
+                raise IOError(
+                    "Windows spooler accepted {} of {} bytes.".format(
+                        int(written), len(payload)
+                    )
                 )
-            )
+            # END_COMMAND is the protocol's explicit end-of-job marker.
+            # It is accepted only when the entire final write succeeded.
+            from .commands import END_COMMAND
+            if payload.endswith(END_COMMAND.encode("ascii")):
+                self._job_complete = True
+        except Exception:
+            self._job_failed = True
+            raise
 
     async def close(self):
         from inkcut.device.transports.printer import plugin as printer_plugin
@@ -99,8 +110,22 @@ class HOSACOQueueConnection(Win32PrinterConnection):
         win32print = printer_plugin.win32print
         handle = self.printer
         try:
-            if handle:
-                win32print.EndDocPrinter(handle)
+            if handle and self.job:
+                if self._job_complete and not self._job_failed:
+                    try:
+                        win32print.EndDocPrinter(handle)
+                    except Exception:
+                        # If spooler finalization fails, do not let an
+                        # incomplete job reach the cutter.
+                        try:
+                            win32print.AbortPrinter(handle)
+                        except Exception:
+                            pass
+                        raise
+                else:
+                    # Closing with no END_COMMAND (including user cancel or
+                    # transport/write error) must discard the partial job.
+                    win32print.AbortPrinter(handle)
         finally:
             try:
                 if handle:
@@ -108,6 +133,8 @@ class HOSACOQueueConnection(Win32PrinterConnection):
             finally:
                 self.printer = None
                 self.job = None
+                self._job_complete = False
+                self._job_failed = False
                 self.transport.connected = False
 
 
