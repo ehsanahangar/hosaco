@@ -1771,12 +1771,12 @@ jobs:
             }
 
             try {
-              Add-Printer -Name $printerName -DriverName $driverName -PortName $portName -PrintProcessor 'WinPrint' -Datatype 'XPS_PASS' -ErrorAction Stop
+              Add-Printer -Name $printerName -DriverName $driverName -PortName $portName -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop
               $queue = Get-Printer -Name $printerName -ErrorAction Stop
               if ($queue.DriverName -ne $driverName -or $queue.PortName -ne $portName) {
                 throw "Add-Printer queue verification mismatch: driver='$($queue.DriverName)', port='$($queue.PortName)'."
               }
-              $queueMethod = 'Add-Printer'
+              $queueMethod = "Add-Printer (PrintProcessor=$($queue.PrintProcessor); Datatype=$($queue.Datatype))"
               $passed = $true
             } catch {
               $cimException = $_.Exception
@@ -1875,7 +1875,7 @@ jobs:
                   # AddPrinterW requires an explicit print processor.
                   # Probe the XPSDrv direct-data datatype explicitly; this is diagnostic only.
                   $nativeInfo.pPrintProcessor = 'WinPrint'
-                  $nativeInfo.pDatatype = 'XPS_PASS'
+                  $nativeInfo.pDatatype = 'RAW'
                   $nativeInfo.Attributes = 0x40
                   $nativeHandle = [HosacoNativePrinter]::AddPrinter($null, 2, [ref]$nativeInfo)
                   if ($nativeHandle -ne [IntPtr]::Zero) {
@@ -1883,7 +1883,7 @@ jobs:
                     Start-Sleep -Milliseconds 500
                     $nativeQueue = Get-Printer -Name $printerName -ErrorAction SilentlyContinue
                     if ($nativeQueue -and $nativeQueue.DriverName -eq $driverName -and $nativeQueue.PortName -eq $portName) {
-                      $queueMethod = 'Win32 AddPrinterW'
+                      $queueMethod = "Win32 AddPrinterW (PrintProcessor=$($nativeQueue.PrintProcessor); Datatype=$($nativeQueue.Datatype))"
                       $passed = $true
                     } else {
                       $failure = 'AddPrinterW returned a handle but Get-Printer could not verify the queue.'
@@ -2078,6 +2078,13 @@ jobs:
                   Select-Object -First 1
                 if ($autoQueue) {
                   $diagRootDeviceStatus += " Windows created queue '$($autoQueue.Name)' on port '$($autoQueue.PortName)'."
+                  try {
+                    Set-Printer -Name $autoQueue.Name -PortName $portName -ErrorAction Stop
+                    $autoQueue = Get-Printer -Name $autoQueue.Name -ErrorAction Stop
+                    $diagRootDeviceStatus += " Queue is now on '$($autoQueue.PortName)' (PrintProcessor=$($autoQueue.PrintProcessor); Datatype=$($autoQueue.Datatype))."
+                  } catch {
+                    $diagRootDeviceStatus += " Queue port assignment failed: $($_.Exception.Message)"
+                  }
                 } else {
                   $diagRootDeviceStatus += ' No printer queue appeared automatically for the PRINTENUM device.'
                 }
@@ -2091,7 +2098,7 @@ jobs:
               Write-Host $diagRootDeviceStatus -ForegroundColor Cyan
 
               $diagPhase = 'Create minimal V4 queue'
-              Add-Printer -Name $diagPrinterName -DriverName $diagDriverName -PortName $portName -PrintProcessor 'WinPrint' -Datatype 'XPS_PASS' -ErrorAction Stop
+              Add-Printer -Name $diagPrinterName -DriverName $diagDriverName -PortName $portName -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop
 
               $diagPhase = 'Verify minimal V4 queue'
               $diagQueue = Get-Printer -Name $diagPrinterName -ErrorAction Stop
@@ -2140,7 +2147,7 @@ jobs:
               $basicDriverDetails = $basicDriver | Format-List Name,PrinterEnvironment,MajorVersion,DriverPath,ConfigFile,DataFile,InfPath,IsPackageAware,DependentFiles | Out-String
 
               $basicPhase = 'Create basic V4 queue'
-              Add-Printer -Name $basicPrinterName -DriverName $basicDriverName -PortName $portName -PrintProcessor 'WinPrint' -Datatype 'XPS_PASS' -ErrorAction Stop
+              Add-Printer -Name $basicPrinterName -DriverName $basicDriverName -PortName $portName -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop
 
               $basicPhase = 'Verify basic V4 queue'
               $basicQueue = Get-Printer -Name $basicPrinterName -ErrorAction Stop
@@ -2539,7 +2546,7 @@ jobs:
               }
 
               $v3Phase = 'Create V3 XPSDrv local-port queue'
-              Add-Printer -Name $v3PrinterName -DriverName $v3DriverName -PortName $portName -PrintProcessor 'WinPrint' -Datatype 'XPS_PASS' -ErrorAction Stop
+              Add-Printer -Name $v3PrinterName -DriverName $v3DriverName -PortName $portName -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop
 
               $v3Phase = 'Verify V3 XPSDrv local-port queue'
               $v3Queue = Get-Printer -Name $v3PrinterName -ErrorAction Stop
