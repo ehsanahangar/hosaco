@@ -48,7 +48,7 @@ def test_manifest_registers_hc630_protocol_and_windows_queue_transport():
     }
     assert protocol.id == "hosaco-hc630"
     assert transport.id == "hosaco_queue"
-    assert transport.name == "صف چاپ ویندوز HOSACO"
+    assert transport.name == "HOSACO Windows Print Queue"
 
 
 def test_protocol_uses_the_verified_40_units_per_mm_scale():
