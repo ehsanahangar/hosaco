@@ -1833,9 +1833,6 @@ jobs:
               # Try the Windows PrintUI installation path as an independent fallback.
               # This does not send a job or any movement data to the plotter.
               try {
-              # Try the Windows PrintUI installation path as an independent fallback.
-              # This does not send a job or any movement data to the plotter.
-              try {
                 $printUiArgs = @(
                   'printui.dll,PrintUIEntry',
                   '/if',
@@ -1949,7 +1946,6 @@ jobs:
                   ) -join [Environment]::NewLine
                 }
                 if (-not $passed) { Write-Host $failure -ForegroundColor Red }
-              }
               }
             }
 
