@@ -3,6 +3,11 @@ import os
 
 
 def main():
+    # Force the Qt binding used by the packaged Windows build before importing
+    # Inkcut/Qt modules. This keeps the translator and UI on the same binding.
+    os.environ.setdefault("QT_API", "pyqt5")
+    os.environ.setdefault("PYQTGRAPH_QT_LIB", "PyQt5")
+
     # Patch only Inkcut's locale hand-off. Inkcut keeps its own application,
     # plugin lifecycle, job model, queue and print workflow.
     from inkcut.core.workbench import InkcutWorkbench
