@@ -65,7 +65,14 @@ jobs:
             if (-not $manifest.Contains($required)) { throw "V4 manifest is missing: $required" }
           }
       - name: Build plugin wheel
-        run: python -m build inkcut-plugin --wheel
+        shell: pwsh
+        run: |
+          Remove-Item -Recurse -Force "inkcut-plugin/dist", "inkcut-plugin/build" -ErrorAction SilentlyContinue
+          python -m build inkcut-plugin --wheel
+          $wheels = @(Get-ChildItem "inkcut-plugin/dist" -Filter "*.whl")
+          if ($wheels.Count -ne 1 -or $wheels[0].Name -ne "hosaco_inkcut_plugin-0.2.8-py3-none-any.whl") {
+            throw "Expected one clean 0.2.8 wheel; found: $($wheels.Name -join \", \")"
+          }
       - name: Assemble Windows install bundle
         shell: pwsh
         run: |
