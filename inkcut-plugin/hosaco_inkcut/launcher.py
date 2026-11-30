@@ -30,6 +30,29 @@ def _disable_dock_item_icon_rendering(qt_dock_item_module):
     qt_dock_item_module.QtDockItem.set_icon = skip_dock_item_icon
 
 
+def _disable_image_view_rendering(qt_image_view_module):
+    """Skip optional Enaml ImageView PNG decoding on affected Windows builds.
+
+    Inkcut uses ImageView for small decorative setting illustrations
+    (dimensions, padding, rotation, ordering). On some Windows Qt builds,
+    Enaml 0.20 crashes in QImage_from_Image while decoding these bundled
+    resources. The actual vector preview is a separate PlotView and is not
+    affected. Keep each ImageView's layout slot with a null pixmap and a
+    stable aspect ratio; all accompanying controls remain functional.
+    """
+    def skip_image_view_image(self, image):
+        with self.geometry_guard():
+            self.widget.setPixmap(None)
+
+    def stable_image_view_aspect_ratio(self):
+        return 1.0
+
+    qt_image_view_module.QtImageView.set_image = skip_image_view_image
+    qt_image_view_module.QtImageView.get_aspect_ratio = (
+        stable_image_view_aspect_ratio
+    )
+
+
 def _patch_localized_job_order_default():
     """Keep Inkcut's default Job.order inside its translated Enum choices.
 
@@ -71,11 +94,11 @@ def main():
     if sys.platform == "win32":
         # Inkcut 2.2.0 + Enaml 0.20 can terminate with a native access violation
         # while converting bundled PNG assets to QImage/QIcon on some Windows
-        # systems. These icons are decorative; skip only the optional icon
-        # conversion so the normal menus, workspace and device UI can start.
+        # systems. These images are decorative; skip only their optional
+        # conversion so the normal menus, workspace, controls and preview work.
         from inkcut.core import utils as inkcut_utils
         from inkcut.ui.plugin import InkcutPlugin
-        from enaml.qt import qt_dock_item
+        from enaml.qt import qt_dock_item, qt_image_view
 
         def skip_window_icon(self):
             from inkcut.core.utils import log
@@ -86,9 +109,14 @@ def main():
         inkcut_utils.menu_icon = lambda name: None
         InkcutPlugin.set_window_icon = skip_window_icon
         _disable_dock_item_icon_rendering(qt_dock_item)
+        _disable_image_view_rendering(qt_image_view)
+
         from inkcut.core.utils import log
         log.info(
             "Skipping optional dock item icon rendering for Windows Qt compatibility"
+        )
+        log.info(
+            "Skipping optional ImageView image decoding for Windows Qt compatibility"
         )
 
     # Patch only Inkcut's locale hand-off. Inkcut keeps its own application,
