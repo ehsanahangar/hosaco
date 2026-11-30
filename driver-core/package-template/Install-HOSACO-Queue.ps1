@@ -149,7 +149,7 @@ if (-not (Get-PrinterPort -Name $PortName -ErrorAction SilentlyContinue)) {
 }
 Write-Host 'Creating the Windows printer queue...' -ForegroundColor Cyan
 try {
-    Add-Printer -Name $PrinterName -DriverName $DriverName -PortName $PortName -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop
+    Add-Printer -Name $PrinterName -DriverName $DriverName -PortName $PortName -ErrorAction Stop
 } catch {
     $exception = $_.Exception
     $errorData = ''
@@ -189,5 +189,6 @@ if ($createdQueue.DriverName -ne $DriverName -or $createdQueue.PortName -ne $Por
 Write-Host ''
 Write-Host "Printer queue created and verified: $PrinterName -> $PortName" -ForegroundColor Green
 Write-Host 'No movement command was sent to the plotter.'
-Write-Host 'Before the first print, configure the COM port for 9600 / 8 / None / 1 / XON-XOFF; keep DTR and RTS disabled.'
+Write-Host 'The COM port can be changed later in Printer Properties > Ports > Configure Port.'
+Write-Host 'Configure 9600 / 8 / None / 1 / XON-XOFF and keep DTR and RTS disabled.'
 Write-Host 'For the first hardware test, install a pen and remove the cutting blade.'
