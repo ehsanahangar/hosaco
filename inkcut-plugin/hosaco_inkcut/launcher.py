@@ -53,6 +53,22 @@ def _disable_image_view_rendering(qt_image_view_module):
     )
 
 
+
+def _disable_enaml_icon_conversion(q_resource_helpers_module):
+    """Return empty QIcons before Enaml decodes optional bundled PNG assets.
+
+    Some Windows Qt builds crash natively in QImage_from_Image when ordinary
+    Enaml buttons/actions convert their decorative icons. This is the common
+    conversion path used by QtAbstractButton and other Qt widgets. Replacing
+    QIcon_from_Icon centrally leaves labels, actions, controls and vector
+    PlotView rendering intact while omitting only optional Enaml icons.
+    """
+    def empty_qicon(icon):
+        return q_resource_helpers_module.QIcon()
+
+    q_resource_helpers_module.QIcon_from_Icon = empty_qicon
+
+
 def _patch_localized_job_order_default():
     """Keep Inkcut's default Job.order inside its translated Enum choices.
 
@@ -98,7 +114,7 @@ def main():
         # conversion so the normal menus, workspace, controls and preview work.
         from inkcut.core import utils as inkcut_utils
         from inkcut.ui.plugin import InkcutPlugin
-        from enaml.qt import qt_dock_item, qt_image_view
+        from enaml.qt import qt_dock_item, qt_image_view, q_resource_helpers
 
         def skip_window_icon(self):
             from inkcut.core.utils import log
@@ -108,10 +124,14 @@ def main():
 
         inkcut_utils.menu_icon = lambda name: None
         InkcutPlugin.set_window_icon = skip_window_icon
+        _disable_enaml_icon_conversion(q_resource_helpers)
         _disable_dock_item_icon_rendering(qt_dock_item)
         _disable_image_view_rendering(qt_image_view)
 
         from inkcut.core.utils import log
+        log.info(
+            "Skipping optional Enaml QIcon conversion for Windows Qt compatibility"
+        )
         log.info(
             "Skipping optional dock item icon rendering for Windows Qt compatibility"
         )
