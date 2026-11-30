@@ -1,6 +1,13 @@
+import sys
+import enaml
 from enaml.workbench.api import Extension
 from enaml.workbench.plugin_manifest import PluginManifest
-from inkcut.device.extensions import DeviceDriver, DeviceProtocol
+from inkcut.device.extensions import (
+    DEVICE_TRANSPORT_POINT,
+    DeviceDriver,
+    DeviceProtocol,
+    DeviceTransport,
+)
 
 
 def hosaco_protocol_factory(driver, declaration):
@@ -8,44 +15,70 @@ def hosaco_protocol_factory(driver, declaration):
     return HOSACOHC630Protocol(declaration=declaration)
 
 
+def hosaco_queue_transport_factory(driver, declaration, protocol):
+    if sys.platform != "win32":
+        raise RuntimeError("The HOSACO Windows print-queue transport is available on Windows only.")
+
+    from inkcut.device.transports.printer.plugin import Win32PrinterConfig
+    from .queue_transport import HOSACOQueueTransport
+
+    config = Win32PrinterConfig(
+        **driver.get_connection_config("hosaco_queue")
+    )
+    return HOSACOQueueTransport(
+        declaration=declaration,
+        protocol=protocol,
+        config=config,
+    )
+
+
+def hosaco_queue_config_view_factory():
+    with enaml.imports():
+        from .queue_settings import HOSACOQueueSettingsView
+    return HOSACOQueueSettingsView
+
+
 enamldef HOSACOHC630Manifest(PluginManifest):
-    id = 'hosaco.hc630'
+    id = "hosaco.hc630"
 
     Extension:
-        id = 'hosaco_hc630_protocol'
-        point = 'inkcut.device.protocols'
+        id = "hosaco_hc630_protocol"
+        point = "inkcut.device.protocols"
 
         DeviceProtocol:
-            id = 'hosaco-hc630'
-            name = 'HOSACO HC-630 native protocol (40 units/mm)'
+            id = "hosaco-hc630"
+            name = "HOSACO HC-630 (40 units/mm)"
             factory = hosaco_protocol_factory
 
     Extension:
-        id = 'hosaco_hc630_driver'
-        point = 'inkcut.device.driver'
+        id = "hosaco_hc630_transport"
+        point = DEVICE_TRANSPORT_POINT
+
+        DeviceTransport:
+            id = "hosaco_queue"
+            name = "صف چاپ ویندوز HOSACO"
+            factory = hosaco_queue_transport_factory
+            config_view = hosaco_queue_config_view_factory
+
+    Extension:
+        id = "hosaco_hc630_driver"
+        point = "inkcut.device.driver"
 
         DeviceDriver:
-            # Inkcut's Add-device dialog displays driver.id. Keep this
-            # human-readable so users can distinguish it from Generic Driver.
-            id = 'HOSACO HC-630'
-            manufacturer = 'HOSACO'
-            model = 'HC-630'
-            width = '630mm'
-            # A roll cutter has no fixed feed length in the Inkcut model.
-            length = ''
-            protocols = ['hosaco-hc630']
-            connections = ['qtserial']
+            id = "HOSACO HC-630"
+            manufacturer = "HOSACO"
+            model = "HC-630"
+            width = "630mm"
+            # A roll-fed cutter has no fixed feed length.
+            length = ""
+            protocols = ["hosaco-hc630"]
+            connections = ["hosaco_queue"]
             default_config = {
-                'scale': [1.0, 1.0],
-                'connection': {
-                    'qtserial': {
-                        'port': 'COM7',
-                        'baudrate': 9600,
-                        'bytesize': 8,
-                        'parity': 0,
-                        'stopbits': 1,
-                        # QSerialPort.SoftwareControl (XON/XOFF).
-                        'flowcontrol': 2
+                "scale": [1.0, 1.0],
+                "connection": {
+                    "hosaco_queue": {
+                        # This is a Windows printer queue name, not a COM port.
+                        "printer": "HOSACO HC-630"
                     }
                 }
             }
