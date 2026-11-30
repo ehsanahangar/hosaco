@@ -363,7 +363,7 @@ jobs:
           *ModelName: "HOSACO Basic V4 Diagnostic"
           *MasterUnits: PAIR(1200, 1200)
           *ResourceDLL: "unires.dll"
-          *PrinterType: PAGE
+          *PrinterType: TTY
           *MaxCopies: 1
           '@ | Set-Content -LiteralPath (Join-Path $diagDir 'HOSACO-Basic.gpd') -Encoding ASCII
 
