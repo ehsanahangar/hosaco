@@ -163,7 +163,7 @@ class PersianTranslator(QTranslator):
     def translate(self, context, source_text, disambiguation=None, n=-1):
         if context is None or source_text is None:
             return ""
-        return _TRANSLATIONS.get((str(context), str(source_text)), "")
+        return _TRANSLATIONS.get((str(context), str(source_text)), str(source_text))
 
 
 def install_persian_translator(workbench):
