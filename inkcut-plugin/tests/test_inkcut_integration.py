@@ -93,4 +93,4 @@ def test_protocol_stream_matches_the_confirmed_square_command_sequence():
 def test_installed_plugin_version_matches_bundle_version():
     from importlib.metadata import version
 
-    assert version("hosaco-inkcut-plugin") == "0.2.8"
+    assert version("hosaco-inkcut-plugin") == "0.2.9"
