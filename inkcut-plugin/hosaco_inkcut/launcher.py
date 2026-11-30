@@ -8,6 +8,7 @@ def _language_preference(environ=None):
     environ = os.environ if environ is None else environ
     return environ.get("HOSACO_LANGUAGE", "en").strip().lower()
 
+
 def _default_order_from_registry(registry):
     """Return a valid order enum value, respecting translated registry labels."""
     for label, handler in registry.items():
