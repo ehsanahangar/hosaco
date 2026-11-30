@@ -53,7 +53,10 @@ std::string Narrow(const wchar_t* text) {
 bool GetAttribute(IXmlReader* reader, const wchar_t* name, std::wstring& value) {
     if (!reader || !name) return false;
     const HRESULT moveHr = reader->MoveToAttributeByName(name, nullptr);
-    if (moveHr != S_OK) return false;
+    if (moveHr != S_OK) {
+        reader->MoveToElement();
+        return false;
+    }
     const wchar_t* raw = nullptr;
     UINT length = 0;
     const HRESULT valueHr = reader->GetValue(&raw, &length);
@@ -64,6 +67,37 @@ bool GetAttribute(IXmlReader* reader, const wchar_t* name, std::wstring& value) 
     value.assign(raw, length);
     reader->MoveToElement();
     return true;
+}
+
+bool HasUnsupportedVisualEffects(IXmlReader* reader, bool isPath) {
+    std::wstring value;
+    if (GetAttribute(reader, L"Clip", value) ||
+        GetAttribute(reader, L"OpacityMask", value)) {
+        return true;
+    }
+
+    if (GetAttribute(reader, L"Opacity", value)) {
+        wchar_t* end = nullptr;
+        const double opacity = std::wcstod(value.c_str(), &end);
+        while (end && *end && std::iswspace(*end)) ++end;
+        if (end == value.c_str() || !end || *end != L'\\0' ||
+            !std::isfinite(opacity) || std::abs(opacity - 1.0) > 1e-9) {
+            return true;
+        }
+    }
+
+    if (isPath && GetAttribute(reader, L"StrokeDashArray", value) && !value.empty()) {
+        return true;
+    }
+    return false;
+}
+
+bool IsUnsupportedPropertyElement(const std::wstring& name) {
+    return name == L"Canvas.Clip" || name == L"Path.Clip" ||
+           name == L"Canvas.Opacity" || name == L"Path.Opacity" ||
+           name == L"Canvas.OpacityMask" || name == L"Path.OpacityMask" ||
+           name == L"Canvas.RenderTransform" || name == L"Path.RenderTransform" ||
+           name == L"Path.Data";
 }
 
 double ParsePositive(const std::wstring& s) {
@@ -149,17 +183,31 @@ HRESULT RenderFixedPage(const std::string& markup, std::string& pdl) {
                     pageWidthDip = ParsePositive(w);
                     pageHeightDip = ParsePositive(h);
                 } else if (name == L"Canvas") {
+                    if (HasUnsupportedVisualEffects(reader.Get(), false)) {
+                        Trace("Unsupported Canvas effect: Clip, opacity other than 1, or OpacityMask. Refusing to plot potentially hidden or clipped geometry.");
+                        return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+                    }
                     auto next = canvasStack.back();
                     std::wstring transform;
                     if (GetAttribute(reader.Get(), L"RenderTransform", transform))
                         next = Multiply(next, hosaco::xps::Matrix::parse(Narrow(transform.c_str())));
                     if (!empty) canvasStack.push_back(next);
+                } else if (IsUnsupportedPropertyElement(name)) {
+                    Trace("Unsupported XPS property element: geometry data, clipping, opacity, and transforms must use supported explicit attributes.");
+                    return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
                 } else if (name == L"Glyphs" || name == L"Image" || name == L"ImageBrush" || name == L"VisualBrush") {
                     Trace("Unsupported XPS content: text or raster/visual brush. Convert text to outlines and remove raster objects.");
                     return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
                 } else if (name == L"Path") {
+                    if (HasUnsupportedVisualEffects(reader.Get(), true)) {
+                        Trace("Unsupported Path effect: Clip, opacity other than 1, OpacityMask, or StrokeDashArray. Refusing to emit an inaccurate cut path.");
+                        return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+                    }
                     std::wstring data;
-                    if (!GetAttribute(reader.Get(), L"Data", data)) continue;
+                    if (!GetAttribute(reader.Get(), L"Data", data)) {
+                        Trace("Unsupported Path representation: this filter requires Path.Data as an explicit attribute.");
+                        return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+                    }
                     if (data.find(L"{") != std::wstring::npos) {
                         Trace("Path.Data uses a resource reference; this build requires explicit path data.");
                         return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
