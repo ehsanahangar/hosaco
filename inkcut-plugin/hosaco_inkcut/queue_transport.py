@@ -83,31 +83,28 @@ class HOSACOQueueConnection(Win32PrinterConnection):
         if not self.printer:
             raise IOError("The HOSACO Windows print queue is not open.")
 
-        if isinstance(data, str):
-            payload = data.encode("ascii")
-        elif isinstance(data, (bytes, bytearray, memoryview)):
-            payload = bytes(data)
-        else:
-            raise TypeError("HC-630 print data must be ASCII text or bytes.")
-
         try:
+            if isinstance(data, str):
+                payload = data.encode("ascii")
+            elif isinstance(data, (bytes, bytearray, memoryview)):
+                payload = bytes(data)
+            else:
+                raise TypeError("HC-630 print data must be ASCII text or bytes.")
+
             payload.decode("ascii")
-        except UnicodeDecodeError as exc:
-            raise ValueError("HC-630 controller commands must be ASCII.") from exc
-
-        try:
             written = printer_plugin.win32print.WritePrinter(self.printer, payload)
-            if written is not None and int(written) != len(payload):
+            if written is None or int(written) != len(payload):
+                actual = "unknown" if written is None else str(int(written))
                 raise IOError(
                     "Windows spooler accepted {} of {} bytes.".format(
-                        int(written), len(payload)
+                        actual, len(payload)
                     )
                 )
-            # END_COMMAND is the protocol's explicit end-of-job marker.
-            # It is accepted only when the entire final write succeeded.
+
+            # Every subsequent write invalidates a previous terminator.
+            # Only a successfully written final terminator completes the job.
             from .commands import END_COMMAND
-            if payload.endswith(END_COMMAND.encode("ascii")):
-                self._job_complete = True
+            self._job_complete = payload.endswith(END_COMMAND.encode("ascii"))
         except Exception:
             self._job_failed = True
             raise
@@ -166,3 +163,14 @@ class HOSACOQueueTransport(PrinterTransport):
                     pass
                 self.connection = None
             raise
+
+    async def disconnect(self):
+        connection = self.connection
+        try:
+            await super().disconnect()
+        finally:
+            # close() releases the native handle in its own finally block.
+            # Do not keep a stale Atom connection if spooler finalization
+            # or abort reports an error after the handle was released.
+            if connection is not None and not connection.printer:
+                self.connection = None
