@@ -8,6 +8,7 @@ class FakeWin32Print:
         self.events = []
         self.payloads = []
         self.short_write_next = False
+        self.fail_end_doc = False
 
     def EnumPrinters(self, flags):
         return [(flags, "HOSACO", "HOSACO HC-630")]
@@ -33,6 +34,8 @@ class FakeWin32Print:
 
     def EndDocPrinter(self, handle):
         self.events.append(("EndDocPrinter", handle))
+        if self.fail_end_doc:
+            raise OSError("simulated spooler finalization failure")
 
     def ClosePrinter(self, handle):
         self.events.append(("ClosePrinter", handle))
@@ -252,3 +255,39 @@ def test_invalid_write_after_end_marker_marks_spool_job_failed(monkeypatch):
     assert "EndDocPrinter" not in [event[0] for event in fake.events]
     assert transport.connected is False
     assert transport.connection is None
+
+
+def test_spooler_finalization_failure_attempts_abort_and_releases_handle(monkeypatch):
+    import inkcut.device.transports.printer.plugin as printer_plugin
+    from inkcut.device.transports.printer.plugin import Win32PrinterConfig
+    from hosaco_inkcut.protocol import HOSACOHC630Protocol
+    from hosaco_inkcut.queue_transport import HOSACOQueueTransport
+
+    fake = FakeWin32Print()
+    fake.fail_end_doc = True
+    monkeypatch.setattr(printer_plugin, "win32print", fake)
+    monkeypatch.setattr(printer_plugin, "PRINTER_AVAILABLE", True)
+    transport = HOSACOQueueTransport(
+        config=Win32PrinterConfig(printer="HOSACO HC-630"),
+        protocol=HOSACOHC630Protocol(),
+    )
+
+    async def run():
+        await transport.connect()
+        from hosaco_inkcut.commands import END_COMMAND
+        await transport.write(END_COMMAND)
+        try:
+            await transport.disconnect()
+        except OSError as exc:
+            assert "simulated spooler finalization failure" in str(exc)
+        else:
+            raise AssertionError("Spooler finalization error must be reported.")
+
+    asyncio.run(run())
+
+    names = [event[0] for event in fake.events]
+    assert names[-3:] == ["AbortPrinter", "ClosePrinter", "ClosePrinter"] or names[-3:] == ["EndDocPrinter", "AbortPrinter", "ClosePrinter"]
+    assert names.count("AbortPrinter") == 1
+    assert names[-1] == "ClosePrinter"
+    assert transport.connection is None
+    assert transport.connected is False
