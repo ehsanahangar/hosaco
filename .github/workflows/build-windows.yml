@@ -1944,63 +1944,63 @@ jobs:
               # node, this creates a software device under the Windows printer enumerator.
               # The device is diagnostic and is removed when the job finishes.
               $swDeviceSource = @'
-using System;
-using System.Runtime.InteropServices;
-using System.Threading;
-
-[StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-public struct HOSACOSwDeviceCreateInfo {
-    public uint cbSize;
-    [MarshalAs(UnmanagedType.LPWStr)] public string pszInstanceId;
-    public IntPtr pszzHardwareIds;
-    public IntPtr pszzCompatibleIds;
-    public IntPtr pContainerId;
-    public uint CapabilityFlags;
-    [MarshalAs(UnmanagedType.LPWStr)] public string pszDeviceDescription;
-    [MarshalAs(UnmanagedType.LPWStr)] public string pszDeviceLocation;
-    public IntPtr pSecurityDescriptor;
-}
-
-[UnmanagedFunctionPointer(CallingConvention.Winapi)]
-public delegate void HOSACOSwDeviceCreateCallback(
-    IntPtr hSwDevice,
-    int createResult,
-    IntPtr context,
-    [MarshalAs(UnmanagedType.LPWStr)] string instanceId
-);
-
-public static class HOSACOSoftwareDeviceApi {
-    public static readonly ManualResetEvent Created = new ManualResetEvent(false);
-    public static IntPtr CallbackDevice;
-    public static int CallbackResult = unchecked((int)0x80004005);
-    public static string InstanceId = String.Empty;
-
-    public static void OnCreated(IntPtr handle, int result, IntPtr context, string instanceId) {
-        CallbackDevice = handle;
-        CallbackResult = result;
-        InstanceId = instanceId ?? String.Empty;
-        Created.Set();
-    }
-
-    public static readonly HOSACOSwDeviceCreateCallback Callback =
-        new HOSACOSwDeviceCreateCallback(OnCreated);
-
-    [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
-    public static extern int SwDeviceCreate(
-        string enumeratorName,
-        string parentDeviceInstance,
-        ref HOSACOSwDeviceCreateInfo createInfo,
-        uint propertyCount,
-        IntPtr properties,
-        HOSACOSwDeviceCreateCallback callback,
-        IntPtr context,
-        out IntPtr deviceHandle
-    );
-
-    [DllImport("cfgmgr32.dll", ExactSpelling = true)]
-    public static extern void SwDeviceClose(IntPtr deviceHandle);
-}
-'@
+          using System;
+          using System.Runtime.InteropServices;
+          using System.Threading;
+          
+          [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+          public struct HOSACOSwDeviceCreateInfo {
+              public uint cbSize;
+              [MarshalAs(UnmanagedType.LPWStr)] public string pszInstanceId;
+              public IntPtr pszzHardwareIds;
+              public IntPtr pszzCompatibleIds;
+              public IntPtr pContainerId;
+              public uint CapabilityFlags;
+              [MarshalAs(UnmanagedType.LPWStr)] public string pszDeviceDescription;
+              [MarshalAs(UnmanagedType.LPWStr)] public string pszDeviceLocation;
+              public IntPtr pSecurityDescriptor;
+          }
+          
+          [UnmanagedFunctionPointer(CallingConvention.Winapi)]
+          public delegate void HOSACOSwDeviceCreateCallback(
+              IntPtr hSwDevice,
+              int createResult,
+              IntPtr context,
+              [MarshalAs(UnmanagedType.LPWStr)] string instanceId
+          );
+          
+          public static class HOSACOSoftwareDeviceApi {
+              public static readonly ManualResetEvent Created = new ManualResetEvent(false);
+              public static IntPtr CallbackDevice;
+              public static int CallbackResult = unchecked((int)0x80004005);
+              public static string InstanceId = String.Empty;
+          
+              public static void OnCreated(IntPtr handle, int result, IntPtr context, string instanceId) {
+                  CallbackDevice = handle;
+                  CallbackResult = result;
+                  InstanceId = instanceId ?? String.Empty;
+                  Created.Set();
+              }
+          
+              public static readonly HOSACOSwDeviceCreateCallback Callback =
+                  new HOSACOSwDeviceCreateCallback(OnCreated);
+          
+              [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+              public static extern int SwDeviceCreate(
+                  string enumeratorName,
+                  string parentDeviceInstance,
+                  ref HOSACOSwDeviceCreateInfo createInfo,
+                  uint propertyCount,
+                  IntPtr properties,
+                  HOSACOSwDeviceCreateCallback callback,
+                  IntPtr context,
+                  out IntPtr deviceHandle
+              );
+          
+              [DllImport("cfgmgr32.dll", ExactSpelling = true)]
+              public static extern void SwDeviceClose(IntPtr deviceHandle);
+          }
+          '@
               Add-Type -TypeDefinition $swDeviceSource
 
               $diagRootDeviceStatus = 'NOT RUN: SwDeviceCreate was not attempted.'
