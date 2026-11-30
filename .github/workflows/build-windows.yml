@@ -1868,6 +1868,9 @@ jobs:
                   $nativeInfo.pPrinterName = $printerName
                   $nativeInfo.pPortName = $portName
                   $nativeInfo.pDriverName = $driverName
+                  # AddPrinterW requires an explicit print processor.
+                  # Leave pDatatype null so the spooler selects the driver's supported default.
+                  $nativeInfo.pPrintProcessor = 'WinPrint'
                   $nativeInfo.Attributes = 0x40
                   $nativeHandle = [HosacoNativePrinter]::AddPrinter($null, 2, [ref]$nativeInfo)
                   if ($nativeHandle -ne [IntPtr]::Zero) {
