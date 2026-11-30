@@ -151,3 +151,18 @@ class HOSACOQueueTransport(PrinterTransport):
 
     def _default_connection(self):
         return HOSACOQueueConnection()
+
+    async def connect(self):
+        try:
+            await super().connect()
+        except Exception:
+            # PrinterTransport.connect() does not close a connection when
+            # protocol.init() fails. Ensure that the open spool file is
+            # aborted and the Win32 handle is released in that case.
+            if self.connection:
+                try:
+                    await self.connection.close()
+                except Exception:
+                    pass
+                self.connection = None
+            raise
