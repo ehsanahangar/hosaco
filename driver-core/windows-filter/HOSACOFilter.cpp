@@ -80,7 +80,7 @@ bool HasUnsupportedVisualEffects(IXmlReader* reader, bool isPath) {
         wchar_t* end = nullptr;
         const double opacity = std::wcstod(value.c_str(), &end);
         while (end && *end && std::iswspace(*end)) ++end;
-        if (end == value.c_str() || !end || *end != L'\\0' ||
+        if (end == value.c_str() || !end || *end != L'\0' ||
             !std::isfinite(opacity) || std::abs(opacity - 1.0) > 1e-9) {
             return true;
         }
