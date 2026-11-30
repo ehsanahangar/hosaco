@@ -1815,7 +1815,24 @@ jobs:
                 if ($queue.DriverName -ne $driverName -or $queue.PortName -ne $portName) {
                   throw "Set-Printer verification mismatch: driver='$($queue.DriverName)', port='$($queue.PortName)'."
                 }
-                if ($queue.PrintProcessor -notmatch '^winprint              # Try the Windows PrintUI installation path as an independent fallback.
+                if ($queue.PrintProcessor -notmatch '^winprint$' -or $queue.Datatype -ne 'RAW') {
+                  throw "Unexpected queue defaults: processor='$($queue.PrintProcessor)', datatype='$($queue.Datatype)'."
+                }
+                $queueMethod = "Create inbox queue then Set-Printer to HOSACO (PrintProcessor=$($queue.PrintProcessor); Datatype=$($queue.Datatype))"
+                $passed = $true
+              } catch {
+                $setPrinterFailure = $_.Exception.ToString()
+                Write-Host ("Set-Printer fallback failed: " + $setPrinterFailure) -ForegroundColor Yellow
+                try {
+                  $partialQueue = Get-Printer -Name $printerName -ErrorAction SilentlyContinue
+                  if ($partialQueue -and $partialQueue.DriverName -ne $driverName) {
+                    Remove-Printer -Name $printerName -ErrorAction SilentlyContinue
+                  }
+                } catch {}
+              }
+
+              if (-not $passed) {
+              # Try the Windows PrintUI installation path as an independent fallback.
               # This does not send a job or any movement data to the plotter.
               if (-not $passed) {
               try {
