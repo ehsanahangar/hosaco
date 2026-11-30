@@ -7,6 +7,7 @@ class FakeWin32Print:
     def __init__(self):
         self.events = []
         self.payloads = []
+        self.short_write_next = False
 
     def EnumPrinters(self, flags):
         return [(flags, "HOSACO", "HOSACO HC-630")]
@@ -22,7 +23,13 @@ class FakeWin32Print:
     def WritePrinter(self, handle, payload):
         self.events.append(("WritePrinter", handle, bytes(payload)))
         self.payloads.append(bytes(payload))
+        if self.short_write_next:
+            self.short_write_next = False
+            return max(0, len(payload) - 1)
         return len(payload)
+
+    def AbortPrinter(self, handle):
+        self.events.append(("AbortPrinter", handle))
 
     def EndDocPrinter(self, handle):
         self.events.append(("EndDocPrinter", handle))
@@ -102,3 +109,70 @@ def test_persian_translations_cover_queue_setup_and_job_history():
     assert translator.translate("device", "Add") == "افزودن"
     assert translator.translate("job", "Jobs") == "کارها"
     assert translator.translate("job", "Duration") == "مدت‌زمان"
+
+def test_disconnect_without_protocol_terminator_aborts_spooler_job(monkeypatch):
+    import inkcut.device.transports.printer.plugin as printer_plugin
+    from inkcut.device.transports.printer.plugin import Win32PrinterConfig
+    from hosaco_inkcut.protocol import HOSACOHC630Protocol
+    from hosaco_inkcut.queue_transport import HOSACOQueueTransport
+
+    fake = FakeWin32Print()
+    monkeypatch.setattr(printer_plugin, "win32print", fake)
+    monkeypatch.setattr(printer_plugin, "PRINTER_AVAILABLE", True)
+    transport = HOSACOQueueTransport(
+        config=Win32PrinterConfig(printer="HOSACO HC-630"),
+        protocol=HOSACOHC630Protocol(),
+    )
+
+    async def run():
+        await transport.connect()
+        await transport.write(b";PD100,100")
+        await transport.disconnect()
+
+    asyncio.run(run())
+
+    assert [event[0] for event in fake.events] == [
+        "OpenPrinter",
+        "StartDocPrinter",
+        "WritePrinter",  # protocol initialization
+        "WritePrinter",  # incomplete drawing command
+        "AbortPrinter",
+        "ClosePrinter",
+    ]
+    assert "EndDocPrinter" not in [event[0] for event in fake.events]
+    assert transport.connected is False
+
+
+def test_partial_spooler_write_aborts_instead_of_submitting_job(monkeypatch):
+    import inkcut.device.transports.printer.plugin as printer_plugin
+    from inkcut.device.transports.printer.plugin import Win32PrinterConfig
+    from hosaco_inkcut.protocol import HOSACOHC630Protocol
+    from hosaco_inkcut.queue_transport import HOSACOQueueTransport
+
+    fake = FakeWin32Print()
+    monkeypatch.setattr(printer_plugin, "win32print", fake)
+    monkeypatch.setattr(printer_plugin, "PRINTER_AVAILABLE", True)
+    transport = HOSACOQueueTransport(
+        config=Win32PrinterConfig(printer="HOSACO HC-630"),
+        protocol=HOSACOHC630Protocol(),
+    )
+
+    async def run():
+        await transport.connect()
+        fake.short_write_next = True
+        try:
+            await transport.write(b";PD100,100")
+        except IOError:
+            pass
+        else:
+            raise AssertionError("A short spooler write must fail the transport.")
+        await transport.disconnect()
+
+    asyncio.run(run())
+
+    assert [event[0] for event in fake.events][-2:] == [
+        "AbortPrinter",
+        "ClosePrinter",
+    ]
+    assert "EndDocPrinter" not in [event[0] for event in fake.events]
+    assert transport.connected is False
