@@ -121,3 +121,16 @@ def test_central_enaml_icon_conversion_returns_empty_qicon():
     result = FakeResourceHelpers.QIcon_from_Icon(object())
 
     assert isinstance(result, EmptyIcon)
+
+
+def test_language_defaults_to_english():
+    from hosaco_inkcut.launcher import _language_preference
+
+    assert _language_preference({}) == "en"
+
+
+def test_language_can_be_explicitly_overridden():
+    from hosaco_inkcut.launcher import _language_preference
+
+    assert _language_preference({"HOSACO_LANGUAGE": "fa"}) == "fa"
+    assert _language_preference({"HOSACO_LANGUAGE": " en "}) == "en"
