@@ -1,5 +1,6 @@
-"""HOSACO Inkcut launcher with Persian UI enabled by default."""
+"""HOSACO Inkcut launcher with Persian UI and Windows Qt image workaround."""
 import os
+import sys
 
 
 def main():
@@ -7,6 +8,23 @@ def main():
     # Inkcut/Qt modules. This keeps the translator and UI on the same binding.
     os.environ.setdefault("QT_API", "pyqt5")
     os.environ.setdefault("PYQTGRAPH_QT_LIB", "PyQt5")
+
+    if sys.platform == "win32":
+        # Inkcut 2.2.0 + Enaml 0.20 can terminate with a native access violation
+        # while converting bundled PNG assets to QImage/QIcon on some Windows
+        # systems. These icons are decorative; skip only the optional icon
+        # conversion so the normal menus, workspace and device UI can start.
+        from inkcut.core import utils as inkcut_utils
+        from inkcut.ui.plugin import InkcutPlugin
+
+        def skip_window_icon(self):
+            from inkcut.core.utils import log
+            log.info(
+                "Skipping optional window icon rendering for Windows Qt compatibility"
+            )
+
+        inkcut_utils.menu_icon = lambda name: None
+        InkcutPlugin.set_window_icon = skip_window_icon
 
     # Patch only Inkcut's locale hand-off. Inkcut keeps its own application,
     # plugin lifecycle, job model, queue and print workflow.
