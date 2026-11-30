@@ -134,3 +134,12 @@ def test_language_can_be_explicitly_overridden():
 
     assert _language_preference({"HOSACO_LANGUAGE": "fa"}) == "fa"
     assert _language_preference({"HOSACO_LANGUAGE": " en "}) == "en"
+
+
+def test_persian_translator_keeps_untranslated_device_names_visible():
+    from hosaco_inkcut.localization import PersianTranslator
+
+    translator = PersianTranslator()
+    assert translator.translate("device", "HOSACO HC-630") == "HOSACO HC-630"
+    assert translator.translate("device", "Generic Driver") == "Generic Driver"
+    assert translator.translate("device", "Device") == "دستگاه"
