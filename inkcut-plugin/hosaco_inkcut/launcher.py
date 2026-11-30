@@ -21,6 +21,35 @@ def _default_order_from_registry(registry):
     raise RuntimeError("Inkcut ordering registry is empty")
 
 
+
+def _prioritize_hosaco_drivers(drivers):
+    """Put the HC-630 first in Inkcut driver selectors and fresh defaults."""
+    return sorted(
+        drivers,
+        key=lambda driver: (
+            getattr(driver, "id", "") != "HOSACO HC-630",
+            getattr(driver, "id", "").casefold(),
+        ),
+    )
+
+
+def _patch_hosaco_driver_priority():
+    """Keep HOSACO first whenever Inkcut rebuilds its driver registry."""
+    from inkcut.device.plugin import DevicePlugin
+
+    original = getattr(
+        DevicePlugin,
+        "_hosaco_original_refresh_drivers",
+        DevicePlugin._refresh_drivers,
+    )
+
+    def refresh_drivers(plugin):
+        original(plugin)
+        plugin.drivers = _prioritize_hosaco_drivers(plugin.drivers)
+
+    DevicePlugin._hosaco_original_refresh_drivers = original
+    DevicePlugin._refresh_drivers = refresh_drivers
+
 def _disable_dock_item_icon_rendering(qt_dock_item_module):
     """Avoid Enaml PNG-to-QIcon conversion for optional dock item icons.
 
@@ -156,9 +185,6 @@ def main():
         selected = _language_preference()
         if selected in ("fa", "fa-ir", "persian", "فارسی"):
             install_persian_translator(workbench)
-            # Install the translator before Job models are imported so their
-            # Enum choices use Persian labels.
-            _patch_localized_job_order_default()
         else:
             from PyQt5.QtCore import Qt
             workbench.application._qapp.setLayoutDirection(Qt.LeftToRight)
@@ -166,6 +192,11 @@ def main():
                 original_set_language(workbench, "English")
             else:
                 original_set_language(workbench, language)
+
+        # Load the Job ordering registry after the selected translator is
+        # installed, then put the HOSACO driver first in every driver list.
+        _patch_localized_job_order_default()
+        _patch_hosaco_driver_priority()
 
     InkcutWorkbench.set_language = set_language
 
