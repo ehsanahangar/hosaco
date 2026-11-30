@@ -19,6 +19,12 @@ class FakeWin32Print:
         self.events.append(("StartDocPrinter", handle, level, doc_info))
         return 42
 
+    def StartPagePrinter(self, handle):
+        self.events.append(("StartPagePrinter", handle))
+
+    def EndPagePrinter(self, handle):
+        self.events.append(("EndPagePrinter", handle))
+
     def WritePrinter(self, handle, payload):
         self.events.append(("WritePrinter", handle, bytes(payload)))
         self.payloads.append(bytes(payload))
@@ -69,10 +75,12 @@ def test_complete_inkcut_job_is_submitted_to_windows_spooler(monkeypatch):
     assert [e[0] for e in fake.events] == [
         "OpenPrinter",
         "StartDocPrinter",
+        "StartPagePrinter",
         "WritePrinter",
         "WritePrinter",
         "WritePrinter",
         "WritePrinter",
+        "EndPagePrinter",
         "EndDocPrinter",
         "ClosePrinter",
     ]
