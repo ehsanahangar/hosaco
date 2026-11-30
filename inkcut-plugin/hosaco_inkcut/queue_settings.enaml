@@ -21,8 +21,9 @@ enamldef HOSACOQueueSettingsView(Container):
                 selected << model.printer
                 to_string = lambda item: item.replace("_", " ")
                 selected ::
-                    if change["value"]:
-                        model.printer = change["value"]
+                    printer = change["value"]
+                    if printer:
+                        model.printer = printer
                 tool_tip = textwrap.dedent("""
                     صف چاپگر نصب‌شدهٔ HOSACO HC-630 را انتخاب کنید.
                     شمارهٔ پورت COM و تنظیمات سریال در Properties چاپگر ویندوز
@@ -35,4 +36,4 @@ enamldef HOSACOQueueSettingsView(Container):
         Label:
             text = "روش ارسال"
         Label:
-            text = "ارسال فرمان‌های آمادهٔ HC-630 از طریق صف چاپ ویندوز (XPS_PASS)"
+            text = "فرمان‌های آمادهٔ HC-630 از طریق صف چاپ ویندوز فرستاده می‌شوند."
