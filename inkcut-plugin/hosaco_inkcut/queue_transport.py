@@ -40,6 +40,7 @@ class HOSACOQueueConnection(Win32PrinterConnection):
             raise OSError("Windows could not open printer queue: {}".format(printer_name))
 
         job_id = None
+        page_started = False
         try:
             job_id = win32print.StartDocPrinter(
                 handle,
@@ -49,12 +50,22 @@ class HOSACOQueueConnection(Win32PrinterConnection):
             if not job_id:
                 raise OSError("Windows did not create a spooler job.")
 
+            # Match Inkcut's native Win32 printer transport lifecycle:
+            # StartDocPrinter -> StartPagePrinter -> WritePrinter.
+            win32print.StartPagePrinter(handle)
+            page_started = True
+
             # XPS_PASS sends the completed plotter PDL directly to the queue
             # port. No XPS page stream is created by this connection.
             self.printer = handle
             self.job = job_id
             self.transport.connected = True
         except Exception:
+            if page_started:
+                try:
+                    win32print.EndPagePrinter(handle)
+                except Exception:
+                    pass
             if job_id:
                 try:
                     win32print.EndDocPrinter(handle)
@@ -99,14 +110,19 @@ class HOSACOQueueConnection(Win32PrinterConnection):
         handle = self.printer
         try:
             if handle:
-                win32print.EndDocPrinter(handle)
+                win32print.EndPagePrinter(handle)
         finally:
             try:
                 if handle:
-                    win32print.ClosePrinter(handle)
+                    win32print.EndDocPrinter(handle)
             finally:
-                self.printer = None
-                self.transport.connected = False
+                try:
+                    if handle:
+                        win32print.ClosePrinter(handle)
+                finally:
+                    self.printer = None
+                    self.job = None
+                    self.transport.connected = False
 
 
 class HOSACOQueueTransport(PrinterTransport):
