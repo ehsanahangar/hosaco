@@ -18,7 +18,10 @@ def main():
 
         from PyQt5.QtCore import Qt
         workbench.application._qapp.setLayoutDirection(Qt.LeftToRight)
-        original_set_language(workbench, language)
+        if selected in ("en", "english"):
+            original_set_language(workbench, "English")
+        else:
+            original_set_language(workbench, language)
 
     InkcutWorkbench.set_language = set_language
 
