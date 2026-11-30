@@ -65,3 +65,40 @@ def test_dock_item_icon_patch_uses_an_empty_icon_without_converting_enaml_images
     FakeQtDockItemModule.QtDockItem.set_icon(proxy, object())
 
     assert isinstance(proxy.widget.icon, EmptyIcon)
+
+
+def test_image_view_patch_bypasses_enaml_image_decoding_and_keeps_layout_ratio():
+    from hosaco_inkcut.launcher import _disable_image_view_rendering
+
+    class FakeWidget:
+        def setPixmap(self, pixmap):
+            self.pixmap = pixmap
+
+    class FakeImageView:
+        def __init__(self):
+            self.widget = FakeWidget()
+
+        def geometry_guard(self):
+            class Guard:
+                def __enter__(self):
+                    return self
+
+                def __exit__(self, exc_type, exc_value, traceback):
+                    return False
+            return Guard()
+
+        def set_image(self, image):
+            raise AssertionError("Original QImage conversion should be bypassed")
+
+        def get_aspect_ratio(self):
+            return 0.0
+
+    class FakeQtImageViewModule:
+        QtImageView = FakeImageView
+
+    _disable_image_view_rendering(FakeQtImageViewModule)
+    view = FakeImageView()
+    view.set_image(object())
+
+    assert view.widget.pixmap is None
+    assert view.get_aspect_ratio() == 1.0
