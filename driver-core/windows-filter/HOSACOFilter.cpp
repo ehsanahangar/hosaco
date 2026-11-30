@@ -329,8 +329,14 @@ public:
         }
 
         if (SUCCEEDED(hr) && !shutdown_.load()) {
-            if (!pages || wholeJob.empty()) hr = HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
-            else hr = WriteAll(writer_.Get(), wholeJob);
+            if (!pages || wholeJob.empty()) {
+                hr = HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
+            } else if (pages != 1) {
+                Trace("Multi-page XPS jobs are not enabled until page advance and per-page origin are hardware-verified.");
+                hr = HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+            } else {
+                hr = WriteAll(writer_.Get(), wholeJob);
+            }
         }
         if (writer_) {
             ComPtr<IPrintWriteStreamFlush> flush;
