@@ -150,7 +150,7 @@ if (-not (Get-PrinterPort -Name $PortName -ErrorAction SilentlyContinue)) {
 Write-Host 'Creating the Windows printer queue...' -ForegroundColor Cyan
 $queueCreationFailures = @()
 try {
-    Add-Printer -Name $PrinterName -DriverName $DriverName -PortName $PortName -ErrorAction Stop
+    Add-Printer -Name $PrinterName -DriverName $DriverName -PortName $PortName -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop
 } catch {
     $queueCreationFailures += "Add-Printer: " + $_.Exception.ToString()
 }
