@@ -1,7 +1,12 @@
-"""HOSACO Inkcut launcher with Persian UI and Windows Qt image workaround."""
+"""HOSACO Inkcut launcher with English-first UI and Windows Qt workarounds."""
 import os
 import sys
 
+
+def _language_preference(environ=None):
+    """Use English by default; keep Persian opt-in until driver validation."""
+    environ = os.environ if environ is None else environ
+    return environ.get("HOSACO_LANGUAGE", "en").strip().lower()
 
 def _default_order_from_registry(registry):
     """Return a valid order enum value, respecting translated registry labels."""
@@ -147,9 +152,12 @@ def main():
     original_set_language = InkcutWorkbench.set_language
 
     def set_language(workbench, language):
-        selected = os.environ.get("HOSACO_LANGUAGE", "fa").strip().lower()
+        selected = _language_preference()
         if selected in ("fa", "fa-ir", "persian", "فارسی"):
             install_persian_translator(workbench)
+            # Install the translator before Job models are imported so their
+            # Enum choices use Persian labels.
+            _patch_localized_job_order_default()
         else:
             from PyQt5.QtCore import Qt
             workbench.application._qapp.setLayoutDirection(Qt.LeftToRight)
@@ -157,11 +165,6 @@ def main():
                 original_set_language(workbench, "English")
             else:
                 original_set_language(workbench, language)
-
-        # The translator must be installed before importing Job models so
-        # their Enum choices use the selected language. Then adapt the default
-        # value to the exact key registered by Inkcut's ordering module.
-        _patch_localized_job_order_default()
 
     InkcutWorkbench.set_language = set_language
 
