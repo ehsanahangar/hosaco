@@ -36,7 +36,7 @@ jobs:
           architecture: "x64"
       - name: Verify Windows installer Python discovery
         shell: pwsh
-        run: .\\Install-HOSACO-Inkcut.ps1 -CheckPythonOnly
+        run: .\Install-HOSACO-Inkcut.ps1 -CheckPythonOnly
       - name: Install test and build tools
         run: python -m pip install --upgrade pytest build
       - name: Test HC-630 command conversion
