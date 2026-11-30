@@ -8,6 +8,7 @@ on:
       - "Install-HOSACO-Inkcut.ps1"
       - "Start-HOSACO-Inkcut.cmd"
       - "driver-core/package-template/HOSACO-HC630.inf"
+      - "driver-core/package-template/HOSACO-HC630-manifest.ini"
       - "driver-core/package-template/Install-HOSACO-Queue.ps1"
       - ".github/workflows/test-inkcut-hc630.yml"
   pull_request:
@@ -16,6 +17,7 @@ on:
       - "Install-HOSACO-Inkcut.ps1"
       - "Start-HOSACO-Inkcut.cmd"
       - "driver-core/package-template/HOSACO-HC630.inf"
+      - "driver-core/package-template/HOSACO-HC630-manifest.ini"
       - "driver-core/package-template/Install-HOSACO-Queue.ps1"
       - ".github/workflows/test-inkcut-hc630.yml"
   workflow_dispatch:
@@ -51,12 +53,16 @@ jobs:
         env:
           PYTHONPATH: inkcut-plugin
         run: python -m pytest -q inkcut-plugin/tests
-      - name: Check XPSDrv INF requirements
+      - name: Check V4 printer package and manifest
         shell: pwsh
         run: |
           $inf = Get-Content "driver-core/package-template/HOSACO-HC630.inf" -Raw
-          foreach ($required in @("DriverFile=UNIDRV.DLL", "ConfigFile=UNIDRVUI.DLL", "DataFile=HOSACO-HC630.gpd", "Include=NTPRINT.INF", "Needs=UNIDRV.OEM, XPSGPD.OEM, XPSDRV.OEM")) {
-            if (-not $inf.Contains($required)) { throw "INF is missing: $required" }
+          foreach ($required in @("ClassVer=4.0", "CopyFiles=HOSACO_HC630_FILES", "HOSACO-HC630-pipelineconfig.xml", "HOSACO-HC630-manifest.ini", "HOSACOFilter.dll")) {
+            if (-not $inf.Contains($required)) { throw "V4 INF is missing: $required" }
+          }
+          $manifest = Get-Content "driver-core/package-template/HOSACO-HC630-manifest.ini" -Raw
+          foreach ($required in @("[DriverConfig]", "PrinterDriverID=", "DriverCategory=PrintFax.Printer", "RequiredFiles=")) {
+            if (-not $manifest.Contains($required)) { throw "V4 manifest is missing: $required" }
           }
       - name: Build plugin wheel
         run: python -m build inkcut-plugin --wheel
