@@ -302,7 +302,8 @@ jobs:
           "Ashk Ghalam Company"=HOSACOMinimal,NTamd64.6.2
 
           [HOSACOMinimal.NTamd64.6.2]
-          "HOSACO HC-630 Minimal V4 Diagnostic (Root serial)"=HOSACO_MINIMAL,ROOT\HOSACO_HC630_MINIMAL
+          "HOSACO HC-630 Minimal V4 Diagnostic (Software device)"=HOSACO_MINIMAL,SWD\HOSACO_HC630_MINIMAL
+          "HOSACO HC-630 Minimal V4 Diagnostic (Root-enumerated device)"=HOSACO_MINIMAL,ROOT\HOSACO_HC630_MINIMAL
           "HOSACO HC-630 Minimal V4 Diagnostic"=HOSACO_MINIMAL,{4B17E12A-C9A8-497F-AB08-C87DF5D5DE2A}
 
           [HOSACO_MINIMAL]
@@ -1951,35 +1952,53 @@ jobs:
               }
               $diagRootDeviceStatus = 'SKIPPED: WDK DevGen.exe was not found.'
               if ($devgen) {
-                $devgenOutput = @(& $devgen.FullName /add /bus ROOT /instanceid HOSACOMINIMALV4 /hardwareid 'ROOT\HOSACO_HC630_MINIMAL' 2>&1)
+                # SWD devices are the preferred temporary PnP test devices.
+                $devgenOutput = @(& $devgen.FullName /add /bus SWD /instanceid HOSACOMINIMALV4 /hardwareid 'SWD\HOSACO_HC630_MINIMAL' 2>&1)
                 $devgenExit = $LASTEXITCODE
+                $devgenText = $devgenOutput -join [Environment]::NewLine
                 $devgenOutput | ForEach-Object { Write-Host $_ }
-                if ($devgenExit -ne 0) { throw "DevGen root-device creation failed: $devgenExit" }
+                if ($devgenExit -ne 0) { throw "DevGen software-device creation failed: $devgenExit" }
+
+                if ($devgenText -match '(?im)Device Instance ID:\s*(\S+)') {
+                  $diagRootDeviceInstance = $Matches[1]
+                } else {
+                  throw "DevGen did not report a device instance ID. Output: $devgenText"
+                }
+
                 Start-Sleep -Seconds 2
-                $rootDevice = $null
-                try {
-                  $rootDevice = Get-PnpDevice -ErrorAction Stop |
-                    Where-Object { $_.InstanceId -like 'ROOT\HOSACOMINIMALV4*' } |
-                    Select-Object -First 1
-                } catch {
-                  $diagRootDeviceStatus = "DevGen created the device, but Get-PnpDevice lookup failed: $($_.Exception.Message)."
+                $softwareDevice = Get-PnpDevice -InstanceId $diagRootDeviceInstance -ErrorAction SilentlyContinue
+                if ($softwareDevice) {
+                  $diagRootDeviceStatus = "PASS: software PnP device '$diagRootDeviceInstance' enumerated (Class=$($softwareDevice.Class); Status=$($softwareDevice.Status))."
+                } else {
+                  $diagRootDeviceStatus = "FAIL: DevGen created '$diagRootDeviceInstance', but Get-PnpDevice could not query it."
                 }
-                if ($rootDevice) {
-                  $diagRootDeviceInstance = $rootDevice.InstanceId
-                  $diagRootDeviceStatus = "PASS: root PnP device enumerated as '$diagRootDeviceInstance' (Class=$($rootDevice.Class); Status=$($rootDevice.Status))."
-                } elseif ($diagRootDeviceStatus -eq 'SKIPPED: WDK DevGen.exe was not found.') {
-                  $diagRootDeviceStatus = 'FAIL: DevGen returned success but Get-PnpDevice did not find the root device.'
-                }
+
+                $deviceProperties = @(Get-PnpDeviceProperty -InstanceId $diagRootDeviceInstance -KeyName @(
+                  'DEVPKEY_Device_HardwareIds',
+                  'DEVPKEY_Device_DriverInfPath',
+                  'DEVPKEY_Device_ClassGuid'
+                ) -ErrorAction SilentlyContinue)
+                $hardwareProperty = $deviceProperties | Where-Object { $_.KeyName -eq 'DEVPKEY_Device_HardwareIds' } | Select-Object -First 1
+                $infProperty = $deviceProperties | Where-Object { $_.KeyName -eq 'DEVPKEY_Device_DriverInfPath' } | Select-Object -First 1
+                $classProperty = $deviceProperties | Where-Object { $_.KeyName -eq 'DEVPKEY_Device_ClassGuid' } | Select-Object -First 1
+                $deviceHardwareIds = @($hardwareProperty.Data) -join ', '
+                $deviceInfPath = [string]$infProperty.Data
+                $deviceClassGuid = [string]$classProperty.Data
+                $diagRootDeviceStatus += " HardwareIDs=[$deviceHardwareIds]; DriverInfPath='$deviceInfPath'; ClassGuid='$deviceClassGuid'."
+
+                $pnpDriverOutput = @(& pnputil.exe /enum-devices /instanceid $diagRootDeviceInstance /drivers 2>&1)
+                $pnpDriverOutput | ForEach-Object { Write-Host $_ }
                 $scanOutput = @(& pnputil.exe /scan-devices 2>&1)
                 $scanOutput | ForEach-Object { Write-Host $_ }
                 Start-Sleep -Seconds 3
+
                 $autoQueue = Get-Printer -ErrorAction SilentlyContinue |
                   Where-Object { $_.DriverName -eq $diagDriverName } |
                   Select-Object -First 1
                 if ($autoQueue) {
                   $diagRootDeviceStatus += " Windows created queue '$($autoQueue.Name)' on port '$($autoQueue.PortName)'."
                 } else {
-                  $diagRootDeviceStatus += ' No printer queue appeared automatically for the root device.'
+                  $diagRootDeviceStatus += ' No printer queue appeared automatically for the software device.'
                 }
               }
               Write-Host $diagRootDeviceStatus -ForegroundColor Cyan
