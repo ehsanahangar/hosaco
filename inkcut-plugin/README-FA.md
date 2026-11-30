@@ -42,7 +42,7 @@ Set-ExecutionPolicy -Scope Process Bypass -Force
 
 1. از منوی **Device → Setup...** وارد تنظیمات شوید.
 2. روی **Add** کلیک کنید.
-3. در فهرست درایورها **HOSACO HC-630** را انتخاب کنید، نه Generic Driver.
+3. درایور **HOSACO HC-630** در ابتدای فهرست قرار می‌گیرد؛ آن را انتخاب کنید، نه Generic Driver.
 4. در بخش **Connection**، گزینهٔ **HOSACO Windows Print Queue** را انتخاب کنید.
 5. از فهرست چاپگرها، صف نصب‌شدهٔ **HOSACO HC-630** را انتخاب کنید. اگر در فهرست دیده نشد، دکمهٔ **Refresh printer list** را بزنید.
 
