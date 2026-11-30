@@ -66,6 +66,7 @@ enamldef HOSACOHC630Manifest(PluginManifest):
 
         DeviceDriver:
             id = "HOSACO HC-630"
+            name = "HOSACO HC-630"
             manufacturer = "HOSACO"
             model = "HC-630"
             width = "630mm"
