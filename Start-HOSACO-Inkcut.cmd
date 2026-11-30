@@ -1,12 +1,13 @@
 @echo off
 setlocal
 set "ROOT=%~dp0"
-set "INKCUT=%ROOT%.venv\Scripts\inkcut.exe"
-if not exist "%INKCUT%" (
+set "PYTHON=%ROOT%.venv\Scripts\python.exe"
+if not exist "%PYTHON%" (
   echo HOSACO Inkcut is not installed.
   echo Run Install-HOSACO-Inkcut.ps1 from PowerShell first.
   pause
   exit /b 1
 )
-"%INKCUT%" %*
+if not defined HOSACO_LANGUAGE set "HOSACO_LANGUAGE=fa"
+"%PYTHON%" -m hosaco_inkcut %*
 endlocal
