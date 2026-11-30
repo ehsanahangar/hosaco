@@ -8,7 +8,7 @@ if not exist "%PYTHON%" (
   pause
   exit /b 1
 )
-if not defined HOSACO_LANGUAGE set "HOSACO_LANGUAGE=fa"
+if not defined HOSACO_LANGUAGE set "HOSACO_LANGUAGE=en"
 set "QT_API=pyqt5"
 set "PYQTGRAPH_QT_LIB=PyQt5"
 "%PYTHON%" -m hosaco_inkcut %*
