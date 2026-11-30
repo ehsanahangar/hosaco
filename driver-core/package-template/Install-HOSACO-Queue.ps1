@@ -158,6 +158,41 @@ try {
 $createdQueue = Get-Printer -Name $PrinterName -ErrorAction SilentlyContinue
 if (-not $createdQueue) {
     try {
+        # Some Windows builds reject direct creation of a queue for a newly
+        # registered V4 driver, even though the driver registration succeeded.
+        # Create the queue with the inbox V4 IPP driver, then switch that
+        # existing queue to HOSACO. This is the validated Windows fallback.
+        $fallbackQueueDriver = Get-PrinterDriver -Name 'Microsoft IPP Class Driver' -ErrorAction SilentlyContinue
+        if (-not $fallbackQueueDriver) {
+            throw 'Microsoft IPP Class Driver is unavailable; cannot use the Set-Printer fallback.'
+        }
+
+        $fallbackQueue = Get-Printer -Name $PrinterName -ErrorAction SilentlyContinue
+        if (-not $fallbackQueue) {
+            Add-Printer -Name $PrinterName -DriverName $fallbackQueueDriver.Name -PortName $PortName -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop
+        }
+
+        Set-Printer -Name $PrinterName -DriverName $DriverName -PortName $PortName -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop
+        $createdQueue = Get-Printer -Name $PrinterName -ErrorAction Stop
+        if ($createdQueue.DriverName -ne $DriverName -or $createdQueue.PortName -ne $PortName) {
+            throw "Set-Printer verification mismatch: driver='$($createdQueue.DriverName)', port='$($createdQueue.PortName)'."
+        }
+        Write-Host 'Queue created by switching an inbox V4 queue to HOSACO.' -ForegroundColor Green
+    } catch {
+        $queueCreationFailures += "Set-Printer fallback: " + $_.Exception.ToString()
+        $partialQueue = Get-Printer -Name $PrinterName -ErrorAction SilentlyContinue
+        if ($partialQueue -and $partialQueue.DriverName -eq $DriverName -and $partialQueue.PortName -eq $PortName) {
+            $createdQueue = $partialQueue
+        } elseif ($partialQueue) {
+            try { Remove-Printer -Name $PrinterName -ErrorAction Stop } catch {
+                $queueCreationFailures += "Temporary queue cleanup: " + $_.Exception.ToString()
+            }
+        }
+    }
+}
+
+if (-not $createdQueue) {
+    try {
         # AddPrinterW requires pPrintProcessor. Keep pDatatype null so Windows
         # selects the processor's supported default for ordinary XPS printing.
         if (-not ('HOSACOInstallerNativePrinter' -as [type])) {
