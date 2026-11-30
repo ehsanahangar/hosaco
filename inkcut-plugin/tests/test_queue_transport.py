@@ -31,27 +31,26 @@ class FakeWin32Print:
         self.events.append(("ClosePrinter", handle))
 
 
-def test_queue_transport_uses_xps_pass_and_does_not_open_a_com_port(monkeypatch):
+def test_complete_inkcut_job_is_submitted_to_windows_spooler(monkeypatch):
     import inkcut.device.transports.printer.plugin as printer_plugin
     from inkcut.device.transports.printer.plugin import Win32PrinterConfig
-    from hosaco_inkcut.queue_transport import (
-        HOSACOQueueConnection,
-        HOSACOQueueTransport,
-    )
+    from hosaco_inkcut.protocol import HOSACOHC630Protocol
+    from hosaco_inkcut.queue_transport import HOSACOQueueTransport
 
     fake = FakeWin32Print()
     monkeypatch.setattr(printer_plugin, "win32print", fake)
     monkeypatch.setattr(printer_plugin, "PRINTER_AVAILABLE", True)
 
     config = Win32PrinterConfig(printer="HOSACO HC-630")
-    transport = HOSACOQueueTransport(config=config)
-    connection = HOSACOQueueConnection()
-    connection.transport = transport
+    protocol = HOSACOHC630Protocol()
+    transport = HOSACOQueueTransport(config=config, protocol=protocol)
 
     async def run():
-        await connection.open()
-        await connection.write("\r\n;IN;PA0,0;PU1000,1000;!PG;")
-        await connection.close()
+        await transport.connect()
+        await protocol.move(25 * 90.0 / 25.4, 25 * 90.0 / 25.4, 0)
+        await protocol.move(65 * 90.0 / 25.4, 25 * 90.0 / 25.4, 1)
+        await protocol.finish()
+        await transport.disconnect()
 
     asyncio.run(run())
 
@@ -61,10 +60,18 @@ def test_queue_transport_uses_xps_pass_and_does_not_open_a_com_port(monkeypatch)
         None,
         "XPS_PASS",
     )
-    assert fake.payloads == [b"\r\n;IN;PA0,0;PU1000,1000;!PG;"]
+    assert fake.payloads == [
+        b"\r\n;IN;PA0,0",
+        b";PU1000,1000",
+        b";PD2600,1000",
+        b";PU0,0;!PG;",
+    ]
     assert [e[0] for e in fake.events] == [
         "OpenPrinter",
         "StartDocPrinter",
+        "WritePrinter",
+        "WritePrinter",
+        "WritePrinter",
         "WritePrinter",
         "EndDocPrinter",
         "ClosePrinter",
