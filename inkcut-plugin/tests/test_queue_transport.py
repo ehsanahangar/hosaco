@@ -78,3 +78,27 @@ def test_complete_inkcut_job_is_submitted_to_windows_spooler(monkeypatch):
     ]
     assert transport.always_spools is True
     assert transport.connected is False
+
+
+
+def test_hosaco_queue_settings_view_is_parseable_and_uses_printer_queue_model():
+    import enaml
+    from inkcut.device.transports.printer.plugin import Win32PrinterConfig
+
+    with enaml.imports():
+        from hosaco_inkcut.queue_settings import HOSACOQueueSettingsView
+
+    config = Win32PrinterConfig(printer="HOSACO HC-630")
+    assert config.printer == "HOSACO HC-630"
+    assert HOSACOQueueSettingsView is not None
+
+
+def test_persian_translations_cover_queue_setup_and_job_history():
+    from hosaco_inkcut.localization import PersianTranslator
+
+    translator = PersianTranslator()
+    assert translator.translate("device", "Available Devices") == "دستگاه‌های در دسترس"
+    assert translator.translate("device", "Activated Device") == "دستگاه فعال"
+    assert translator.translate("device", "Add") == "افزودن"
+    assert translator.translate("job", "Jobs") == "کارها"
+    assert translator.translate("job", "Duration") == "مدت‌زمان"
