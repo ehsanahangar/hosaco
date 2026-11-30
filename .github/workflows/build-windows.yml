@@ -1653,7 +1653,8 @@ jobs:
                 $rootVariants = @(
                   @{ Name='MASTERUNITS'; Description='MasterUnits only'; Old='*MasterUnits: PAIR(600, 600)'; New='*MasterUnits: PAIR(1200, 1200)' }
                   @{ Name='RESOURCEDLL'; Description='ResourceDLL only'; Old='*ResourceDLL: "ttyres.dll"'; New='*ResourceDLL: "unires.dll"' }
-                  @{ Name='PRINTERTYPE'; Description='PrinterType only'; Old='*PrinterType: TTY'; New='*PrinterType: PAGE' }
+                  @{ Name='PRINTERTYPE'; Description='PAGE printer type only'; Old='*PrinterType: TTY'; New='*PrinterType: PAGE' }
+                  @{ Name='SERIALTYPE'; Description='SERIAL printer type only'; Old='*PrinterType: TTY'; New='*PrinterType: SERIAL' }
                   @{ Name='MAXCOPIES'; Description='MaxCopies only'; Old='*PrinterType: TTY'; New='*PrinterType: TTY' + [Environment]::NewLine + '*MaxCopies: 1' }
                 )
                 $rootVariantIndex = 0
