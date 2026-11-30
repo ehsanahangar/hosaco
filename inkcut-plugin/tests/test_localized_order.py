@@ -143,3 +143,23 @@ def test_persian_translator_keeps_untranslated_device_names_visible():
     assert translator.translate("device", "HOSACO HC-630") == "HOSACO HC-630"
     assert translator.translate("device", "Generic Driver") == "Generic Driver"
     assert translator.translate("device", "Device") == "دستگاه"
+
+
+def test_hosaco_driver_is_first_in_driver_selectors():
+    from hosaco_inkcut.launcher import _prioritize_hosaco_drivers
+
+    class Driver:
+        def __init__(self, driver_id):
+            self.id = driver_id
+
+    drivers = [
+        Driver("Inkcut Generic Driver"),
+        Driver("Generic Driver"),
+        Driver("HOSACO HC-630"),
+    ]
+    ordered = _prioritize_hosaco_drivers(drivers)
+    assert [driver.id for driver in ordered] == [
+        "HOSACO HC-630",
+        "Generic Driver",
+        "Inkcut Generic Driver",
+    ]
