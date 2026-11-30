@@ -3,7 +3,13 @@ name: HOSACO HC-630 Windows x64 validation
 on:
   workflow_dispatch:
   push:
-    branches: [ main, master ]
+    branches: [ main, master, hosaco-standalone-driver-v0.5, hc630-printqueue-fa-v1 ]
+    paths:
+      - "driver-core/**"
+      - "tools/HOSACO-ControlCenter/**"
+      - "packages.config"
+      - "Directory.Build.props"
+      - ".github/workflows/build-windows.yml"
 
 permissions:
   contents: read
