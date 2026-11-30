@@ -2,7 +2,7 @@ from setuptools import find_packages, setup
 
 setup(
     name="hosaco-inkcut-plugin",
-    version="0.2.0",
+    version="0.2.1",
     description="HOSACO HC-630 Inkcut driver with Windows print-queue transport and Persian UI",
     packages=find_packages(),
     package_data={"hosaco_inkcut": ["manifest.enaml", "queue_settings.enaml"]},
