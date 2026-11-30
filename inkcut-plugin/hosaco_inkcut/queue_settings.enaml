@@ -9,7 +9,7 @@ enamldef HOSACOQueueSettingsView(Container):
 
     Form:
         Label:
-            text = "صف چاپگر ویندوز"
+            text = "Windows printer queue"
         Container:
             padding = 0
             constraints = [
@@ -25,15 +25,15 @@ enamldef HOSACOQueueSettingsView(Container):
                     if printer:
                         model.printer = printer
                 tool_tip = textwrap.dedent("""
-                    صف چاپگر نصب‌شدهٔ HOSACO HC-630 را انتخاب کنید.
-                    شمارهٔ پورت COM و تنظیمات سریال در Properties چاپگر ویندوز
-                    و بخش Ports / Configure Port تنظیم می‌شوند، نه در این صفحه.
+                    Select the installed HOSACO HC-630 Windows printer queue.
+                    The COM port and serial settings are configured in Windows Printer Properties
+                    under Ports / Configure Port, not here.
                 """).strip()
             PushButton: refresh_button:
-                text = "بازخوانی فهرست چاپگرها"
+                text = "Refresh printer list"
                 clicked :: model.refresh()
 
         Label:
-            text = "روش ارسال"
+            text = "Transport"
         Label:
-            text = "فرمان‌های آمادهٔ HC-630 از طریق صف چاپ ویندوز فرستاده می‌شوند."
+            text = "Preformatted HC-630 commands are sent through the Windows print queue."
