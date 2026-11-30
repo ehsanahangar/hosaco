@@ -14,7 +14,10 @@ PnpLockdown=1
 "Ashk Ghalam Company"=AshkGhalam,NTamd64
 
 [AshkGhalam.NTamd64]
+; V4 drivers need both a PrinterDriverID model line and a hardware-ID model line.
 "HOSACO HC-630 Plotter"=HOSACO_HC630,{E982F2F0-68C7-4E2F-90A2-F1B1FDF0A630}
+"HOSACO HC-630 Plotter (software device)"=HOSACO_HC630,SWD\HOSACO_HC630
+"HOSACO HC-630 Plotter (root-enumerated device)"=HOSACO_HC630,ROOT\HOSACO_HC630
 
 [HOSACO_HC630]
 CopyFiles=HOSACO_HC630_FILES
