@@ -88,3 +88,9 @@ def test_protocol_stream_matches_the_confirmed_square_command_sequence():
         ";PU0,0;!PG;"
     )
     assert transport.buffer.getvalue().decode("ascii") == expected
+
+
+def test_installed_plugin_version_matches_bundle_version():
+    from importlib.metadata import version
+
+    assert version("hosaco-inkcut-plugin") == "0.2.8"
