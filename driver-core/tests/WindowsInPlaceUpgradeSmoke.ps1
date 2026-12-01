@@ -94,13 +94,9 @@ try {
     if (-not $oldPublishedInf) { throw 'Could not identify the staged 0.5.2.0 package.' }
     $oldStoreInf = Join-Path (Join-Path $env:windir 'INF') $oldPublishedInf
 
-    if (-not ('HOSACOPrinterPackageUpgradeApi' -as [type])) {
-        $nativeSource = 'using System; using System.Runtime.InteropServices; public static class HOSACOPrinterPackageUpgradeApi { [DllImport("winspool.drv", EntryPoint="InstallPrinterDriverFromPackageW", CharSet=CharSet.Unicode, ExactSpelling=true, PreserveSig=true)] public static extern int InstallPrinterDriverFromPackage(string serverName,string infPath,string driverName,string environment,uint flags); }'
-        Add-Type -TypeDefinition $nativeSource -ErrorAction Stop
-    }
-
-    $oldHr = [HOSACOPrinterPackageUpgradeApi]::InstallPrinterDriverFromPackage($null,$oldStoreInf,$driverName,'Windows x64',0)
-    if ($oldHr -ne 0) { throw ('Baseline registration failed: HRESULT 0x{0:X8}' -f ($oldHr -band 0xffffffffL)) }
+    # Register the baseline package through the supported PrintManagement cmdlet.
+    # This avoids hard-coding a private DLL export name in the test harness.
+    Add-PrinterDriver -Name $driverName -InfPath $oldStoreInf -PrinterEnvironment 'Windows x64' -ErrorAction Stop
     $oldRegistered = Get-PrinterDriver -Name $driverName -ErrorAction Stop
     $oldVersion = Get-InfVersion -InfPath $oldRegistered.InfPath
     if ($oldVersion -ne [Version]'0.5.2.0') { throw "Baseline driver version mismatch: $oldVersion" }
@@ -118,8 +114,9 @@ try {
     if (-not $newPublishedInf) { throw 'Could not identify the staged 0.5.3.0 package.' }
     $newStoreInf = Join-Path (Join-Path $env:windir 'INF') $newPublishedInf
 
-    $newHr = [HOSACOPrinterPackageUpgradeApi]::InstallPrinterDriverFromPackage($null,$newStoreInf,$driverName,'Windows x64',0)
-    if ($newHr -ne 0) { throw ('In-place upgrade failed: HRESULT 0x{0:X8}' -f ($newHr -band 0xffffffffL)) }
+    # Update the existing driver registration in place. The CI assertion below
+    # verifies the new INF/filter and that the existing queue properties are unchanged.
+    Add-PrinterDriver -Name $driverName -InfPath $newStoreInf -PrinterEnvironment 'Windows x64' -ErrorAction Stop
 
     $updatedDriver = Get-PrinterDriver -Name $driverName -ErrorAction Stop
     $updatedVersion = Get-InfVersion -InfPath $updatedDriver.InfPath
