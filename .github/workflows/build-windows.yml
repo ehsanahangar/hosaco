@@ -3202,7 +3202,7 @@ jobs:
           $exe = '.\artifacts\HOSACO-HC630-Standalone-Installer\HOSACO-HC630-Setup.exe'
           $inf = '.\artifacts\HOSACO-V3-XPSDrv-Serial\HOSACO-HC630-V3.inf'
           $smoke = '.\artifacts\HOSACO-XpsPipelineSmoke\HOSACO-XpsPipelineSmoke.exe'
-          $printer = 'HOSACO HC-630 (Standalone)'
+          $printer = 'HOSACO HC-630 (LibreCAD File Test)'
           $driver = 'HOSACO HC-630 XPSDrv V3'
           $captureFile = Join-Path $env:RUNNER_TEMP 'HOSACO-CI-Installer-FilePort.prn'
           $report = '.\artifacts\standalone-installer-smoke.txt'
