@@ -12,22 +12,23 @@ using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Xps;
 
-if (args.Length != 2 && args.Length != 3)
+if (args.Length != 2 && args.Length != 3 && args.Length != 4)
 {
-    Console.Error.WriteLine("Usage: HOSACO-XpsPipelineSmoke.exe <hosaco-queue> <capture-file> [gdi-control-queue]");
+    Console.Error.WriteLine("Usage: HOSACO-XpsPipelineSmoke.exe <hosaco-queue> <capture-file> [generic-gdi-control] [hc630-unidrv-gdi-control]");
     return 2;
 }
 
 var gdiPassed = false;
 var wpfPassed = false;
-var gdiControlPassed = false;
+var genericGdiControlPassed = false;
+var hc630UnidrvGdiControlPassed = false;
 
-if (args.Length == 3)
+if (args.Length >= 3 && args[2] != "-")
 {
     try
     {
         PrintGdiStartDocControl(args[2]);
-        gdiControlPassed = true;
+        genericGdiControlPassed = true;
         Console.WriteLine("PASS: Win32 GDI control StartDoc on Generic / Text Only queue.");
     }
     catch (Exception ex)
@@ -36,11 +37,32 @@ if (args.Length == 3)
         Console.Error.WriteLine(ex);
     }
 
-    Console.WriteLine("Win32 GDI control: " + (gdiControlPassed ? "PASS" : "FAIL"));
+    Console.WriteLine("Win32 GDI control (Generic / Text Only): " + (genericGdiControlPassed ? "PASS" : "FAIL"));
 }
 else
 {
-    Console.WriteLine("Win32 GDI control: NOT RUN");
+    Console.WriteLine("Win32 GDI control (Generic / Text Only): NOT RUN");
+}
+
+if (args.Length == 4 && args[3] != "-")
+{
+    try
+    {
+        PrintGdiStartDocControl(args[3]);
+        hc630UnidrvGdiControlPassed = true;
+        Console.WriteLine("PASS: Win32 GDI control StartDoc on HC-630 CUSTOMSIZE Unidrv queue.");
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine("FAIL: Win32 GDI control StartDoc on HC-630 CUSTOMSIZE Unidrv queue.");
+        Console.Error.WriteLine(ex);
+    }
+
+    Console.WriteLine("Win32 GDI control (HC-630 CUSTOMSIZE / Unidrv): " + (hc630UnidrvGdiControlPassed ? "PASS" : "FAIL"));
+}
+else
+{
+    Console.WriteLine("Win32 GDI control (HC-630 CUSTOMSIZE / Unidrv): NOT RUN");
 }
 
 try
