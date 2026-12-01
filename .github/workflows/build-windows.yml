@@ -3179,6 +3179,54 @@ jobs:
           "v3_wpf_pipeline_status=$v3WpfPipelineStatus" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           Get-Content -LiteralPath $report | Write-Host
 
+      - name: Exercise the standalone installer on the isolated NUL port
+        if: steps.queue-smoke.outputs.v3_xps_pipeline_passed == 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = '.\artifacts\HOSACO-HC630-Standalone-Installer\HOSACO-HC630-Setup.exe'
+          $inf = '.\artifacts\HOSACO-V3-XPSDrv-Serial\HOSACO-HC630-V3.inf'
+          $printer = 'HOSACO HC-630 (Standalone)'
+          $driver = 'HOSACO HC-630 XPSDrv V3'
+          $report = '.\artifacts\standalone-installer-smoke.txt'
+          if (-not (Test-Path -LiteralPath $exe)) { throw "Standalone setup executable is missing: $exe" }
+          if (-not (Test-Path -LiteralPath $inf)) { throw "V3 INF is missing: $inf" }
+          if (Get-Printer -Name $printer -ErrorAction SilentlyContinue) { throw "Refusing CI test because the standalone queue already exists: $printer" }
+          if (Get-PrinterDriver -Name $driver -ErrorAction SilentlyContinue) { throw "Refusing CI test because the V3 driver is already registered: $driver" }
+          try {
+            & $exe --ci-install-test
+            if ($LASTEXITCODE -ne 0) { throw "Standalone installer install mode failed with exit code $LASTEXITCODE." }
+            $queue = Get-Printer -Name $printer -ErrorAction Stop
+            if ($queue.DriverName -ne $driver -or $queue.PortName -ne 'NUL:' -or
+                $queue.PrintProcessor -ne 'WinPrint' -or $queue.Datatype -ne 'RAW') {
+              throw "Standalone installer created a queue with unexpected settings: $($queue | Format-List * | Out-String)"
+            }
+            @(
+              'Standalone installer setup install test: PASS'
+              "Queue: $($queue.Name)"
+              "Driver: $($queue.DriverName)"
+              "Port: $($queue.PortName)"
+              "PrintProcessor: $($queue.PrintProcessor)"
+              "Datatype: $($queue.Datatype)"
+              'Port policy: NUL: only; no COM port opened; no hardware command sent.'
+            ) | Set-Content -LiteralPath $report -Encoding UTF8
+            Get-Content -LiteralPath $report | Write-Host
+          } catch {
+            ("Standalone installer setup install test: FAIL" + [Environment]::NewLine + $_.Exception.ToString()) |
+              Set-Content -LiteralPath $report -Encoding UTF8
+            throw
+          } finally {
+            try { Remove-Printer -Name $printer -ErrorAction SilentlyContinue } catch {}
+            try { Remove-PrinterDriver -Name $driver -PrinterEnvironment 'Windows x64' -ErrorAction SilentlyContinue } catch {}
+            try {
+              $targetHash = (Get-FileHash -LiteralPath $inf -Algorithm SHA256).Hash
+              $published = Get-ChildItem -LiteralPath (Join-Path $env:windir 'INF') -Filter 'oem*.inf' -File |
+                Where-Object { (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash -eq $targetHash } |
+                Select-Object -First 1
+              if ($published) { pnputil.exe /delete-driver $published.Name /uninstall | Out-Null }
+            } catch { Write-Warning ("CI cleanup of the isolated V3 package was incomplete: " + $_.Exception.Message) }
+          }
+
       - name: Upload standalone HOSACO HC-630 V3 installer
         if: steps.queue-smoke.outputs.v3_xps_pipeline_passed == 'true'
         uses: actions/upload-artifact@v4
@@ -3198,6 +3246,7 @@ jobs:
             artifacts\native-package-hashes.txt
             artifacts\driver-package-SHA256.txt
             artifacts\queue-smoke-test.txt
+            artifacts\standalone-installer-smoke.txt
             artifacts\Inbox-Generic-TextOnly-Reference
             artifacts\HOSACO-Inbox-TTY-GPD-Mirror
             artifacts\HOSACO-TTY-Root-Variants
