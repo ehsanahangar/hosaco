@@ -2600,15 +2600,20 @@ jobs:
                 throw "Expected a V3 driver (MajorVersion=3), got MajorVersion=$($v3Driver.MajorVersion)."
               }
 
-              $v3Phase = 'Create V3 XPSDrv local-port queue'
-              Add-Printer -Name $v3PrinterName -DriverName $v3DriverName -PortName $portName -ErrorAction Stop
+              $v3Phase = 'Create V3 XPSDrv local-port queue with explicit WinPrint/RAW'
+              # Match the successfully created inbox Unidrv control queue exactly.
+              # XPS_PASS is intentionally not used because it bypasses XPS filters.
+              Add-Printer -Name $v3PrinterName -DriverName $v3DriverName -PortName $portName -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop
 
               $v3Phase = 'Verify V3 XPSDrv local-port queue'
               $v3Queue = Get-Printer -Name $v3PrinterName -ErrorAction Stop
               if ($v3Queue.DriverName -ne $v3DriverName -or $v3Queue.PortName -ne $portName) {
                 throw "V3 XPSDrv queue verification mismatch: driver='$($v3Queue.DriverName)', port='$($v3Queue.PortName)'."
               }
-              $v3QueueStatus = 'PASS: V3 XPSDrv queue created with driver defaults. PrintProcessor=' + $v3Queue.PrintProcessor + '; Datatype=' + $v3Queue.Datatype
+              if ($v3Queue.PrintProcessor -ne 'WinPrint' -or $v3Queue.Datatype -ne 'RAW') {
+                throw "V3 XPSDrv queue processor mismatch: processor='$($v3Queue.PrintProcessor)', datatype='$($v3Queue.Datatype)'."
+              }
+              $v3QueueStatus = 'PASS: V3 XPSDrv queue created with explicit processor settings. PrintProcessor=' + $v3Queue.PrintProcessor + '; Datatype=' + $v3Queue.Datatype
             } catch {
               $v3Exception = $_.Exception
               $v3QueueStatus = @(
