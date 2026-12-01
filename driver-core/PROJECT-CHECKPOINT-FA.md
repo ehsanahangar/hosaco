@@ -511,3 +511,64 @@ Artifactهای همان Run:
 
 Run #234 که روی Commit مستندسازی بعدی اجرا شده بود، در زمان ثبت این بخش هنوز در مرحلهٔ Build فیلتر/امضای بسته بود:
 https://github.com/ehsanahangar/hosaco/actions/runs/46641602862
+
+
+---
+
+## تأیید نصب امن برای آزمون LibreCAD — 2026-12-01
+
+### نتیجهٔ تأییدشدهٔ Run #244
+
+Run #244 با نتیجهٔ **SUCCESS** کامل شد:
+https://github.com/ehsanahangar/hosaco/actions/runs/46646406959
+
+این اجرا روی نسخهٔ Setup 0.6.1 با حالت فایل‌محور و صف مجزای LibreCAD انجام شد:
+- Queue: `HOSACO HC-630 (LibreCAD File Test)`
+- Driver: `HOSACO HC-630 XPSDrv V3`
+- Port: Local Port با مسیر فایل زیر Runner Temp
+- PrintProcessor: `winprint`
+- Datatype: `RAW`
+- Setup install test: PASS
+- Win32 GDI و WPF/XPS از همان صف ساخته‌شده توسط Setup: PASS
+- خروجی هر دو مسیر PDL معتبر ۷۶ بایتی بود.
+- هیچ COM باز نشد و هیچ فرمان حرکتی به پلاتر فرستاده نشد.
+
+Artifact نصب‌کننده Run #244:
+- Artifact ID: `15487064219`
+- Artifact name: `HOSACO-HC630-Setup-Windows-x64`
+- ZIP size: 67,701,636 bytes
+- ZIP SHA-256: `1e74fa5061e59aabb99e9249f602c494d7d522adfa46dd22a963dd4f6dac6fe2`
+- Extracted EXE: `HOSACO-HC630-Setup-0.6.1-LibreCAD-Test.exe`
+- EXE size: 162,416,410 bytes
+- EXE SHA-256: `ef16b4c6641687eb06bc7c0bd442c9e6bbbd4813237ffe24b285e54b97cceee0`
+
+Artifact بستهٔ خام درایور:
+- Artifact ID: `15486999191`
+- ZIP SHA-256: `f66919c921c427e3e71211613753620eda836bd0d9869cbc422796a21611c91c`
+
+### تأیید کد حالت امن در همان نسخه
+
+کد منطبق با Run #244 در Commit `71db3a2e127ad48a88cf99e18ecbb19e1d6143b5` بررسی شد:
+- حالت فایل‌محور به‌صورت پیش‌فرض فعال است.
+- صف LibreCAD با نام `HOSACO HC-630 (LibreCAD File Test)` از صف سخت‌افزاری `HOSACO HC-630 (Standalone)` جداست.
+- کنترل‌های COM و ارسال تست قلم در حالت امن غیرفعال می‌شوند.
+- COM9 رد می‌شود و `Set-Printer` در برنامه وجود ندارد.
+- خاموش‌کردن حالت امن برای رفتن به حالت COM، هشدار صریح نشان می‌دهد.
+
+### وضعیت نسخهٔ بعدی / پاک‌سازی Runner
+
+Run #246، SHA `09621e5e5ee391c74de6ffee2f9453c8945fcd8c`، در نصب فایل‌محور و چاپ GDI/WPF/XPS PASS شد؛ صف مجزای LibreCAD و دو PDL ۷۶ بایتی تولید شدند. کل Run فقط بعد از آن، در پاک‌سازی Runner FAIL شد، چون اسکریپت تلاش می‌کرد بستهٔ درایوری را حذف کند که صف‌های تشخیصی همان Runner هم از آن استفاده می‌کردند.
+
+Commit `752f2655da096fd1f6b987e3d3119cfecdc2310d` پاک‌سازی را محدود کرد به صف و Local Port موقت؛ بستهٔ درایور مشترک در Runner باقی می‌ماند و Runner پس از پایان دور انداخته می‌شود. Run #247 در حال اعتبارسنجی همین اصلاح است:
+https://github.com/ehsanahangar/hosaco/actions/runs/46647791596
+
+### دستورالعمل آزمون کاربر
+
+برای آزمون LibreCAD از Setup Artifact #244:
+- فقط حالت امن فایل‌محور را نگه دار.
+- گواهی تست self-signed است؛ اعتماد به آن باید آگاهانه و با قبول نسخهٔ آزمایشی انجام شود.
+- صف `HOSACO HC-630 (LibreCAD File Test)` را در LibreCAD انتخاب کن.
+- خروجی در پوشهٔ Documents با نام `HOSACO HC-630 Test Output` و پسوند `.prn` ذخیره می‌شود.
+- فایل `.prn` را برای بررسی PDL ارسال کن.
+- COM را انتخاب نکن، حالت امن را خاموش نکن و هیچ صف موجود را تغییر نده.
+- این آزمون فقط خروجی نرم‌افزاری به فایل است؛ چاپ فیزیکی/حرکت پلاتر هنوز تأیید نشده است.
