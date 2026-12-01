@@ -30,7 +30,7 @@ internal sealed class MainForm : Form
     private readonly Label packageInfo = new(), status = new(), portLabel = new();
     private readonly TextBox log = new();
     private readonly ComboBox ports = new();
-    private readonly CheckBox trust = new(), blade = new(), paper = new(), online = new();
+    private readonly CheckBox trust = new(), safeFileOutput = new(), blade = new(), paper = new(), online = new();
     private readonly Button language = new(), inspect = new(), install = new(), refresh = new();
     private readonly Button updatePort = new(), openProperties = new(), openPreferences = new(), portHelp = new(), send = new();
     private readonly GroupBox packageGroup = new(), connectionGroup = new(), testGroup = new();
@@ -87,7 +87,11 @@ internal sealed class MainForm : Form
         install.AutoSize = true; install.Click += async (_, _) => await RequestInstall();
         Add(packageGroup, install);
 
-        SetupGroup(connectionGroup, "Printer connection", 830, 165, root);
+        SetupGroup(connectionGroup, "Printer connection", 830, 205, root);
+        safeFileOutput.AutoSize = true;
+        safeFileOutput.Checked = true;
+        safeFileOutput.CheckedChanged += (_, _) => Translate();
+        Add(connectionGroup, safeFileOutput);
         portLabel.AutoSize = true; Add(connectionGroup, portLabel);
         ports.DropDownStyle = ComboBoxStyle.DropDownList; ports.Width = 180;
         Add(connectionGroup, ports);
@@ -157,6 +161,56 @@ internal sealed class MainForm : Form
                     Close();
                 }
             }
+            else if (args.Contains("--ci-file-install-test", StringComparer.OrdinalIgnoreCase))
+            {
+                ciInstallTestMode = true;
+                var ciLogPath = Path.Combine(AppContext.BaseDirectory, "ci-file-install-test.log");
+                var exitCode = 1;
+                try
+                {
+                    File.WriteAllText(ciLogPath, "HOSACO Control Center CI file-port install test" + Environment.NewLine);
+                    if (!string.Equals(Environment.GetEnvironmentVariable("GITHUB_ACTIONS"), "true", StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidOperationException("Refusing CI-only file-port test outside GitHub Actions.");
+                    var captureFile = ArgumentValue(args, "--capture-file");
+                    if (!IsAllowedCaptureFilePath(captureFile, ciTest: true))
+                        throw new ArgumentException("CI capture file must be a .prn file under RUNNER_TEMP.");
+                    exitCode = await InstallPackage(captureFile!, ciTest: true, fileCaptureTest: true) ? 0 : 1;
+                }
+                catch (Exception ex)
+                {
+                    WriteLog("CI file-port installer test exception: " + ex);
+                    exitCode = 1;
+                }
+                finally
+                {
+                    try { File.AppendAllText(ciLogPath, "ExitCode: " + exitCode + Environment.NewLine); } catch { }
+                    Environment.ExitCode = exitCode;
+                    Close();
+                }
+            }
+            else if (args.Contains("--install-file-test", StringComparer.OrdinalIgnoreCase))
+            {
+                if (!args.Contains("--trust-test-certificate", StringComparer.OrdinalIgnoreCase))
+                {
+                    MessageBox.Show(this, fa
+                        ? "نصب بدون تأیید صریح گواهی آزمایشی مجاز نیست."
+                        : "Installation requires explicit test-certificate consent.",
+                        "HOSACO HC-630", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    Close();
+                    return;
+                }
+                var captureFile = ArgumentValue(args, "--capture-file");
+                if (!IsAllowedCaptureFilePath(captureFile, ciTest: false))
+                {
+                    MessageBox.Show(this, fa
+                        ? "مسیر فایل Capture معتبر نیست."
+                        : "The print-capture file path is invalid.",
+                        "HOSACO HC-630", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    Close();
+                    return;
+                }
+                await InstallPackage(captureFile!, fileCaptureTest: true);
+            }
             else if (args.Contains("--install", StringComparer.OrdinalIgnoreCase))
             {
                 if (!args.Contains("--trust-test-certificate", StringComparer.OrdinalIgnoreCase))
@@ -211,12 +265,19 @@ internal sealed class MainForm : Form
         testGroup.Text = fa ? "آزمون نخست سخت‌افزار — فقط قلم" : "First hardware test — pen only";
         language.Text = fa ? "English" : "فارسی";
         inspect.Text = fa ? "بررسی فایل‌های نصب" : "Inspect install package";
-        install.Text = fa ? "نصب درایور V3 و ایجاد صف مستقل چاپگر" : "Install V3 driver and create a separate printer queue";
+        install.Text = safeFileOutput.Checked
+            ? (fa ? "نصب صف آزمایشی امن برای LibreCAD (ذخیرهٔ خروجی در فایل)" : "Install safe LibreCAD test queue (save output to file)")
+            : (fa ? "نصب صف مستقل روی پورت COM انتخابی" : "Install standalone queue on selected COM port");
         trust.Text = fa
             ? "گواهی آزمایشی خودامضا را برای همین رایانه مورد اعتماد قرار بده (نسخهٔ انتشار عمومی نیست)"
             : "Trust the self-signed test certificate on this PC (not a public-release signature)";
-        portLabel.Text = fa ? "پورت CH341 متصل به HC-630:" : "CH341 COM port connected to HC-630:";
-        refresh.Text = fa ? "بازخوانی پورت‌ها" : "Refresh ports";
+        safeFileOutput.Text = fa
+            ? "حالت ایمن تست: خروجی چاپ در فایل ذخیره شود؛ هیچ COM یا پلاتری متصل نشود"
+            : "Safe test mode: save print output to a file; do not connect to any COM port or plotter";
+        portLabel.Text = fa ? "پورت CH341 متصل به HC-630 (فقط در حالت سخت‌افزاری):" : "CH341 COM port connected to HC-630 (hardware mode only):";
+        portLabel.Enabled = !safeFileOutput.Checked;
+        ports.Enabled = !safeFileOutput.Checked;
+        refresh.Enabled = !safeFileOutput.Checked;
         updatePort.Text = fa ? "راهنمای تنظیم دستی پورت صف مستقل" : "Manual port setup guide for standalone queue";
         openProperties.Text = fa ? "ویژگی‌های چاپگر و تنظیمات سریال" : "Printer properties and serial settings";
         openPreferences.Text = fa ? "تنظیم اندازه کاغذ و متریال" : "Paper and media size preferences";
@@ -336,8 +397,9 @@ internal sealed class MainForm : Form
     private async Task RequestInstall()
     {
         if (busy || !CheckPackage(true)) return;
-        var selected = ports.SelectedItem?.ToString();
-        if (!IsValidPort(selected))
+        var fileCaptureTest = safeFileOutput.Checked;
+        var selected = fileCaptureTest ? CreateUserCaptureFilePath() : ports.SelectedItem?.ToString();
+        if (!fileCaptureTest && !IsValidPort(selected))
         {
             MessageBox.Show(this, fa ? "ابتدا پورت COM دستگاه را انتخاب کنید." : "Select the plotter COM port first.");
             return;
@@ -349,28 +411,39 @@ internal sealed class MainForm : Form
                 : "For this test build, explicitly consent to trusting its self-signed certificate.");
             return;
         }
-        var prompt = fa
-            ? $"یک صف مستقل جدید با نام «{PrinterName}» روی {selected}: ساخته می‌شود. صف‌های قبلی تغییر نمی‌کنند و هیچ فرمان حرکتی به پلاتر ارسال نمی‌شود. ادامه؟"
-            : $"A new separate queue named '{PrinterName}' will be created on {selected}:. Existing queues will not be changed and no plotter movement command will be sent. Continue?";
+        var prompt = fileCaptureTest
+            ? (fa
+                ? $"یک صف مستقل برای تست LibreCAD ساخته می‌شود. خروجی چاپ فقط در این فایل ذخیره می‌شود:\n{selected}\nهیچ پورت COM یا دستگاه فیزیکی استفاده نمی‌شود. صف‌های قبلی تغییر نمی‌کنند. ادامه؟"
+                : $"A separate LibreCAD test queue will be created. Print output will be saved only to:\n{selected}\nNo COM port or physical device will be used. Existing queues will not be changed. Continue?")
+            : (fa
+                ? $"صف مستقل «{PrinterName}» روی {selected}: ساخته می‌شود. چاپ به این پورت COM می‌تواند باعث حرکت دستگاه واقعی شود. فقط با قلم نصب‌شده و پس از تأیید ایمنی ادامه دهید. صف‌های قبلی تغییر نمی‌کنند. ادامه؟"
+                : $"A separate queue '{PrinterName}' will be created on {selected}:. Printing to this COM port can move the physical plotter. Continue only with a pen installed and after confirming hardware safety. Existing queues will not be changed. Continue?");
         if (MessageBox.Show(this, prompt, "HOSACO HC-630", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
             return;
 
         if (!IsAdmin())
         {
-            LaunchElevated("--install", selected!, trustConsentConfirmed: true);
+            LaunchElevated(fileCaptureTest ? "--install-file-test" : "--install",
+                selected!, trustConsentConfirmed: true, captureFile: fileCaptureTest);
             return;
         }
-        await InstallPackage(selected!);
+        await InstallPackage(selected!, fileCaptureTest: fileCaptureTest);
     }
 
-    private async Task<bool> InstallPackage(string selected, bool ciTest = false)
+    private async Task<bool> InstallPackage(string selected, bool ciTest = false, bool fileCaptureTest = false)
     {
         if (busy) return false;
         if (!CheckPackage(false)) throw new FileNotFoundException("The embedded driver package is incomplete.");
-        if (ciTest)
+        if (ciTest && !fileCaptureTest)
         {
             if (!string.Equals(selected, "NUL", StringComparison.OrdinalIgnoreCase))
-                throw new ArgumentException("CI install test is restricted to the NUL port.");
+                throw new ArgumentException("NUL CI install test is restricted to the NUL port.");
+        }
+        else if (fileCaptureTest)
+        {
+            if (!IsAllowedCaptureFilePath(selected, ciTest))
+                throw new ArgumentException("Invalid print-capture file path.");
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(selected))!);
         }
         else if (!IsValidPort(selected))
         {
@@ -405,7 +478,9 @@ internal sealed class MainForm : Form
                 throw new InvalidOperationException("The signed package was staged, but its published oem INF could not be identified safely.");
 
             SetStatus(fa ? "در حال ثبت درایور V3 و ایجاد صف مستقل..." : "Registering V3 driver and creating a separate queue...");
-            var portName = ciTest ? "NUL:" : selected.ToUpperInvariant() + ":";
+            var portName = ciTest && !fileCaptureTest
+                ? "NUL:"
+                : fileCaptureTest ? Path.GetFullPath(selected) : selected.ToUpperInvariant() + ":";
             var script =
                 "$ErrorActionPreference='Stop'; $driver='" + PsQuote(DriverName) + "'; $printer='" + PsQuote(PrinterName) + "'; $port='" + PsQuote(portName) + "'; " +
                 "$sourceInf='" + PsQuote(inf) + "'; $publishedInfPath=Join-Path $env:windir ('INF\\' + '" + PsQuote(publishedInf) + "'); " +
@@ -429,10 +504,14 @@ internal sealed class MainForm : Form
                 : "V3 driver registered and separate queue created; port: " + portName);
             if (!ciTest)
             {
-                MessageBox.Show(this, fa
-                    ? "درایور نصب شد. برای پیکربندی سریال، تنظیمات چاپگر را باز کنید و در زبانه Ports گزینه Configure Port را انتخاب کنید."
-                    : "Driver installed. To configure serial communication, open Printer Properties and choose Configure Port on the Ports tab.",
-                    "HOSACO HC-630", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                var completion = fileCaptureTest
+                    ? (fa
+                        ? "صف آزمایشی ساخته شد. در LibreCAD چاپگر HOSACO HC-630 (Standalone) را انتخاب کنید. خروجی در این فایل ذخیره می‌شود:\n" + portName
+                        : "The safe test queue is ready. In LibreCAD choose HOSACO HC-630 (Standalone). Print output will be saved to:\n" + portName)
+                    : (fa
+                        ? "درایور نصب شد. برای پیکربندی سریال، تنظیمات چاپگر را باز کنید و در زبانه Ports گزینه Configure Port را انتخاب کنید."
+                        : "Driver installed. To configure serial communication, open Printer Properties and choose Configure Port on the Ports tab.");
+                MessageBox.Show(this, completion, "HOSACO HC-630", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
             return true;
         }
@@ -587,6 +666,32 @@ internal sealed class MainForm : Form
         return null;
     }
 
+    private static string CreateUserCaptureFilePath()
+    {
+        var folder = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+            "HOSACO HC-630 Test Output");
+        return Path.Combine(folder, "HC630-LibreCAD-" + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff") + ".prn");
+    }
+
+    private static bool IsAllowedCaptureFilePath(string? path, bool ciTest)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return false;
+        try
+        {
+            var fullPath = Path.GetFullPath(path);
+            if (!fullPath.EndsWith(".prn", StringComparison.OrdinalIgnoreCase)) return false;
+            var root = ciTest
+                ? Environment.GetEnvironmentVariable("RUNNER_TEMP")
+                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "HOSACO HC-630 Test Output");
+            if (string.IsNullOrWhiteSpace(root)) return false;
+            var fullRoot = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                + Path.DirectorySeparatorChar;
+            return fullPath.StartsWith(fullRoot, StringComparison.OrdinalIgnoreCase);
+        }
+        catch { return false; }
+    }
+
     private static string PsQuote(string value) => value.Replace("'", "''");
     private static bool IsCom9(string? port) =>
         string.Equals(port?.Trim(), "COM9", StringComparison.OrdinalIgnoreCase);
@@ -605,7 +710,7 @@ internal sealed class MainForm : Form
             store.Add(cert);
     }
 
-    private void LaunchElevated(string mode, string port, bool trustConsentConfirmed = false)
+    private void LaunchElevated(string mode, string port, bool trustConsentConfirmed = false, bool captureFile = false)
     {
         try
         {
@@ -614,7 +719,7 @@ internal sealed class MainForm : Form
                 UseShellExecute = true, Verb = "runas"
             };
             start.ArgumentList.Add(mode);
-            start.ArgumentList.Add("--port");
+            start.ArgumentList.Add(captureFile ? "--capture-file" : "--port");
             start.ArgumentList.Add(port);
             if (trustConsentConfirmed)
                 start.ArgumentList.Add("--trust-test-certificate");
