@@ -207,7 +207,7 @@ Artifact آزمون و فایل `queue-smoke-test.txt` در صفحهٔ Run #202 
 `0a1519f52c5fef568e76b8dabfe410543d267364`
 
 آخرین کامیت Workflow:
-`82cc67953f9ec8a08b3e0469ae2cf192c1019359`
+`c476879535f07e6503baf1d7d48bbcb4c6e4f884`
 
 فایل‌های تغییرکرده در این مسیر:
 - `.github/workflows/build-windows.yml`
@@ -228,6 +228,7 @@ Artifact آزمون و فایل `queue-smoke-test.txt` در صفحهٔ Run #202 
 - در commit `28be5a980ba1899014afb0c4d844cdea0e0e0394` ابزار Smoke حالت `--gdi-control-only <queue>` اضافه کرد تا بتوان StartDoc را مستقل از تست کامل چاپ روی هر صف اجرا کرد.
 - در commit `0b27430b27b170dbfbe0921371e338d06f40808b` ماتریس GPD توسعه یافت: GDI StartDoc روی GPD مرجع TTY و نسخه‌های تک‌تغییری PaperSize، MasterUnits، ResourceDLL، MaxCopies، ترکیب سه ویژگی ریشه و PAGE اجرا می‌شود. تمام صف‌ها فقط روی پورت NUL موقت قرار می‌گیرند.
 - در commit `82cc67953f9ec8a08b3e0469ae2cf192c1019359` ابزار Smoke حالت `--gdi-custom-control <queue> 300 400` را اضافه کرد؛ با `PaperSize` صریح در .NET، ابعاد را به صدم اینچ می‌گیرد و به `PrintPage` می‌رسد یا خطا را ثبت می‌کند. این تست فقط به صف NUL موقت متصل است.
+- Run #216 نشان داد تبدیل کامل PaperSize با `.Replace($rootHosacoPaper, ...)` در سه Variant جدید پیش از چاپ با `oldValue` خالی شکست می‌خورد. در commit `c476879535f07e6503baf1d7d48bbcb4c6e4f884` این بخش به جایگزینی Feature بر اساس موقعیت و عمق آکولادها تغییر کرد؛ guard هم اطمینان می‌دهد PAPERADD گزینهٔ CUSTOMSIZE و default LETTER را حفظ کند.
 - همین commit در Workflow سه نوع PaperSize تفکیکی را می‌سازد: (الف) حفظ گزینه‌های استاندارد inbox مانند LETTER با CUSTOMSIZE فعلی و فرمان خالی؛ (ب) همان ساختار با `rcNameID=USER_DEFINED_SIZE_DISPLAY` و فرمان تشخیصی HP-GL `IN;`؛ (ج) CUSTOMSIZE تنها با همان metadata/command. برای هرکدام StartDoc پیش‌فرض و در صورت امکان PaperSize صریح 300×400 صدم اینچ تست می‌شود. اینها تست تشخیصی‌اند و هنوز تغییر GPD محصول نیستند.
 - `IN;` در HP-GL فرمان معتبر Initialize است و برای reset وضعیت قابل برنامه‌ریزی به‌کار می‌رود؛ اما به‌تنهایی انتخاب بزرگ‌ترین اندازهٔ رول را اثبات نمی‌کند. بنابراین نتیجهٔ مثبت این Variant فقط نشان‌دهندهٔ اثر «فرمان غیرخالی/RCID» است و نباید بی‌واسطه به GPD تولیدی منتقل شود. منابع: Microsoft CUSTOMSIZE: https://learn.microsoft.com/en-us/windows-hardware/drivers/print/supporting-user-defined-paper-sizes ؛ HP-GL/2 Reference: https://www.hp.com/ctg/Manual/bpl13211.pdf.
 - فایل‌های PDL در صورت تولید با نام‌های `Win32-GDI.pdl` و `WPF-XPS.pdl` جداگانه در Artifact قرار می‌گیرند.
@@ -259,10 +260,16 @@ Artifact آزمون و فایل `queue-smoke-test.txt` در صفحهٔ Run #202 
   - استنتاج قطعی این ماتریس: تغییرهای MasterUnits/ResourceDLL/MaxCopies به‌تنهایی علت GDI نیستند؛ وجود/محتوای بلوک `PaperSize/CUSTOMSIZE` فعلی عامل مشترک تمام نسخه‌های ناموفق است. علت دقیق درون بلوک هنوز تفکیک نشده است.
   - Artifact: `15466360901`، شامل `queue-smoke-test.txt`، GPDهای variant و `HOSACO-V3-XPSDrv-PDL-Capture/WPF-XPS.pdl` (۷۶ بایت). هیچ COM واقعی یا دستگاه HC-630 استفاده نشد.
 - مستند رسمی Microsoft برای CUSTOMSIZE تأیید می‌کند `MaxPrintableWidth: 1` در روش نسبی مقدار مجازِ placeholder است؛ بنابراین این مقدار به‌تنهایی خطا نیست. همان مستند می‌گوید گزینه باید یک `*Command` برای انتخاب بزرگ‌ترین اندازهٔ چاپگر داشته باشد؛ GPD جاری `CmdSelect` با `*Cmd: ""` دارد. همچنین GPD جاری فقط CUSTOMSIZE را به‌عنوان گزینهٔ پیش‌فرض PaperSize دارد و گزینه‌های استاندارد مثل LETTER را حذف کرده است. هر دو مورد فقط فرضیهٔ بعدی برای آزمون‌اند، نه علت اثبات‌شده. <https://learn.microsoft.com/en-us/windows-hardware/drivers/print/supporting-user-defined-paper-sizes>
-- آخرین commit Workflow `82cc67953f9ec8a08b3e0469ae2cf192c1019359` سه Variant PaperSize و تست مستقل اندازهٔ سفارشی را اجرا می‌کند. تمام پرینترهای این ماتریس به پورت NUL موقت وصل‌اند؛ نه COM و نه سخت‌افزار لمس نمی‌شود.
-- Run #216: https://github.com/ehsanahangar/hosaco/actions/runs/46607532546، commit `82cc67953f9ec8a08b3e0469ae2cf192c1019359`. هنگام ثبت این چک‌پوینت in_progress است؛ هنوز نتیجهٔ GPD matrix جدید نداریم.
+- Run #216: https://github.com/ehsanahangar/hosaco/actions/runs/46607532546، commit 82cc67953f9ec8a08b3e0469ae2cf192c1019359 — FAIL.
+  - ساخت/امضای فیلتر، ساخت Installer، کامپایل Smoke و GPDCheck PASS شدند.
+  - Baseline inbox TTY در GDI: PASS؛ PAPERSIZE با CUSTOMSIZE تنها و default آن: صف PASS ولی GDI default FAIL.
+  - سه Variant تازهٔ PAPERADD_EMPTY، PAPERADD_IN و CUSTOMONLY_IN قبل از صف/چاپ به علت اسکریپت ساخت GPD (String.Replace با oldValue خالی) fail شدند؛ بنابراین هیچ نتیجه‌ای برای LETTER پیش‌فرض یا PaperSize صریح نداریم.
+  - ماتریس قبلی تکرار شد: root attrs بدون CUSTOMSIZE، GDI را PASS می‌کنند؛ PaperSize سفارشی فعلی با آن attrs، GDI را FAIL می‌کند. GDI روی HOSACO XPSDrv هم error 6 دارد؛ WPF/XPS همچنان PASS و PDL معتبر ۷۶ بایتی تولید شد.
+  - Artifact: 15466617758 شامل queue-smoke-test.txt، GPD variants و PDL WPF است. تست‌های این CI فقط روی پورت NUL انجام شدند.
+- در commit c476879535f07e6503baf1d7d48bbcb4c6e4f884 خطای ساخت Variantها اصلاح شد. از تابعی استفاده می‌شود که Feature را با جست‌وجوی marker و عمق brace جایگزین می‌کند؛ دیگر به String.Replace با oldValue بلوک کامل متکی نیست.
+- Run #217: https://github.com/ehsanahangar/hosaco/actions/runs/46608553103، commit c476879535f07e6503baf1d7d48bbcb4c6e4f884. هنگام ثبت این چک‌پوینت in_progress است؛ نتیجهٔ ماتریس PAPERADD هنوز مشخص نیست.
 
-**اولین اقدام بعدی:** Run #216 را بررسی کن. نتیجهٔ مهم برای سه Variant جدید باید شامل دو ستون باشد: GDI با PaperSize پیش‌فرض LETTER، و GDI با PaperSize صریح 300×400 صدم اینچ. انتظار داریم `PAPERADD_EMPTY` و `PAPERADD_IN` از نظر کاغذ پیش‌فرض با baseline مقایسه شوند؛ تفاوت IN در انتخاب صریح CUSTOMSIZE و `CUSTOMONLY_IN` نیز نشان می‌دهد حذف کاغذهای استاندارد چه اثری دارد. WPF/XPS باید همچنان PDL ۷۶ بایتی معتبر تولید کند. تا PASS مسیر GDI و WPF و آزمون برنامه‌های خارجی، گام 1 کامل نیست.
+**اولین اقدام بعدی:** Run #217 را بررسی کن. ابتدا باید PAPERADD_EMPTY، PAPERADD_IN و CUSTOMONLY_IN واقعاً ساخته شوند؛ سپس وضعیت GDI پیش‌فرض LETTER و GDI با اندازهٔ صریح 300×400 صدم اینچ را جداگانه بخوان. اگر Variantها هنوز در مرحلهٔ Prepare شکست خوردند، گزارش debug استخراج PaperSize را بررسی کن؛ نتیجهٔ شکست GDI در PaperSize قبلی را با failure ساخت Variantها یکی نکن. WPF/XPS باید همچنان PDL ۷۶ بایتی معتبر تولید کند. تا PASS مسیر GDI و WPF و آزمون برنامه‌های خارجی، گام 1 کامل نیست.
 
 ### گام 2 — تثبیت مسیر V3/XPSDrv
 
@@ -351,6 +358,8 @@ Artifact آزمون و فایل `queue-smoke-test.txt` در صفحهٔ Run #202 
 | `142c38000438cbd8dde08549c603b6132818f369`، Run #213 | GDI control Generic/Text Only PASS؛ GDI control با GPD دارای HC-630 CUSTOMSIZE FAIL؛ XPSDrv GDI FAIL؛ WPF/XPS PASS. | `.github/workflows/build-windows.yml`؛ Artifact `15465402877`؛ https://github.com/ehsanahangar/hosaco/actions/runs/46604778649 |
 | `28be5a980ba1899014afb0c4d844cdea0e0e0394`، Run #214 | ابزار Smoke حالت `--gdi-control-only` را برای تست StartDoc روی GPD variantها اضافه کرد؛ اجرای واسط پیش از اضافه‌شدن ماتریس کامل. | `driver-core/tests/XpsPipelineSmoke/Program.cs`؛ https://github.com/ehsanahangar/hosaco/actions/runs/46605706650 |
 | `0b27430b27b170dbfbe0921371e338d06f40808b`، Run #215 | ماتریس GDI ثابت کرد inbox TTY و ترکیب root attrs بدون CUSTOMSIZE PASS هستند؛ PaperSize سفارشی به‌تنهایی و در تمام ریشه‌های آزموده‌شده GDI را FAIL می‌کند. | `.github/workflows/build-windows.yml`؛ Artifact `15466360901`؛ https://github.com/ehsanahangar/hosaco/actions/runs/46605849778 |
+| `82cc67953f9ec8a08b3e0469ae2cf192c1019359`، Run #216 | PaperSize سفارشی تنها GDI را FAIL کرد؛ سه Variant PAPERADD پیش از تست به دلیل خطای Replace در Workflow اجرا نشدند. Baseline GDI PASS، WPF/XPS PASS. | `.github/workflows/build-windows.yml`؛ Artifact `15466617758`؛ https://github.com/ehsanahangar/hosaco/actions/runs/46607532546 |
+| `c476879535f07e6503baf1d7d48bbcb4c6e4f884`، Run #217 | روش جایگزینی بلوک GPD به index/brace parser اصلاح شد؛ CI ماتریس PaperSize را دوباره اجرا می‌کند. | `.github/workflows/build-windows.yml`؛ https://github.com/ehsanahangar/hosaco/actions/runs/46608553103 |
 | `82cc67953f9ec8a08b3e0469ae2cf192c1019359`، Run #216 | Workflow تست PAPERADD_EMPTY، PAPERADD_IN، CUSTOMONLY_IN و GDI PaperSize صریح را اضافه کرد. CI در حال اجراست؛ نتیجه هنوز ثبت نشده. | `.github/workflows/build-windows.yml` و `driver-core/tests/XpsPipelineSmoke/Program.cs`؛ https://github.com/ehsanahangar/hosaco/actions/runs/46607532546 |
 
-**وضعیت تحویل در تاریخ این چک‌پوینت: درایور مستقل هنوز آمادهٔ تحویل نهایی نیست.** چهار اجرای واقعی CI با TTY (Runهای #204، #208، #211 و #215) مسیر WPF/XPS را به PDL معتبر رسانده‌اند، ولی GDI روی صف حاوی بلوک CUSTOMSIZE شکست خورده است. Run #215 ثابت کرد GPD مرجع TTY و root attrs بدون PaperSize سفارشی GDI را PASS می‌کنند؛ PaperSize سفارشی فعلی عامل مشترک FAIL است. اقدام جاری، بررسی ماتریس سه‌حالتهٔ CUSTOMSIZE و اندازهٔ صریح در Run #216 است.
+**وضعیت تحویل در تاریخ این چک‌پوینت: درایور مستقل هنوز آمادهٔ تحویل نهایی نیست.** چهار اجرای واقعی CI با TTY (Runهای #204، #208، #211 و #215) مسیر WPF/XPS را به PDL معتبر رسانده‌اند، ولی GDI روی صف حاوی بلوک CUSTOMSIZE شکست خورده است. Run #215 ثابت کرد GPD مرجع TTY و root attrs بدون PaperSize سفارشی GDI را PASS می‌کنند؛ PaperSize سفارشی فعلی عامل مشترک FAIL است. اقدام جاری، بررسی اجرای اصلاح‌شدهٔ PAPERADD در Run #217 است؛ خروجی Run #216 برای این سه Variant فقط یک failure ساخت اسکریپت بود، نه نتیجهٔ چاپ.
