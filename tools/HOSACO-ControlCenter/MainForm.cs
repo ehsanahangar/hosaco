@@ -236,6 +236,25 @@ internal sealed class MainForm : Form
                     return;
                 }
                 var port = ArgumentValue(args, "--port") ?? ports.SelectedItem?.ToString() ?? "";
+                if (!IsValidPort(port))
+                {
+                    MessageBox.Show(this,
+                        fa ? "پورت سخت‌افزاری معتبر نیست یا COM9 مسدود است."
+                           : "The hardware port is invalid or COM9 is blocked.",
+                        "HOSACO HC-630", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    Close();
+                    return;
+                }
+                if (MessageBox.Show(this,
+                    fa
+                        ? $"تأیید نهایی سخت‌افزار: نصب صف روی {port}: انجام می‌شود. هر چاپ ارسالی به این صف ممکن است پلاتر واقعی را حرکت دهد. فقط با قلم نصب‌شده، تیغه خارج‌شده و پس از بررسی دستگاه ادامه دهید. نصب و ادامه؟"
+                        : $"Final hardware confirmation: the queue will use {port}:. Any print sent to it may move the physical plotter. Continue only with a pen installed, blade removed and the machine checked. Install and continue?",
+                    "HOSACO HC-630 — Hardware warning",
+                    MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+                {
+                    Close();
+                    return;
+                }
                 await InstallPackage(port);
             }
             else if (args.Contains("--update-port", StringComparer.OrdinalIgnoreCase))
