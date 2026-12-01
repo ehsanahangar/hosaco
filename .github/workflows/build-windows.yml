@@ -290,6 +290,10 @@ jobs:
           PrinterDriverID={4B17E12A-C9A8-497F-AB08-C87DF5D5DE2A}
           DriverCategory=PrintFax.Printer
           '@ | Set-Content -LiteralPath (Join-Path $diagDir 'HOSACO-Minimal-manifest.ini') -Encoding ASCII
+          @'
+          <?xml version="1.0" encoding="utf-8"?>
+          <Filters />
+          '@ | Set-Content -LiteralPath (Join-Path $diagDir 'HOSACO-Minimal-pipelineconfig.xml') -Encoding ASCII
 
           @'
           [Version]
@@ -314,6 +318,7 @@ jobs:
 
           [HOSACO_MINIMAL_FILES]
           HOSACO-Minimal.gpd
+          HOSACO-Minimal-pipelineconfig.xml
           HOSACO-Minimal-manifest.ini
 
           [SourceDisksNames.amd64]
@@ -324,6 +329,7 @@ jobs:
 
           [SourceDisksFiles]
           HOSACO-Minimal.gpd=1
+          HOSACO-Minimal-pipelineconfig.xml=1
           HOSACO-Minimal-manifest.ini=1
 
           [Strings]
@@ -444,6 +450,10 @@ jobs:
           PrinterDriverID={D2A0BB9E-332B-4A0B-8E3C-E8A5A8DCC5F1}
           DriverCategory=PrintFax.Printer
           '@ | Set-Content -LiteralPath (Join-Path $diagDir 'HOSACO-Basic-manifest.ini') -Encoding ASCII
+          @'
+          <?xml version="1.0" encoding="utf-8"?>
+          <Filters />
+          '@ | Set-Content -LiteralPath (Join-Path $diagDir 'HOSACO-Basic-pipelineconfig.xml') -Encoding ASCII
 
           @'
           [Version]
@@ -468,6 +478,7 @@ jobs:
 
           [HOSACO_BASIC_FILES]
           HOSACO-Basic.gpd
+          HOSACO-Basic-pipelineconfig.xml
           HOSACO-Basic-manifest.ini
 
           [SourceDisksNames.amd64]
@@ -478,6 +489,7 @@ jobs:
 
           [SourceDisksFiles]
           HOSACO-Basic.gpd=1
+          HOSACO-Basic-pipelineconfig.xml=1
           HOSACO-Basic-manifest.ini=1
 
           [Strings]
