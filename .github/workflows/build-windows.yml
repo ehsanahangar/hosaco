@@ -1252,6 +1252,11 @@ jobs:
           $gdiControlCapturePortCreated = $false
           $gdiControlQueueCreated = $false
           $gdiControlStatus = 'NOT RUN'
+          $gdiCustomControlPrinterName = 'HOSACO-CI-V3-GDI-HC630-CONTROL'
+          $gdiCustomControlCaptureFile = Join-Path $env:RUNNER_TEMP 'HOSACO-GDI-HC630-Control.pdl'
+          $gdiCustomControlCapturePortCreated = $false
+          $gdiCustomControlQueueCreated = $false
+          $gdiCustomControlStatus = 'NOT RUN'
           $controlStatus = 'NOT RUN'
           $v3ControlStatus = 'SKIPPED: no inbox V3 driver was found.'
             $inboxUnidrvDriverName = 'Generic / Text Only'
@@ -2703,7 +2708,7 @@ jobs:
                 # Run a plain Win32 StartDoc control through the inbox Generic / Text Only
                 # V3 driver. Its own temporary File Port keeps this test independent of
                 # both the HOSACO XPSDrv queue and every physical printer port.
-                $gdiControlArgs = @()
+                $gdiControlArgs = @('-', '-')
                 if ($inboxUnidrvQueueStatus -like 'PASS:*') {
                   try {
                     if (Test-Path -LiteralPath $gdiControlCaptureFile) {
@@ -2721,7 +2726,7 @@ jobs:
                     }
                     $gdiControlQueueCreated = $true
                     $gdiControlStatus = 'QUEUE READY: inbox Generic / Text Only V3; WinPrint/RAW; isolated File Port.'
-                    $gdiControlArgs = @($gdiControlPrinterName)
+                    $gdiControlArgs[0] = $gdiControlPrinterName
                   } catch {
                     $gdiControlStatus = 'SETUP FAIL: ' + $_.Exception.ToString()
                     Write-Host $gdiControlStatus -ForegroundColor Yellow
@@ -2730,17 +2735,52 @@ jobs:
                   $gdiControlStatus = 'SKIPPED: inbox Generic / Text Only V3 control queue was not available.'
                 }
 
+                # Second control: the same inbox TTY GPD plus HC-630 CUSTOMSIZE PaperSize
+                # feature, registered as conventional V3 Unidrv rather than XPSDrv.
+                # This separates GPD/media-feature issues from XPSDrv-specific GDI routing.
+                if ($gpdCompareQueueStatus -like 'PASS:*') {
+                  try {
+                    if (Test-Path -LiteralPath $gdiCustomControlCaptureFile) {
+                      Remove-Item -LiteralPath $gdiCustomControlCaptureFile -Force
+                    }
+                    Add-PrinterPort -Name $gdiCustomControlCaptureFile -ErrorAction Stop
+                    $gdiCustomControlCapturePortCreated = $true
+                    Add-Printer -Name $gdiCustomControlPrinterName -DriverName $gpdCompareDriverName -PortName $gdiCustomControlCaptureFile -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop
+                    $gdiCustomControlQueue = Get-Printer -Name $gdiCustomControlPrinterName -ErrorAction Stop
+                    if ($gdiCustomControlQueue.DriverName -ne $gpdCompareDriverName -or $gdiCustomControlQueue.PortName -ne $gdiCustomControlCaptureFile) {
+                      throw "HC-630 GDI control queue verification mismatch: driver='$($gdiCustomControlQueue.DriverName)', port='$($gdiCustomControlQueue.PortName)'."
+                    }
+                    if ($gdiCustomControlQueue.PrintProcessor -ne 'WinPrint' -or $gdiCustomControlQueue.Datatype -ne 'RAW') {
+                      throw "HC-630 GDI control queue processor mismatch: processor='$($gdiCustomControlQueue.PrintProcessor)', datatype='$($gdiCustomControlQueue.Datatype)'."
+                    }
+                    $gdiCustomControlQueueCreated = $true
+                    $gdiCustomControlStatus = 'QUEUE READY: HC-630 CUSTOMSIZE PaperSize on inbox Unidrv; WinPrint/RAW; isolated File Port.'
+                    $gdiControlArgs[1] = $gdiCustomControlPrinterName
+                  } catch {
+                    $gdiCustomControlStatus = 'SETUP FAIL: ' + $_.Exception.ToString()
+                    Write-Host $gdiCustomControlStatus -ForegroundColor Yellow
+                  }
+                } else {
+                  $gdiCustomControlStatus = 'SKIPPED: HC-630 CUSTOMSIZE Unidrv comparison queue was not available.'
+                }
+
                 $v3ProbeOutput = @(& $v3XpsProbe $v3XpsCaptureQueueName $v3XpsCaptureFile @gdiControlArgs 2>&1)
                 $v3XpsProbeExit = $LASTEXITCODE
                 $v3ProbeOutput | ForEach-Object { Write-Host $_ }
                 $v3ProbeText = $v3ProbeOutput -join [Environment]::NewLine
-                $gdiControlResult = [regex]::Match($v3ProbeText, 'Win32 GDI control:\s*(PASS|FAIL)')
+                $gdiControlResult = [regex]::Match($v3ProbeText, 'Win32 GDI control \(Generic / Text Only\):\s*(PASS|FAIL)')
+                $gdiCustomControlResult = [regex]::Match($v3ProbeText, 'Win32 GDI control \(HC-630 CUSTOMSIZE / Unidrv\):\s*(PASS|FAIL)')
                 $gdiResult = [regex]::Match($v3ProbeText, 'Win32 GDI:\s*(PASS|FAIL)')
                 $wpfResult = [regex]::Match($v3ProbeText, 'WPF/XPS:\s*(PASS|FAIL)')
                 if ($gdiControlResult.Success) {
                   $gdiControlStatus = $gdiControlResult.Groups[1].Value.ToUpperInvariant()
                 } elseif ($gdiControlStatus -notlike 'SETUP FAIL:*' -and $gdiControlStatus -notlike 'SKIPPED:*') {
                   $gdiControlStatus = 'NOT REPORTED'
+                }
+                if ($gdiCustomControlResult.Success) {
+                  $gdiCustomControlStatus = $gdiCustomControlResult.Groups[1].Value.ToUpperInvariant()
+                } elseif ($gdiCustomControlStatus -notlike 'SETUP FAIL:*' -and $gdiCustomControlStatus -notlike 'SKIPPED:*') {
+                  $gdiCustomControlStatus = 'NOT REPORTED'
                 }
                 $v3GdiPipelineStatus = if ($gdiResult.Success) { $gdiResult.Groups[1].Value.ToUpperInvariant() } else { 'NOT REPORTED' }
                 $v3WpfPipelineStatus = if ($wpfResult.Success) { $wpfResult.Groups[1].Value.ToUpperInvariant() } else { 'NOT REPORTED' }
@@ -2780,6 +2820,13 @@ jobs:
                 if ($gdiControlQueueCreated) {
                   try { Remove-Printer -Name $gdiControlPrinterName -ErrorAction SilentlyContinue } catch {}
                 }
+                if ($gdiCustomControlQueueCreated) {
+                  try { Remove-Printer -Name $gdiCustomControlPrinterName -ErrorAction SilentlyContinue } catch {}
+                }
+                if ($gdiCustomControlCapturePortCreated) {
+                  try { Remove-PrinterPort -Name $gdiCustomControlCaptureFile -ErrorAction SilentlyContinue } catch {}
+                }
+                try { Remove-Item -LiteralPath $gdiCustomControlCaptureFile -Force -ErrorAction SilentlyContinue } catch {}
                 if ($gdiControlCapturePortCreated) {
                   try { Remove-PrinterPort -Name $gdiControlCaptureFile -ErrorAction SilentlyContinue } catch {}
                 }
@@ -2900,6 +2947,7 @@ jobs:
             'Normal WPF/XPS vector-to-HC630 PDL pipeline through V4 queue: ' + $xpsPipelineStatus
             'V3 XPSDrv GPD type: TTY (Run #204 known-good queue baseline)'
             'V3 XPSDrv GDI control (inbox Generic / Text Only): ' + $gdiControlStatus
+            'V3 XPSDrv GDI control (HC-630 CUSTOMSIZE / Unidrv): ' + $gdiCustomControlStatus
             'V3 XPSDrv Win32 GDI pipeline: ' + $v3GdiPipelineStatus
             'V3 XPSDrv WPF/XPS pipeline: ' + $v3WpfPipelineStatus
             'V3 XPSDrv combined WPF/XPS and GDI pipeline: ' + $v3XpsPipelineStatus
