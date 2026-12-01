@@ -916,6 +916,9 @@ jobs:
           if ($gpdText -match '(?im)^\s*\*ResourceDLL\s*:') {
             throw 'V4 GPD must not declare the V3-style ResourceDLL localization override.'
           }
+          if ($gpdText -match '(?im)^\s*\*PrinterType\s*:') {
+            throw 'This V4 XPS filter GPD intentionally omits the Unidrv PrinterType directive.'
+          }
           foreach ($displayName in @('*Name: "Orientation"','*Name: "Portrait"','*Name: "Landscape"','*Name: "Paper size"','*Name: "User-defined size"')) {
             if (-not $gpdText.Contains($displayName)) { throw "Required V4 GPD display name is missing: $displayName" }
           }

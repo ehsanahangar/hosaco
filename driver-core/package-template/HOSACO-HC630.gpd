@@ -6,7 +6,6 @@
 *Include: "MSxpsinc.gpd"
 *ModelName: "HOSACO HC-630 Plotter"
 *MasterUnits: PAIR(1200, 1200)
-*PrinterType: PAGE
 *MaxCopies: 1
 
 
