@@ -2734,7 +2734,7 @@ jobs:
                 $v3XpsProbeExit = $LASTEXITCODE
                 $v3ProbeOutput | ForEach-Object { Write-Host $_ }
                 $v3ProbeText = $v3ProbeOutput -join [Environment]::NewLine
-                $gdiControlResult = [regex]::Match($v3ProbeText, 'Win32 GDI control:\s*(PASS|FAIL|NOT RUN)')
+                $gdiControlResult = [regex]::Match($v3ProbeText, 'Win32 GDI control:\s*(PASS|FAIL)')
                 $gdiResult = [regex]::Match($v3ProbeText, 'Win32 GDI:\s*(PASS|FAIL)')
                 $wpfResult = [regex]::Match($v3ProbeText, 'WPF/XPS:\s*(PASS|FAIL)')
                 if ($gdiControlResult.Success) {
