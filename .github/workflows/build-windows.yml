@@ -1975,7 +1975,13 @@ jobs:
                         if (-not $variantGpd.Contains([string]$pair.Old)) { throw "Root matrix: ROOTCOMBO is missing $($pair.Old)." }
                         $variantGpd = $variantGpd.Replace([string]$pair.Old,[string]$pair.New)
                       }
-                    } elseif ($variantKey -ne 'PAPERSIZE') {
+                    } elseif ($variant.ContainsKey('Old') -and $variant.ContainsKey('New')) {
+                      # Only root-attribute variants define Old/New. PaperSize
+                      # composition variants already contain their complete GPD
+                      # template and must not enter this replacement branch.
+                      if ([string]::IsNullOrEmpty([string]$variant.Old) -or [string]::IsNullOrEmpty([string]$variant.New)) {
+                        throw "Root matrix: root-attribute variant $variantKey has an empty Old/New replacement."
+                      }
                       if (-not $variantGpd.Contains([string]$variant.Old)) {
                         throw "Root matrix: expected source attribute for $variantKey was not found."
                       }
