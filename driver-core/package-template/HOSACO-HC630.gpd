@@ -72,12 +72,8 @@
         *rcNameID: =USER_DEFINED_SIZE_DISPLAY
         *MinSize: PAIR(473, 473)
         *MaxSize: PAIR(28819, 235276)
+        *% Required by GPD; not used by the relative-to-largest-size method.
         *MaxPrintableWidth: 28819
-        *MinLeftMargin: 0
-        *TopMargin: 0
-        *BottomMargin: 0
-        *CenterPrintable?: FALSE
-        *CursorOrigin: PAIR(0, 0)
         *CustPrintableOriginX: %d{0}
         *CustPrintableOriginY: %d{0}
         *CustPrintableSizeX: %d{PhysPaperWidth}
