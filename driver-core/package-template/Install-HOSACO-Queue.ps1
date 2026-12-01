@@ -148,27 +148,123 @@ if (-not (Get-PrinterPort -Name $PortName -ErrorAction SilentlyContinue)) {
     Add-PrinterPort -Name $PortName -ErrorAction Stop
 }
 Write-Host 'Creating the Windows printer queue...' -ForegroundColor Cyan
+$queueCreationFailures = @()
 try {
     Add-Printer -Name $PrinterName -DriverName $DriverName -PortName $PortName -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop
 } catch {
-    $exception = $_.Exception
-    $errorData = ''
+    $queueCreationFailures += "Add-Printer: " + $_.Exception.ToString()
+}
+
+$createdQueue = Get-Printer -Name $PrinterName -ErrorAction SilentlyContinue
+if (-not $createdQueue) {
     try {
-        if ($exception.ErrorData) { $errorData = $exception.ErrorData | Format-List * -Force | Out-String }
-    } catch {}
-    $details = @(
-        "Message: $($exception.Message)"
-        ('HResult: 0x{0:X8}' -f ($exception.HResult -band 0xffffffffL))
-        "StatusCode: $($exception.StatusCode)"
-        "NativeErrorCode: $($exception.NativeErrorCode)"
-        "ErrorSource: $($exception.ErrorSource)"
-        "ErrorType: $($exception.ErrorType)"
-        "MessageId: $($exception.MessageId)"
-        "ErrorData: $errorData"
-        "ErrorRecord: $($_ | Format-List * -Force | Out-String)"
-    ) -join [Environment]::NewLine
+        # Some Windows builds reject direct creation of a queue for a newly
+        # registered V4 driver, even though the driver registration succeeded.
+        # Create the queue with the inbox V4 IPP driver, then switch that
+        # existing queue to HOSACO. This is the validated Windows fallback.
+        $fallbackQueueDriver = Get-PrinterDriver -Name 'Microsoft IPP Class Driver' -ErrorAction SilentlyContinue
+        if (-not $fallbackQueueDriver) {
+            throw 'Microsoft IPP Class Driver is unavailable; cannot use the Set-Printer fallback.'
+        }
+
+        $fallbackQueue = Get-Printer -Name $PrinterName -ErrorAction SilentlyContinue
+        if (-not $fallbackQueue) {
+            Add-Printer -Name $PrinterName -DriverName $fallbackQueueDriver.Name -PortName $PortName -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop
+        }
+
+        Set-Printer -Name $PrinterName -DriverName $DriverName -PortName $PortName -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop
+        $createdQueue = Get-Printer -Name $PrinterName -ErrorAction Stop
+        if ($createdQueue.DriverName -ne $DriverName -or $createdQueue.PortName -ne $PortName) {
+            throw "Set-Printer verification mismatch: driver='$($createdQueue.DriverName)', port='$($createdQueue.PortName)'."
+        }
+        Write-Host 'Queue created by switching an inbox V4 queue to HOSACO.' -ForegroundColor Green
+    } catch {
+        $queueCreationFailures += "Set-Printer fallback: " + $_.Exception.ToString()
+        $partialQueue = Get-Printer -Name $PrinterName -ErrorAction SilentlyContinue
+        if ($partialQueue -and $partialQueue.DriverName -eq $DriverName -and $partialQueue.PortName -eq $PortName) {
+            $createdQueue = $partialQueue
+        } elseif ($partialQueue) {
+            try { Remove-Printer -Name $PrinterName -ErrorAction Stop } catch {
+                $queueCreationFailures += "Temporary queue cleanup: " + $_.Exception.ToString()
+            }
+        }
+    }
+}
+
+if (-not $createdQueue) {
+    try {
+        # AddPrinterW requires pPrintProcessor. Keep pDatatype null so Windows
+        # selects the processor's supported default for ordinary XPS printing.
+        if (-not ('HOSACOInstallerNativePrinter' -as [type])) {
+            $nativeSource = @'
+using System;
+using System.Runtime.InteropServices;
+
+[StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+public struct HOSACOInstallerPrinterInfo2 {
+    [MarshalAs(UnmanagedType.LPWStr)] public string pServerName;
+    [MarshalAs(UnmanagedType.LPWStr)] public string pPrinterName;
+    [MarshalAs(UnmanagedType.LPWStr)] public string pShareName;
+    [MarshalAs(UnmanagedType.LPWStr)] public string pPortName;
+    [MarshalAs(UnmanagedType.LPWStr)] public string pDriverName;
+    [MarshalAs(UnmanagedType.LPWStr)] public string pComment;
+    [MarshalAs(UnmanagedType.LPWStr)] public string pLocation;
+    public IntPtr pDevMode;
+    [MarshalAs(UnmanagedType.LPWStr)] public string pSepFile;
+    [MarshalAs(UnmanagedType.LPWStr)] public string pPrintProcessor;
+    [MarshalAs(UnmanagedType.LPWStr)] public string pDatatype;
+    [MarshalAs(UnmanagedType.LPWStr)] public string pParameters;
+    public IntPtr pSecurityDescriptor;
+    public uint Attributes;
+    public uint Priority;
+    public uint DefaultPriority;
+    public uint StartTime;
+    public uint UntilTime;
+    public uint Status;
+    public uint cJobs;
+    public uint AveragePPM;
+}
+
+public static class HOSACOInstallerNativePrinter {
+    [DllImport("winspool.drv", EntryPoint = "AddPrinterW", CharSet = CharSet.Unicode, SetLastError = true)]
+    public static extern IntPtr AddPrinter(string serverName, uint level, ref HOSACOInstallerPrinterInfo2 info);
+
+    [DllImport("winspool.drv", EntryPoint = "ClosePrinter", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool ClosePrinter(IntPtr printer);
+}
+'@
+            Add-Type -TypeDefinition $nativeSource
+        }
+
+        $nativeInfo = New-Object HOSACOInstallerPrinterInfo2
+        $nativeInfo.pPrinterName = $PrinterName
+        $nativeInfo.pPortName = $PortName
+        $nativeInfo.pDriverName = $DriverName
+        $nativeInfo.pPrintProcessor = 'WinPrint'
+        $nativeInfo.Attributes = 0x40
+        $nativeHandle = [HOSACOInstallerNativePrinter]::AddPrinter($null, 2, [ref]$nativeInfo)
+        if ($nativeHandle -eq [IntPtr]::Zero) {
+            $nativeError = [Runtime.InteropServices.Marshal]::GetLastWin32Error()
+            $nativeMessage = (New-Object ComponentModel.Win32Exception($nativeError)).Message
+            throw "AddPrinterW failed: $nativeError ($nativeMessage)"
+        }
+
+        [HOSACOInstallerNativePrinter]::ClosePrinter($nativeHandle) | Out-Null
+        Start-Sleep -Milliseconds 500
+        $createdQueue = Get-Printer -Name $PrinterName -ErrorAction SilentlyContinue
+        if (-not $createdQueue) {
+            throw 'AddPrinterW returned a handle, but Windows did not expose the new queue.'
+        }
+        Write-Host 'Queue created through the Win32 AddPrinterW fallback.' -ForegroundColor Green
+    } catch {
+        $queueCreationFailures += "AddPrinterW fallback: " + $_.Exception.ToString()
+    }
+}
+
+if (-not $createdQueue) {
     Write-Host 'Printer queue creation failed. Error details:' -ForegroundColor Red
-    Write-Host $details
+    Write-Host ($queueCreationFailures -join [Environment]::NewLine)
     Write-Host 'Registered driver details:' -ForegroundColor Yellow
     Get-PrinterDriver -Name $DriverName | Format-List Name, PrinterEnvironment, MajorVersion, DriverPath, ConfigFile, DataFile, InfPath, IsPackageAware, DependentFiles
     foreach ($logName in @('Microsoft-Windows-PrintService/Admin','Microsoft-Windows-PrintService/Operational')) {
@@ -178,7 +274,7 @@ try {
                 Format-List | Out-String | Write-Host
         } catch {}
     }
-    throw
+    throw "Printer queue creation failed using Add-Printer and AddPrinterW. $($queueCreationFailures -join ' | ')"
 }
 
 $createdQueue = Get-Printer -Name $PrinterName -ErrorAction Stop
@@ -189,5 +285,6 @@ if ($createdQueue.DriverName -ne $DriverName -or $createdQueue.PortName -ne $Por
 Write-Host ''
 Write-Host "Printer queue created and verified: $PrinterName -> $PortName" -ForegroundColor Green
 Write-Host 'No movement command was sent to the plotter.'
-Write-Host 'Before the first print, configure the COM port for 9600 / 8 / None / 1 / XON-XOFF; keep DTR and RTS disabled.'
+Write-Host 'The COM port can be changed later in Printer Properties > Ports > Configure Port.'
+Write-Host 'Configure 9600 / 8 / None / 1 / XON-XOFF and keep DTR and RTS disabled.'
 Write-Host 'For the first hardware test, install a pen and remove the cutting blade.'
