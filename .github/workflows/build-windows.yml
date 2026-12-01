@@ -1818,6 +1818,8 @@ jobs:
                 $rootBaseGpd = Get-Content -LiteralPath $inboxMirrorSourceGpd -Raw
                 $rootBaseGpd = $rootBaseGpd.Replace('*GPDFileName: "tty.gpd"', '*GPDFileName: "HOSACO-TTY-ROOT-BASE.GPD"')
                 $rootBaseGpd = $rootBaseGpd.Replace('*ModelName: "Generic / Text Only"', '*ModelName: "HOSACO HC-630 Root Attribute Baseline"')
+                # Keep the original TTY PaperSize as an independent control.
+                $rootPlainGpd = $rootBaseGpd
                 $hosacoRootSource = Get-Content -LiteralPath (Join-Path $package 'HOSACO-HC630.gpd') -Raw
 
                 function Get-GpdFeatureBlockForRootTest {
@@ -1860,11 +1862,26 @@ jobs:
                 if ($rootBaseGpd.Contains($rootTtyPaper)) { throw 'Root matrix: the HC-630 PaperSize feature was not inserted.' }
 
                 $rootVariants = @(
-                  @{ Name='MASTERUNITS'; Description='MasterUnits only'; Old='*MasterUnits: PAIR(600, 600)'; New='*MasterUnits: PAIR(1200, 1200)' }
-                  @{ Name='RESOURCEDLL'; Description='ResourceDLL only'; Old='*ResourceDLL: "ttyres.dll"'; New='*ResourceDLL: "unires.dll"' }
-                  @{ Name='PRINTERTYPE'; Description='PrinterType only'; Old='*PrinterType: TTY'; New='*PrinterType: PAGE' }
-                  @{ Name='MAXCOPIES'; Description='MaxCopies only'; Old='*PrinterType: TTY'; New='*PrinterType: TTY' + [Environment]::NewLine + '*MaxCopies: 1' }
+                  @{ Name='PAPERSIZE'; Description='HC-630 PaperSize only'; Template='PAPER' }
+                  @{ Name='MASTERUNITS'; Description='MasterUnits only + HC-630 PaperSize'; Template='PAPER'; Old='*MasterUnits: PAIR(600, 600)'; New='*MasterUnits: PAIR(1200, 1200)' }
+                  @{ Name='RESOURCEDLL'; Description='ResourceDLL only + HC-630 PaperSize'; Template='PAPER'; Old='*ResourceDLL: "ttyres.dll"'; New='*ResourceDLL: "unires.dll"' }
+                  @{ Name='MAXCOPIES'; Description='MaxCopies only + HC-630 PaperSize'; Template='PAPER'; Old='*PrinterType: TTY'; New='*PrinterType: TTY' + [Environment]::NewLine + '*MaxCopies: 1' }
+                  @{ Name='ROOTCOMBO'; Description='MasterUnits + ResourceDLL + MaxCopies only'; Template='PLAIN' }
+                  @{ Name='PRINTERTYPE'; Description='PrinterType PAGE only + HC-630 PaperSize'; Template='PAPER'; Old='*PrinterType: TTY'; New='*PrinterType: PAGE' }
                 )
+                $rootGdiProbe = Join-Path $PWD 'artifacts\HOSACO-XpsPipelineSmoke\HOSACO-XpsPipelineSmoke.exe'
+                $rootBaselineGdiStatus = 'NOT RUN'
+                if ($inboxMirrorQueueStatus -like 'PASS:*' -and (Test-Path -LiteralPath $rootGdiProbe)) {
+                  $baselineGdiOutput = @(& $rootGdiProbe '--gdi-control-only' $inboxMirrorPrinterName 2>&1)
+                  $baselineGdiExit = $LASTEXITCODE
+                  $baselineGdiOutput | ForEach-Object { Write-Host $_ }
+                  $rootBaselineGdiStatus = if ($baselineGdiExit -eq 0 -and (($baselineGdiOutput -join [Environment]::NewLine) -match 'GDI control-only:\s*PASS')) { 'PASS' } else { 'FAIL' }
+                } elseif ($inboxMirrorQueueStatus -notlike 'PASS:*') {
+                  $rootBaselineGdiStatus = 'SKIPPED: inbox TTY mirror queue unavailable.'
+                } else {
+                  $rootBaselineGdiStatus = 'SKIPPED: GDI control probe unavailable.'
+                }
+                $rootVariantStatuses.Add("BASELINE (original inbox TTY GPD mirror): GDI StartDoc=$rootBaselineGdiStatus")
                 $rootVariantIndex = 0
                 foreach ($variant in $rootVariants) {
                   $rootVariantIndex++
@@ -1877,12 +1894,24 @@ jobs:
                   try {
                     New-Item -ItemType Directory -Force -Path $variantDir | Out-Null
                     $variantFileName = "HOSACO-TTY-ROOT-$variantKey.GPD"
-                    $variantGpd = $rootBaseGpd.Replace('HOSACO-TTY-ROOT-BASE.GPD',$variantFileName)
+                    $variantTemplate = if ($variant.Template -eq 'PLAIN') { $rootPlainGpd } else { $rootBaseGpd }
+                    $variantGpd = $variantTemplate.Replace('HOSACO-TTY-ROOT-BASE.GPD',$variantFileName)
                     $variantGpd = $variantGpd.Replace('HOSACO HC-630 Root Attribute Baseline',$variantDriverName)
-                    if (-not $variantGpd.Contains([string]$variant.Old)) {
-                      throw "Root matrix: expected source attribute for $variantKey was not found."
+                    if ($variantKey -eq 'ROOTCOMBO') {
+                      foreach ($pair in @(
+                        @{ Old='*MasterUnits: PAIR(600, 600)'; New='*MasterUnits: PAIR(1200, 1200)' }
+                        @{ Old='*ResourceDLL: "ttyres.dll"'; New='*ResourceDLL: "unires.dll"' }
+                        @{ Old='*PrinterType: TTY'; New='*PrinterType: TTY' + [Environment]::NewLine + '*MaxCopies: 1' }
+                      )) {
+                        if (-not $variantGpd.Contains([string]$pair.Old)) { throw "Root matrix: ROOTCOMBO is missing $($pair.Old)." }
+                        $variantGpd = $variantGpd.Replace([string]$pair.Old,[string]$pair.New)
+                      }
+                    } elseif ($variantKey -ne 'PAPERSIZE') {
+                      if (-not $variantGpd.Contains([string]$variant.Old)) {
+                        throw "Root matrix: expected source attribute for $variantKey was not found."
+                      }
+                      $variantGpd = $variantGpd.Replace([string]$variant.Old,[string]$variant.New)
                     }
-                    $variantGpd = $variantGpd.Replace([string]$variant.Old,[string]$variant.New)
                     [System.IO.File]::WriteAllText((Join-Path $variantDir $variantFileName),$variantGpd,[System.Text.Encoding]::ASCII)
 
                     $variantInfName = "HOSACO-TTY-ROOT-$variantKey.inf"
@@ -1928,7 +1957,14 @@ jobs:
                     if ($variantQueue.DriverName -ne $variantDriverName -or $variantQueue.PortName -ne $portName) {
                       throw "Root matrix queue verification mismatch for $variantKey."
                     }
-                    $rootVariantStatuses.Add("$variantKey ($($variant.Description)): PASS")
+                    $variantGdiStatus = 'SKIPPED'
+                    if (Test-Path -LiteralPath $rootGdiProbe) {
+                      $variantGdiOutput = @(& $rootGdiProbe '--gdi-control-only' $variantPrinterName 2>&1)
+                      $variantGdiExit = $LASTEXITCODE
+                      $variantGdiOutput | ForEach-Object { Write-Host $_ }
+                      $variantGdiStatus = if ($variantGdiExit -eq 0 -and (($variantGdiOutput -join [Environment]::NewLine) -match 'GDI control-only:\s*PASS')) { 'PASS' } else { 'FAIL' }
+                    }
+                    $rootVariantStatuses.Add("$variantKey ($($variant.Description)): QUEUE PASS; GDI StartDoc=$variantGdiStatus")
                   } catch {
                     $variantException = $_.Exception
                     $rootVariantStatuses.Add("$variantKey ($($variant.Description)): FAIL at $variantPhase; $($variantException.Message)")
