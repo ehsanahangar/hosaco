@@ -214,28 +214,6 @@ jobs:
         with:
           dotnet-version: '8.0.x'
 
-      - name: Build self-contained single-file HC-630 installer with signed driver package embedded
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $required = @(
-            '.\driver-core\package-template\HOSACO-HC630.inf',
-            '.\driver-core\package-template\HOSACO-HC630.cat',
-            '.\driver-core\package-template\HOSACO-HC630.gpd',
-            '.\driver-core\package-template\HOSACO-HC630-manifest.ini',
-            '.\driver-core\package-template\HOSACO-HC630-pipelineconfig.xml',
-            '.\driver-core\package-template\HOSACO-HC630-TestSigning.cer',
-            '.\driver-core\package-template\amd64\HOSACOFilter.dll'
-          )
-          foreach ($file in $required) {
-            if (-not (Test-Path -LiteralPath $file)) { throw "Installer input is missing: $file" }
-          }
-          dotnet publish .\tools\HOSACO-ControlCenter\HOSACO.ControlCenter.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:DebugSymbols=false -o .\artifacts\HOSACO-HC630-Standalone-Installer
-          if ($LASTEXITCODE -ne 0) { throw "Standalone installer publish failed: $LASTEXITCODE" }
-          $exe = '.\artifacts\HOSACO-HC630-Standalone-Installer\HOSACO-HC630-Setup.exe'
-          if (-not (Test-Path -LiteralPath $exe)) { throw "Standalone installer executable was not produced: $exe" }
-          Get-FileHash $exe -Algorithm SHA256 | Format-List | Out-String | Write-Host
-
       - name: Build WPF XPS pipeline smoke utility
         shell: pwsh
         run: |
@@ -515,7 +493,7 @@ jobs:
           Get-ChildItem -LiteralPath $diagDir -File | Get-FileHash -Algorithm SHA256 |
             Format-Table -AutoSize | Out-String | Write-Host
 
-      - name: Build V3 XPSDrv package for local serial queue compatibility
+      - name: Build production V3 XPSDrv package for the standalone serial queue
         shell: pwsh
         env:
           CERT_THUMBPRINT: ${{ steps.testcert.outputs.thumbprint }}
@@ -527,6 +505,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path $diagDir | Out-Null
 
           Copy-Item -LiteralPath (Join-Path $source 'HOSACO-HC630-pipelineconfig.xml') -Destination $diagDir -Force
+          Copy-Item -LiteralPath (Join-Path $source 'HOSACO-HC630-TestSigning.cer') -Destination $diagDir -Force
 
           # Build the V3 XPSDrv GPD from the real, inbox Generic / Text Only
           # TTY GPD. Only replace PaperSize with the HC-630 CUSTOMSIZE block.
@@ -553,7 +532,7 @@ jobs:
             throw "Inbox Unidrv GPD has no ModelName directive: $inboxGpdPath"
           }
           $v3Gpd = $v3Gpd -replace '(?im)^\s*\*GPDFileName\s*:[^\r\n]*', '*GPDFileName: "HOSACO-HC630-V3.gpd"'
-          $v3Gpd = $v3Gpd -replace '(?im)^\s*\*ModelName\s*:[^\r\n]*', '*ModelName: "HOSACO HC-630 XPSDrv V3 Diagnostic"'
+          $v3Gpd = $v3Gpd -replace '(?im)^\s*\*ModelName\s*:[^\r\n]*', '*ModelName: "HOSACO HC-630 XPSDrv V3"'
           if ($v3Gpd -notmatch '(?im)^\s*\*PrinterType\s*:\s*TTY\s*$') {
             throw 'The inbox GPD is not a TTY Unidrv model.'
           }
@@ -637,7 +616,7 @@ jobs:
             throw 'Failed to insert HC-630 CUSTOMSIZE while preserving standard TTY PaperSize options.'
           }
           if (-not $v3Gpd.Contains('*PrinterType: TTY') -or $v3Gpd.Contains('*PrinterType: PAGE')) {
-            throw 'The V3 XPSDrv diagnostic GPD must retain the known-good PrinterType TTY.'
+            throw 'The V3 XPSDrv GPD must retain the known-good PrinterType TTY.'
           }
 
           [System.IO.File]::WriteAllText(
@@ -646,7 +625,7 @@ jobs:
             [System.Text.Encoding]::ASCII
           )
           if (-not (Test-Path -LiteralPath $filter)) { throw "XPS filter DLL missing: $filter" }
-          if (-not $v3Gpd.Contains('*PrinterType: TTY')) { throw 'V3 diagnostic GPD must retain the TTY root.' }
+          if (-not $v3Gpd.Contains('*PrinterType: TTY')) { throw 'V3 GPD must retain the TTY root.' }
           $amd64Dir = Join-Path $diagDir 'amd64'
           New-Item -ItemType Directory -Force -Path $amd64Dir | Out-Null
           Copy-Item -LiteralPath $filter -Destination (Join-Path $amd64Dir 'HOSACOFilter.dll') -Force
@@ -658,14 +637,14 @@ jobs:
           Class=Printer
           ClassGUID={4D36E979-E325-11CE-BFC1-08002BE10318}
           CatalogFile=HOSACO-HC630-V3.cat
-          DriverVer=11/29/2026,0.4.2.0
+          DriverVer=12/01/2026,0.6.0.0
           PnpLockdown=1
 
           [Manufacturer]
           "Ashk Ghalam Company"=HOSACOV3,NTamd64.6.2
 
           [HOSACOV3.NTamd64.6.2]
-          "HOSACO HC-630 XPSDrv V3 Diagnostic"=HOSACO_V3_INSTALL,ROOT\HOSACO_HC630_V3_SERIAL
+          "HOSACO HC-630 XPSDrv V3"=HOSACO_V3_INSTALL,ROOT\HOSACO_HC630_V3_SERIAL
 
           [HOSACO_V3_INSTALL]
           CopyFiles=HOSACO_V3_FILES
@@ -697,7 +676,7 @@ jobs:
           CoreDriverDependencies={D20EA372-DD35-4950-9ED8-A6335AFE79F0}, {D20EA372-DD35-4950-9ED8-A6335AFE79F5}
 
           [Strings]
-          DiskName="HOSACO HC-630 V3 XPSDrv Diagnostic"
+          DiskName="HOSACO HC-630 V3 XPSDrv Package"
           '@ | Set-Content -LiteralPath (Join-Path $diagDir 'HOSACO-HC630-V3.inf') -Encoding ASCII
 
           $inf2cat = Get-ChildItem -LiteralPath '.\packages' -Filter 'Inf2Cat.exe' -File -Recurse |
@@ -710,11 +689,15 @@ jobs:
 
           & $inf2cat.FullName "/driver:$diagDir" '/os:10_25H2_X64'
           if ($LASTEXITCODE -ne 0) { throw "V3 XPSDrv Inf2Cat failed: $LASTEXITCODE" }
-          $v3Cat = Join-Path $diagDir 'HOSACO-HC630-V3.cat'
-          & $signtool.FullName sign /fd SHA256 /sha1 $env:CERT_THUMBPRINT $v3Cat
+          $v3Cat = Get-ChildItem -LiteralPath $diagDir -Filter '*.cat' -File | Select-Object -First 1
+          if (-not $v3Cat) { throw 'V3 XPSDrv catalog was not generated.' }
+          & $signtool.FullName sign /fd SHA256 /sha1 $env:CERT_THUMBPRINT $v3Cat.FullName
           if ($LASTEXITCODE -ne 0) { throw "V3 XPSDrv catalog signing failed: $LASTEXITCODE" }
+          if (-not (Test-Path -LiteralPath (Join-Path $diagDir 'HOSACO-HC630-TestSigning.cer'))) {
+            throw 'V3 XPSDrv package is missing its public test certificate.'
+          }
 
-          Get-ChildItem -LiteralPath $diagDir -File | Get-FileHash -Algorithm SHA256 |
+          Get-ChildItem -LiteralPath $diagDir -File -Recurse | Get-FileHash -Algorithm SHA256 |
             Format-Table -AutoSize | Out-String | Write-Host
 
       - name: Build plain V3 Unidrv baseline package for queue isolation
@@ -1204,6 +1187,31 @@ jobs:
             }
           }
 
+      - name: Build and verify standalone HOSACO HC-630 V3 installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $package = '.\artifacts\HOSACO-V3-XPSDrv-Serial'
+          $required = @(
+            (Join-Path $package 'HOSACO-HC630-V3.inf'),
+            (Join-Path $package 'HOSACO-HC630-V3.cat'),
+            (Join-Path $package 'HOSACO-HC630-V3.gpd'),
+            (Join-Path $package 'HOSACO-HC630-pipelineconfig.xml'),
+            (Join-Path $package 'HOSACO-HC630-TestSigning.cer'),
+            (Join-Path $package 'amd64\HOSACOFilter.dll')
+          )
+          foreach ($file in $required) {
+            if (-not (Test-Path -LiteralPath $file)) { throw "V3 installer input is missing: $file" }
+          }
+          dotnet publish .\tools\HOSACO-ControlCenter\HOSACO.ControlCenter.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:DebugSymbols=false -o .\artifacts\HOSACO-HC630-Standalone-Installer
+          if ($LASTEXITCODE -ne 0) { throw "V3 standalone installer publish failed: $LASTEXITCODE" }
+          $exe = '.\artifacts\HOSACO-HC630-Standalone-Installer\HOSACO-HC630-Setup.exe'
+          if (-not (Test-Path -LiteralPath $exe)) { throw "V3 standalone installer executable was not produced: $exe" }
+          Get-FileHash $exe -Algorithm SHA256 | Format-List | Out-String | Write-Host
+          & $exe --verify-package
+          if ($LASTEXITCODE -ne 0) { throw "V3 installer embedded-package verification failed: $LASTEXITCODE" }
+          Write-Host 'Standalone setup embeds and extracts the V3 INF, GPD, CAT, pipeline, certificate and filter DLL.' -ForegroundColor Green
+
       - name: Smoke-test native driver registration and queue creation
         id: queue-smoke
         continue-on-error: true
@@ -1216,7 +1224,7 @@ jobs:
           $inf = Join-Path $package 'HOSACO-HC630.inf'
           $cer = Join-Path $package 'HOSACO-HC630-TestSigning.cer'
           $driverName = 'HOSACO HC-630 Plotter'
-          $v3DriverName = 'HOSACO HC-630 XPSDrv V3 Diagnostic'
+          $v3DriverName = 'HOSACO HC-630 XPSDrv V3'
           $v3PrinterName = 'HOSACO-CI-V3-XPSDRV'
           $v3Inf = Join-Path (Join-Path $PWD 'artifacts\HOSACO-V3-XPSDrv-Serial') 'HOSACO-HC630-V3.inf'
           $v3PublishedInf = $null
@@ -3171,8 +3179,8 @@ jobs:
           "v3_wpf_pipeline_status=$v3WpfPipelineStatus" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           Get-Content -LiteralPath $report | Write-Host
 
-      - name: Upload standalone HOSACO HC-630 installer
-        if: steps.queue-smoke.outputs.passed == 'true'
+      - name: Upload standalone HOSACO HC-630 V3 installer
+        if: steps.queue-smoke.outputs.v3_xps_pipeline_passed == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: HOSACO-HC630-Setup-Windows-x64
@@ -3195,6 +3203,7 @@ jobs:
             artifacts\HOSACO-TTY-Root-Variants
             artifacts\HOSACO-TTY-HC630-PAPERSIZE
             artifacts\HOSACO-V3-Generic-Style-INF
+            artifacts\HOSACO-V3-XPSDrv-Serial
             artifacts\HOSACO-V3-XPSDrv-PDL-Capture
             artifacts\Inbox-Generic-Text-Only
           if-no-files-found: error
