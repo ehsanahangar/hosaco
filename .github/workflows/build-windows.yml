@@ -260,6 +260,29 @@ jobs:
             [PSCustomObject]@{ Path = $_.FullName.Substring($stage.Length + 1); SHA256 = $hash.Hash }
           } | Export-Csv '.\artifacts\driver-package-SHA256.txt' -NoTypeInformation -Encoding UTF8
 
+      - name: Validate in-place updater syntax and queue-preservation guards
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $scriptPath = '.\driver-core\package-template\Update-HOSACO-Driver.ps1'
+          if (-not (Test-Path -LiteralPath $scriptPath)) { throw 'In-place updater script is missing.' }
+          $tokens = $null
+          $parseErrors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $scriptPath).Path, [ref]$tokens, [ref]$parseErrors) | Out-Null
+          if ($parseErrors.Count -gt 0) {
+            $parseErrors | ForEach-Object { Write-Host $_.Message -ForegroundColor Red }
+            throw 'Update-HOSACO-Driver.ps1 failed PowerShell syntax validation.'
+          }
+          $updaterText = Get-Content -LiteralPath $scriptPath -Raw
+          if ($updaterText -notmatch 'InstallPrinterDriverFromPackageW') { throw 'The updater does not use the Windows printer-package upgrade API.' }
+          if ($updaterText -match '(?im)^\s*(Remove-Printer|Remove-PrinterDriver)\b') {
+            throw 'The in-place updater must never remove a queue or printer-driver registration.'
+          }
+          if ($updaterText -notmatch 'Get-PrintJob' -or $updaterText -notmatch 'queue-before-update\.json') {
+            throw 'The in-place updater is missing its pending-job guard or queue backup.'
+          }
+          Write-Host 'PASS: updater syntax and non-destructive queue-preservation guards.' -ForegroundColor Green
+
       - name: Build minimal V4 package for queue isolation
         shell: pwsh
         env:
