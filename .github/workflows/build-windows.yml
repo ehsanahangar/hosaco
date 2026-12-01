@@ -909,6 +909,16 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+          $gpdText = Get-Content -LiteralPath '.\\driver-core\\package-template\\HOSACO-HC630.gpd' -Raw
+          if ($gpdText -match '(?im)^\\s*\\*rcNameID\\s*:') {
+            throw 'V4 GPD localization must use *Name entries, not *rcNameID.'
+          }
+          if ($gpdText -match '(?im)^\\s*\\*ResourceDLL\\s*:') {
+            throw 'V4 GPD must not declare the V3-style ResourceDLL localization override.'
+          }
+          foreach ($displayName in @('*Name: "Orientation"','*Name: "Portrait"','*Name: "Landscape"','*Name: "Paper size"','*Name: "User-defined size"')) {
+            if (-not $gpdText.Contains($displayName)) { throw "Required V4 GPD display name is missing: $displayName" }
+          }
           $roots = @(
             (Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\tools'),
             (Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'),

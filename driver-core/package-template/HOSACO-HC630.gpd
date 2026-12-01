@@ -6,22 +6,21 @@
 *Include: "MSxpsinc.gpd"
 *ModelName: "HOSACO HC-630 Plotter"
 *MasterUnits: PAIR(1200, 1200)
-*ResourceDLL: "unires.dll"
 *PrinterType: PAGE
 *MaxCopies: 1
 
 
 *Feature: Orientation
 {
-    *rcNameID: =ORIENTATION_DISPLAY
+    *Name: "Orientation"
     *DefaultOption: PORTRAIT
     *Option: PORTRAIT
     {
-        *rcNameID: =PORTRAIT_DISPLAY
+        *Name: "Portrait"
     }
     *Option: LANDSCAPE_CC90
     {
-        *rcNameID: =LANDSCAPE_DISPLAY
+        *Name: "Landscape"
     }
 }
 
@@ -65,11 +64,11 @@
 
 *Feature: PaperSize
 {
-    *rcNameID: =PAPER_SIZE_DISPLAY
+    *Name: "Paper size"
     *DefaultOption: CUSTOMSIZE
     *Option: CUSTOMSIZE
     {
-        *rcNameID: =USER_DEFINED_SIZE_DISPLAY
+        *Name: "User-defined size"
         *MinSize: PAIR(473, 473)
         *MaxSize: PAIR(28819, 235276)
         *% Required by GPD; not used by the relative-to-largest-size method.
