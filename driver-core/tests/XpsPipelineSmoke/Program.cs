@@ -12,22 +12,22 @@ using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Xps;
 
-if (args.Length != 4)
+if (args.Length != 2)
 {
-    Console.Error.WriteLine("Usage: HOSACO-XpsPipelineSmoke.exe <wpf-queue> <gdi-queue> <wpf-capture-file> <gdi-capture-file>");
+    Console.Error.WriteLine("Usage: HOSACO-XpsPipelineSmoke.exe <hosaco-queue> <capture-file>");
     return 2;
 }
 
 try
 {
-    PrintWpfVector(args[0], args[2]);
-    VerifyPdl(args[2], "WPF/XPS");
-    PrintGdiVector(args[1]);
-    VerifyPdl(args[3], "Win32 GDI");
+    PrintWpfVector(args[0], args[1]);
+    VerifyPdl(args[1], "WPF/XPS");
+    PrepareCapturePath(args[1]);
+    PrintGdiVector(args[0]);
+    VerifyPdl(args[1], "Win32 GDI");
 
-    Console.WriteLine("PASS: WPF/XPS and Win32 GDI vector print jobs both passed through the HOSACO V4 render filter.");
-    Console.WriteLine("WPF/XPS queue: " + args[0]);
-    Console.WriteLine("GDI queue: " + args[1]);
+    Console.WriteLine("PASS: WPF/XPS and Win32 GDI vector print jobs both passed through the same HOSACO V4 print queue.");
+    Console.WriteLine("Queue: " + args[0]);
     Console.WriteLine("No COM port was opened and no plotter movement was sent.");
     return 0;
 }
