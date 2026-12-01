@@ -18,29 +18,51 @@ if (args.Length != 2)
     return 2;
 }
 
+var gdiPassed = false;
+var wpfPassed = false;
+
+try
+{
+    // Run Win32 GDI first so that a PrintTicket-provider failure in the
+    // separate WPF probe cannot hide the GDI compatibility result.
+    PrepareCapturePath(args[1]);
+    PrintGdiVector(args[0]);
+    VerifyPdl(args[1], "Win32 GDI");
+    gdiPassed = true;
+}
+catch (Exception ex)
+{
+    Console.Error.WriteLine("FAIL: Win32 GDI vector print pipeline.");
+    Console.Error.WriteLine(ex);
+}
+
 try
 {
     RunSta(() => PrintWpfVector(args[0], args[1]));
     VerifyPdl(args[1], "WPF/XPS");
-    PrepareCapturePath(args[1]);
-    PrintGdiVector(args[0]);
-    VerifyPdl(args[1], "Win32 GDI");
-
-    Console.WriteLine("PASS: WPF/XPS and Win32 GDI vector print jobs both passed through the same HOSACO V4 print queue.");
-    Console.WriteLine("Queue: " + args[0]);
-    Console.WriteLine("No COM port was opened and no plotter movement was sent.");
-    return 0;
+    wpfPassed = true;
 }
 catch (Exception ex)
 {
-    Console.Error.WriteLine("FAIL: normal Windows vector print pipeline smoke test.");
+    Console.Error.WriteLine("FAIL: WPF/XPS vector print pipeline.");
     Console.Error.WriteLine(ex);
-    return 1;
 }
+
+Console.WriteLine("Pipeline results:");
+Console.WriteLine("  Win32 GDI: " + (gdiPassed ? "PASS" : "FAIL"));
+Console.WriteLine("  WPF/XPS:   " + (wpfPassed ? "PASS" : "FAIL"));
+
+if (!gdiPassed || !wpfPassed)
+    return 1;
+
+Console.WriteLine("PASS: WPF/XPS and Win32 GDI vector print jobs both passed through the same HOSACO V4 print queue.");
+Console.WriteLine("Queue: " + args[0]);
+Console.WriteLine("No COM port was opened and no plotter movement was sent.");
+return 0;
 
 static void RunSta(Action action)
 {
-    Exception failure = null;
+    Exception? failure = null;
     var thread = new Thread(() =>
     {
         try
