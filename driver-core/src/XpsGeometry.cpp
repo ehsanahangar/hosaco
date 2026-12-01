@@ -12,6 +12,10 @@ namespace {
 constexpr double kPi = 3.14159265358979323846;
 constexpr double kEps = 1e-10;
 
+constexpr size_t kMaxTokensPerPath = 1000000;
+constexpr size_t kMaxFlattenedPointsPerPath = 250000;
+constexpr size_t kMaxFiguresPerPath = 100000;
+
 struct Token {
     bool command{};
     char cmd{};
@@ -25,6 +29,7 @@ std::vector<Token> tokenize(const std::string& s) {
         const unsigned char c = static_cast<unsigned char>(s[i]);
         if (std::isspace(c) || c == ',') { ++i; continue; }
         if (std::isalpha(c)) {
+            if (out.size() >= kMaxTokensPerPath) throw std::length_error("XPS path contains too many tokens");
             out.push_back(Token{true, static_cast<char>(c), 0.0});
             ++i;
             continue;
@@ -34,6 +39,7 @@ std::vector<Token> tokenize(const std::string& s) {
         if (end == s.c_str() + i || !std::isfinite(value))
             throw std::invalid_argument("Invalid XPS path token near: " + s.substr(i, 24));
         i = static_cast<size_t>(end - s.c_str());
+        if (out.size() >= kMaxTokensPerPath) throw std::length_error("XPS path contains too many tokens");
         out.push_back(Token{false, 0, value});
     }
     return out;
@@ -53,15 +59,20 @@ double pointLineDistance(Point p, Point a, Point b) {
     return std::abs(d.x * (a.y - p.y) - (a.x - p.x) * d.y) / len;
 }
 
-void appendUnique(std::vector<Point>& points, Point p) {
-    if (points.empty() || distance(points.back(), p) > 1e-7) points.push_back(p);
+void appendUnique(std::vector<Point>& points, Point p, size_t& pointBudget) {
+    if (points.empty() || distance(points.back(), p) > 1e-7) {
+        if (pointBudget >= kMaxFlattenedPointsPerPath)
+            throw std::length_error("XPS path exceeds the flattened point limit");
+        points.push_back(p);
+        ++pointBudget;
+    }
 }
 
 void flattenCubic(Point p0, Point p1, Point p2, Point p3,
-                  double tolerance, int depth, std::vector<Point>& out) {
+                  double tolerance, int depth, std::vector<Point>& out, size_t& pointBudget) {
     const double flatness = std::max(pointLineDistance(p1, p0, p3), pointLineDistance(p2, p0, p3));
     if (flatness <= tolerance || depth >= 18) {
-        appendUnique(out, p3);
+        appendUnique(out, p3, pointBudget);
         return;
     }
     const Point p01 = mul(add(p0, p1), 0.5);
@@ -70,21 +81,21 @@ void flattenCubic(Point p0, Point p1, Point p2, Point p3,
     const Point p012 = mul(add(p01, p12), 0.5);
     const Point p123 = mul(add(p12, p23), 0.5);
     const Point p0123 = mul(add(p012, p123), 0.5);
-    flattenCubic(p0, p01, p012, p0123, tolerance, depth + 1, out);
-    flattenCubic(p0123, p123, p23, p3, tolerance, depth + 1, out);
+    flattenCubic(p0, p01, p012, p0123, tolerance, depth + 1, out, pointBudget);
+    flattenCubic(p0123, p123, p23, p3, tolerance, depth + 1, out, pointBudget);
 }
 
 void flattenQuadratic(Point p0, Point p1, Point p2,
-                      double tolerance, int depth, std::vector<Point>& out) {
+                      double tolerance, int depth, std::vector<Point>& out, size_t& pointBudget) {
     if (pointLineDistance(p1, p0, p2) <= tolerance || depth >= 18) {
-        appendUnique(out, p2);
+        appendUnique(out, p2, pointBudget);
         return;
     }
     const Point p01 = mul(add(p0, p1), 0.5);
     const Point p12 = mul(add(p1, p2), 0.5);
     const Point p012 = mul(add(p01, p12), 0.5);
-    flattenQuadratic(p0, p01, p012, tolerance, depth + 1, out);
-    flattenQuadratic(p012, p12, p2, tolerance, depth + 1, out);
+    flattenQuadratic(p0, p01, p012, tolerance, depth + 1, out, pointBudget);
+    flattenQuadratic(p012, p12, p2, tolerance, depth + 1, out, pointBudget);
 }
 
 double vectorAngle(double ux, double uy, double vx, double vy) {
@@ -95,10 +106,10 @@ double vectorAngle(double ux, double uy, double vx, double vy) {
 
 void flattenArc(Point from, double rx, double ry, double rotationDeg,
                 bool largeArc, bool sweep, Point to,
-                double tolerance, std::vector<Point>& out) {
+                double tolerance, std::vector<Point>& out, size_t& pointBudget) {
     rx = std::abs(rx); ry = std::abs(ry);
     if (rx < kEps || ry < kEps || distance(from, to) < kEps) {
-        appendUnique(out, to);
+        appendUnique(out, to, pointBudget);
         return;
     }
     const double phi = rotationDeg * kPi / 180.0;
@@ -147,7 +158,7 @@ void flattenArc(Point from, double rx, double ry, double rotationDeg,
         const double theta = theta1 + delta * (static_cast<double>(i) / count);
         const double x = cx + cosPhi * rx * std::cos(theta) - sinPhi * ry * std::sin(theta);
         const double y = cy + sinPhi * rx * std::cos(theta) + cosPhi * ry * std::sin(theta);
-        appendUnique(out, i == count ? to : Point{x, y});
+        appendUnique(out, i == count ? to : Point{x, y}, pointBudget);
     }
 }
 
@@ -177,10 +188,12 @@ private:
         return relative ? add(current_, p) : p;
     }
     void ensureFigure() {
-        if (!active_) { currentFigure_.points.push_back(current_); active_ = true; }
+        if (!active_) { appendUnique(currentFigure_.points, current_, pointBudget_); active_ = true; }
     }
     void finishFigure(bool closed) {
         if (active_ && currentFigure_.points.size() > 1) {
+            if (figures_.size() >= kMaxFiguresPerPath)
+                throw std::length_error("XPS path contains too many figures");
             currentFigure_.closed = closed;
             figures_.push_back(std::move(currentFigure_));
         }
@@ -188,7 +201,7 @@ private:
         active_ = false;
     }
     void lineTo(Point p) {
-        ensureFigure(); appendUnique(currentFigure_.points, p); current_ = p;
+        ensureFigure(); appendUnique(currentFigure_.points, p, pointBudget_); current_ = p;
         lastCubicControlValid_ = false; lastQuadraticControlValid_ = false;
     }
     void parseOne() {
@@ -203,7 +216,7 @@ private:
             if (!hasNumber()) throw std::invalid_argument("Move command without coordinates");
             finishFigure(false);
             current_ = point(rel);
-            currentFigure_.points.push_back(current_); active_ = true;
+            appendUnique(currentFigure_.points, current_, pointBudget_); active_ = true;
             command_ = rel ? 'l' : 'L';
             lastCubicControlValid_ = lastQuadraticControlValid_ = false;
             break;
@@ -223,7 +236,7 @@ private:
         case 'C': case 'B': {
             ensureFigure();
             Point p1 = point(rel), p2 = point(rel), p3 = point(rel);
-            flattenCubic(current_, p1, p2, p3, tolerance_, 0, currentFigure_.points);
+            flattenCubic(current_, p1, p2, p3, tolerance_, 0, currentFigure_.points, pointBudget_);
             current_ = p3; lastCubicControl_ = p2; lastCubicControlValid_ = true;
             lastQuadraticControlValid_ = false; break;
         }
@@ -238,7 +251,7 @@ private:
         case 'Q': {
             ensureFigure();
             Point p1 = point(rel), p2 = point(rel);
-            flattenQuadratic(current_, p1, p2, tolerance_, 0, currentFigure_.points);
+            flattenQuadratic(current_, p1, p2, tolerance_, 0, currentFigure_.points, pointBudget_);
             current_ = p2; lastQuadraticControl_ = p1; lastQuadraticControlValid_ = true;
             lastCubicControlValid_ = false; break;
         }
@@ -256,14 +269,14 @@ private:
             const bool largeArc = number() != 0.0;
             const bool sweep = number() != 0.0;
             Point p = point(rel);
-            flattenArc(current_, rx, ry, rotation, largeArc, sweep, p, tolerance_, currentFigure_.points);
+            flattenArc(current_, rx, ry, rotation, largeArc, sweep, p, tolerance_, currentFigure_.points, pointBudget_);
             current_ = p; lastCubicControlValid_ = lastQuadraticControlValid_ = false;
             break;
         }
         case 'Z':
             if (active_ && currentFigure_.points.size() > 1) {
                 const Point first = currentFigure_.points.front();
-                appendUnique(currentFigure_.points, first);
+                appendUnique(currentFigure_.points, first, pointBudget_);
                 current_ = first;
                 finishFigure(true);
             }
@@ -282,6 +295,7 @@ private:
     size_t pos_{0};
     char command_{0};
     double tolerance_;
+    size_t pointBudget_{0};
     Point current_{};
     Point lastCubicControl_{};
     Point lastQuadraticControl_{};
