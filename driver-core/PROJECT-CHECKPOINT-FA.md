@@ -39,7 +39,7 @@
 - آخرین تغییر کد/Workflow در CI: `f08d8b97714725dbedefd01cc5cb75b28362ab6c` — شرط جایگزینی ویژگی‌های ریشه فقط برای Variantهای دارای هر دو کلید `Old` و `New` اعمال می‌شود.
 - پیام کامیت: `fix: skip root attribute replacement for paper variants`
 - کامیت: https://github.com/ehsanahangar/hosaco/commit/f08d8b97714725dbedefd01cc5cb75b28362ab6c
-- کامیت مستندات پیش از آخرین همگام‌سازی خلاصهٔ وضعیت: `92c779ad7bb1c7aa22b19ffc1ab30b4d97e221c7`؛ پیام: `docs: record exact Old New variant bug and CI run 218`. آخرین همگام‌سازی مستندات در کامیت `3044c642c1a0ade57b34301b734f3f8ff61b7076` ثبت شده است.
+- کامیت‌های مستندات جاری: `3044c642c1a0ade57b34301b734f3f8ff61b7076` (همگام‌سازی وضعیت Run #218) و `a93e1dd62b4485332b5124d8ebb59ff9128f4ba6` (ثبت عبور Build و رسیدن Run #218 به Smoke). HEAD شاخه پس از این دو کامیت مستنداتی باید از GitHub دوباره بررسی شود.
 - Run #218 روی SHA کد/Workflow بالا فعال است؛ کامیت HEAD مستندات پس از شروع Run ثبت شده و Workflow جدیدی اجرا نکرده است.
 - وضعیت HEAD نهایی شاخه و کامیت‌های بعدی مستندات را در شروع هر چت جدید مستقیماً از GitHub بررسی کن.
 - فایل مرجع همین سند: `driver-core/PROJECT-CHECKPOINT-FA.md`
@@ -82,7 +82,7 @@
 - `XpsJobConverter.cpp` واحد DIP را با ضریب 25.4/96 به میلی‌متر تبدیل می‌کند و مقیاس دستگاه را از `PageOptions.unitsPerMm` می‌گیرد؛ مقدار سخت‌افزاری ثبت‌شده 40 واحد بر میلی‌متر است.
 - فیلتر XPS بومی ساخته می‌شود.
 - بستهٔ x64 در CI ساخته و امضا می‌شود؛ امضای CI با گواهی موقت Self-Signed است و به معنی گواهی تجاری/WHQL یا اعتماد پیش‌فرض Windows کاربر نیست.
-- ابزار نصب مستقل در CI ساخته می‌شود؛ در Run #216 و Run #217 ساخت فایل Setup موفق بود، اما انتشار Artifact نصب‌کننده به‌علت شکست دروازهٔ آزمون چاپ **SKIPPED** شد. در Run #218 مرحلهٔ build ابزار نصب هنوز به اجرا نرسیده است. Artifact بستهٔ تشخیصی/درایور امضاشده در Runهای قبلی منتشر شد، ولی این به معنی تأیید نصب‌کننده یا آماده‌بودن برای نصب روی رایانهٔ کاربر نیست.
+- ابزار نصب مستقل در CI ساخته می‌شود؛ در Run #216 و Run #217 ساخت فایل Setup موفق بود، اما انتشار Artifact نصب‌کننده به‌علت شکست دروازهٔ آزمون چاپ **SKIPPED** شد. در Run #218 ساخت self-contained installer با بستهٔ امضاشدهٔ درایور **PASS** شده است، اما مرحلهٔ انتشار Artifact نصب‌کننده هنوز **PENDING** است و فقط پس از موفقیت دروازهٔ چاپ اجرا می‌شود. هیچ‌یک از این موارد به معنی تأیید نصب روی رایانهٔ کاربر نیست.
 - ساخت DLL، ساخت CAT، امضای تستی، GPDCheck و Publish ابزار نصب به‌تنهایی معیار تحویل نیستند.
 
 ## 6) آخرین وضعیت CI و نتایج قطعی
@@ -91,7 +91,7 @@
 
 - Run: **#218**؛ شناسه `46609468353`؛ [جزئیات اجرا](https://github.com/ehsanahangar/hosaco/actions/runs/46609468353).
 - SHA کد/Workflow: `f08d8b97714725dbedefd01cc5cb75b28362ab6c`؛ HEAD فعلی مستندات شاخه: `92c779ad7bb1c7aa22b19ffc1ab30b4d97e221c7`.
-- وضعیت کلی: `in_progress`. Job هسته و تست‌های Windows x64: **PASS**. Job درایور از Restore بسته‌های WDK/Windows SDK و Locate Visual Studio عبور کرده و اکنون در مرحلهٔ `Build XPS filter, create CAT and sign package` است؛ مرحلهٔ ساخت/امضای نهایی هنوز در حال اجرا و ساخت Variantها، صف و چاپ هنوز **NOT RUN** هستند.
+- وضعیت کلی: `in_progress`. Job هسته و تست‌های Windows x64: **PASS**. Job درایور: Restore WDK/Windows SDK، Locate Visual Studio، ساخت فیلتر XPS و CAT و امضای بسته، تنظیم .NET 8، ساخت Installer مستقل، ساخت Smoke utility، ساخت بسته‌های تشخیصی و GPDCheck همگی **PASS** شده‌اند. مرحلهٔ `Smoke-test native driver registration and queue creation` اکنون **IN_PROGRESS** است؛ نتایج Variantها، ساخت صف و آزمون چاپ هنوز نهایی نیستند. Upload Installer و درایور و دروازهٔ نهایی چاپ **PENDING** هستند.
 - تغییر کد این اجرا در `.github/workflows/build-windows.yml`: شاخهٔ `Old/New` فقط برای Variantهایی اجرا می‌شود که هر دو کلید را دارند؛ Variantهای PaperSize بدون این فیلدها از آن عبور می‌کنند.
 - پس از اجرای Smoke، نتیجهٔ PAPERADD_EMPTY، PAPERADD_IN و CUSTOMONLY_IN را در سه سطح ساخت GPD، ساخت صف و GDI (پیش‌فرض LETTER و اندازهٔ صریح 300×400 صدم اینچ) جداگانه ثبت کن. WPF/XPS نیز باید PDL ۷۶ بایتی معتبر تولید کند. تا پایان اجرا هیچ نتیجه‌ای را PASS فرض نکن.
 
@@ -381,5 +381,6 @@ Artifact آزمون و فایل `queue-smoke-test.txt` در صفحهٔ Run #202 
 | `c476879535f07e6503baf1d7d48bbcb4c6e4f884`، Run #217 | brace-offset جایگزینی Feature اضافه شد؛ اما PAPERADD/CUSTOMONLY به‌اشتباه وارد شاخهٔ `Old/New` شدند و پیش از تست GDI با oldValue خالی شکست خوردند. | `.github/workflows/build-windows.yml`؛ https://github.com/ehsanahangar/hosaco/actions/runs/46608553103 |
 | `f08d8b97714725dbedefd01cc5cb75b28362ab6c`، Run #218 | شرط حلقه اصلاح شد تا جایگزینی ریشه فقط برای Variantهای دارای هر دو Old/New اجرا شود؛ CI ماتریس PAPERADD را دوباره اجرا می‌کند. | `.github/workflows/build-windows.yml`؛ https://github.com/ehsanahangar/hosaco/actions/runs/46609468353 |
 | `3044c642c1a0ade57b34301b734f3f8ff61b7076` | چک‌پوینت با HEAD جاری، وضعیت Run #218 و سابقهٔ شکست Run #217 همگام شد؛ در این کامیت فقط فایل مستندات تغییر کرد. | `driver-core/PROJECT-CHECKPOINT-FA.md` |
+| `a93e1dd62b4485332b5124d8ebb59ff9128f4ba6` | چک‌پوینت با عبور Run #218 از Build/Sign/GPDCheck/Installer و رسیدن Smoke صف به حالت IN_PROGRESS هماهنگ شد. | `driver-core/PROJECT-CHECKPOINT-FA.md`؛ Run #218: https://github.com/ehsanahangar/hosaco/actions/runs/46609468353 |
 
-**وضعیت تحویل در تاریخ این چک‌پوینت: درایور مستقل هنوز آمادهٔ تحویل نهایی نیست.** مسیر V3/XPSDrv در Runهای #204، #208، #211، #215، #216 و #217 از WPF/XPS، PDL معتبر ۷۶ بایتی تولید کرده است؛ اما GDI روی PaperSize سفارشی HC-630 شکست می‌خورد. Run #217 نشان داد خطای parser قبلی رفع نشده بود چون guard جداگانهٔ Old/New هم لازم داشت؛ این اصلاح در commit `f08d8b9` اعمال شده و Run #218 آن را در حال اعتبارسنجی است. تا پایان Run جدید، PAPERADD و CUSTOMONLY نتیجهٔ GDI ندارند و درایور آمادهٔ تحویل نیست.
+**وضعیت تحویل در تاریخ این چک‌پوینت: درایور مستقل هنوز آمادهٔ تحویل نهایی نیست.** مسیر V3/XPSDrv در Runهای #204، #208، #211، #215، #216 و #217 از WPF/XPS، PDL معتبر ۷۶ بایتی تولید کرده است؛ اما GDI روی PaperSize سفارشی HC-630 شکست می‌خورد. اصلاح guard مربوط به `Old/New` در commit `f08d8b9` ثبت شده و Run #218 اکنون Smoke صف و درایور را اجرا می‌کند. Build، امضا، GPDCheck و ساخت Installer موفق شده‌اند، اما تا مشاهدهٔ نتیجهٔ ماتریس GDI/WPF و عبور دروازهٔ چاپ، درایور آمادهٔ تحویل نیست.
