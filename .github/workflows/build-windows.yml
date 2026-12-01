@@ -1088,12 +1088,9 @@ jobs:
           $createdPort = $false
           $passed = $false
           $xpsPipelineStatus = 'NOT RUN'
-          $xpsCaptureQueueName = 'HOSACO-CI-XPS-CAPTURE'
-          $gdiCaptureQueueName = 'HOSACO-CI-GDI-CAPTURE'
-          $xpsCaptureFile = Join-Path $env:RUNNER_TEMP 'HOSACO-XPS-PDL-Capture.pdl'
-          $gdiCaptureFile = Join-Path $env:RUNNER_TEMP 'HOSACO-GDI-PDL-Capture.pdl'
+          $xpsCaptureQueueName = 'HOSACO-CI-PRINT-CAPTURE'
+          $xpsCaptureFile = Join-Path $env:RUNNER_TEMP 'HOSACO-PDL-Capture.pdl'
           $xpsCapturePortCreated = $false
-          $gdiCapturePortCreated = $false
           $controlStatus = 'NOT RUN'
           $v3ControlStatus = 'SKIPPED: no inbox V3 driver was found.'
             $inboxUnidrvDriverName = 'Generic / Text Only'
@@ -1954,37 +1951,33 @@ jobs:
               }
             }
 
-            # Verify both ordinary Windows vector print paths: WPF/XPS and Win32 GDI.
-            # Separate Local Port captures are used; neither queue is connected to HC-630 COM.
+            # Verify both ordinary Windows vector print paths through one HOSACO queue.
+            # A Local Port capture is used, never the HC-630 COM port.
             if ($passed) {
               try {
                 $xpsProbe = Join-Path $PWD 'artifacts\HOSACO-XpsPipelineSmoke\HOSACO-XpsPipelineSmoke.exe'
                 if (-not (Test-Path -LiteralPath $xpsProbe)) { throw "Print pipeline smoke utility missing: $xpsProbe" }
-                foreach ($captureFile in @($xpsCaptureFile,$gdiCaptureFile)) {
-                  if (Test-Path -LiteralPath $captureFile) { Remove-Item -LiteralPath $captureFile -Force }
-                }
+                if (Test-Path -LiteralPath $xpsCaptureFile) { Remove-Item -LiteralPath $xpsCaptureFile -Force }
 
                 Add-PrinterPort -Name $xpsCaptureFile -ErrorAction Stop
                 $xpsCapturePortCreated = $true
-                Add-PrinterPort -Name $gdiCaptureFile -ErrorAction Stop
-                $gdiCapturePortCreated = $true
 
-                Add-Printer -Name $xpsCaptureQueueName -DriverName $driverName -PortName $xpsCaptureFile -ErrorAction Stop
-                Add-Printer -Name $gdiCaptureQueueName -DriverName $driverName -PortName $gdiCaptureFile -ErrorAction Stop
+                # Use the same queue creation route that succeeded for the
+                # main HOSACO V4 queue: create an inbox V4 queue, then switch
+                # that queue to the HOSACO V4 driver with Set-Printer.
+                $captureBaseDriver = Get-PrinterDriver -Name 'Microsoft IPP Class Driver' -ErrorAction Stop
+                Add-Printer -Name $xpsCaptureQueueName -DriverName $captureBaseDriver.Name -PortName $xpsCaptureFile -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop
+                Set-Printer -Name $xpsCaptureQueueName -DriverName $driverName -PortName $xpsCaptureFile -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop
 
-                $wpfQueue = Get-Printer -Name $xpsCaptureQueueName -ErrorAction Stop
-                $gdiQueue = Get-Printer -Name $gdiCaptureQueueName -ErrorAction Stop
-                if ($wpfQueue.DriverName -ne $driverName -or $wpfQueue.PortName -ne $xpsCaptureFile) {
-                  throw 'WPF/XPS capture queue driver/port verification failed.'
-                }
-                if ($gdiQueue.DriverName -ne $driverName -or $gdiQueue.PortName -ne $gdiCaptureFile) {
-                  throw 'Win32 GDI capture queue driver/port verification failed.'
+                $captureQueue = Get-Printer -Name $xpsCaptureQueueName -ErrorAction Stop
+                if ($captureQueue.DriverName -ne $driverName -or $captureQueue.PortName -ne $xpsCaptureFile) {
+                  throw 'Local capture queue driver/port verification failed.'
                 }
 
-                & $xpsProbe $xpsCaptureQueueName $gdiCaptureQueueName $xpsCaptureFile $gdiCaptureFile
+                & $xpsProbe $xpsCaptureQueueName $xpsCaptureFile
                 $xpsProbeExit = $LASTEXITCODE
                 if ($xpsProbeExit -ne 0) { throw "WPF/XPS or Win32 GDI print pipeline probe failed: $xpsProbeExit" }
-                $xpsPipelineStatus = 'PASS: WPF/XPS and Win32 GDI vector jobs both rendered to HC-630 PDL through the V4 filter; captured on local file ports; no COM opened and no plotter motion.'
+                $xpsPipelineStatus = 'PASS: WPF/XPS and Win32 GDI vector jobs both rendered to HC-630 PDL through the V4 filter; one local file port used; no COM opened and no plotter motion.'
                 Write-Host $xpsPipelineStatus -ForegroundColor Green
               } catch {
                 $xpsPipelineStatus = 'FAIL: ' + $_.Exception.ToString()
@@ -1993,15 +1986,10 @@ jobs:
                 Write-Host $xpsPipelineStatus -ForegroundColor Red
               } finally {
                 try { Remove-Printer -Name $xpsCaptureQueueName -ErrorAction SilentlyContinue } catch {}
-                try { Remove-Printer -Name $gdiCaptureQueueName -ErrorAction SilentlyContinue } catch {}
                 if ($xpsCapturePortCreated) {
                   try { Remove-PrinterPort -Name $xpsCaptureFile -ErrorAction SilentlyContinue } catch {}
                 }
-                if ($gdiCapturePortCreated) {
-                  try { Remove-PrinterPort -Name $gdiCaptureFile -ErrorAction SilentlyContinue } catch {}
-                }
                 try { Remove-Item -LiteralPath $xpsCaptureFile -Force -ErrorAction SilentlyContinue } catch {}
-                try { Remove-Item -LiteralPath $gdiCaptureFile -Force -ErrorAction SilentlyContinue } catch {}
               }
             } else {
               $xpsPipelineStatus = 'SKIPPED: native HOSACO queue registration did not pass.'
