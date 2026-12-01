@@ -35,6 +35,8 @@ namespace {
 std::atomic<long> g_objects{0};
 std::atomic<long> g_locks{0};
 constexpr size_t kMaxPageMarkup = 32u * 1024u * 1024u;
+constexpr size_t kMaxPageFigures = 100000u;
+constexpr size_t kMaxPagePoints = 500000u;
 constexpr size_t kMaxJobBytes = 128u * 1024u * 1024u;
 
 void Trace(const char* message) noexcept { OutputDebugStringA("HOSACO HC-630 filter: "); OutputDebugStringA(message); OutputDebugStringA("\n"); }
@@ -166,6 +168,7 @@ HRESULT RenderFixedPage(const std::string& markup, std::string& pdl) {
     double pageWidthDip = 0.0, pageHeightDip = 0.0;
     std::vector<hosaco::xps::Matrix> canvasStack(1);
     std::vector<hosaco::xps::Figure> allFigures;
+    size_t pagePointCount = 0;
     XmlNodeType nodeType{};
 
     try {
@@ -218,6 +221,17 @@ HRESULT RenderFixedPage(const std::string& markup, std::string& pdl) {
                     if (GetAttribute(reader.Get(), L"RenderTransform", transform))
                         matrix = Multiply(matrix, hosaco::xps::Matrix::parse(Narrow(transform.c_str())));
                     auto figures = hosaco::xps::parsePathData(Narrow(data.c_str()), 0.25);
+                    if (figures.size() > kMaxPageFigures - allFigures.size()) {
+                        Trace("XPS FixedPage exceeds the supported vector-figure limit.");
+                        return HRESULT_FROM_WIN32(ERROR_FILE_TOO_LARGE);
+                    }
+                    for (const auto& figure : figures) {
+                        if (figure.points.size() > kMaxPagePoints - pagePointCount) {
+                            Trace("XPS FixedPage exceeds the supported vector-point limit.");
+                            return HRESULT_FROM_WIN32(ERROR_FILE_TOO_LARGE);
+                        }
+                        pagePointCount += figure.points.size();
+                    }
                     figures = hosaco::xps::applyTransform(figures, matrix);
                     allFigures.insert(allFigures.end(), figures.begin(), figures.end());
                 }
@@ -231,6 +245,9 @@ HRESULT RenderFixedPage(const std::string& markup, std::string& pdl) {
             }
         }
         if (hr != S_FALSE) return FAILED(hr) ? hr : E_FAIL;
+    } catch (const std::length_error& e) {
+        Trace(e.what());
+        return HRESULT_FROM_WIN32(ERROR_FILE_TOO_LARGE);
     } catch (const std::exception& e) {
         Trace(e.what());
         return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
