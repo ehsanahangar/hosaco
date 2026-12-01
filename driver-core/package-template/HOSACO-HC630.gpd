@@ -7,7 +7,7 @@
 *ModelName: "HOSACO HC-630 Plotter"
 *MasterUnits: PAIR(1200, 1200)
 *ResourceDLL: "unires.dll"
-*PrinterType: PAGE
+*PrinterType: TTY
 *MaxCopies: 1
 
 *% Required data-block command for the Unidrv GPD model.
@@ -18,24 +18,22 @@
 
 *Feature: Orientation
 {
-    *Name: "Orientation"
-    *PrintSchemaKeywordMap: "PageOrientation"
+    *rcNameID: =ORIENTATION_DISPLAY
     *DefaultOption: PORTRAIT
     *Option: PORTRAIT
     {
-        *Name: "Portrait"
+        *rcNameID: =PORTRAIT_DISPLAY
     }
     *Option: LANDSCAPE_CC90
     {
-        *Name: "Landscape"
+        *rcNameID: =LANDSCAPE_DISPLAY
     }
 }
 
-*% HC-630 is a roll-fed device. The media source is fixed to roll.
+*% Required media-source feature for the HC-630 roll-feed plotter.
 *Feature: InputBin
 {
     *Name: "Media source"
-    *PrintSchemaKeywordMap: "JobInputBin"
     *DefaultOption: ROLL
     *ConcealFromUI?: TRUE
     *Option: ROLL
@@ -49,7 +47,8 @@
     }
 }
 
-*% Native 1016-unit/in grid is equivalent to 40 controller units per millimeter.
+*% Required vector coordinate grid. The renderer uses the controller's verified
+*% scale of 40 units/mm (equivalent to 1016 coordinate units per inch).
 *Feature: Resolution
 {
     *Name: "Vector precision"
@@ -71,12 +70,11 @@
 
 *Feature: PaperSize
 {
-    *Name: "Media size"
-    *PrintSchemaKeywordMap: "PageMediaSize"
+    *rcNameID: =PAPER_SIZE_DISPLAY
     *DefaultOption: CUSTOMSIZE
     *Option: CUSTOMSIZE
     {
-        *Name: "Custom roll size"
+        *rcNameID: =USER_DEFINED_SIZE_DISPLAY
         *MinSize: PAIR(473, 473)
         *MaxSize: PAIR(28819, 235276)
         *MaxPrintableWidth: 28819
