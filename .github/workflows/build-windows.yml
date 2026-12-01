@@ -2771,7 +2771,7 @@ jobs:
         if: steps.queue-smoke.outputs.passed == 'true'
         shell: pwsh
         env:
-          CERT_THUMBPRINT: \${{ steps.testcert.outputs.thumbprint }}
+          CERT_THUMBPRINT: ${{ steps.testcert.outputs.thumbprint }}
         run: |
           $ErrorActionPreference = 'Stop'
           & .\driver-core\tests\WindowsInPlaceUpgradeSmoke.ps1 -PackagePath '.\driver-core\package-template' -CertificateThumbprint $env:CERT_THUMBPRINT
