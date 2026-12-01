@@ -41,7 +41,7 @@
 - کامیت: https://github.com/ehsanahangar/hosaco/commit/a83d5ee5152c253dc3ae62a855798d83cfe1e5ec
 - فایل Workflow پس از بازیابی: ۱۹۱٬۱۸۲ بایت و ۳٬۲۰۷ خط؛ شامل guard صحیح Old/New و ماتریس کامل PaperSize قبلی است.
 - تغییر جدید در `.github/workflows/build-windows.yml`: در GPD مسیر V3 فقط Option سفارشی CUSTOMSIZE از GPD محصول جایگزین می‌شود و فهرست استاندارد TTY و LETTER پیش‌فرض حفظ می‌گردد؛ سپس GDI پیش‌فرض و GDI سفارشی 300×400 صدم اینچ مستقیماً روی صف اصلی V3 متصل به NUL آزمایش می‌شوند.
-- آخرین HEAD هنگام این ثبت: `a83d5ee5152c253dc3ae62a855798d83cfe1e5ec`. Run #220 روی همین SHA در حال اجراست؛ این سند در commit مستنداتی بعدی به‌روزرسانی می‌شود.
+- HEAD کد/Workflow: `a83d5ee5152c253dc3ae62a855798d83cfe1e5ec`. آخرین commit مستنداتی شاخه: `9b95ee4f0c077df1972fc9e13f5bda34b621fe62`. Run #220 روی SHA کد/Workflow بالا در حال اجراست؛ تغییرات مستندات با `paths-ignore` اجرای CI را تکرار نمی‌کنند.
 - وضعیت HEAD نهایی شاخه و کامیت‌های بعدی مستندات را در شروع هر چت جدید مستقیماً از GitHub بررسی کن.
 - فایل مرجع همین سند: `driver-core/PROJECT-CHECKPOINT-FA.md`
 
@@ -92,7 +92,7 @@
 
 - Run: **#220**؛ شناسه `46613810394`؛ [جزئیات اجرا](https://github.com/ehsanahangar/hosaco/actions/runs/46613810394).
 - SHA کد/Workflow: `a83d5ee5152c253dc3ae62a855798d83cfe1e5ec`.
-- آخرین وضعیت بررسی‌شده: Job هسته و تست‌های Windows x64 **PASS**؛ Job ساخت/امضای درایور در مرحلهٔ Restore رسمی بسته‌های WDK و Windows SDK **IN_PROGRESS** بود. ساخت فیلتر/امضا، GPDCheck، Smoke، ثبت صف و آزمون چاپ در این Run هنوز تکمیل نشده‌اند.
+- آخرین وضعیت بررسی‌شده: Job هسته و تست‌های Windows x64 **PASS**. در Job درایور، Restore رسمی WDK/Windows SDK، Locate Visual Studio، ایجاد گواهی تست، Build فیلتر XPS و CAT و امضای بسته، و Set up .NET 8 همگی **PASS** شده‌اند. مرحلهٔ `Build self-contained single-file HC-630 installer with signed driver package embedded` اکنون **IN_PROGRESS** است؛ Smoke، ثبت صف و آزمون چاپ در این Run هنوز شروع نشده‌اند.
 - Workflow بازیابی شده و پس از اصلاح ۱۹۱٬۱۸۲ بایت و ۳٬۲۰۷ خط دارد. در GPD تشخیصی V3، PaperSize استاندارد TTY و LETTER حفظ می‌شود و فقط Option سفارشی CUSTOMSIZE با Option نسبی HC-630 جایگزین می‌گردد؛ این ترکیب بر مبنای PAPERADD_EMPTY موفق Run #218 است.
 - دو آزمون جدید مستقیماً روی صف اصلی V3/XPSDrv که به `HOSACO-CI-NULL:` متصل است اجرا می‌شوند: GDI با کاغذ پیش‌فرض، و GDI با PaperSize صریح 300×400 صدم اینچ. هر دو باید PASS شوند؛ علاوه بر آن، GDI برداری روی File-Port capture و WPF/XPS با PDL معتبر ۷۶ بایتی باید PASS بمانند. تا پایان Run هیچ نتیجهٔ جدیدی را موفق فرض نکن.
 
@@ -406,5 +406,6 @@ Artifact آزمون و فایل `queue-smoke-test.txt` در صفحهٔ Run #202 
 | `a93e1dd62b4485332b5124d8ebb59ff9128f4ba6` | چک‌پوینت با عبور Run #218 از Build/Sign/GPDCheck/Installer و رسیدن Smoke صف به حالت IN_PROGRESS هماهنگ شد. | `driver-core/PROJECT-CHECKPOINT-FA.md`؛ Run #218: https://github.com/ehsanahangar/hosaco/actions/runs/46609468353 |
 | `c513a0d9a1801db7834a37f6124d876388d86ec4`، Run #219 | Workflow به‌اشتباه با ۶۶۳٬۳۴۲ بایت/۱۰٬۸۳۲ خط ثبت شد؛ GitHub هیچ Job اجرا نکرد. این Run نتیجهٔ فنی ندارد. | `.github/workflows/build-windows.yml`؛ https://github.com/ehsanahangar/hosaco/actions/runs/46612097092 |
 | `a83d5ee5152c253dc3ae62a855798d83cfe1e5ec`، Run #220 | Workflow سالم بازیابی شد؛ GPD مسیر V3 به PaperAdd استاندارد با LETTER default تغییر کرد و GDI پیش‌فرض و CUSTOMSIZE صریح روی صف اصلی V3/NUL اضافه شد. CI در حال اجراست. | `.github/workflows/build-windows.yml`؛ https://github.com/ehsanahangar/hosaco/actions/runs/46613810394 |
+| `9b95ee4f0c077df1972fc9e13f5bda34b621fe62` | چک‌پوینت با نتایج واقعی Run #218، Workflow نامعتبر #219، Commit اصلاحی #220 و مرحلهٔ جاری ساخت Installer همگام شد؛ این commit فقط مستندات را تغییر داد. | `driver-core/PROJECT-CHECKPOINT-FA.md` |
 
 **وضعیت تحویل در تاریخ این چک‌پوینت: درایور مستقل هنوز آمادهٔ تحویل نهایی نیست.** ماتریس Run #218 ثابت کرد ترکیب PAPERADD_EMPTY/PAPERADD_IN روی Unidrv کنترل می‌تواند GDI پیش‌فرض و صریح را PASS کند؛ اما GDI مسیر اصلی V3/XPSDrv هنوز FAIL و WPF/XPS PASS است. Run #219 به‌علت Workflow خراب هیچ Jobی نداشت. commit `a83d5ee` نسخهٔ سالم Workflow را بازیابی کرد، PAPERADD را به GPD تشخیصی V3 منتقل کرد و GDI پیش‌فرض/سفارشی را مستقیماً روی صف اصلی V3 به دروازهٔ پذیرش افزود. Run #220 در حال اعتبارسنجی این تغییر است؛ تا PASS شدن GDI و WPF/XPS و آزمون برنامه‌های برداری، درایور آمادهٔ تحویل نیست.
