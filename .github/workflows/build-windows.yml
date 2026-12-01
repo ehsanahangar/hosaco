@@ -550,11 +550,24 @@ jobs:
           if ($v3Gpd -notmatch '(?im)^\s*\*ModelName\s*:') {
             throw "Inbox Unidrv GPD has no ModelName directive: $inboxGpdPath"
           }
-          $v3Gpd = [regex]::Replace($v3Gpd,'(?im)^[ \t]*\*GPDFileName\s*:[^\r\n]*',
-            '*GPDFileName: "HOSACO-HC630-V3.gpd"',1)
-          $v3Gpd = [regex]::Replace($v3Gpd,'(?im)^[ \t]*\*ModelName\s*:[^\r\n]*',
-            '*ModelName: "HOSACO HC-630 XPSDrv V3 Diagnostic"',1)
-          if ($v3Gpd -notmatch '(?im)^\s*\*PrinterType\s*:\s*TTY\s*
+          $v3Gpd = $v3Gpd -replace '(?im)^\s*\*GPDFileName\s*:[^\r\n]*', '*GPDFileName: "HOSACO-HC630-V3.gpd"'
+          $v3Gpd = $v3Gpd -replace '(?im)^\s*\*ModelName\s*:[^\r\n]*', '*ModelName: "HOSACO HC-630 XPSDrv V3 Diagnostic"'
+          if ($v3Gpd -notmatch '(?im)^\s*\*PrinterType\s*:\s*TTY\s*$') {
+            throw 'The inbox GPD is not a TTY Unidrv model.'
+          }
+          $v3Gpd = $v3Gpd -replace '(?im)^\s*\*MasterUnits\s*:[^\r\n]*', '*MasterUnits: PAIR(1200, 1200)'
+          if ($v3Gpd -match '(?im)^\s*\*ResourceDLL\s*:') {
+            $v3Gpd = $v3Gpd -replace '(?im)^\s*\*ResourceDLL\s*:[^\r\n]*', '*ResourceDLL: "unires.dll"'
+          } else {
+            $v3Gpd = $v3Gpd -replace '(?im)^(\s*\*ModelName\s*:[^\r\n]*$)', ('$1' + [Environment]::NewLine + '*ResourceDLL: "unires.dll"')
+          }
+          if ($v3Gpd -notmatch '(?im)^\s*\*MaxCopies\s*:') {
+            $v3Gpd = $v3Gpd -replace '(?im)^(\s*\*PrinterType\s*:\s*TTY\s*$)', ('$1' + [Environment]::NewLine + '*MaxCopies: 1')
+          }
+          if ($v3Gpd -notmatch '(?im)^\s*\*MasterUnits\s*:\s*PAIR\(1200,\s*1200\)\s*$' -or
+              $v3Gpd -notmatch '(?im)^\s*\*ResourceDLL\s*:\s*"unires\.dll"\s*$') {
+            throw 'Could not normalize the inbox TTY GPD root for HC-630.'
+          }
 
           function Get-GpdFeatureBlock {
             param([Parameter(Mandatory)][string]$Text,[Parameter(Mandatory)][string]$FeatureName)
