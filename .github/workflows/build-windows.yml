@@ -3194,22 +3194,27 @@ jobs:
           "v3_wpf_pipeline_status=$v3WpfPipelineStatus" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           Get-Content -LiteralPath $report | Write-Host
 
-      - name: Exercise the standalone installer on the isolated NUL port
+      - name: Exercise the standalone installer and file-capture print path
         if: steps.queue-smoke.outputs.v3_xps_pipeline_passed == 'true'
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $exe = '.\artifacts\HOSACO-HC630-Standalone-Installer\HOSACO-HC630-Setup.exe'
           $inf = '.\artifacts\HOSACO-V3-XPSDrv-Serial\HOSACO-HC630-V3.inf'
+          $smoke = '.\artifacts\HOSACO-XpsPipelineSmoke\HOSACO-XpsPipelineSmoke.exe'
           $printer = 'HOSACO HC-630 (Standalone)'
           $driver = 'HOSACO HC-630 XPSDrv V3'
+          $captureFile = Join-Path $env:RUNNER_TEMP 'HOSACO-CI-Installer-FilePort.prn'
           $report = '.\artifacts\standalone-installer-smoke.txt'
+          $evidenceDir = '.\artifacts\HOSACO-Installer-FilePort-PrintCapture'
           if (-not (Test-Path -LiteralPath $exe)) { throw "Standalone setup executable is missing: $exe" }
           if (-not (Test-Path -LiteralPath $inf)) { throw "V3 INF is missing: $inf" }
+          if (-not (Test-Path -LiteralPath $smoke)) { throw "XPS pipeline smoke utility is missing: $smoke" }
           if (Get-Printer -Name $printer -ErrorAction SilentlyContinue) { throw "Refusing CI test because the standalone queue already exists: $printer" }
           if (Get-PrinterDriver -Name $driver -ErrorAction SilentlyContinue) { throw "Refusing CI test because the V3 driver is already registered: $driver" }
+          if (Test-Path -LiteralPath $captureFile) { Remove-Item -LiteralPath $captureFile -Force }
           try {
-            $process = Start-Process -FilePath $exe -ArgumentList '--ci-install-test' -Wait -PassThru
+            $process = Start-Process -FilePath $exe -ArgumentList "--ci-file-install-test --capture-file $captureFile" -Wait -PassThru
             $installerLog = Join-Path (Split-Path -Parent $exe) 'ci-install-test.log'
             if (Test-Path -LiteralPath $installerLog) {
               Get-Content -LiteralPath $installerLog | Write-Host
@@ -3217,29 +3222,48 @@ jobs:
             } else {
               throw 'The standalone installer did not produce its CI diagnostic log.'
             }
-            if ($process.ExitCode -ne 0) { throw "Standalone installer install mode failed with exit code $($process.ExitCode)." }
+            if ($process.ExitCode -ne 0) { throw "Standalone installer file-port mode failed with exit code $($process.ExitCode)." }
             $queue = Get-Printer -Name $printer -ErrorAction Stop
-            if ($queue.DriverName -ne $driver -or $queue.PortName -ne 'NUL:' -or
+            $expectedPort = [System.IO.Path]::GetFullPath($captureFile)
+            $actualPort = [System.IO.Path]::GetFullPath([string]$queue.PortName)
+            if ($queue.DriverName -ne $driver -or $actualPort -ine $expectedPort -or
                 $queue.PrintProcessor -ne 'WinPrint' -or $queue.Datatype -ne 'RAW') {
               throw "Standalone installer created a queue with unexpected settings: $($queue | Format-List * | Out-String)"
             }
+
+            # Send GDI and WPF/XPS vectors through the queue created by the Setup itself.
+            # Its Local Port is a file path under RUNNER_TEMP, never a COM port.
+            & $smoke $printer $captureFile
+            if ($LASTEXITCODE -ne 0) { throw "File-port GDI/WPF print pipeline failed with exit code $LASTEXITCODE." }
+            $gdiPdl = $captureFile + '.gdi.pdl'
+            $wpfPdl = $captureFile + '.wpf.pdl'
+            foreach ($pdl in @($gdiPdl, $wpfPdl)) {
+              if (-not (Test-Path -LiteralPath $pdl)) { throw "Print capture evidence is missing: $pdl" }
+              if ((Get-Item -LiteralPath $pdl).Length -le 0) { throw "Print capture evidence is empty: $pdl" }
+            }
+            New-Item -ItemType Directory -Force -Path $evidenceDir | Out-Null
+            Copy-Item -LiteralPath $gdiPdl -Destination (Join-Path $evidenceDir 'Win32-GDI.pdl') -Force
+            Copy-Item -LiteralPath $wpfPdl -Destination (Join-Path $evidenceDir 'WPF-XPS.pdl') -Force
             @(
-              'Standalone installer setup install test: PASS'
+              'Standalone installer setup file-port install test: PASS'
               "Queue: $($queue.Name)"
               "Driver: $($queue.DriverName)"
               "Port: $($queue.PortName)"
               "PrintProcessor: $($queue.PrintProcessor)"
               "Datatype: $($queue.Datatype)"
-              'Port policy: NUL: only; no COM port opened; no hardware command sent.'
+              "GDI PDL bytes: $((Get-Item -LiteralPath $gdiPdl).Length)"
+              "WPF/XPS PDL bytes: $((Get-Item -LiteralPath $wpfPdl).Length)"
+              'Port policy: Local Port file capture under RUNNER_TEMP; no COM port opened; no hardware command sent.'
             ) | Set-Content -LiteralPath $report -Encoding UTF8
             Get-Content -LiteralPath $report | Write-Host
           } catch {
-            ("Standalone installer setup install test: FAIL" + [Environment]::NewLine + $_.Exception.ToString()) |
+            ("Standalone installer setup file-port test: FAIL" + [Environment]::NewLine + $_.Exception.ToString()) |
               Set-Content -LiteralPath $report -Encoding UTF8
             throw
           } finally {
             try { Remove-Printer -Name $printer -ErrorAction SilentlyContinue } catch {}
             try { Remove-PrinterDriver -Name $driver -PrinterEnvironment 'Windows x64' -ErrorAction SilentlyContinue } catch {}
+            try { Remove-PrinterPort -Name $captureFile -ErrorAction SilentlyContinue } catch {}
             try {
               $targetHash = (Get-FileHash -LiteralPath $inf -Algorithm SHA256).Hash
               $published = Get-ChildItem -LiteralPath (Join-Path $env:windir 'INF') -Filter 'oem*.inf' -File |
@@ -3270,6 +3294,7 @@ jobs:
             artifacts\queue-smoke-test.txt
             artifacts\standalone-installer-smoke.txt
             artifacts\standalone-installer-ci.log
+            artifacts\HOSACO-Installer-FilePort-PrintCapture
             artifacts\Inbox-Generic-TextOnly-Reference
             artifacts\HOSACO-Inbox-TTY-GPD-Mirror
             artifacts\HOSACO-TTY-Root-Variants
