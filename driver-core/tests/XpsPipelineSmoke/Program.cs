@@ -20,7 +20,7 @@ if (args.Length != 2)
 
 try
 {
-    PrintWpfVector(args[0], args[1]);
+    RunSta(() => PrintWpfVector(args[0], args[1]));
     VerifyPdl(args[1], "WPF/XPS");
     PrepareCapturePath(args[1]);
     PrintGdiVector(args[0]);
@@ -36,6 +36,29 @@ catch (Exception ex)
     Console.Error.WriteLine("FAIL: normal Windows vector print pipeline smoke test.");
     Console.Error.WriteLine(ex);
     return 1;
+}
+
+static void RunSta(Action action)
+{
+    Exception failure = null;
+    var thread = new Thread(() =>
+    {
+        try
+        {
+            action();
+        }
+        catch (Exception ex)
+        {
+            failure = ex;
+        }
+    });
+
+    thread.SetApartmentState(ApartmentState.STA);
+    thread.Start();
+    thread.Join();
+
+    if (failure != null)
+        throw new InvalidOperationException("WPF print probe failed on its STA thread.", failure);
 }
 
 static void PrintWpfVector(string printerName, string outputPath)
