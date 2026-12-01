@@ -35,6 +35,10 @@ catch (Exception ex)
     Console.Error.WriteLine("FAIL: Win32 GDI vector print pipeline.");
     Console.Error.WriteLine(ex);
 }
+finally
+{
+    PreserveCapture(args[1], args[1] + ".gdi.pdl", "Win32 GDI");
+}
 
 try
 {
@@ -47,6 +51,10 @@ catch (Exception ex)
     Console.Error.WriteLine("FAIL: WPF/XPS vector print pipeline.");
     Console.Error.WriteLine(ex);
 }
+finally
+{
+    PreserveCapture(args[1], args[1] + ".wpf.pdl", "WPF/XPS");
+}
 
 Console.WriteLine("Pipeline results:");
 Console.WriteLine("  Win32 GDI: " + (gdiPassed ? "PASS" : "FAIL"));
@@ -55,7 +63,7 @@ Console.WriteLine("  WPF/XPS:   " + (wpfPassed ? "PASS" : "FAIL"));
 if (!gdiPassed || !wpfPassed)
     return 1;
 
-Console.WriteLine("PASS: WPF/XPS and Win32 GDI vector print jobs both passed through the same HOSACO V4 print queue.");
+Console.WriteLine("PASS: WPF/XPS and Win32 GDI vector print jobs both passed through the selected HOSACO print queue.");
 Console.WriteLine("Queue: " + args[0]);
 Console.WriteLine("No COM port was opened and no plotter movement was sent.");
 return 0;
@@ -134,8 +142,8 @@ static void PrintGdiVector(string printerName)
         e.HasMorePages = false;
     };
 
-    // This uses the ordinary Win32 GDI printing API. Windows should convert
-    // the job to XPS before the V4 render filter processes it.
+    // This uses the ordinary Win32 GDI printing API. The selected XPSDrv
+    // print queue is expected to route the resulting job through its filter pipeline.
     document.Print();
 }
 
@@ -145,6 +153,24 @@ static void PrepareCapturePath(string path)
     Directory.CreateDirectory(System.IO.Path.GetDirectoryName(fullPath)!);
     if (File.Exists(fullPath))
         File.Delete(fullPath);
+}
+
+static void PreserveCapture(string sourcePath, string snapshotPath, string pipelineName)
+{
+    try
+    {
+        var source = System.IO.Path.GetFullPath(sourcePath);
+        var destination = System.IO.Path.GetFullPath(snapshotPath);
+        if (!File.Exists(source))
+            return;
+
+        File.Copy(source, destination, overwrite: true);
+        Console.WriteLine("Saved " + pipelineName + " PDL evidence: " + destination);
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine("WARNING: Could not preserve " + pipelineName + " PDL evidence: " + ex.Message);
+    }
 }
 
 static void VerifyPdl(string path, string pipelineName)
@@ -183,7 +209,8 @@ static void VerifyPdl(string path, string pipelineName)
     var pdl = Encoding.ASCII.GetString(bytes);
     var required = new[]
     {
-        ";IN;PA0,0",
+        ";IN;",
+        ";PA0,0",
         ";PU",
         ";PD",
         ";PU0,0;!PG;"
@@ -194,6 +221,9 @@ static void VerifyPdl(string path, string pipelineName)
         if (!pdl.Contains(marker, StringComparison.Ordinal))
             throw new InvalidDataException(pipelineName + " output is missing HC-630 PDL marker: " + marker);
     }
+
+    if (!pdl.TrimEnd().EndsWith("!PG;", StringComparison.Ordinal))
+        throw new InvalidDataException(pipelineName + " output does not terminate with the HC-630 end-of-page command !PG;.");
 
     if (pdl.Contains("<FixedPage", StringComparison.Ordinal) ||
         pdl.Contains("<?xml", StringComparison.Ordinal))

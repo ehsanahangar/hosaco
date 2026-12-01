@@ -4,6 +4,8 @@ on:
   workflow_dispatch:
   push:
     branches: [ main, master, hosaco-standalone-driver-v0.5, hc630-standalone-driver-v1 ]
+    paths-ignore:
+      - 'driver-core/PROJECT-CHECKPOINT-FA.md'
 
 permissions:
   contents: read
@@ -1235,6 +1237,11 @@ jobs:
           $xpsCaptureQueueName = 'HOSACO-CI-PRINT-CAPTURE'
           $xpsCaptureFile = Join-Path $env:RUNNER_TEMP 'HOSACO-PDL-Capture.pdl'
           $xpsCapturePortCreated = $false
+          $v3XpsPipelineStatus = 'NOT RUN'
+          $v3XpsPipelinePassed = $false
+          $v3XpsCaptureQueueName = 'HOSACO-CI-V3-XPSDRV-CAPTURE'
+          $v3XpsCaptureFile = Join-Path $env:RUNNER_TEMP 'HOSACO-V3-XPSDrv-PDL-Capture.pdl'
+          $v3XpsCapturePortCreated = $false
           $controlStatus = 'NOT RUN'
           $v3ControlStatus = 'SKIPPED: no inbox V3 driver was found.'
             $inboxUnidrvDriverName = 'Generic / Text Only'
@@ -2663,7 +2670,65 @@ jobs:
                 throw "V3 XPSDrv queue processor mismatch: processor='$($v3Queue.PrintProcessor)', datatype='$($v3Queue.Datatype)'."
               }
               $v3QueueStatus = 'PASS: V3 XPSDrv queue created with explicit processor settings. PrintProcessor=' + $v3Queue.PrintProcessor + '; Datatype=' + $v3Queue.Datatype
+
+              # Exercise the actual V3 XPSDrv render path independently of V4 queue creation.
+              # This capture queue uses a temporary local File Port; it never opens a COM port.
+              try {
+                $v3XpsProbe = Join-Path $PWD 'artifacts\HOSACO-XpsPipelineSmoke\HOSACO-XpsPipelineSmoke.exe'
+                if (-not (Test-Path -LiteralPath $v3XpsProbe)) { throw "Print pipeline smoke utility missing: $v3XpsProbe" }
+                if (Test-Path -LiteralPath $v3XpsCaptureFile) { Remove-Item -LiteralPath $v3XpsCaptureFile -Force }
+
+                Add-PrinterPort -Name $v3XpsCaptureFile -ErrorAction Stop
+                $v3XpsCapturePortCreated = $true
+
+                Add-Printer -Name $v3XpsCaptureQueueName -DriverName $v3DriverName -PortName $v3XpsCaptureFile -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop
+                $v3XpsCaptureQueue = Get-Printer -Name $v3XpsCaptureQueueName -ErrorAction Stop
+                if ($v3XpsCaptureQueue.DriverName -ne $v3DriverName -or $v3XpsCaptureQueue.PortName -ne $v3XpsCaptureFile) {
+                  throw "V3 XPSDrv capture queue verification mismatch: driver='$($v3XpsCaptureQueue.DriverName)', port='$($v3XpsCaptureQueue.PortName)'."
+                }
+                if ($v3XpsCaptureQueue.PrintProcessor -ne 'WinPrint' -or $v3XpsCaptureQueue.Datatype -ne 'RAW') {
+                  throw "V3 XPSDrv capture queue processor mismatch: processor='$($v3XpsCaptureQueue.PrintProcessor)', datatype='$($v3XpsCaptureQueue.Datatype)'."
+                }
+
+                & $v3XpsProbe $v3XpsCaptureQueueName $v3XpsCaptureFile
+                $v3XpsProbeExit = $LASTEXITCODE
+
+                $v3CaptureEvidenceDir = Join-Path (Join-Path $PWD 'artifacts') 'HOSACO-V3-XPSDrv-PDL-Capture'
+                New-Item -ItemType Directory -Force -Path $v3CaptureEvidenceDir | Out-Null
+                $v3GdiEvidence = $v3XpsCaptureFile + '.gdi.pdl'
+                $v3WpfEvidence = $v3XpsCaptureFile + '.wpf.pdl'
+                if (Test-Path -LiteralPath $v3GdiEvidence) {
+                  Copy-Item -LiteralPath $v3GdiEvidence -Destination (Join-Path $v3CaptureEvidenceDir 'Win32-GDI.pdl') -Force
+                }
+                if (Test-Path -LiteralPath $v3WpfEvidence) {
+                  Copy-Item -LiteralPath $v3WpfEvidence -Destination (Join-Path $v3CaptureEvidenceDir 'WPF-XPS.pdl') -Force
+                }
+
+                if ($v3XpsProbeExit -ne 0) { throw "V3 XPSDrv WPF/XPS or Win32 GDI pipeline probe failed: $v3XpsProbeExit" }
+                foreach ($evidenceFile in @('Win32-GDI.pdl','WPF-XPS.pdl')) {
+                  $evidencePath = Join-Path $v3CaptureEvidenceDir $evidenceFile
+                  if (-not (Test-Path -LiteralPath $evidencePath) -or (Get-Item -LiteralPath $evidencePath).Length -le 0) {
+                    throw "V3 XPSDrv PDL evidence is missing or empty: $evidencePath"
+                  }
+                }
+
+                $v3XpsPipelinePassed = $true
+                $v3XpsPipelineStatus = 'PASS: Win32 GDI and WPF/XPS jobs both produced verified HC-630 PDL through the V3 XPSDrv queue. Separate PDL captures uploaded; temporary File Port only; no COM opened and no plotter motion.'
+                Write-Host $v3XpsPipelineStatus -ForegroundColor Green
+              } catch {
+                $v3XpsPipelineStatus = 'FAIL: ' + $_.Exception.ToString()
+                Write-Host $v3XpsPipelineStatus -ForegroundColor Red
+              } finally {
+                try { Remove-Printer -Name $v3XpsCaptureQueueName -ErrorAction SilentlyContinue } catch {}
+                if ($v3XpsCapturePortCreated) {
+                  try { Remove-PrinterPort -Name $v3XpsCaptureFile -ErrorAction SilentlyContinue } catch {}
+                }
+                try { Remove-Item -LiteralPath $v3XpsCaptureFile -Force -ErrorAction SilentlyContinue } catch {}
+                try { Remove-Item -LiteralPath ($v3XpsCaptureFile + '.gdi.pdl') -Force -ErrorAction SilentlyContinue } catch {}
+                try { Remove-Item -LiteralPath ($v3XpsCaptureFile + '.wpf.pdl') -Force -ErrorAction SilentlyContinue } catch {}
+              }
             } catch {
+              $v3XpsPipelineStatus = 'SKIPPED: V3 XPSDrv queue creation or registration did not pass.'
               $v3Exception = $_.Exception
               $v3QueueStatus = @(
                 "FAILED AT: $v3Phase"
@@ -2766,7 +2831,9 @@ jobs:
 
           $summary = @(
             'HOSACO queue smoke test: ' + $(if ($passed) { 'PASS' } else { 'FAIL' })
-            'Normal WPF/XPS vector-to-HC630 PDL pipeline: ' + $xpsPipelineStatus
+            'Normal WPF/XPS vector-to-HC630 PDL pipeline through V4 queue: ' + $xpsPipelineStatus
+            'V3 XPSDrv WPF/XPS and Win32/GDI-to-HC630 PDL pipeline: ' + $v3XpsPipelineStatus
+            'V3 XPSDrv PDL capture directory: ' + (Join-Path (Join-Path $PWD 'artifacts') 'HOSACO-V3-XPSDrv-PDL-Capture')
             'No-Hardware-ID V3 Unidrv queue: ' + $noHwidQueueStatus
             'Generic-style V3 Unidrv queue: ' + $genericV3QueueStatus
             'Generic-style V3 Unidrv driver details:' + [Environment]::NewLine + $genericV3DriverDetails
@@ -2802,6 +2869,7 @@ jobs:
           ) -join [Environment]::NewLine
           $summary | Add-Content -LiteralPath $report -Encoding UTF8
           "passed=$($passed.ToString().ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "v3_xps_pipeline_passed=$($v3XpsPipelinePassed.ToString().ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           Get-Content -LiteralPath $report | Write-Host
 
       - name: Upload standalone HOSACO HC-630 installer
@@ -2828,12 +2896,13 @@ jobs:
             artifacts\HOSACO-TTY-Root-Variants
             artifacts\HOSACO-TTY-HC630-PAPERSIZE
             artifacts\HOSACO-V3-Generic-Style-INF
+            artifacts\HOSACO-V3-XPSDrv-PDL-Capture
             artifacts\Inbox-Generic-Text-Only
           if-no-files-found: error
           retention-days: 30
 
-      - name: Fail the workflow if queue creation did not pass
-        if: steps.queue-smoke.outputs.passed != 'true'
+      - name: Fail the workflow if required queue and pipeline validation did not pass
+        if: steps.queue-smoke.outputs.passed != 'true' || steps.queue-smoke.outputs.v3_xps_pipeline_passed != 'true'
         shell: pwsh
         run: |
-          throw 'The native V4 queue-creation smoke test failed. Download queue-smoke-test.txt and inspect the PrintService events.'
+          throw 'Required validation did not pass. Inspect queue-smoke-test.txt for V4 queue creation and V3 XPSDrv WPF/XPS/GDI pipeline results, and inspect any uploaded PDL captures.'
