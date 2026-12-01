@@ -536,6 +536,22 @@ jobs:
           }
           $v3Gpd = $v3Gpd.Replace($oldGpdFileName, '*GPDFileName: "HOSACO-HC630-V3.gpd"')
           $v3Gpd = $v3Gpd.Replace($oldModelName, '*ModelName: "HOSACO HC-630 XPSDrv V3 Diagnostic"')
+          # V3 Unidrv requires its own device-class and resource directives.
+          # Match the TTY root profile that passed the independent HC-630
+          # CUSTOMSIZE isolation test; PAGE was independently shown to fail.
+          $v3MasterUnits = '*MasterUnits: PAIR(1200, 1200)'
+          if (-not $v3Gpd.Contains($v3MasterUnits)) {
+            throw 'V3 diagnostic GPD is missing the expected MasterUnits anchor.'
+          }
+          $v3Gpd = $v3Gpd.Replace(
+            $v3MasterUnits,
+            $v3MasterUnits + [Environment]::NewLine + '*ResourceDLL: "unires.dll"' + [Environment]::NewLine + '*PrinterType: TTY'
+          )
+          if (-not $v3Gpd.Contains('*ResourceDLL: "unires.dll"') -or
+              -not $v3Gpd.Contains('*PrinterType: TTY') -or
+              $v3Gpd.Contains('*PrinterType: PAGE')) {
+            throw 'The V3 XPSDrv GPD must use the validated TTY device root.'
+          }
           [System.IO.File]::WriteAllText(
             (Join-Path $diagDir 'HOSACO-HC630-V3.gpd'),
             $v3Gpd,
