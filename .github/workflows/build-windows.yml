@@ -198,7 +198,7 @@ jobs:
           CERT_THUMBPRINT: ${{ steps.testcert.outputs.thumbprint }}
         run: |
           $ErrorActionPreference = 'Stop'
-          & .\driver-core\BUILD-HOSACO-PACKAGE.ps1 -Configuration Release -Inf2CatOs 8_X64,6_3_X64,10_X64,10_25H2_X64 -SignThumbprint $env:CERT_THUMBPRINT
+          & .\driver-core\BUILD-HOSACO-PACKAGE.ps1 -Configuration Release -Inf2CatOs '8_X64,6_3_X64,10_X64,10_25H2_X64' -SignThumbprint $env:CERT_THUMBPRINT
           if ($LASTEXITCODE -ne 0) { throw "Native driver package build failed: $LASTEXITCODE" }
           $dll = '.\driver-core\package-template\amd64\HOSACOFilter.dll'
           $cat = '.\driver-core\package-template\HOSACO-HC630.cat'
