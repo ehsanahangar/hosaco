@@ -1806,76 +1806,12 @@ jobs:
               ) -join [Environment]::NewLine
               Write-Host ("Add-Printer failed: " + $addPrinterFailure) -ForegroundColor Yellow
 
-              # On this Windows Server runner, a queue created directly with the
-              # third-party V4 driver can fail even though V4 control queues work.
-              # Create an inert queue with Microsoft's inbox V4 IPP driver, then
-              # switch that same queue to HOSACO. This preserves the local port.
-              $setPrinterFailure = ''
+                            # Create a genuine HOSACO queue directly. Do not retarget an
+              # existing Microsoft IPP queue with Set-Printer: the original
+              # PrintTicket/configuration provider remains attached to that queue.
+              $nativeFailure = ''
               try {
-                $existingQueue = Get-Printer -Name $printerName -ErrorAction SilentlyContinue
-                $fallbackQueueDriver = Get-PrinterDriver -Name 'Microsoft IPP Class Driver' -ErrorAction SilentlyContinue
-                if (-not $fallbackQueueDriver) { throw 'Microsoft IPP Class Driver is unavailable for the Set-Printer fallback.' }
-
-                if (-not $existingQueue) {
-                  Add-Printer -Name $printerName -DriverName $fallbackQueueDriver.Name -PortName $portName -ErrorAction Stop
-                } elseif ($existingQueue.DriverName -ne $fallbackQueueDriver.Name) {
-                  Remove-Printer -Name $printerName -ErrorAction Stop
-                  Add-Printer -Name $printerName -DriverName $fallbackQueueDriver.Name -PortName $portName -ErrorAction Stop
-                }
-
-                Set-Printer -Name $printerName -DriverName $driverName -PortName $portName -ErrorAction Stop
-                $queue = Get-Printer -Name $printerName -ErrorAction Stop
-                if ($queue.DriverName -ne $driverName -or $queue.PortName -ne $portName) {
-                  throw "Set-Printer verification mismatch: driver='$($queue.DriverName)', port='$($queue.PortName)'."
-                }
-                $queueMethod = 'Set-Printer fallback from Microsoft IPP Class Driver'
-                $passed = $true
-                Write-Host 'PASS: existing V4 queue switched to HOSACO with Set-Printer.' -ForegroundColor Green
-              } catch {
-                $setPrinterFailure = $_.Exception.ToString()
-                Write-Host ("Set-Printer fallback failed: " + $setPrinterFailure) -ForegroundColor Yellow
-              }
-
-              if (-not $passed) {
-              # Try the Windows PrintUI installation path as an independent fallback.
-              # This does not send a job or any movement data to the plotter.
-              try {
-                $printUiArgs = @(
-                  'printui.dll,PrintUIEntry',
-                  '/if',
-                  '/b', $printerName,
-                  '/f', $inf,
-                  '/m', $driverName,
-                  '/r', $portName,
-                  '/u',
-                  '/q'
-                )
-                & rundll32.exe @printUiArgs
-                $printUiExit = $LASTEXITCODE
-                Start-Sleep -Seconds 2
-                $queue = Get-Printer -Name $printerName -ErrorAction SilentlyContinue
-                if ($queue) {
-                  Write-Host 'PrintUIEntry returned this queue:' -ForegroundColor Cyan
-                  $queue | Format-List Name,DriverName,PortName,PrintProcessor,Datatype,Shared,Published | Out-String | Write-Host
-                } else {
-                  Write-Host 'PrintUIEntry did not return the requested queue name.' -ForegroundColor Yellow
-                  Get-Printer -ErrorAction SilentlyContinue |
-                    Where-Object { $_.Name -like '*HOSACO-CI*' } |
-                    Format-List Name,DriverName,PortName | Out-String | Write-Host
-                }
-                if ($queue -and $queue.DriverName -eq $driverName -and $queue.PortName -eq $portName) {
-                  $queueMethod = 'PrintUIEntry fallback'
-                  $passed = $true
-                } else {
-                  throw "PrintUIEntry did not create the expected queue (rundll32 exit code: $printUiExit)."
-                }
-              } catch {
-                $printUiFailure = $_.Exception.ToString()
-                Write-Host ("PrintUIEntry failed: " + $printUiFailure) -ForegroundColor Yellow
-
-                # Call native Win32 AddPrinterW to capture GetLastError without CIM translation.
-                try {
-                  if (-not ('HosacoNativePrinter' -as [type])) {
+                if (-not ('HosacoNativePrinter' -as [type])) {
                   $nativeSource = @(
                     'using System;'
                     'using System.Runtime.InteropServices;'
@@ -1908,47 +1844,71 @@ jobs:
                   Add-Type -TypeDefinition ($nativeSource -join [Environment]::NewLine)
                 }
 
-                  $nativeInfo = New-Object HosacoPrinterInfo2
-                  $nativeInfo.pPrinterName = $printerName
-                  $nativeInfo.pPortName = $portName
-                  $nativeInfo.pDriverName = $driverName
-                  $nativeInfo.Attributes = 0x40
-                  $nativeHandle = [HosacoNativePrinter]::AddPrinter($null, 2, [ref]$nativeInfo)
-                  if ($nativeHandle -ne [IntPtr]::Zero) {
-                    [HosacoNativePrinter]::ClosePrinter($nativeHandle) | Out-Null
-                    Start-Sleep -Milliseconds 500
-                    $nativeQueue = Get-Printer -Name $printerName -ErrorAction SilentlyContinue
-                    if ($nativeQueue -and $nativeQueue.DriverName -eq $driverName -and $nativeQueue.PortName -eq $portName) {
-                      $queueMethod = 'Win32 AddPrinterW'
-                      $passed = $true
-                    } else {
-                      $failure = 'AddPrinterW returned a handle but Get-Printer could not verify the queue.'
-                    }
+                $nativeInfo = New-Object HosacoPrinterInfo2
+                $nativeInfo.pPrinterName = $printerName
+                $nativeInfo.pPortName = $portName
+                $nativeInfo.pDriverName = $driverName
+                $nativeInfo.pPrintProcessor = 'WinPrint'
+                $nativeInfo.pDatatype = $null
+                $nativeInfo.Attributes = 0x40
+                $nativeHandle = [HosacoNativePrinter]::AddPrinter($null, 2, [ref]$nativeInfo)
+                if ($nativeHandle -eq [IntPtr]::Zero) {
+                  $nativeError = [Runtime.InteropServices.Marshal]::GetLastWin32Error()
+                  $nativeMessage = (New-Object ComponentModel.Win32Exception($nativeError)).Message
+                  throw "AddPrinterW failed: $nativeError ($nativeMessage)"
+                }
+
+                [HosacoNativePrinter]::ClosePrinter($nativeHandle) | Out-Null
+                Start-Sleep -Milliseconds 500
+                $queue = Get-Printer -Name $printerName -ErrorAction Stop
+                if ($queue.DriverName -ne $driverName -or $queue.PortName -ne $portName) {
+                  throw "AddPrinterW verification mismatch: driver='$($queue.DriverName)', port='$($queue.PortName)'."
+                }
+                $queueMethod = 'Win32 AddPrinterW (direct HOSACO queue)'
+                $passed = $true
+                Write-Host 'PASS: native AddPrinterW created a queue directly with the HOSACO driver.' -ForegroundColor Green
+              } catch {
+                $nativeFailure = $_.Exception.ToString()
+                Write-Host ("Native AddPrinterW failed: " + $nativeFailure) -ForegroundColor Yellow
+              }
+
+              if (-not $passed) {
+                try {
+                  $printUiArgs = @(
+                    'printui.dll,PrintUIEntry',
+                    '/if',
+                    '/b', $printerName,
+                    '/f', $inf,
+                    '/m', $driverName,
+                    '/r', $portName,
+                    '/u',
+                    '/q'
+                  )
+                  & rundll32.exe @printUiArgs
+                  $printUiExit = $LASTEXITCODE
+                  Start-Sleep -Seconds 2
+                  $queue = Get-Printer -Name $printerName -ErrorAction SilentlyContinue
+                  if ($queue -and $queue.DriverName -eq $driverName -and $queue.PortName -eq $portName) {
+                    $queueMethod = 'PrintUIEntry (direct HOSACO INF installation)'
+                    $passed = $true
+                    Write-Host 'PASS: PrintUIEntry created a queue directly from the HOSACO INF.' -ForegroundColor Green
                   } else {
-                    $nativeError = [Runtime.InteropServices.Marshal]::GetLastWin32Error()
-                    $nativeMessage = (New-Object ComponentModel.Win32Exception($nativeError)).Message
-                    $failure = @(
-                      'Add-Printer attempt:'
-                      $addPrinterFailure
-                      'PrintUIEntry fallback:'
-                      $printUiFailure
-                      "Native AddPrinterW GetLastError: $nativeError ($nativeMessage)"
-                    ) -join [Environment]::NewLine
+                    throw "PrintUIEntry did not create the expected HOSACO queue (rundll32 exit code: $printUiExit)."
                   }
                 } catch {
-                  $nativeFailure = $_.Exception.ToString()
+                  $printUiFailure = $_.Exception.ToString()
                   $failure = @(
                     'Add-Printer attempt:'
                     $addPrinterFailure
-                    'PrintUIEntry fallback:'
-                    $printUiFailure
                     'Native AddPrinterW attempt:'
                     $nativeFailure
+                    'PrintUIEntry attempt:'
+                    $printUiFailure
                   ) -join [Environment]::NewLine
+                  Write-Host $failure -ForegroundColor Red
                 }
-                if (-not $passed) { Write-Host $failure -ForegroundColor Red }
               }
-              }
+              if (-not $passed -and -not $failure) { $failure = $nativeFailure }
             }
 
             # Verify both ordinary Windows vector print paths through one HOSACO queue.
@@ -1962,16 +1922,25 @@ jobs:
                 Add-PrinterPort -Name $xpsCaptureFile -ErrorAction Stop
                 $xpsCapturePortCreated = $true
 
-                # Use the same queue creation route that succeeded for the
-                # main HOSACO V4 queue: create an inbox V4 queue, then switch
-                # that queue to the HOSACO V4 driver with Set-Printer.
-                $captureBaseDriver = Get-PrinterDriver -Name 'Microsoft IPP Class Driver' -ErrorAction Stop
-                Add-Printer -Name $xpsCaptureQueueName -DriverName $captureBaseDriver.Name -PortName $xpsCaptureFile -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop
-                Set-Printer -Name $xpsCaptureQueueName -DriverName $driverName -PortName $xpsCaptureFile -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop
-
+                # Create the capture queue directly with the HOSACO V4 driver.
+                $captureInfo = New-Object HosacoPrinterInfo2
+                $captureInfo.pPrinterName = $xpsCaptureQueueName
+                $captureInfo.pPortName = $xpsCaptureFile
+                $captureInfo.pDriverName = $driverName
+                $captureInfo.pPrintProcessor = 'WinPrint'
+                $captureInfo.pDatatype = $null
+                $captureInfo.Attributes = 0x40
+                $captureHandle = [HosacoNativePrinter]::AddPrinter($null, 2, [ref]$captureInfo)
+                if ($captureHandle -eq [IntPtr]::Zero) {
+                  $captureError = [Runtime.InteropServices.Marshal]::GetLastWin32Error()
+                  $captureMessage = (New-Object ComponentModel.Win32Exception($captureError)).Message
+                  throw "Direct AddPrinterW capture queue creation failed: $captureError ($captureMessage)"
+                }
+                [HosacoNativePrinter]::ClosePrinter($captureHandle) | Out-Null
+                Start-Sleep -Milliseconds 500
                 $captureQueue = Get-Printer -Name $xpsCaptureQueueName -ErrorAction Stop
                 if ($captureQueue.DriverName -ne $driverName -or $captureQueue.PortName -ne $xpsCaptureFile) {
-                  throw 'Local capture queue driver/port verification failed.'
+                  throw "Direct capture queue verification mismatch: driver='$($captureQueue.DriverName)', port='$($captureQueue.PortName)'."
                 }
 
                 & $xpsProbe $xpsCaptureQueueName $xpsCaptureFile

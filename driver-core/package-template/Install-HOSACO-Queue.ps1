@@ -156,45 +156,10 @@ try {
 }
 
 $createdQueue = Get-Printer -Name $PrinterName -ErrorAction SilentlyContinue
-if (-not $createdQueue) {
-    try {
-        # Some Windows builds reject direct creation of a queue for a newly
-        # registered V4 driver, even though the driver registration succeeded.
-        # Create the queue with the inbox V4 IPP driver, then switch that
-        # existing queue to HOSACO. This is the validated Windows fallback.
-        $fallbackQueueDriver = Get-PrinterDriver -Name 'Microsoft IPP Class Driver' -ErrorAction SilentlyContinue
-        if (-not $fallbackQueueDriver) {
-            throw 'Microsoft IPP Class Driver is unavailable; cannot use the Set-Printer fallback.'
-        }
-
-        $fallbackQueue = Get-Printer -Name $PrinterName -ErrorAction SilentlyContinue
-        if (-not $fallbackQueue) {
-            Add-Printer -Name $PrinterName -DriverName $fallbackQueueDriver.Name -PortName $PortName -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop
-        }
-
-        Set-Printer -Name $PrinterName -DriverName $DriverName -PortName $PortName -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop
-        $createdQueue = Get-Printer -Name $PrinterName -ErrorAction Stop
-        if ($createdQueue.DriverName -ne $DriverName -or $createdQueue.PortName -ne $PortName) {
-            throw "Set-Printer verification mismatch: driver='$($createdQueue.DriverName)', port='$($createdQueue.PortName)'."
-        }
-        Write-Host 'Queue created by switching an inbox V4 queue to HOSACO.' -ForegroundColor Green
-    } catch {
-        $queueCreationFailures += "Set-Printer fallback: " + $_.Exception.ToString()
-        $partialQueue = Get-Printer -Name $PrinterName -ErrorAction SilentlyContinue
-        if ($partialQueue -and $partialQueue.DriverName -eq $DriverName -and $partialQueue.PortName -eq $PortName) {
-            $createdQueue = $partialQueue
-        } elseif ($partialQueue) {
-            try { Remove-Printer -Name $PrinterName -ErrorAction Stop } catch {
-                $queueCreationFailures += "Temporary queue cleanup: " + $_.Exception.ToString()
-            }
-        }
-    }
-}
 
 if (-not $createdQueue) {
     try {
-        # AddPrinterW requires pPrintProcessor. Keep pDatatype null so Windows
-        # selects the processor's supported default for ordinary XPS printing.
+        # Create a real HOSACO queue through the native spooler API.
         if (-not ('HOSACOInstallerNativePrinter' -as [type])) {
             $nativeSource = @'
 using System;
@@ -242,6 +207,7 @@ public static class HOSACOInstallerNativePrinter {
         $nativeInfo.pPortName = $PortName
         $nativeInfo.pDriverName = $DriverName
         $nativeInfo.pPrintProcessor = 'WinPrint'
+        $nativeInfo.pDatatype = $null
         $nativeInfo.Attributes = 0x40
         $nativeHandle = [HOSACOInstallerNativePrinter]::AddPrinter($null, 2, [ref]$nativeInfo)
         if ($nativeHandle -eq [IntPtr]::Zero) {
@@ -252,13 +218,40 @@ public static class HOSACOInstallerNativePrinter {
 
         [HOSACOInstallerNativePrinter]::ClosePrinter($nativeHandle) | Out-Null
         Start-Sleep -Milliseconds 500
-        $createdQueue = Get-Printer -Name $PrinterName -ErrorAction SilentlyContinue
-        if (-not $createdQueue) {
-            throw 'AddPrinterW returned a handle, but Windows did not expose the new queue.'
+        $createdQueue = Get-Printer -Name $PrinterName -ErrorAction Stop
+        if ($createdQueue.DriverName -ne $DriverName -or $createdQueue.PortName -ne $PortName) {
+            throw "AddPrinterW verification mismatch: driver='$($createdQueue.DriverName)', port='$($createdQueue.PortName)'."
         }
-        Write-Host 'Queue created through the Win32 AddPrinterW fallback.' -ForegroundColor Green
+        Write-Host 'Queue created directly with the HOSACO driver through Win32 AddPrinterW.' -ForegroundColor Green
     } catch {
-        $queueCreationFailures += "AddPrinterW fallback: " + $_.Exception.ToString()
+        $queueCreationFailures += "AddPrinterW direct queue creation: " + $_.Exception.ToString()
+        $createdQueue = Get-Printer -Name $PrinterName -ErrorAction SilentlyContinue
+    }
+}
+
+if (-not $createdQueue) {
+    try {
+        # PrintUIEntry is a second direct installation path using the HOSACO INF.
+        $printUiArgs = @(
+            'printui.dll,PrintUIEntry',
+            '/if',
+            '/b', $PrinterName,
+            '/f', $inf,
+            '/m', $DriverName,
+            '/r', $PortName,
+            '/u',
+            '/q'
+        )
+        & rundll32.exe @printUiArgs
+        $printUiExit = $LASTEXITCODE
+        Start-Sleep -Seconds 2
+        $createdQueue = Get-Printer -Name $PrinterName -ErrorAction SilentlyContinue
+        if (-not $createdQueue -or $createdQueue.DriverName -ne $DriverName -or $createdQueue.PortName -ne $PortName) {
+            throw "PrintUIEntry did not create the expected HOSACO queue (rundll32 exit code: $printUiExit)."
+        }
+        Write-Host 'Queue created directly from the HOSACO INF through PrintUIEntry.' -ForegroundColor Green
+    } catch {
+        $queueCreationFailures += "PrintUIEntry direct queue creation: " + $_.Exception.ToString()
     }
 }
 
