@@ -281,6 +281,15 @@ jobs:
           if ($updaterText -notmatch 'Get-PrintJob' -or $updaterText -notmatch 'queue-before-update\.json') {
             throw 'The in-place updater is missing its pending-job guard or queue backup.'
           }
+          $smokeTestPath = '.\driver-core\tests\WindowsInPlaceUpgradeSmoke.ps1'
+          if (-not (Test-Path -LiteralPath $smokeTestPath)) { throw 'In-place upgrade smoke-test script is missing.' }
+          $smokeTokens = $null
+          $smokeErrors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $smokeTestPath).Path, [ref]$smokeTokens, [ref]$smokeErrors) | Out-Null
+          if ($smokeErrors.Count -gt 0) {
+            $smokeErrors | ForEach-Object { Write-Host $_.Message -ForegroundColor Red }
+            throw 'WindowsInPlaceUpgradeSmoke.ps1 failed PowerShell syntax validation.'
+          }
           Write-Host 'PASS: updater syntax and non-destructive queue-preservation guards.' -ForegroundColor Green
 
       - name: Build minimal V4 package for queue isolation
