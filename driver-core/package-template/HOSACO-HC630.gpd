@@ -7,14 +7,9 @@
 *ModelName: "HOSACO HC-630 Plotter"
 *MasterUnits: PAIR(1200, 1200)
 *ResourceDLL: "unires.dll"
-*PrinterType: TTY
+*PrinterType: PAGE
 *MaxCopies: 1
 
-*% Required data-block command for the Unidrv GPD model.
-*Command: CmdSendBlockData
-{
-    *Cmd: ""
-}
 
 *Feature: Orientation
 {
