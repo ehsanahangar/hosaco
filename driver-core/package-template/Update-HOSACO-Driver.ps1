@@ -216,7 +216,7 @@ using System;
 using System.Runtime.InteropServices;
 
 public static class HOSACOPrinterPackageUpgradeApi {
-    [DllImport("spoolss.dll",
+    [DllImport("winspool.drv",
         EntryPoint = "InstallPrinterDriverFromPackageW",
         CharSet = CharSet.Unicode,
         ExactSpelling = true,
