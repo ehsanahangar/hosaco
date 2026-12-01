@@ -1944,6 +1944,41 @@ jobs:
                 Add-PrinterPort -Name $xpsCaptureFile -ErrorAction Stop
                 $xpsCapturePortCreated = $true
 
+                # The primary Add-Printer path may have succeeded without initializing
+                # the native helper type. Ensure it exists before creating the capture queue.
+                if (-not ('HosacoNativePrinter' -as [type])) {
+                  $nativeSource = @(
+                    'using System;'
+                    'using System.Runtime.InteropServices;'
+                    '[StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]'
+                    'public struct HosacoPrinterInfo2 {'
+                    '  [MarshalAs(UnmanagedType.LPWStr)] public string pServerName;'
+                    '  [MarshalAs(UnmanagedType.LPWStr)] public string pPrinterName;'
+                    '  [MarshalAs(UnmanagedType.LPWStr)] public string pShareName;'
+                    '  [MarshalAs(UnmanagedType.LPWStr)] public string pPortName;'
+                    '  [MarshalAs(UnmanagedType.LPWStr)] public string pDriverName;'
+                    '  [MarshalAs(UnmanagedType.LPWStr)] public string pComment;'
+                    '  [MarshalAs(UnmanagedType.LPWStr)] public string pLocation;'
+                    '  public IntPtr pDevMode;'
+                    '  [MarshalAs(UnmanagedType.LPWStr)] public string pSepFile;'
+                    '  [MarshalAs(UnmanagedType.LPWStr)] public string pPrintProcessor;'
+                    '  [MarshalAs(UnmanagedType.LPWStr)] public string pDatatype;'
+                    '  [MarshalAs(UnmanagedType.LPWStr)] public string pParameters;'
+                    '  public IntPtr pSecurityDescriptor;'
+                    '  public uint Attributes; public uint Priority; public uint DefaultPriority;'
+                    '  public uint StartTime; public uint UntilTime; public uint Status;'
+                    '  public uint cJobs; public uint AveragePPM;'
+                    '}'
+                    'public static class HosacoNativePrinter {'
+                    '  [DllImport("winspool.drv", EntryPoint = "AddPrinterW", CharSet = CharSet.Unicode, SetLastError = true)]'
+                    '  public static extern IntPtr AddPrinter(string serverName, uint level, ref HosacoPrinterInfo2 info);'
+                    '  [DllImport("winspool.drv", EntryPoint = "ClosePrinter", SetLastError = true)]'
+                    '  [return: MarshalAs(UnmanagedType.Bool)] public static extern bool ClosePrinter(IntPtr printer);'
+                    '}'
+                  )
+                  Add-Type -TypeDefinition ($nativeSource -join [Environment]::NewLine)
+                }
+
                 # Create the capture queue directly with the HOSACO V4 driver.
                 $captureInfo = New-Object HosacoPrinterInfo2
                 $captureInfo.pPrinterName = $xpsCaptureQueueName
