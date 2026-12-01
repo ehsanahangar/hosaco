@@ -25,7 +25,7 @@ internal sealed class MainForm : Form
     private const string ResourcePrefix = "Hosaco.Package.";
     private static readonly string PackageRoot = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "HOSACO", "HC-630", "DriverPackage", "0.6.0");
+        "HOSACO", "HC-630", "DriverPackage", "0.6.1");
 
     private readonly Label packageInfo = new(), status = new(), portLabel = new();
     private readonly TextBox log = new();
@@ -164,7 +164,7 @@ internal sealed class MainForm : Form
             else if (args.Contains("--ci-file-install-test", StringComparer.OrdinalIgnoreCase))
             {
                 ciInstallTestMode = true;
-                var ciLogPath = Path.Combine(AppContext.BaseDirectory, "ci-file-install-test.log");
+                var ciLogPath = Path.Combine(AppContext.BaseDirectory, "ci-install-test.log");
                 var exitCode = 1;
                 try
                 {
