@@ -69,6 +69,21 @@ int main() {
             "\r\n;IN;PA0,0;PU400,400;PD2000,400,2000,2000,400,2000,400,400;PU0,0;!PG;";
         require(pagePdl == expectedPagePdl, "FixedPage DIP-to-plotter conversion");
 
+        // Oversized vector paths must fail closed instead of exhausting the print-filter process.
+        std::string oversizedPath = "M0,0";
+        for (size_t i = 1; i <= 250000; ++i) {
+            oversizedPath += " L";
+            oversizedPath += std::to_string(i);
+            oversizedPath += ",0";
+        }
+        bool pointLimitRejected = false;
+        try {
+            (void)hosaco::xps::parsePathData(oversizedPath);
+        } catch (const std::length_error&) {
+            pointLimitRejected = true;
+        }
+        require(pointLimitRejected, "oversized path point limit");
+
         std::cout << "PASS: XPS path parsing, curves, arcs, affine transform, and clipping.\n";
         return 0;
     } catch (const std::exception& e) {
