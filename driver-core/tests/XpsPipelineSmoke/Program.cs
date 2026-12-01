@@ -12,14 +12,36 @@ using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Xps;
 
-if (args.Length != 2)
+if (args.Length != 2 && args.Length != 3)
 {
-    Console.Error.WriteLine("Usage: HOSACO-XpsPipelineSmoke.exe <hosaco-queue> <capture-file>");
+    Console.Error.WriteLine("Usage: HOSACO-XpsPipelineSmoke.exe <hosaco-queue> <capture-file> [gdi-control-queue]");
     return 2;
 }
 
 var gdiPassed = false;
 var wpfPassed = false;
+var gdiControlPassed = false;
+
+if (args.Length == 3)
+{
+    try
+    {
+        PrintGdiStartDocControl(args[2]);
+        gdiControlPassed = true;
+        Console.WriteLine("PASS: Win32 GDI control StartDoc on Generic / Text Only queue.");
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine("FAIL: Win32 GDI control StartDoc on Generic / Text Only queue.");
+        Console.Error.WriteLine(ex);
+    }
+
+    Console.WriteLine("Win32 GDI control: " + (gdiControlPassed ? "PASS" : "FAIL"));
+}
+else
+{
+    Console.WriteLine("Win32 GDI control: NOT RUN");
+}
 
 try
 {
@@ -123,6 +145,32 @@ static void PrintWpfVector(string printerName, string outputPath)
 
     var writer = PrintQueue.CreateXpsDocumentWriter(queue);
     writer.Write(document);
+}
+
+static void PrintGdiStartDocControl(string printerName)
+{
+    using var document = new PrintDocument();
+    document.PrinterSettings.PrinterName = printerName;
+    if (!document.PrinterSettings.IsValid)
+        throw new InvalidOperationException("The selected GDI control queue is unavailable: " + printerName);
+
+    document.DocumentName = "HOSACO CI GDI StartDoc control";
+    document.PrintController = new StandardPrintController();
+    document.DefaultPageSettings.Margins = new Margins(0, 0, 0, 0);
+
+    var pageEventReached = false;
+    document.PrintPage += (_, e) =>
+    {
+        // An empty page is intentional: this control isolates the GDI StartDoc
+        // path and does not draw geometry or target a physical plotter.
+        pageEventReached = true;
+        e.HasMorePages = false;
+    };
+
+    document.Print();
+
+    if (!pageEventReached)
+        throw new InvalidOperationException("GDI control returned without reaching PrintPage.");
 }
 
 static void PrintGdiVector(string printerName)
