@@ -17,7 +17,7 @@ function Get-InfDriverVersion {
     $matches = @(Select-String -LiteralPath $Path -Pattern '^\s*DriverVer\s*=')
     if ($matches.Count -ne 1) { throw "Expected one DriverVer entry in $Path" }
     $m = [regex]::Match($matches[0].Line, '^\s*DriverVer\s*=\s*[^,]+,\s*(\d+(?:\.\d+){1,3})\s*$')
-    if (-not $m.Success) { throw "Could not parse DriverVer from $Path: $($matches[0].Line)" }
+    if (-not $m.Success) { throw "Could not parse DriverVer from $($Path): $($matches[0].Line)" }
     return [Version]$m.Groups[1].Value
 }
 
