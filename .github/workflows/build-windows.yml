@@ -1527,14 +1527,24 @@ jobs:
 
               $ttyPaperSizeBlock = Get-GpdFeatureBlock -Text $gpdCompareGpd -FeatureName 'PaperSize'
               $hosacoPaperSizeBlock = Get-GpdFeatureBlock -Text $hosacoSourceGpd -FeatureName 'PaperSize'
-              # Match the last Run #74 diagnostic: remove the five mutually exclusive
-              # fixed-origin attributes and keep the documented CustPrintable* method.
-              $fixedSizePattern = '(?m)^[ \t]*\*(?:MinLeftMargin|TopMargin|BottomMargin|CenterPrintable\?|CursorOrigin):[^\r\n]*\r?\n'
-              $fixedSizeAttributesRemoved = [regex]::Matches($hosacoPaperSizeBlock,$fixedSizePattern).Count
-              if ($fixedSizeAttributesRemoved -ne 5) {
-                throw "Expected five fixed-origin attributes in HC-630 PaperSize; found $fixedSizeAttributesRemoved."
+              # Validate the relative-to-largest-page CUSTOMSIZE method.
+              # Do not mix it with the explicit fixed-margin attributes.
+              $requiredCustomSizeAttributes = @(
+                'MinSize','MaxSize','MaxPrintableWidth',
+                'CustCursorOriginX','CustCursorOriginY',
+                'CustPrintableOriginX','CustPrintableOriginY',
+                'CustPrintableSizeX','CustPrintableSizeY'
+              )
+              foreach ($attribute in $requiredCustomSizeAttributes) {
+                $attributePattern = '(?m)^[ \t]*\*' + [regex]::Escape($attribute) + ':'
+                if (-not [regex]::IsMatch($hosacoPaperSizeBlock,$attributePattern)) {
+                  throw "HC-630 PaperSize is missing required relative CUSTOMSIZE attribute: $attribute."
+                }
               }
-              $hosacoPaperSizeBlock = [regex]::Replace($hosacoPaperSizeBlock,$fixedSizePattern,'')
+              $fixedSizePattern = '(?m)^[ \t]*\*(?:MinLeftMargin|TopMargin|BottomMargin|CenterPrintable\?|CursorOrigin):'
+              if ([regex]::IsMatch($hosacoPaperSizeBlock,$fixedSizePattern)) {
+                throw 'HC-630 PaperSize mixes the explicit fixed-margin method with the relative CUSTOMSIZE method.'
+              }
               $gpdCompareGpd = $gpdCompareGpd.Replace($ttyPaperSizeBlock,$hosacoPaperSizeBlock)
               if ($gpdCompareGpd.Contains($ttyPaperSizeBlock)) {
                 throw 'The inbox TTY PaperSize feature was not replaced.'
@@ -1656,10 +1666,22 @@ jobs:
 
                 $rootTtyPaper = Get-GpdFeatureBlockForRootTest -Text $rootBaseGpd -FeatureName 'PaperSize'
                 $rootHosacoPaper = Get-GpdFeatureBlockForRootTest -Text $hosacoRootSource -FeatureName 'PaperSize'
-                $rootFixedPattern = '(?m)^[ \t]*\*(?:MinLeftMargin|TopMargin|BottomMargin|CenterPrintable\?|CursorOrigin):[^\r\n]*\r?\n'
-                $rootFixedCount = [regex]::Matches($rootHosacoPaper,$rootFixedPattern).Count
-                if ($rootFixedCount -ne 5) { throw "Root matrix: expected five fixed-origin attributes, found $rootFixedCount." }
-                $rootHosacoPaper = [regex]::Replace($rootHosacoPaper,$rootFixedPattern,'')
+                $rootRequiredCustomSizeAttributes = @(
+                  'MinSize','MaxSize','MaxPrintableWidth',
+                  'CustCursorOriginX','CustCursorOriginY',
+                  'CustPrintableOriginX','CustPrintableOriginY',
+                  'CustPrintableSizeX','CustPrintableSizeY'
+                )
+                foreach ($attribute in $rootRequiredCustomSizeAttributes) {
+                  $attributePattern = '(?m)^[ \t]*\*' + [regex]::Escape($attribute) + ':'
+                  if (-not [regex]::IsMatch($rootHosacoPaper,$attributePattern)) {
+                    throw "Root matrix: HC-630 PaperSize is missing relative CUSTOMSIZE attribute $attribute."
+                  }
+                }
+                $rootFixedPattern = '(?m)^[ \t]*\*(?:MinLeftMargin|TopMargin|BottomMargin|CenterPrintable\?|CursorOrigin):'
+                if ([regex]::IsMatch($rootHosacoPaper,$rootFixedPattern)) {
+                  throw 'Root matrix: HC-630 PaperSize mixes explicit fixed margins with relative CUSTOMSIZE.'
+                }
                 $rootBaseGpd = $rootBaseGpd.Replace($rootTtyPaper,$rootHosacoPaper)
                 if ($rootBaseGpd.Contains($rootTtyPaper)) { throw 'Root matrix: the HC-630 PaperSize feature was not inserted.' }
 

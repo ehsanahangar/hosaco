@@ -73,7 +73,7 @@
         *MinSize: PAIR(473, 473)
         *MaxSize: PAIR(28819, 235276)
         *% Required by GPD; not used by the relative-to-largest-size method.
-        *MaxPrintableWidth: 28819
+        *MaxPrintableWidth: 1
         *CustPrintableOriginX: %d{0}
         *CustPrintableOriginY: %d{0}
         *CustPrintableSizeX: %d{PhysPaperWidth}
