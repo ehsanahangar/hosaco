@@ -533,13 +533,18 @@ internal sealed class MainForm : Form
                 "  if (!(Test-Path -LiteralPath $existingInf)) { throw ('Existing driver INF is unavailable: ' + $existingInf) }; " +
                 "  $existingPackageRoot = Split-Path -Parent $existingInf; " +
                 "  $sourcePackageRoot = Split-Path -Parent $sourceInf; " +
+                "  function Get-HosacoFileSha256([string]$path) { " +
+                "    $sha = [System.Security.Cryptography.SHA256]::Create(); " +
+                "    try { $bytes = [System.IO.File]::ReadAllBytes($path); [System.BitConverter]::ToString($sha.ComputeHash($bytes)).Replace('-', '') } " +
+                "    finally { $sha.Dispose() } " +
+                "  }; " +
                 "  $relativeFiles = @('HOSACO-HC630-V3.inf','HOSACO-HC630-V3.cat','HOSACO-HC630-V3.gpd','HOSACO-HC630-pipelineconfig.xml','amd64\\HOSACOFilter.dll'); " +
                 "  foreach ($relativeFile in $relativeFiles) { " +
                 "    $sourceFile = Join-Path $sourcePackageRoot $relativeFile; " +
                 "    $existingFile = Join-Path $existingPackageRoot $relativeFile; " +
                 "    if (!(Test-Path -LiteralPath $sourceFile) -or !(Test-Path -LiteralPath $existingFile)) { throw ('Existing driver package is incomplete: ' + $relativeFile) }; " +
-                "    $sourceHash = (Get-FileHash -LiteralPath $sourceFile -Algorithm SHA256).Hash; " +
-                "    $existingHash = (Get-FileHash -LiteralPath $existingFile -Algorithm SHA256).Hash; " +
+                "    $sourceHash = Get-HosacoFileSha256 $sourceFile; " +
+                "    $existingHash = Get-HosacoFileSha256 $existingFile; " +
                 "    if ($existingHash -ne $sourceHash) { throw ('Refusing to use a different registered driver package file: ' + $relativeFile) }; " +
                 "  }; " +
                 "  Write-Output ('Reusing the byte-identical registered V3 driver package: ' + $driver); " +
