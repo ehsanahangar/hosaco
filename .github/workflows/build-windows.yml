@@ -2762,7 +2762,7 @@ jobs:
         if: steps.queue-smoke.outputs.passed == 'true'
         shell: pwsh
         env:
-          CERT_THUMBPRINT: \${{ steps.testcert.outputs.thumbprint }}
+          CERT_THUMBPRINT: ${{ steps.testcert.outputs.thumbprint }}
         run: |
           $ErrorActionPreference = 'Stop'
           $template = '.\driver-core\package-template'
