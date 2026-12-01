@@ -526,32 +526,72 @@ jobs:
 
           Copy-Item -LiteralPath (Join-Path $source 'HOSACO-HC630-pipelineconfig.xml') -Destination $diagDir -Force
 
-          # Keep the V3 model description, GPD file name and INF model name identical.
-          # A distinct file also prevents the V3 diagnostic GPD from aliasing the V4 package's DataFile.
-          $v3Gpd = Get-Content -LiteralPath (Join-Path $source 'HOSACO-HC630.gpd') -Raw
-          $oldGpdFileName = '*GPDFileName: "HOSACO-HC630.gpd"'
-          $oldModelName = '*ModelName: "HOSACO HC-630 Plotter"'
+          # Build the V3 XPSDrv GPD from the real, inbox Generic / Text Only
+          # TTY GPD. Only replace PaperSize with the HC-630 CUSTOMSIZE block.
+          # This preserves all known-good Unidrv features and isolates XPSDrv INF
+          # integration from V4-specific GPD features/options.
+          Set-Service -Name Spooler -StartupType Automatic
+          Start-Service -Name Spooler
+          $inboxDriverName = 'Generic / Text Only'
+          $inboxDriver = Get-PrinterDriver -Name $inboxDriverName -ErrorAction SilentlyContinue
+          if (-not $inboxDriver) {
+            Add-PrinterDriver -Name $inboxDriverName -PrinterEnvironment 'Windows x64' -ErrorAction Stop
+            $inboxDriver = Get-PrinterDriver -Name $inboxDriverName -ErrorAction Stop
+          }
+          $inboxGpdPath = [string]$inboxDriver.DataFile
+          if (-not $inboxGpdPath -or -not (Test-Path -LiteralPath $inboxGpdPath)) {
+            throw "Inbox Generic / Text Only GPD was not found: $inboxGpdPath"
+          }
+
+          $v3Gpd = Get-Content -LiteralPath $inboxGpdPath -Raw
+          $oldGpdFileName = '*GPDFileName: "tty.gpd"'
+          $oldModelName = '*ModelName: "Generic / Text Only"'
           if (-not $v3Gpd.Contains($oldGpdFileName) -or -not $v3Gpd.Contains($oldModelName)) {
-            throw 'The source GPD did not contain the expected V4 file/model identity markers.'
+            throw "Inbox Unidrv GPD identity markers were not found in $inboxGpdPath"
           }
           $v3Gpd = $v3Gpd.Replace($oldGpdFileName, '*GPDFileName: "HOSACO-HC630-V3.gpd"')
           $v3Gpd = $v3Gpd.Replace($oldModelName, '*ModelName: "HOSACO HC-630 XPSDrv V3 Diagnostic"')
-          # V3 Unidrv requires its own device-class and resource directives.
-          # Match the TTY root profile that passed the independent HC-630
-          # CUSTOMSIZE isolation test; PAGE was independently shown to fail.
-          $v3MasterUnits = '*MasterUnits: PAIR(1200, 1200)'
-          if (-not $v3Gpd.Contains($v3MasterUnits)) {
-            throw 'V3 diagnostic GPD is missing the expected MasterUnits anchor.'
+          if (-not $v3Gpd.Contains('*MasterUnits: PAIR(600, 600)') -or
+              -not $v3Gpd.Contains('*ResourceDLL: "ttyres.dll"') -or
+              -not $v3Gpd.Contains('*PrinterType: TTY')) {
+            throw 'The inbox GPD root does not match the validated TTY profile.'
           }
+          $v3Gpd = $v3Gpd.Replace('*MasterUnits: PAIR(600, 600)', '*MasterUnits: PAIR(1200, 1200)')
+          $v3Gpd = $v3Gpd.Replace('*ResourceDLL: "ttyres.dll"', '*ResourceDLL: "unires.dll"')
           $v3Gpd = $v3Gpd.Replace(
-            $v3MasterUnits,
-            $v3MasterUnits + [Environment]::NewLine + '*ResourceDLL: "unires.dll"' + [Environment]::NewLine + '*PrinterType: TTY'
+            '*PrinterType: TTY',
+            '*PrinterType: TTY' + [Environment]::NewLine + '*MaxCopies: 1'
           )
-          if (-not $v3Gpd.Contains('*ResourceDLL: "unires.dll"') -or
-              -not $v3Gpd.Contains('*PrinterType: TTY') -or
-              $v3Gpd.Contains('*PrinterType: PAGE')) {
-            throw 'The V3 XPSDrv GPD must use the validated TTY device root.'
+
+          function Get-GpdFeatureBlock {
+            param([Parameter(Mandatory)][string]$Text,[Parameter(Mandatory)][string]$FeatureName)
+            $featureMarker = '*Feature: ' + $FeatureName
+            $featureStart = $Text.IndexOf($featureMarker,[System.StringComparison]::OrdinalIgnoreCase)
+            if ($featureStart -lt 0) { throw "GPD feature '$FeatureName' was not found." }
+            $openBrace = $Text.IndexOf('{',$featureStart)
+            if ($openBrace -lt 0) { throw "GPD feature '$FeatureName' has no opening brace." }
+            $depth = 0
+            for ($i = $openBrace; $i -lt $Text.Length; $i++) {
+              if ($Text[$i] -eq '{') { $depth++ }
+              elseif ($Text[$i] -eq '}') {
+                $depth--
+                if ($depth -eq 0) { return $Text.Substring($featureStart,$i - $featureStart + 1) }
+              }
+            }
+            throw "GPD feature '$FeatureName' has unbalanced braces."
           }
+
+          $sourceProductGpd = Get-Content -LiteralPath (Join-Path $source 'HOSACO-HC630.gpd') -Raw
+          $inboxPaperBlock = Get-GpdFeatureBlock -Text $v3Gpd -FeatureName 'PaperSize'
+          $hc630PaperBlock = Get-GpdFeatureBlock -Text $sourceProductGpd -FeatureName 'PaperSize'
+          $v3Gpd = $v3Gpd.Replace($inboxPaperBlock,$hc630PaperBlock)
+          if ($v3Gpd.Contains($inboxPaperBlock) -or -not $v3Gpd.Contains('*Feature: PaperSize')) {
+            throw 'Failed to replace the inbox PaperSize feature with HC-630 CUSTOMSIZE.'
+          }
+          if (-not $v3Gpd.Contains('*PrinterType: TTY') -or $v3Gpd.Contains('*PrinterType: PAGE')) {
+            throw 'The V3 XPSDrv diagnostic GPD must retain the validated TTY device type.'
+          }
+
           [System.IO.File]::WriteAllText(
             (Join-Path $diagDir 'HOSACO-HC630-V3.gpd'),
             $v3Gpd,
@@ -585,8 +625,7 @@ jobs:
           ConfigFile=unidrvui.dll
           HelpFile=unidrv.HLP
           DataFile=HOSACO-HC630-V3.gpd
-          Include=NTPRINT.INF
-          Needs=UNIDRV.OEM, XPSGPD.OEM, XPSDRV.OEM
+          CoreDriverSections="{D20EA372-DD35-4950-9ED8-A6335AFE79F0},UNIDRV.OEM", "{D20EA372-DD35-4950-9ED8-A6335AFE79F5},XPSDRV.OEM,XPSGPD.OEM"
 
           [HOSACO_V3_FILES]
           HOSACO-HC630-V3.gpd
@@ -651,7 +690,7 @@ jobs:
           *ModelName: "HOSACO HC-630 Unidrv V3 Diagnostic"
           *MasterUnits: PAIR(1200, 1200)
           *ResourceDLL: "unires.dll"
-          *PrinterType: PAGE
+          *PrinterType: TTY
           *MaxCopies: 1
           '@
           [System.IO.File]::WriteAllText(
