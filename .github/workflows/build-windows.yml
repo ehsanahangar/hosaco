@@ -1861,6 +1861,31 @@ jobs:
                   throw "Root matrix: GPD option '$OptionName' has unbalanced braces."
                 }
 
+                function Set-GpdFeatureBlockForRootTest {
+                  param(
+                    [Parameter(Mandatory)][string]$Text,
+                    [Parameter(Mandatory)][string]$FeatureName,
+                    [Parameter(Mandatory)][string]$Replacement
+                  )
+                  $featureMarker = '*Feature: ' + $FeatureName
+                  $featureStart = $Text.IndexOf($featureMarker,[System.StringComparison]::OrdinalIgnoreCase)
+                  if ($featureStart -lt 0) { throw "Root matrix: feature '$FeatureName' was not found for replacement." }
+                  $openBrace = $Text.IndexOf('{',$featureStart)
+                  if ($openBrace -lt 0) { throw "Root matrix: feature '$FeatureName' has no opening brace for replacement." }
+                  $depth = 0
+                  for ($i = $openBrace; $i -lt $Text.Length; $i++) {
+                    if ($Text[$i] -eq '{') { $depth++ }
+                    elseif ($Text[$i] -eq '}') {
+                      $depth--
+                      if ($depth -eq 0) {
+                        $afterFeature = $i + 1
+                        return $Text.Substring(0,$featureStart) + $Replacement + $Text.Substring($afterFeature)
+                      }
+                    }
+                  }
+                  throw "Root matrix: feature '$FeatureName' has unbalanced braces during replacement."
+                }
+
                 $rootTtyCustomOption = Get-GpdOptionBlockForRootTest -Text $rootTtyPaper -OptionName 'CUSTOMSIZE'
                 $rootHosacoCustomOption = Get-GpdOptionBlockForRootTest -Text $rootHosacoPaper -OptionName 'CUSTOMSIZE'
                 $rootHosacoCustomRcIn = $rootHosacoCustomOption -replace '(?im)^\s*\*Name\s*:[^\r\n]*', '*rcNameID: =USER_DEFINED_SIZE_DISPLAY'
@@ -1868,6 +1893,14 @@ jobs:
                 $rootPaperAddEmpty = $rootTtyPaper.Replace($rootTtyCustomOption,$rootHosacoCustomOption)
                 $rootPaperAddIn = $rootTtyPaper.Replace($rootTtyCustomOption,$rootHosacoCustomRcIn)
                 $rootCustomOnlyRcIn = $rootHosacoPaper.Replace($rootHosacoCustomOption,$rootHosacoCustomRcIn)
+                foreach ($paperVariant in @($rootPaperAddEmpty,$rootPaperAddIn,$rootCustomOnlyRcIn)) {
+                  if ([string]::IsNullOrWhiteSpace($paperVariant) -or -not $paperVariant.Contains('*Option: CUSTOMSIZE')) {
+                    throw 'Root matrix: a generated CUSTOMSIZE PaperSize variant is empty or missing its CUSTOMSIZE option.'
+                  }
+                }
+                if (-not $rootPaperAddEmpty.Contains('*DefaultOption: LETTER') -or -not $rootPaperAddIn.Contains('*DefaultOption: LETTER')) {
+                  throw 'Root matrix: PAPERADD variants must preserve the original LETTER default option.'
+                }
 
                 $rootRequiredCustomSizeAttributes = @(
                   'MinSize','MaxSize','MaxPrintableWidth',
@@ -1926,9 +1959,9 @@ jobs:
                     $variantFileName = "HOSACO-TTY-ROOT-$variantKey.GPD"
                     $variantTemplate = switch ([string]$variant.Template) {
                       'PLAIN' { $rootPlainGpd; break }
-                      'PAPERADD_EMPTY' { $rootBaseGpd.Replace($rootHosacoPaper,$rootPaperAddEmpty); break }
-                      'PAPERADD_IN' { $rootBaseGpd.Replace($rootHosacoPaper,$rootPaperAddIn); break }
-                      'CUSTOMONLY_IN' { $rootBaseGpd.Replace($rootHosacoPaper,$rootCustomOnlyRcIn); break }
+                      'PAPERADD_EMPTY' { Set-GpdFeatureBlockForRootTest -Text $rootBaseGpd -FeatureName 'PaperSize' -Replacement $rootPaperAddEmpty; break }
+                      'PAPERADD_IN' { Set-GpdFeatureBlockForRootTest -Text $rootBaseGpd -FeatureName 'PaperSize' -Replacement $rootPaperAddIn; break }
+                      'CUSTOMONLY_IN' { Set-GpdFeatureBlockForRootTest -Text $rootBaseGpd -FeatureName 'PaperSize' -Replacement $rootCustomOnlyRcIn; break }
                       default { $rootBaseGpd; break }
                     }
                     $variantGpd = $variantTemplate.Replace('HOSACO-TTY-ROOT-BASE.GPD',$variantFileName)
