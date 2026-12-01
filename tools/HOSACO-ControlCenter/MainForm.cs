@@ -491,10 +491,18 @@ internal sealed class MainForm : Form
                 "if ($existingDriver) { " +
                 "  $existingInf = [string]$existingDriver.InfPath; " +
                 "  if (!(Test-Path -LiteralPath $existingInf)) { throw ('Existing driver INF is unavailable: ' + $existingInf) }; " +
-                "  $expectedHash = (Get-FileHash -LiteralPath $publishedInfPath -Algorithm SHA256).Hash; " +
-                "  $existingHash = (Get-FileHash -LiteralPath $existingInf -Algorithm SHA256).Hash; " +
-                "  if ($existingHash -ne $expectedHash) { throw ('Refusing to use a different registered driver package: ' + $driver) }; " +
-                "  Write-Output ('Reusing the exact registered V3 driver package: ' + $driver); " +
+                "  $existingPackageRoot = Split-Path -Parent $existingInf; " +
+                "  $sourcePackageRoot = Split-Path -Parent $sourceInf; " +
+                "  $relativeFiles = @('HOSACO-HC630-V3.inf','HOSACO-HC630-V3.cat','HOSACO-HC630-V3.gpd','HOSACO-HC630-pipelineconfig.xml','amd64\\HOSACOFilter.dll'); " +
+                "  foreach ($relativeFile in $relativeFiles) { " +
+                "    $sourceFile = Join-Path $sourcePackageRoot $relativeFile; " +
+                "    $existingFile = Join-Path $existingPackageRoot $relativeFile; " +
+                "    if (!(Test-Path -LiteralPath $sourceFile) -or !(Test-Path -LiteralPath $existingFile)) { throw ('Existing driver package is incomplete: ' + $relativeFile) }; " +
+                "    $sourceHash = (Get-FileHash -LiteralPath $sourceFile -Algorithm SHA256).Hash; " +
+                "    $existingHash = (Get-FileHash -LiteralPath $existingFile -Algorithm SHA256).Hash; " +
+                "    if ($existingHash -ne $sourceHash) { throw ('Refusing to use a different registered driver package file: ' + $relativeFile) }; " +
+                "  }; " +
+                "  Write-Output ('Reusing the byte-identical registered V3 driver package: ' + $driver); " +
                 "} else { Add-PrinterDriver -Name $driver -InfPath $publishedInfPath -PrinterEnvironment 'Windows x64' -ErrorAction Stop }; " +
                 "if (!(Get-PrinterPort -Name $port -ErrorAction SilentlyContinue)) { Add-PrinterPort -Name $port -ErrorAction Stop }; " +
                 "Add-Printer -Name $printer -DriverName $driver -PortName $port -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop; " +
