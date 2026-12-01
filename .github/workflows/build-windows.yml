@@ -290,10 +290,6 @@ jobs:
           PrinterDriverID={4B17E12A-C9A8-497F-AB08-C87DF5D5DE2A}
           DriverCategory=PrintFax.Printer
           '@ | Set-Content -LiteralPath (Join-Path $diagDir 'HOSACO-Minimal-manifest.ini') -Encoding ASCII
-          @'
-          <?xml version="1.0" encoding="utf-8"?>
-          <Filters />
-          '@ | Set-Content -LiteralPath (Join-Path $diagDir 'HOSACO-Minimal-pipelineconfig.xml') -Encoding ASCII
 
           @'
           [Version]
@@ -307,9 +303,9 @@ jobs:
           PnpLockdown=1
 
           [Manufacturer]
-          "Ashk Ghalam Company"=HOSACOMinimal,NTamd64.6.2
+          "Ashk Ghalam Company"=HOSACOMinimal,NTamd64
 
-          [HOSACOMinimal.NTamd64.6.2]
+          [HOSACOMinimal.NTamd64]
           "HOSACO HC-630 Minimal V4 Diagnostic (Root serial)"=HOSACO_MINIMAL,ROOT\HOSACO_HC630_MINIMAL
           "HOSACO HC-630 Minimal V4 Diagnostic"=HOSACO_MINIMAL,{4B17E12A-C9A8-497F-AB08-C87DF5D5DE2A}
 
@@ -318,7 +314,6 @@ jobs:
 
           [HOSACO_MINIMAL_FILES]
           HOSACO-Minimal.gpd
-          HOSACO-Minimal-pipelineconfig.xml
           HOSACO-Minimal-manifest.ini
 
           [SourceDisksNames.amd64]
@@ -329,7 +324,6 @@ jobs:
 
           [SourceDisksFiles]
           HOSACO-Minimal.gpd=1
-          HOSACO-Minimal-pipelineconfig.xml=1
           HOSACO-Minimal-manifest.ini=1
 
           [Strings]
@@ -450,10 +444,6 @@ jobs:
           PrinterDriverID={D2A0BB9E-332B-4A0B-8E3C-E8A5A8DCC5F1}
           DriverCategory=PrintFax.Printer
           '@ | Set-Content -LiteralPath (Join-Path $diagDir 'HOSACO-Basic-manifest.ini') -Encoding ASCII
-          @'
-          <?xml version="1.0" encoding="utf-8"?>
-          <Filters />
-          '@ | Set-Content -LiteralPath (Join-Path $diagDir 'HOSACO-Basic-pipelineconfig.xml') -Encoding ASCII
 
           @'
           [Version]
@@ -467,9 +457,9 @@ jobs:
           PnpLockdown=1
 
           [Manufacturer]
-          "Ashk Ghalam Company"=HOSACOBasic,NTamd64.6.2
+          "Ashk Ghalam Company"=HOSACOBasic,NTamd64
 
-          [HOSACOBasic.NTamd64.6.2]
+          [HOSACOBasic.NTamd64]
           "HOSACO Basic V4 Diagnostic (Root serial)"=HOSACO_BASIC,ROOT\HOSACO_BASIC_V4
           "HOSACO Basic V4 Diagnostic"=HOSACO_BASIC,{D2A0BB9E-332B-4A0B-8E3C-E8A5A8DCC5F1}
 
@@ -478,7 +468,6 @@ jobs:
 
           [HOSACO_BASIC_FILES]
           HOSACO-Basic.gpd
-          HOSACO-Basic-pipelineconfig.xml
           HOSACO-Basic-manifest.ini
 
           [SourceDisksNames.amd64]
@@ -489,7 +478,6 @@ jobs:
 
           [SourceDisksFiles]
           HOSACO-Basic.gpd=1
-          HOSACO-Basic-pipelineconfig.xml=1
           HOSACO-Basic-manifest.ini=1
 
           [Strings]
@@ -2193,14 +2181,15 @@ jobs:
               if (-not (Test-Path -LiteralPath $diagStoreInf)) { throw "Minimal V4 Driver Store INF not found: $diagStoreInf" }
 
               $diagPhase = 'Register minimal V4 driver'
-              Add-PrinterDriver -Name $diagDriverName -InfPath $diagInf -PrinterEnvironment 'Windows x64' -ErrorAction Stop
+              Add-PrinterDriver -Name $diagDriverName -InfPath $diagStoreInf -PrinterEnvironment 'Windows x64' -ErrorAction Stop
 
               $diagPhase = 'Verify minimal V4 driver registration'
               $diagDriver = Get-PrinterDriver -Name $diagDriverName -ErrorAction Stop
               $diagDriverDetails = $diagDriver | Format-List Name,PrinterEnvironment,MajorVersion,DriverPath,ConfigFile,DataFile,InfPath,IsPackageAware,DependentFiles | Out-String
+              if ($diagDriver.MajorVersion -ne 4) { throw "Expected minimal V4 MajorVersion=4, got $($diagDriver.MajorVersion)." }
 
               $diagPhase = 'Create minimal V4 queue'
-              Add-Printer -Name $diagPrinterName -DriverName $diagDriverName -PortName $portName -ErrorAction Stop
+              Add-Printer -Name $diagPrinterName -DriverName $diagDriverName -PortName $portName -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop
 
               $diagPhase = 'Verify minimal V4 queue'
               $diagQueue = Get-Printer -Name $diagPrinterName -ErrorAction Stop
@@ -2242,14 +2231,15 @@ jobs:
               if (-not (Test-Path -LiteralPath $basicStoreInf)) { throw "Basic V4 Driver Store INF not found: $basicStoreInf" }
 
               $basicPhase = 'Register basic V4 driver'
-              Add-PrinterDriver -Name $basicDriverName -InfPath $basicInf -PrinterEnvironment 'Windows x64' -ErrorAction Stop
+              Add-PrinterDriver -Name $basicDriverName -InfPath $basicStoreInf -PrinterEnvironment 'Windows x64' -ErrorAction Stop
 
               $basicPhase = 'Verify basic V4 driver registration'
               $basicDriver = Get-PrinterDriver -Name $basicDriverName -ErrorAction Stop
               $basicDriverDetails = $basicDriver | Format-List Name,PrinterEnvironment,MajorVersion,DriverPath,ConfigFile,DataFile,InfPath,IsPackageAware,DependentFiles | Out-String
+              if ($basicDriver.MajorVersion -ne 4) { throw "Expected basic V4 MajorVersion=4, got $($basicDriver.MajorVersion)." }
 
               $basicPhase = 'Create basic V4 queue'
-              Add-Printer -Name $basicPrinterName -DriverName $basicDriverName -PortName $portName -ErrorAction Stop
+              Add-Printer -Name $basicPrinterName -DriverName $basicDriverName -PortName $portName -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop
 
               $basicPhase = 'Verify basic V4 queue'
               $basicQueue = Get-Printer -Name $basicPrinterName -ErrorAction Stop
