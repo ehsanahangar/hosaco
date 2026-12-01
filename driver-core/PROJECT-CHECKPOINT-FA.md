@@ -207,7 +207,7 @@ Artifact آزمون و فایل `queue-smoke-test.txt` در صفحهٔ Run #202 
 `0a1519f52c5fef568e76b8dabfe410543d267364`
 
 آخرین کامیت Workflow:
-`2a7ad99bc8d8724dadc8b26cc29fbdc33cf68324`
+`142c38000438cbd8dde08549c603b6132818f369`
 
 فایل‌های تغییرکرده در این مسیر:
 - `.github/workflows/build-windows.yml`
@@ -223,18 +223,27 @@ Artifact آزمون و فایل `queue-smoke-test.txt` در صفحهٔ Run #202 
 - در commit `172d3db14cb5c5d43007a4f5d0f4b6a142834d6a` ابزار Smoke به آرگومان اختیاری صف کنترل GDI مجهز شد؛ در صورت استفاده، یک صفحهٔ خالی را فقط برای رسیدن به `PrintPage` چاپ می‌کند و هیچ هندسه/حرکت پلاتر تولید نمی‌کند.
 - در commit `4451ef5df6b84e5adb99a4d00aedfe3b79c7eccf` Workflow یک صف مرجع مستقل V3 از نوع Generic / Text Only با `WinPrint/RAW` روی File Port موقت می‌سازد و پیش از آزمون HOSACO، GDI `StartDoc` را روی آن اجرا می‌کند. صف و پورت موقت پس از تست حذف می‌شوند.
 - در commit `2a7ad99bc8d8724dadc8b26cc29fbdc33cf68324` parsing گزارش اصلاح شد تا خطای ساخت صف کنترل با خروجی `NOT RUN` اشتباه نشود.
+- در commit `ab4abba3488dee1ba78264878f1559d58c32f506` ابزار برای اجرای دو کنترل GDI مستقل (صف مرجع Generic/Text Only و صف HC-630 Unidrv) گسترش یافت.
+- در commit `142c38000438cbd8dde08549c603b6132818f369` صف دوم GDI control با GPD مرجع TTY به‌همراه `CUSTOMSIZE` HC-630 و درایور Unidrv روی File Port موقت اضافه شد؛ Run #213 آزمون این کنترل است.
 - فایل‌های PDL در صورت تولید با نام‌های `Win32-GDI.pdl` و `WPF-XPS.pdl` جداگانه در Artifact قرار می‌گیرند.
 - Push صرفاً مستندات چک‌پوینت با `paths-ignore` از اجرای کامل CI معاف است.
 
-**CI آخرین اجرا و آزمون کنترل GDI:**
-- Run #208: https://github.com/ehsanahangar/hosaco/actions/runs/46602751451 — نتیجهٔ نهایی **FAIL**؛ TTY صف V3/XPSDrv را ساخت و WPF/XPS دوباره PDL ۷۶ بایتی معتبر تولید کرد، ولی GDI در `StandardPrintController.OnStartPrint` با Win32 error 6 شکست خورد. Artifact: `15463699989`.
-- Commit `172d3db14cb5c5d43007a4f5d0f4b6a142834d6a` (ابزار دارای آرگومان کنترل GDI) باعث Run #209 شد: https://github.com/ehsanahangar/hosaco/actions/runs/46603662843. این Run قبل از تغییر Workflow آغاز شد؛ پس آزمون کنترل جدید را اجرا نمی‌کند و فقط اجرای میانی ابزار است.
-- Commit `4451ef5df6b84e5adb99a4d00aedfe3b79c7eccf` (ساخت صف کنترل V3 روی File Port موقت) باعث Run #210 شد: https://github.com/ehsanahangar/hosaco/actions/runs/46603761923.
-- Commit نهایی Workflow `2a7ad99bc8d8724dadc8b26cc29fbdc33cf68324` فقط parsing خطای setup کنترل را دقیق کرد و Run #211 را شروع کرد: https://github.com/ehsanahangar/hosaco/actions/runs/46603872352.
-- وضعیت Run #209/#210/#211 هنگام ثبت این چک‌پوینت: in_progress. نتیجهٔ آزمون واقعی کنترل GDI هنوز مشخص نیست؛ برای نتیجهٔ معتبر از Run #211 استفاده کن.
-- Artifact آزمون Run #208 شامل `queue-smoke-test.txt` و `HOSACO-V3-XPSDrv-PDL-Capture/WPF-XPS.pdl` است. در Run #208 صف کنترلی Generic/Text Only فقط ساخته شد؛ هنوز روی آن چاپ GDI اجرا نشده بود. هیچ COM واقعی یا دستگاه HC-630 استفاده نشد.
+**CI آخرین اجرا و نتیجهٔ آزمون کنترل GDI:**
+- Run #208: https://github.com/ehsanahangar/hosaco/actions/runs/46602751451 — **FAIL**؛ TTY صف V3/XPSDrv را ساخت، WPF/XPS فایل PDL معتبر ۷۶ بایتی تولید کرد، GDI با Win32 error 6 در `StandardPrintController.OnStartPrint` شکست خورد. Artifact: `15463699989`.
+- Run #209: https://github.com/ehsanahangar/hosaco/actions/runs/46603662843 — **FAIL**؛ نسخهٔ اولیهٔ ابزار کنترل GDI کامپایل شد، اما Workflow هنوز آرگومان کنترل را پاس نمی‌داد؛ بنابراین نتیجهٔ کنترل این Run قابل استفاده نیست.
+- Run #210: https://github.com/ehsanahangar/hosaco/actions/runs/46603761923 — **FAIL**؛ Workflow صف Generic/Text Only را برای کنترل GDI به File Port موقت متصل کرد. Run #211 با اصلاح parsing گزارش، نتیجهٔ قطعی همین آزمون را ثبت کرد.
+- Run #211: https://github.com/ehsanahangar/hosaco/actions/runs/46603872352، commit `2a7ad99bc8d8724dadc8b26cc29fbdc33cf68324` — نتیجهٔ نهایی CI **FAIL** دروازهٔ پذیرش چاپ.
+  - ساخت هسته، بستهٔ درایور/امضای موقت و GPDCheck موفق شدند؛ صف V3/XPSDrv از GPD نوع TTY با `WinPrint/RAW` ساخته شد.
+  - **GDI control روی Generic / Text Only V3: PASS**؛ کنترل خالی به رویداد `PrintPage` رسید.
+  - **GDI روی صف HOSACO V3/XPSDrv: FAIL**؛ `System.ComponentModel.Win32Exception (6): The handle is invalid` در `System.Drawing.Printing.StandardPrintController.OnStartPrint`.
+  - **WPF/XPS روی صف HOSACO: PASS**؛ PDL واقعی ۷۶ بایتی تولید شد و همان هندسه/فرمان‌های HC-630 اجراهای #204 و #208 را تکرار کرد.
+  - نتیجهٔ کنترل می‌گوید `PrintDocument/StartDoc` به‌طور عمومی در Runner خراب نیست و `WinPrint/RAW` به‌تنهایی علت کافی نیست؛ شکست فعلی به صف/درایور اختصاصی HOSACO یا مسیر GDI-to-XPS آن محدودتر شده است. علت ریشه‌ای دقیق هنوز اثبات نشده است.
+  - Artifact: `15464284199`؛ گزارش `queue-smoke-test.txt` و فایل `HOSACO-V3-XPSDrv-PDL-Capture/WPF-XPS.pdl` (۷۶ بایت). هیچ COM واقعی یا دستگاه HC-630 استفاده نشد.
+- Commit `ab4abba3488dee1ba78264878f1559d58c32f506` ابزار را برای کنترل دوم GDI گسترش داد؛ Run #212 از نسخهٔ واسط آغاز شد: https://github.com/ehsanahangar/hosaco/actions/runs/46604709443. در آن Workflow هنوز صف کنترل دوم ساخته نمی‌شود.
+- آخرین commit Workflow `142c38000438cbd8dde08549c603b6132818f369` صف دوم Unidrv را از GPD مرجع TTY به‌همراه ویژگی `CUSTOMSIZE` مخصوص HC-630، روی File Port موقت ایجاد می‌کند و آن را به ابزار می‌دهد. Run #213 برای آزمون کامل این مسیر آغاز شده است: https://github.com/ehsanahangar/hosaco/actions/runs/46604778649.
+- وضعیت Runهای #212 و #213 هنگام ثبت این چک‌پوینت: in_progress؛ **نتیجهٔ معتبر کنترل دوم هنوز مشخص نیست**. از Run #213 برای نتیجهٔ نهایی استفاده کن.
 
-**اولین اقدام بعدی:** Run #211 را بررسی کن. سه وضعیت باید جدا خوانده شوند: GDI control روی صف Generic/Text Only، GDI روی صف HOSACO، و WPF/XPS روی صف HOSACO. اگر control PASS و HOSACO GDI FAIL باشد، مسیر GDI-to-XPS/پیکربندی HOSACO را محدودتر می‌کنیم؛ اگر هر دو FAIL باشند، PrintDocument/StartDoc یا محیط CI نیز مظنون است؛ اگر control setup fail باشد، آن را با GDI fail یکی نکن. تا موفقیت GDI و WPF، گام 1 کامل نیست.
+**اولین اقدام بعدی:** نتیجهٔ Run #213 را بررسی کن. سه نتیجه را جدا بخوان: GDI control روی Generic/Text Only، GDI control روی Unidrv با GPD سفارشی HC-630، و GDI صف HOSACO/XPSDrv؛ WPF/XPS هم باید مستقل PASS بماند. اگر کنترل دوم Unidrv نیز PASS شود، مشکل به پیکربندی/فیلتر XPSDrv یا اتصال GDI-to-XPS صف HOSACO محدودتر می‌شود؛ اگر کنترل دوم FAIL شود، ویژگی‌های GPD/کاغذ HC-630 نیز مظنون‌اند. تا موفقیت مسیر GDI و WPF، گام 1 کامل نیست.
 
 ### گام 2 — تثبیت مسیر V3/XPSDrv
 
@@ -318,6 +327,8 @@ Artifact آزمون و فایل `queue-smoke-test.txt` در صفحهٔ Run #202 
 | `f35d3b62969682f4fd19b01f0c879001c4e9`، Run #208 | TTY صف V3/XPSDrv را ساخت و WPF/XPS دوباره PDL ۷۶ بایتی معتبر تولید کرد؛ GDI دوباره با Win32 error 6 در `StandardPrintController.OnStartPrint` شکست خورد. | `.github/workflows/build-windows.yml`؛ Artifact `15463699989`؛ https://github.com/ehsanahangar/hosaco/actions/runs/46602751451 |
 | `172d3db14cb5c5d43007a4f5d0f4b6a142834d6a`، Run #209 | ابزار Smoke آرگومان اختیاری برای آزمون کنترل GDI روی صف جداگانه اضافه کرد؛ این Run پیش از اصلاح Workflow آغاز شد و آزمون کنترل را اجرا نمی‌کند. | `driver-core/tests/XpsPipelineSmoke/Program.cs`؛ https://github.com/ehsanahangar/hosaco/actions/runs/46603662843 |
 | `4451ef5df6b84e5adb99a4d00aedfe3b79c7eccf`، Run #210 | Workflow صف مرجع Generic/Text Only V3 را به File Port موقت متصل و قبل از صف HOSACO تست GDI StartDoc را اجرا می‌کند. | `.github/workflows/build-windows.yml`؛ https://github.com/ehsanahangar/hosaco/actions/runs/46603761923 |
-| `2a7ad99bc8d8724dadc8b26cc29fbdc33cf68324`، Run #211 | parsing گزارش اصلاح شد تا خطای setup صف GDI control به‌اشتباه به `NOT RUN` تبدیل نشود؛ اجرای معتبر آزمون کنترل. | `.github/workflows/build-windows.yml`؛ https://github.com/ehsanahangar/hosaco/actions/runs/46603872352 |
+| `2a7ad99bc8d8724dadc8b26cc29fbdc33cf68324`، Run #211 | GDI control روی Generic/Text Only PASS؛ GDI روی صف HOSACO با Win32 error 6 FAIL؛ WPF/XPS روی HOSACO با PDL ۷۶ بایتی PASS. | `.github/workflows/build-windows.yml`؛ Artifact `15464284199`؛ https://github.com/ehsanahangar/hosaco/actions/runs/46603872352 |
+| `ab4abba3488dee1ba78264878f1559d58c32f506`، Run #212 | ابزار Smoke برای اجرای دومین کنترل GDI روی صف Unidrv با GPD سفارشی HC-630 گسترش یافت؛ CI واسط در حال اجراست. | `driver-core/tests/XpsPipelineSmoke/Program.cs`؛ https://github.com/ehsanahangar/hosaco/actions/runs/46604709443 |
+| `142c38000438cbd8dde08549c603b6132818f369`، Run #213 | Workflow صف کنترل دوم با GPD مرجع TTY + `CUSTOMSIZE` HC-630 را روی File Port موقت ایجاد و GDI StartDoc را مستقل می‌سنجد. CI در حال اجراست. | `.github/workflows/build-windows.yml`؛ https://github.com/ehsanahangar/hosaco/actions/runs/46604778649 |
 
-**وضعیت تحویل در تاریخ این چک‌پوینت: درایور مستقل هنوز آمادهٔ تحویل نهایی نیست.** دو اجرای واقعی CI با TTY (Runهای #204 و #208) هر دو مسیر WPF/XPS را به PDL معتبر رسانده‌اند، ولی GDI هر دو بار در `StandardPrintController.OnStartPrint` با Win32 error 6 شکست خورده است. PAGE در Run #207 صف نمی‌سازد. اقدام جاری، بررسی Run #211 و مقایسهٔ StartDoc روی صف مرجع Generic/Text Only با صف اختصاصی HOSACO است.
+**وضعیت تحویل در تاریخ این چک‌پوینت: درایور مستقل هنوز آمادهٔ تحویل نهایی نیست.** سه اجرای واقعی CI با TTY (Runهای #204، #208 و #211) مسیر WPF/XPS را به PDL معتبر رسانده‌اند، ولی GDI روی صف HOSACO شکست خورده است. Run #211 کنترل Generic/Text Only را PASS کرد و نشان داد StartDoc عمومی کار می‌کند. PAGE در Run #207 صف نمی‌سازد. اقدام جاری، مقایسهٔ GDI روی Unidrv با همان GPD سفارشی HC-630 در Run #213 است.
