@@ -1808,6 +1808,38 @@ jobs:
                 "ErrorRecord: $errorRecord"
               ) -join [Environment]::NewLine
               Write-Host ("Add-Printer failed: " + $addPrinterFailure) -ForegroundColor Yellow
+
+              # On this Windows Server runner, a queue created directly with the
+              # third-party V4 driver can fail even though V4 control queues work.
+              # Create an inert queue with Microsoft's inbox V4 IPP driver, then
+              # switch that same queue to HOSACO. This preserves the local port.
+              $setPrinterFailure = ''
+              try {
+                $existingQueue = Get-Printer -Name $printerName -ErrorAction SilentlyContinue
+                $fallbackQueueDriver = Get-PrinterDriver -Name 'Microsoft IPP Class Driver' -ErrorAction SilentlyContinue
+                if (-not $fallbackQueueDriver) { throw 'Microsoft IPP Class Driver is unavailable for the Set-Printer fallback.' }
+
+                if (-not $existingQueue) {
+                  Add-Printer -Name $printerName -DriverName $fallbackQueueDriver.Name -PortName $portName -ErrorAction Stop
+                } elseif ($existingQueue.DriverName -ne $fallbackQueueDriver.Name) {
+                  Remove-Printer -Name $printerName -ErrorAction Stop
+                  Add-Printer -Name $printerName -DriverName $fallbackQueueDriver.Name -PortName $portName -ErrorAction Stop
+                }
+
+                Set-Printer -Name $printerName -DriverName $driverName -PortName $portName -ErrorAction Stop
+                $queue = Get-Printer -Name $printerName -ErrorAction Stop
+                if ($queue.DriverName -ne $driverName -or $queue.PortName -ne $portName) {
+                  throw "Set-Printer verification mismatch: driver='$($queue.DriverName)', port='$($queue.PortName)'."
+                }
+                $queueMethod = 'Set-Printer fallback from Microsoft IPP Class Driver'
+                $passed = $true
+                Write-Host 'PASS: existing V4 queue switched to HOSACO with Set-Printer.' -ForegroundColor Green
+              } catch {
+                $setPrinterFailure = $_.Exception.ToString()
+                Write-Host ("Set-Printer fallback failed: " + $setPrinterFailure) -ForegroundColor Yellow
+              }
+
+              if (-not $passed) {
               # Try the Windows PrintUI installation path as an independent fallback.
               # This does not send a job or any movement data to the plotter.
               try {
@@ -1918,6 +1950,7 @@ jobs:
                   ) -join [Environment]::NewLine
                 }
                 if (-not $passed) { Write-Host $failure -ForegroundColor Red }
+              }
               }
             }
 
