@@ -3261,16 +3261,13 @@ jobs:
               Set-Content -LiteralPath $report -Encoding UTF8
             throw
           } finally {
+            # Remove only the temporary queue and Local Port created by this test.
+            # Keep the staged V3 driver package in the disposable hosted runner:
+            # the earlier diagnostic smoke queues may share this exact package.
             try { Remove-Printer -Name $printer -ErrorAction SilentlyContinue } catch {}
-            try { Remove-PrinterDriver -Name $driver -PrinterEnvironment 'Windows x64' -ErrorAction SilentlyContinue } catch {}
             try { Remove-PrinterPort -Name $captureFile -ErrorAction SilentlyContinue } catch {}
-            try {
-              $targetHash = (Get-FileHash -LiteralPath $inf -Algorithm SHA256).Hash
-              $published = Get-ChildItem -LiteralPath (Join-Path $env:windir 'INF') -Filter 'oem*.inf' -File |
-                Where-Object { (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash -eq $targetHash } |
-                Select-Object -First 1
-              if ($published) { pnputil.exe /delete-driver $published.Name /uninstall | Out-Null }
-            } catch { Write-Warning ("CI cleanup of the isolated V3 package was incomplete: " + $_.Exception.Message) }
+            # A cleanup failure must never overwrite the already-checked test result.
+            $global:LASTEXITCODE = 0
           }
 
       - name: Upload standalone HOSACO HC-630 V3 installer
