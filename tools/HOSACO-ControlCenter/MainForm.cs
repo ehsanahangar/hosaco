@@ -19,6 +19,7 @@ namespace Hosaco.ControlCenter;
 internal sealed class MainForm : Form
 {
     private const string PrinterName = "HOSACO HC-630 (Standalone)";
+    private const string FileTestPrinterName = "HOSACO HC-630 (LibreCAD File Test)";
     private const string DriverName = "HOSACO HC-630 XPSDrv V3";
     private const string PenCommand =
         "\r\n;IN;PA0,0;PU1000,1000;PD2600,1000;PD2600,2600;PD1000,2600;PD1000,1000;PU0,0;!PG;";
@@ -432,8 +433,8 @@ internal sealed class MainForm : Form
         }
         var prompt = fileCaptureTest
             ? (fa
-                ? $"یک صف مستقل برای تست LibreCAD ساخته می‌شود. خروجی چاپ فقط در این فایل ذخیره می‌شود:\n{selected}\nهیچ پورت COM یا دستگاه فیزیکی استفاده نمی‌شود. صف‌های قبلی تغییر نمی‌کنند. ادامه؟"
-                : $"A separate LibreCAD test queue will be created. Print output will be saved only to:\n{selected}\nNo COM port or physical device will be used. Existing queues will not be changed. Continue?")
+                ? $"صف مستقل «{FileTestPrinterName}» برای تست LibreCAD ساخته می‌شود. خروجی چاپ فقط در این فایل ذخیره می‌شود:\n{selected}\nهیچ پورت COM یا دستگاه فیزیکی استفاده نمی‌شود. صف‌های قبلی تغییر نمی‌کنند. ادامه؟"
+                : $"A separate '{FileTestPrinterName}' queue will be created for LibreCAD testing. Print output will be saved only to:\n{selected}\nNo COM port or physical device will be used. Existing queues will not be changed. Continue?")
             : (fa
                 ? $"صف مستقل «{PrinterName}» روی {selected}: ساخته می‌شود. چاپ به این پورت COM می‌تواند باعث حرکت دستگاه واقعی شود. فقط با قلم نصب‌شده و پس از تأیید ایمنی ادامه دهید. صف‌های قبلی تغییر نمی‌کنند. ادامه؟"
                 : $"A separate queue '{PrinterName}' will be created on {selected}:. Printing to this COM port can move the physical plotter. Continue only with a pen installed and after confirming hardware safety. Existing queues will not be changed. Continue?");
@@ -500,8 +501,9 @@ internal sealed class MainForm : Form
             var portName = ciTest && !fileCaptureTest
                 ? "NUL:"
                 : fileCaptureTest ? Path.GetFullPath(selected) : selected.ToUpperInvariant() + ":";
+            var queueName = fileCaptureTest ? FileTestPrinterName : PrinterName;
             var script =
-                "$ErrorActionPreference='Stop'; $driver='" + PsQuote(DriverName) + "'; $printer='" + PsQuote(PrinterName) + "'; $port='" + PsQuote(portName) + "'; " +
+                "$ErrorActionPreference='Stop'; $driver='" + PsQuote(DriverName) + "'; $printer='" + PsQuote(queueName) + "'; $port='" + PsQuote(portName) + "'; " +
                 "$sourceInf='" + PsQuote(inf) + "'; $publishedInfPath=Join-Path $env:windir ('INF\\' + '" + PsQuote(publishedInf) + "'); " +
                 "if (!(Test-Path -LiteralPath $sourceInf)) { throw ('Original package INF missing: ' + $sourceInf) }; " +
                 "if (!(Test-Path -LiteralPath $publishedInfPath)) { throw ('Published Driver Store INF missing: ' + $publishedInfPath) }; " +
@@ -540,8 +542,8 @@ internal sealed class MainForm : Form
             {
                 var completion = fileCaptureTest
                     ? (fa
-                        ? "صف آزمایشی ساخته شد. در LibreCAD چاپگر HOSACO HC-630 (Standalone) را انتخاب کنید. خروجی در این فایل ذخیره می‌شود:\n" + portName
-                        : "The safe test queue is ready. In LibreCAD choose HOSACO HC-630 (Standalone). Print output will be saved to:\n" + portName)
+                        ? "صف آزمایشی ساخته شد. در LibreCAD چاپگر «" + queueName + "» را انتخاب کنید. خروجی در این فایل ذخیره می‌شود:\n" + portName
+                        : "The safe test queue is ready. In LibreCAD choose '" + queueName + "'. Print output will be saved to:\n" + portName)
                     : (fa
                         ? "درایور نصب شد. برای پیکربندی سریال، تنظیمات چاپگر را باز کنید و در زبانه Ports گزینه Configure Port را انتخاب کنید."
                         : "Driver installed. To configure serial communication, open Printer Properties and choose Configure Port on the Ports tab.");
