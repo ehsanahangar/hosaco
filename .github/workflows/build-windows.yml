@@ -2812,7 +2812,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: HOSACO-InPlace-Upgrade-Test-Package
-          path: artifacts\\HOSACO-HC630-Driver-Windows-8-to-11-x64-Test
+          path: artifacts\HOSACO-HC630-Driver-Windows-8-to-11-x64-Test
 
       - name: Restore official WDK and Windows SDK NuGet packages
         shell: pwsh
@@ -2825,43 +2825,35 @@ jobs:
             $nugetPath = Join-Path $env:RUNNER_TEMP 'nuget.exe'
             Invoke-WebRequest -Uri 'https://dist.nuget.org/win-x86-commandline/latest/nuget.exe' -OutFile $nugetPath
           }
-          & $nugetPath restore .\\packages.config -PackagesDirectory .\\packages -NonInteractive -Verbosity normal
+          & $nugetPath restore .\packages.config -PackagesDirectory .\packages -NonInteractive -Verbosity normal
           if ($LASTEXITCODE -ne 0) { throw "WDK/SDK NuGet restore failed: $LASTEXITCODE" }
 
       - name: Re-sign the downloaded package with a runner-local test certificate
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $package = '.\\artifacts\\HOSACO-HC630-Driver-Windows-8-to-11-x64-Test'
+          $package = '.\artifacts\HOSACO-HC630-Driver-Windows-8-to-11-x64-Test'
           $certPath = Join-Path $package 'HOSACO-HC630-TestSigning.cer'
-          $inf2cat = Get-ChildItem -LiteralPath '.\\packages' -Filter 'Inf2Cat.exe' -File -Recurse |
+          $inf2cat = Get-ChildItem -LiteralPath '.\packages' -Filter 'Inf2Cat.exe' -File -Recurse |
             Sort-Object FullName -Descending | Select-Object -First 1
-          $signtool = Get-ChildItem -LiteralPath '.\\packages' -Filter 'signtool.exe' -File -Recurse |
-            Where-Object { $_.FullName -match '\\\\x64\\\\signtool\\.exe      - name: Upload in-place upgrade smoke report
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: HOSACO-InPlace-Upgrade-Smoke-Report
-          path: artifacts\\in-place-update-smoke.txt
-          if-no-files-found: ignore
-          retention-days: 30
- } |
+          $signtool = Get-ChildItem -LiteralPath '.\packages' -Filter 'signtool.exe' -File -Recurse |
+            Where-Object { $_.FullName -match '\\x64\\signtool\.exe$' } |
             Sort-Object FullName -Descending | Select-Object -First 1
           if (-not $inf2cat -or -not $signtool) { throw 'WDK Inf2Cat or x64 SignTool not found on the clean runner.' }
-          $certificate = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=HOSACO HC-630 isolated CI upgrade test' -CertStoreLocation 'Cert:\\CurrentUser\\My' -HashAlgorithm SHA256 -NotAfter (Get-Date).AddDays(2)
+          $certificate = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=HOSACO HC-630 isolated CI upgrade test' -CertStoreLocation 'Cert:\CurrentUser\My' -HashAlgorithm SHA256 -NotAfter (Get-Date).AddDays(2)
           if (-not $certificate -or -not $certificate.Thumbprint) { throw 'Could not create runner-local test-signing certificate.' }
           Export-Certificate -Cert $certificate -FilePath $certPath -Force | Out-Null
           & $inf2cat.FullName "/driver:$package" '/os:10_25H2_X64'
           if ($LASTEXITCODE -ne 0) { throw "New package catalog generation failed: $LASTEXITCODE" }
           & $signtool.FullName sign /fd SHA256 /sha1 $certificate.Thumbprint (Join-Path $package 'HOSACO-HC630.cat')
           if ($LASTEXITCODE -ne 0) { throw "New package catalog signing failed: $LASTEXITCODE" }
-          & .\\driver-core\\tests\\WindowsInPlaceUpgradeSmoke.ps1 -PackagePath $package -CertificateThumbprint $certificate.Thumbprint
+          & .\driver-core\tests\WindowsInPlaceUpgradeSmoke.ps1 -PackagePath $package -CertificateThumbprint $certificate.Thumbprint
 
       - name: Upload in-place upgrade smoke report
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: HOSACO-InPlace-Upgrade-Smoke-Report
-          path: artifacts\\in-place-update-smoke.txt
+          path: artifacts\in-place-update-smoke.txt
           if-no-files-found: ignore
           retention-days: 30
