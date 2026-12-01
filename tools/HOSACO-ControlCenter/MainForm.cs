@@ -18,7 +18,7 @@ namespace Hosaco.ControlCenter;
 
 internal sealed class MainForm : Form
 {
-    private const string PrinterName = "HOSACO HC-630";
+    private const string PrinterName = "HOSACO HC-630 (Standalone)";
     private const string DriverName = "HOSACO HC-630 Plotter";
     private const string PenCommand =
         "\r\n;IN;PA0,0;PU1000,1000;PD2600,1000;PD2600,2600;PD1000,2600;PD1000,1000;PU0,0;!PG;";
@@ -136,8 +136,7 @@ internal sealed class MainForm : Form
             }
             else if (args.Contains("--update-port", StringComparer.OrdinalIgnoreCase))
             {
-                var port = ArgumentValue(args, "--port") ?? ports.SelectedItem?.ToString() ?? "";
-                await ApplyPrinterPort(port);
+                ShowPortHelp();
             }
         };
     }
@@ -181,7 +180,7 @@ internal sealed class MainForm : Form
             : "Trust the self-signed test certificate on this PC (not a public-release signature)";
         portLabel.Text = fa ? "پورت CH341 متصل به HC-630:" : "CH341 COM port connected to HC-630:";
         refresh.Text = fa ? "بازخوانی پورت‌ها" : "Refresh ports";
-        updatePort.Text = fa ? "اعمال پورت انتخابی به چاپگر نصب‌شده" : "Apply selected port to installed printer";
+        updatePort.Text = fa ? "راهنمای تنظیم دستی پورت صف مستقل" : "Manual port setup guide for standalone queue";
         openProperties.Text = fa ? "ویژگی‌های چاپگر و تنظیمات سریال" : "Printer properties and serial settings";
         openPreferences.Text = fa ? "تنظیم اندازه کاغذ و متریال" : "Paper and media size preferences";
         portHelp.Text = fa ? "راهنمای تغییر COM و تنظیمات سریال" : "COM change and serial settings guide";
@@ -252,10 +251,11 @@ internal sealed class MainForm : Form
     {
         var previous = ports.SelectedItem?.ToString();
         var all = SerialPort.GetPortNames()
+            .Where(port => !IsCom9(port))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .OrderBy(x => x, StringComparer.OrdinalIgnoreCase)
             .ToList();
-        var ch341 = FindCh341Ports();
+        var ch341 = FindCh341Ports().Where(port => !IsCom9(port)).ToList();
         ports.Items.Clear();
         foreach (var port in ch341.Concat(all).Distinct(StringComparer.OrdinalIgnoreCase))
             ports.Items.Add(port);
@@ -313,8 +313,8 @@ internal sealed class MainForm : Form
             return;
         }
         var prompt = fa
-            ? $"درایور HOSACO نصب یا به‌روزرسانی می‌شود و صف چاپگر روی {selected}: تنظیم خواهد شد. هیچ فرمان حرکتی به پلاتر ارسال نمی‌شود. ادامه؟"
-            : $"The HOSACO driver will be installed/updated and the printer queue assigned to {selected}:. No movement command will be sent. Continue?";
+            ? $"یک صف مستقل جدید با نام «{PrinterName}» روی {selected}: ساخته می‌شود. صف‌های قبلی تغییر نمی‌کنند و هیچ فرمان حرکتی به پلاتر ارسال نمی‌شود. ادامه؟"
+            : $"A new separate queue named '{PrinterName}' will be created on {selected}:. Existing queues will not be changed and no plotter movement command will be sent. Continue?";
         if (MessageBox.Show(this, prompt, "HOSACO HC-630", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
             return;
 
@@ -348,7 +348,7 @@ internal sealed class MainForm : Form
             var inf = Path.Combine(PackageRoot, "HOSACO-HC630.inf");
             var stage = await RunPowerShell(
                 "$ErrorActionPreference='Stop'; " +
-                "& pnputil.exe /add-driver '" + PsQuote(inf) + "' /install; " +
+                "& pnputil.exe /add-driver '" + PsQuote(inf) + "'; " +
                 "if ($LASTEXITCODE -ne 0) { throw ('pnputil exit code: ' + $LASTEXITCODE) }");
             WriteLog(stage.Output);
             if (stage.ExitCode != 0) throw new InvalidOperationException("pnputil failed: " + stage.Output);
@@ -364,11 +364,10 @@ internal sealed class MainForm : Form
                 "$sourceInf='" + PsQuote(inf) + "'; $publishedInfPath=Join-Path $env:windir ('INF\\' + '" + PsQuote(publishedInf) + "'); " +
                 "if (!(Test-Path -LiteralPath $sourceInf)) { throw ('Original package INF missing: ' + $sourceInf) }; " +
                 "if (!(Test-Path -LiteralPath $publishedInfPath)) { throw ('Published Driver Store INF missing: ' + $publishedInfPath) }; " +
+                "if (Get-Printer -Name $printer -ErrorAction SilentlyContinue) { throw ('Refusing to modify an existing printer queue: ' + $printer) }; " +
                 "if (!(Get-PrinterDriver -Name $driver -ErrorAction SilentlyContinue)) { Add-PrinterDriver -Name $driver -InfPath $sourceInf -PrinterEnvironment 'Windows x64' -ErrorAction Stop }; " +
                 "if (!(Get-PrinterPort -Name $port -ErrorAction SilentlyContinue)) { Add-PrinterPort -Name $port -ErrorAction Stop }; " +
-                "$queue=Get-Printer -Name $printer -ErrorAction SilentlyContinue; " +
-                "if ($queue) { Set-Printer -Name $printer -PortName $port -ErrorAction Stop } " +
-                "else { Add-Printer -Name $printer -DriverName $driver -PortName $port -ErrorAction Stop }; " +
+                "Add-Printer -Name $printer -DriverName $driver -PortName $port -ErrorAction Stop; " +
                 "$q=Get-Printer -Name $printer -ErrorAction Stop; " +
                 "if ($q.DriverName -ne $driver -or $q.PortName -ne $port) { throw 'Queue verification failed.' }; " +
                 "$q | Format-List Name,DriverName,PortName | Out-String | Write-Output";
@@ -389,41 +388,10 @@ internal sealed class MainForm : Form
         finally { busy = false; install.Enabled = packageReady; }
     }
 
-    private async Task RequestPortUpdate()
+    private Task RequestPortUpdate()
     {
-        var selected = ports.SelectedItem?.ToString();
-        if (!IsValidPort(selected))
-        {
-            MessageBox.Show(this, fa ? "پورت COM معتبر و متصل را انتخاب کنید." : "Select an available COM port.");
-            return;
-        }
-        if (!IsAdmin()) { LaunchElevated("--update-port", selected!); return; }
-        await ApplyPrinterPort(selected!);
-    }
-
-    private async Task ApplyPrinterPort(string selected)
-    {
-        if (busy) return;
-        if (!IsValidPort(selected)) throw new ArgumentException("Invalid or unavailable COM port.");
-        if (!IsAdmin()) throw new InvalidOperationException("Administrator rights are required.");
-        busy = true; updatePort.Enabled = false;
-        try
-        {
-            SetStatus(fa ? "در حال تغییر پورت صف چاپگر..." : "Updating the printer queue COM port...");
-            var portName = selected.ToUpperInvariant() + ":";
-            var script =
-                "$ErrorActionPreference='Stop'; $printer='" + PsQuote(PrinterName) + "'; $port='" + PsQuote(portName) + "'; " +
-                "if (!(Get-Printer -Name $printer -ErrorAction SilentlyContinue)) { throw 'HOSACO HC-630 printer queue is not installed yet.' }; " +
-                "if (!(Get-PrinterPort -Name $port -ErrorAction SilentlyContinue)) { Add-PrinterPort -Name $port -ErrorAction Stop }; " +
-                "Set-Printer -Name $printer -PortName $port -ErrorAction Stop; " +
-                "Get-Printer -Name $printer | Format-List Name,DriverName,PortName | Out-String | Write-Output";
-            var result = await RunPowerShell(script);
-            WriteLog(result.Output);
-            if (result.ExitCode != 0) throw new InvalidOperationException(result.Output);
-            SetStatus(fa ? "پورت چاپگر به " + portName + " تغییر کرد." : "Printer queue updated to " + portName + ".");
-        }
-        catch (Exception ex) { ShowError(ex); }
-        finally { busy = false; updatePort.Enabled = true; }
+        ShowPortHelp();
+        return Task.CompletedTask;
     }
 
     private void OpenPrinterProperties()
@@ -464,13 +432,13 @@ internal sealed class MainForm : Form
               "3) مقدارها را دقیقاً چنین قرار دهید:\n" +
               "   Bits per second: 9600\n   Data bits: 8\n   Parity: None\n   Stop bits: 1\n   Flow control: Xon / Xoff\n" +
               "4) DTR و RTS باید خاموش باشند، اگر گزینه‌شان نمایش داده شد.\n\n" +
-              "اگر شمارهٔ COM بعداً عوض شد: این ابزار را اجرا کنید، Refresh ports بزنید، CH341 جدید را انتخاب کنید و Apply selected port را بزنید. لازم نیست درایور را دوباره نصب کنید."
+              "اگر شمارهٔ COM تغییر کرد، فقط صف مستقل HOSACO HC-630 (Standalone) را از همین پنجره و به‌صورت دستی تنظیم کنید. این ابزار عمداً پورت هیچ صفی را خودکار تغییر نمی‌دهد. COM9 نیز در این ابزار مسدود است."
             : "HC-630 serial settings:\n\n" +
               "1) In Printer Properties, open the Ports tab.\n" +
-              "2) Select the active COM port and click Configure Port.\n" +
+              "2) Select the COM port for the standalone HOSACO queue and click Configure Port.\n" +
               "3) Set: 9600 baud, 8 data bits, None parity, 1 stop bit, Xon/Xoff flow control.\n" +
               "4) Keep DTR and RTS disabled if those options are shown.\n\n" +
-              "When Windows assigns a different COM number: reopen this tool, click Refresh ports, select the CH341 port, and click Apply selected port. Reinstalling the driver is not required.";
+              "When the COM number changes, configure only the separate HOSACO HC-630 (Standalone) queue manually in this dialog. This tool never changes a queue port automatically. COM9 is blocked in this tool.";
         MessageBox.Show(this, message, fa ? "راهنمای پورت سریال" : "Serial port guide",
             MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
@@ -556,10 +524,14 @@ internal sealed class MainForm : Form
     }
 
     private static string PsQuote(string value) => value.Replace("'", "''");
+    private static bool IsCom9(string? port) =>
+        string.Equals(port?.Trim(), "COM9", StringComparison.OrdinalIgnoreCase);
+
     private static bool IsValidPort(string? port) =>
         !string.IsNullOrWhiteSpace(port) &&
-        Regex.IsMatch(port, @"^COM\d+$", RegexOptions.IgnoreCase) &&
-        SerialPort.GetPortNames().Contains(port, StringComparer.OrdinalIgnoreCase);
+        !IsCom9(port) &&
+        Regex.IsMatch(port.Trim(), @"^COM\d+$", RegexOptions.IgnoreCase) &&
+        SerialPort.GetPortNames().Contains(port.Trim(), StringComparer.OrdinalIgnoreCase);
 
     private static void AddCertificate(StoreName name, X509Certificate2 cert)
     {
