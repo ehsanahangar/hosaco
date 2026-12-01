@@ -234,6 +234,15 @@ jobs:
           if (-not (Test-Path -LiteralPath $exe)) { throw "Standalone installer executable was not produced: $exe" }
           Get-FileHash $exe -Algorithm SHA256 | Format-List | Out-String | Write-Host
 
+      - name: Build WPF XPS pipeline smoke utility
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dotnet publish .\driver-core\tests\XpsPipelineSmoke\XpsPipelineSmoke.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:DebugType=None -p:DebugSymbols=false -o .\artifacts\HOSACO-XpsPipelineSmoke
+          if ($LASTEXITCODE -ne 0) { throw "XPS pipeline smoke utility build failed: $LASTEXITCODE" }
+          $probe = '.\artifacts\HOSACO-XpsPipelineSmoke\HOSACO-XpsPipelineSmoke.exe'
+          if (-not (Test-Path -LiteralPath $probe)) { throw "XPS pipeline smoke utility missing: $probe" }
+
       - name: Assemble signed x64 driver test package
         shell: pwsh
         run: |
@@ -1078,6 +1087,10 @@ jobs:
           $publishedInf = $null
           $createdPort = $false
           $passed = $false
+          $xpsPipelineStatus = 'NOT RUN'
+          $xpsCaptureQueueName = 'HOSACO-CI-XPS-CAPTURE'
+          $xpsCaptureFile = Join-Path $env:RUNNER_TEMP 'HOSACO-XPS-PDL-Capture.pdl'
+          $xpsCapturePortCreated = $false
           $controlStatus = 'NOT RUN'
           $v3ControlStatus = 'SKIPPED: no inbox V3 driver was found.'
             $inboxUnidrvDriverName = 'Generic / Text Only'
@@ -1905,6 +1918,42 @@ jobs:
               }
             }
 
+            # Verify the real V4 XPS render path with a normal WPF/XPS vector print.
+            # The capture queue uses a local file port, never the HC-630 COM port.
+            if ($passed) {
+              try {
+                $xpsProbe = Join-Path $PWD 'artifacts\HOSACO-XpsPipelineSmoke\HOSACO-XpsPipelineSmoke.exe'
+                if (-not (Test-Path -LiteralPath $xpsProbe)) { throw "XPS pipeline smoke utility missing: $xpsProbe" }
+                if (Test-Path -LiteralPath $xpsCaptureFile) { Remove-Item -LiteralPath $xpsCaptureFile -Force }
+                Add-PrinterPort -Name $xpsCaptureFile -ErrorAction Stop
+                $xpsCapturePortCreated = $true
+                Add-Printer -Name $xpsCaptureQueueName -DriverName $driverName -PortName $xpsCaptureFile -ErrorAction Stop
+                $captureQueue = Get-Printer -Name $xpsCaptureQueueName -ErrorAction Stop
+                if ($captureQueue.DriverName -ne $driverName -or $captureQueue.PortName -ne $xpsCaptureFile) {
+                  throw 'XPS capture queue driver/port verification failed.'
+                }
+
+                & $xpsProbe $xpsCaptureQueueName $xpsCaptureFile
+                $xpsProbeExit = $LASTEXITCODE
+                if ($xpsProbeExit -ne 0) { throw "Normal XPS vector print pipeline probe failed: $xpsProbeExit" }
+                $xpsPipelineStatus = 'PASS: WPF/XPS vector job rendered to HC-630 PDL through the V4 filter; captured to a local file port; no COM opened and no plotter motion.'
+                Write-Host $xpsPipelineStatus -ForegroundColor Green
+              } catch {
+                $xpsPipelineStatus = 'FAIL: ' + $_.Exception.ToString()
+                $failure = $xpsPipelineStatus
+                $passed = $false
+                Write-Host $xpsPipelineStatus -ForegroundColor Red
+              } finally {
+                try { Remove-Printer -Name $xpsCaptureQueueName -ErrorAction SilentlyContinue } catch {}
+                if ($xpsCapturePortCreated) {
+                  try { Remove-PrinterPort -Name $xpsCaptureFile -ErrorAction SilentlyContinue } catch {}
+                }
+                try { Remove-Item -LiteralPath $xpsCaptureFile -Force -ErrorAction SilentlyContinue } catch {}
+              }
+            } else {
+              $xpsPipelineStatus = 'SKIPPED: native HOSACO queue registration did not pass.'
+            }
+
             # Minimal V4 diagnostic package, without custom filter files.
             try {
               $diagPhase = 'Stage minimal package in Driver Store'
@@ -2491,6 +2540,7 @@ jobs:
 
           $summary = @(
             'HOSACO queue smoke test: ' + $(if ($passed) { 'PASS' } else { 'FAIL' })
+            'Normal WPF/XPS vector-to-HC630 PDL pipeline: ' + $xpsPipelineStatus
             'No-Hardware-ID V3 Unidrv queue: ' + $noHwidQueueStatus
             'Generic-style V3 Unidrv queue: ' + $genericV3QueueStatus
             'Generic-style V3 Unidrv driver details:' + [Environment]::NewLine + $genericV3DriverDetails
