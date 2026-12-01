@@ -371,10 +371,10 @@ jobs:
           *ModelName: "HOSACO Basic V4 Diagnostic"
           *MasterUnits: PAIR(1200, 1200)
           *MaxCopies: 1
+          '@ | Set-Content -LiteralPath (Join-Path $diagDir 'HOSACO-Basic.gpd') -Encoding ASCII
           if (Select-String -LiteralPath (Join-Path $diagDir 'HOSACO-Basic.gpd') -Pattern '^\s*\*(PrinterType|ResourceDLL)\s*:' -Quiet) {
             throw 'The basic V4 baseline must omit legacy PrinterType and ResourceDLL root directives.'
           }
-          '@ | Set-Content -LiteralPath (Join-Path $diagDir 'HOSACO-Basic.gpd') -Encoding ASCII
 
           @'
           [DriverConfig]
