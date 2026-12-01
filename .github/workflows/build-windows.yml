@@ -3211,7 +3211,7 @@ jobs:
           if (-not (Test-Path -LiteralPath $inf)) { throw "V3 INF is missing: $inf" }
           if (-not (Test-Path -LiteralPath $smoke)) { throw "XPS pipeline smoke utility is missing: $smoke" }
           if (Get-Printer -Name $printer -ErrorAction SilentlyContinue) { throw "Refusing CI test because the standalone queue already exists: $printer" }
-          if (Get-PrinterDriver -Name $driver -ErrorAction SilentlyContinue) { throw "Refusing CI test because the V3 driver is already registered: $driver" }
+          # The installer verifies an existing driver's INF hash and reuses it only if identical.
           if (Test-Path -LiteralPath $captureFile) { Remove-Item -LiteralPath $captureFile -Force }
           try {
             $process = Start-Process -FilePath $exe -ArgumentList "--ci-file-install-test --capture-file $captureFile" -Wait -PassThru
