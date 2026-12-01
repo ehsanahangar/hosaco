@@ -56,8 +56,9 @@ try {
         throw 'The in-place update test queue already exists.'
     }
 
+    # Inf2Cat is architecture-neutral in this WDK package and may live under x86;
+    # the repository workflow itself resolves it without an x64 path restriction.
     $inf2cat = Get-ChildItem -LiteralPath '.\packages' -Filter 'Inf2Cat.exe' -File -Recurse |
-        Where-Object { $_.FullName -match '\\x64\\Inf2Cat\.exe$' } |
         Sort-Object FullName -Descending | Select-Object -First 1
     $signtool = Get-ChildItem -LiteralPath '.\packages' -Filter 'signtool.exe' -File -Recurse |
         Where-Object { $_.FullName -match '\\x64\\signtool\.exe$' } |
