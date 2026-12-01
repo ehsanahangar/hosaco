@@ -292,6 +292,14 @@ jobs:
           }
           Write-Host 'PASS: updater syntax and non-destructive queue-preservation guards.' -ForegroundColor Green
 
+      - name: Upload package for isolated in-place upgrade validation
+        uses: actions/upload-artifact@v4
+        with:
+          name: HOSACO-InPlace-Upgrade-Test-Package
+          path: artifacts\\HOSACO-HC630-Driver-Windows-8-to-11-x64-Test
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Build minimal V4 package for queue isolation
         shell: pwsh
         env:
@@ -2767,24 +2775,6 @@ jobs:
           "passed=$($passed.ToString().ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           Get-Content -LiteralPath $report | Write-Host
 
-      - name: Verify in-place V4 driver upgrade preserves an existing queue
-        if: steps.queue-smoke.outputs.passed == 'true'
-        shell: pwsh
-        env:
-          CERT_THUMBPRINT: ${{ steps.testcert.outputs.thumbprint }}
-        run: |
-          $ErrorActionPreference = 'Stop'
-          & .\driver-core\tests\WindowsInPlaceUpgradeSmoke.ps1 -PackagePath '.\driver-core\package-template' -CertificateThumbprint $env:CERT_THUMBPRINT
-
-      - name: Upload in-place upgrade smoke report
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: HOSACO-InPlace-Upgrade-Smoke-Report
-          path: artifacts\in-place-update-smoke.txt
-          if-no-files-found: ignore
-          retention-days: 30
-
       - name: Upload signed native driver package
         uses: actions/upload-artifact@v4
         with:
@@ -2808,4 +2798,52 @@ jobs:
         if: steps.queue-smoke.outputs.passed != 'true'
         shell: pwsh
         run: |
-          throw 'The native V4 queue-creation smoke test failed. Download queue-smoke-test.txt and inspect the PrintService events.'
+          throw 'The native V4 queue-creation smoke test failed. Download queue-smoke-test.txt and inspect the PrintService events.'\n
+  in-place-upgrade-smoke:
+    name: Verify in-place package upgrade on a clean Windows runner
+    needs: native-driver-package
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Download signed driver package
+        uses: actions/download-artifact@v4
+        with:
+          name: HOSACO-InPlace-Upgrade-Test-Package
+          path: artifacts\\HOSACO-HC630-Driver-Windows-8-to-11-x64-Test
+
+      - name: Restore official WDK and Windows SDK NuGet packages
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $nuget = Get-Command nuget.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($nuget) {
+            $nugetPath = if ($nuget.Source) { $nuget.Source } else { $nuget.Path }
+          } else {
+            $nugetPath = Join-Path $env:RUNNER_TEMP 'nuget.exe'
+            Invoke-WebRequest -Uri 'https://dist.nuget.org/win-x86-commandline/latest/nuget.exe' -OutFile $nugetPath
+          }
+          & $nugetPath restore .\\packages.config -PackagesDirectory .\\packages -NonInteractive -Verbosity normal
+          if ($LASTEXITCODE -ne 0) { throw "WDK/SDK NuGet restore failed: $LASTEXITCODE" }
+
+      - name: Verify in-place V4 driver upgrade preserves an existing queue
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $package = '.\\artifacts\\HOSACO-HC630-Driver-Windows-8-to-11-x64-Test'
+          $certPath = Join-Path $package 'HOSACO-HC630-TestSigning.cer'
+          if (-not (Test-Path -LiteralPath $certPath)) { throw 'Signed package certificate is missing.' }
+          $certificate = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($certPath)
+          if (-not $certificate.Thumbprint) { throw 'Could not read package certificate thumbprint.' }
+          & .\\driver-core\\tests\\WindowsInPlaceUpgradeSmoke.ps1 -PackagePath $package -CertificateThumbprint $certificate.Thumbprint
+
+      - name: Upload in-place upgrade smoke report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: HOSACO-InPlace-Upgrade-Smoke-Report
+          path: artifacts\\in-place-update-smoke.txt
+          if-no-files-found: ignore
+          retention-days: 30
