@@ -12,9 +12,25 @@ using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Xps;
 
+if (args.Length == 2 && args[0].Equals("--gdi-control-only", StringComparison.OrdinalIgnoreCase))
+{
+    try
+    {
+        PrintGdiStartDocControl(args[1]);
+        Console.WriteLine("GDI control-only: PASS");
+        return 0;
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine("GDI control-only: FAIL");
+        Console.Error.WriteLine(ex);
+        return 1;
+    }
+}
+
 if (args.Length != 2 && args.Length != 3 && args.Length != 4)
 {
-    Console.Error.WriteLine("Usage: HOSACO-XpsPipelineSmoke.exe <hosaco-queue> <capture-file> [generic-gdi-control] [hc630-unidrv-gdi-control]");
+    Console.Error.WriteLine("Usage: HOSACO-XpsPipelineSmoke.exe <hosaco-queue> <capture-file> [generic-gdi-control] [hc630-unidrv-gdi-control] OR --gdi-control-only <printer-queue>");
     return 2;
 }
 
