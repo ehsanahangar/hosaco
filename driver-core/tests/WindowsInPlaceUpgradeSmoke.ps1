@@ -95,7 +95,7 @@ try {
     $oldStoreInf = Join-Path (Join-Path $env:windir 'INF') $oldPublishedInf
 
     if (-not ('HOSACOPrinterPackageUpgradeApi' -as [type])) {
-        $nativeSource = 'using System; using System.Runtime.InteropServices; public static class HOSACOPrinterPackageUpgradeApi { [DllImport("spoolss.dll", EntryPoint="InstallPrinterDriverFromPackageW", CharSet=CharSet.Unicode, ExactSpelling=true, PreserveSig=true)] public static extern int InstallPrinterDriverFromPackage(string serverName,string infPath,string driverName,string environment,uint flags); }'
+        $nativeSource = 'using System; using System.Runtime.InteropServices; public static class HOSACOPrinterPackageUpgradeApi { [DllImport("winspool.drv", EntryPoint="InstallPrinterDriverFromPackageW", CharSet=CharSet.Unicode, ExactSpelling=true, PreserveSig=true)] public static extern int InstallPrinterDriverFromPackage(string serverName,string infPath,string driverName,string environment,uint flags); }'
         Add-Type -TypeDefinition $nativeSource -ErrorAction Stop
     }
 
