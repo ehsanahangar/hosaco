@@ -6,7 +6,7 @@ Provider="Ashk Ghalam Company"
 Class=Printer
 ClassGUID={4D36E979-E325-11CE-BFC1-08002BE10318}
 CatalogFile=HOSACO-HC630.cat
-DriverVer=11/30/2026,0.5.2.0
+DriverVer=11/30/2026,0.5.3.0
 ClassVer=4.0
 PnpLockdown=1
 
