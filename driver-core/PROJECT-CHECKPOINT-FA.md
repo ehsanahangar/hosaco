@@ -145,7 +145,7 @@ Artifact آزمون و فایل `queue-smoke-test.txt` در صفحهٔ Run #202 
 - بر اساس نتیجهٔ Run #204، یک آزمایش کنترل‌شده تعریف شد: GPD تشخیصی V3/XPSDrv که از GPD مرجع Generic / Text Only ساخته می‌شود، پس از درج ویژگی‌های ریشه و `MaxCopies` از `PrinterType: TTY` به `PrinterType: PAGE` تبدیل شود. هدف، آزمودن مسیر گرافیکی GDI است؛ علت خطای GDI هنوز قطعی اثبات نشده است.
 - Run #205: [لینک](https://github.com/ehsanahangar/hosaco/actions/runs/46598898800)، commit `38b156846d7b4e62ff9334b78a3e0c8d97dfd103`. Workflow به‌علت درج ناخواستهٔ بلوک تکراری در مرحلهٔ Build V3 و ناقص‌شدن خط شرط GPD خراب شد؛ Run هیچ Job یا Artifactی نداشت و **آزمون فنی PAGE محسوب نمی‌شود**.
 - Run #206: [لینک](https://github.com/ehsanahangar/hosaco/actions/runs/46599333585)، commit `72719702933c370181292096dadc6132b71ffec9`. این نسخه فقط بخشی از خط معیوب را ترمیم کرده بود و بلوک تکراری همچنان وجود داشت؛ Run هیچ Job یا Artifactی نداشت و **آزمون فنی PAGE محسوب نمی‌شود**.
-- در commit `b849bf1bbff2a7147039fb4b1443791ac9e94c46` فایل Workflow از نسخهٔ سالم Run #204 بازیابی و اصلاحات محدود PAGE و گزارش مستقل هر مسیر روی همان نسخه اعمال شد. بلوک تکراری حذف شده است.
+- در commit `b849bf1bbff2a7147039fb4b1443791ac9e94c46` فایل Workflow از نسخهٔ سالم Run #204 بازیابی شد؛ اصلاحات گزارش مستقل GDI/WPF روی آن اعمال شد و آزمایش PAGE اضافه شد. بلوک‌های تکراری Runهای نامعتبر قبلی در این نسخه وجود نداشتند.
 - Run #207: [لینک](https://github.com/ehsanahangar/hosaco/actions/runs/46599721152)، commit `b849bf1bbff2a7147039fb4b1443791ac9e94c46`. نتیجهٔ نهایی CI: **FAIL**.
   - ساخت/امضای بسته، ساخت GPD تشخیصی PAGE، و GPDCheck همگی PASS شدند.
   - Driver تشخیصی V3/XPSDrv در Driver Store ثبت و در inventory دیده شد، اما ساخت صف محلی آن با `WinPrint/RAW` شکست خورد: Add-Printer با `HRESULT 0x800703eb` و فراخوانی بومی AddPrinterW با خطای 1003 (`Cannot complete this function`).
@@ -207,7 +207,7 @@ Artifact آزمون و فایل `queue-smoke-test.txt` در صفحهٔ Run #202 
 `0a1519f52c5fef568e76b8dabfe410543d267364`
 
 آخرین کامیت Workflow:
-`b849bf1bbff2a7147039fb4b1443791ac9e94c46`
+`f35d3b62969682f4fd19b01f0c879001c4e9bd8e`
 
 فایل‌های تغییرکرده در این مسیر:
 - `.github/workflows/build-windows.yml`
@@ -218,17 +218,18 @@ Artifact آزمون و فایل `queue-smoke-test.txt` در صفحهٔ Run #202 
 - صف Capture جداگانه با File Port محلی و تنظیمات `WinPrint/RAW` استفاده می‌کند؛ COM واقعی باز نمی‌شود.
 - آزمون WPF/XPS روی صف V3/XPSDrv در Run #204 موفق شد و ۷۶ بایت PDL معتبر تولید کرد؛ مختصات ضلع مربع 1016 واحد (25.4 mm) است.
 - آزمون Win32 GDI در شروع `StartDoc` با Win32 error 6 شکست خورد؛ هنوز PDL برای این مسیر نداریم.
-- آزمایش تبدیل GPD تشخیصی از TTY به PAGE در Run #207 به مرحلهٔ چاپ نرسید: صف V3/XPSDrv ساخته نشد و ماتریس جداسازی نیز شکست مستقل PrinterType=PAGE را تأیید کرد. بنابراین PAGE کنار گذاشته می‌شود و مبنای بعدی باید TTY شناخته‌شدهٔ Run #204 باشد.
+- آزمایش تبدیل GPD تشخیصی از TTY به PAGE در Run #207 به مرحلهٔ چاپ نرسید: صف V3/XPSDrv ساخته نشد و ماتریس جداسازی نیز شکست مستقل PrinterType=PAGE را تأیید کرد. در commit `f35d3b62969682f4fd19b01f0c879001c4e9bd8e` این آزمایش از GPD اصلی حذف و TTY شناخته‌شدهٔ Run #204 بازگردانده شد؛ PAGE فقط در ماتریس جداسازی باقی مانده است.
 - گزارش CI برای Win32 GDI و WPF/XPS وضعیت مستقل PASS/FAIL/SKIPPED ثبت می‌کند. شکست V4 مانع اجرای تست V3 نمی‌شود.
 - فایل‌های PDL در صورت تولید با نام‌های `Win32-GDI.pdl` و `WPF-XPS.pdl` جداگانه در Artifact قرار می‌گیرند.
 - Push صرفاً مستندات چک‌پوینت با `paths-ignore` از اجرای کامل CI معاف است.
 
 **CI فعال برای بررسی:**
-- Run #207: https://github.com/ehsanahangar/hosaco/actions/runs/46599721152
-- Commit: `b849bf1bbff2a7147039fb4b1443791ac9e94c46`
-- آخرین وضعیت بررسی‌شده: Job هسته در حال اجرا؛ نتیجهٔ نهایی ثبت نشده است.
+- Run #208: https://github.com/ehsanahangar/hosaco/actions/runs/46602751451
+- Commit: `f35d3b62969682f4fd19b01f0c879001c4e9bd8e`
+- وضعیت هنگام ثبت این چک‌پوینت: in_progress؛ Jobها و نتیجهٔ واقعی هنوز در حال بررسی‌اند.
+- هدف Run #208: تکرار آزمون V3/XPSDrv با GPD از نوع TTY و گزارش جداگانهٔ GDI/WPF.
 
-**اولین اقدام بعدی:** GPD تشخیصی V3/XPSDrv را به حالت TTY که در Run #204 صف را با موفقیت ساخت برگردان؛ تغییر PAGE را فقط در ماتریس ایزولهٔ تشخیصی نگه دار. سپس یک CI تازه اجرا کن تا مسیرهای GDI و WPF روی همان صف TTY دوباره اجرا شوند. انتظار معتبر فعلی: WPF/XPS باید نتیجهٔ Run #204 را بازتولید کند؛ GDI باید جداگانه ارزیابی شود و هنوز FAIL قبلی آن پابرجاست. تا موفقیت هر دو مسیر، گام 1 کامل نیست.
+**اولین اقدام بعدی:** نتیجهٔ Run #208 را بررسی کن. باید تأیید شود صف TTY V3/XPSDrv دوباره ساخته می‌شود؛ سپس وضعیت GDI و WPF و فایل‌های PDL را جداگانه بخوان. پس از تثبیت بازتولید WPF، علت شکست GDI را با بررسی StartDoc و مسیر GDI-to-XPS جدا کن. تا موفقیت هر دو مسیر، گام 1 کامل نیست.
 
 ### گام 2 — تثبیت مسیر V3/XPSDrv
 
@@ -309,5 +310,6 @@ Artifact آزمون و فایل `queue-smoke-test.txt` در صفحهٔ Run #202 
 | 2026-12-01 | `38b156846d7b4e62ff9334b78a3e0c8d97dfd103`، Run #205 | تلاش اولیه برای آزمایش PAGE به علت درج بلوک تکراری و ناقص‌شدن Workflow خراب بود؛ هیچ Job یا Artifactی ایجاد نشد. این Run نتیجهٔ فنی برای PAGE ندارد. | `.github/workflows/build-windows.yml`؛ https://github.com/ehsanahangar/hosaco/actions/runs/46598898800 |
 | 2026-12-01 | `72719702933c370181292096dadc6132b71ffec9`، Run #206 | ترمیم ناقص Workflow؛ بلوک تکراری باقی ماند و هیچ Job یا Artifactی ایجاد نشد. این Run نتیجهٔ فنی برای PAGE ندارد. | `.github/workflows/build-windows.yml`؛ https://github.com/ehsanahangar/hosaco/actions/runs/46599333585 |
 | 2026-12-01 | `b849bf1bbff2a7147039fb4b1443791ac9e94c46`، Run #207 | Workflow سالم اجرا شد؛ بسته و GPDCheck موفق بودند، اما GPD PAGE نتوانست صف V3/XPSDrv بسازد. ماتریس ریشه نشان داد PAGE تنها ویژگی ناموفق است؛ GDI/WPF در این Run اجرا نشدند. | `.github/workflows/build-windows.yml`؛ Artifact `15463585552`؛ https://github.com/ehsanahangar/hosaco/actions/runs/46599721152 |
+| `f35d3b62969682f4fd19b01f0c879001c4e9bd8e`، Run #208 | PAGE از GPD اصلی V3/XPSDrv حذف شد و TTY شناخته‌شدهٔ Run #204 بازگشت؛ ماتریس PAGE به‌عنوان تست مستقل حفظ شد. CI در حال اجراست. | `.github/workflows/build-windows.yml`؛ https://github.com/ehsanahangar/hosaco/actions/runs/46602751451 |
 
 **وضعیت تحویل در تاریخ این چک‌پوینت: درایور مستقل هنوز آمادهٔ تحویل نهایی نیست.** مسیر WPF/XPS با TTY در Run #204 به PDL معتبر رسیده، اما GDI در همان Run با Win32 error 6 شکست خورده است. Run #207 نشان داد PAGE در این GPD صف نمی‌سازد و مسیرهای چاپ را Skip می‌کند. اقدام جاری، بازگشت به TTY و ادامهٔ جداسازی علت شکست GDI است.
