@@ -21,8 +21,21 @@ struct Figure {
     bool closed{false};
 };
 
+struct Rect {
+    double xmin{};
+    double ymin{};
+    double xmax{};
+    double ymax{};
+};
+
 std::vector<Figure> parsePathData(const std::string& data, double toleranceDip = 0.25);
 std::vector<Figure> applyTransform(const std::vector<Figure>& figures, const Matrix& matrix);
+
+// XPS Canvas.Clip support is intentionally limited to explicit axis-aligned rectangles.
+// Unsupported/non-rectangular clips are rejected by the caller rather than ignored.
+bool parseAxisAlignedRectClip(const std::string& data, Rect& rect);
+bool transformAxisAlignedRect(const Rect& input, const Matrix& matrix, Rect& output);
+
 std::vector<Figure> clipFigures(const std::vector<Figure>& figures,
                                 double xmin, double ymin, double xmax, double ymax);
 

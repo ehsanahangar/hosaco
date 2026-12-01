@@ -355,6 +355,115 @@ std::vector<Figure> applyTransform(const std::vector<Figure>& figures, const Mat
     return result;
 }
 
+namespace {
+bool nearClipCoordinate(double a, double b) {
+    const double scale = std::max({1.0, std::abs(a), std::abs(b)});
+    return std::abs(a - b) <= 1e-8 * scale;
+}
+
+bool isAxisAlignedEdge(Point a, Point b) {
+    const bool sameX = nearClipCoordinate(a.x, b.x);
+    const bool sameY = nearClipCoordinate(a.y, b.y);
+    return sameX != sameY;
+}
+
+bool hasFourRectangleCorners(const std::vector<Point>& points,
+                             double xmin, double ymin, double xmax, double ymax) {
+    if (points.size() != 5 ||
+        !nearClipCoordinate(points.front().x, points.back().x) ||
+        !nearClipCoordinate(points.front().y, points.back().y)) {
+        return false;
+    }
+
+    bool seen[4] = {false, false, false, false};
+    for (size_t i = 0; i < 4; ++i) {
+        const Point p = points[i];
+        const int xSide = nearClipCoordinate(p.x, xmin) ? 0 :
+                          nearClipCoordinate(p.x, xmax) ? 1 : -1;
+        const int ySide = nearClipCoordinate(p.y, ymin) ? 0 :
+                          nearClipCoordinate(p.y, ymax) ? 1 : -1;
+        if (xSide < 0 || ySide < 0) return false;
+        const int corner = ySide * 2 + xSide;
+        if (seen[corner]) return false;
+        seen[corner] = true;
+        if (!isAxisAlignedEdge(points[i], points[(i + 1) % 4])) return false;
+    }
+    return seen[0] && seen[1] && seen[2] && seen[3];
+}
+} // namespace
+
+bool parseAxisAlignedRectClip(const std::string& data, Rect& rect) {
+    const auto figures = parsePathData(data, 0.25);
+    if (figures.size() != 1 || !figures.front().closed) return false;
+
+    const auto& points = figures.front().points;
+    if (points.size() != 5) return false;
+
+    double xmin = points.front().x, xmax = points.front().x;
+    double ymin = points.front().y, ymax = points.front().y;
+    for (size_t i = 1; i < 4; ++i) {
+        xmin = std::min(xmin, points[i].x);
+        xmax = std::max(xmax, points[i].x);
+        ymin = std::min(ymin, points[i].y);
+        ymax = std::max(ymax, points[i].y);
+    }
+
+    if (!std::isfinite(xmin) || !std::isfinite(ymin) ||
+        !std::isfinite(xmax) || !std::isfinite(ymax) ||
+        xmax - xmin <= kEps || ymax - ymin <= kEps ||
+        !hasFourRectangleCorners(points, xmin, ymin, xmax, ymax)) {
+        return false;
+    }
+
+    rect = Rect{xmin, ymin, xmax, ymax};
+    return true;
+}
+
+bool transformAxisAlignedRect(const Rect& input, const Matrix& matrix, Rect& output) {
+    if (!std::isfinite(input.xmin) || !std::isfinite(input.ymin) ||
+        !std::isfinite(input.xmax) || !std::isfinite(input.ymax) ||
+        input.xmax <= input.xmin || input.ymax <= input.ymin) {
+        return false;
+    }
+
+    const Point corners[4] = {
+        {input.xmin, input.ymin},
+        {input.xmin, input.ymax},
+        {input.xmax, input.ymax},
+        {input.xmax, input.ymin}
+    };
+    std::vector<Point> transformed;
+    transformed.reserve(4);
+    for (const Point& corner : corners) {
+        const Point p = matrix.apply(corner);
+        if (!std::isfinite(p.x) || !std::isfinite(p.y)) return false;
+        transformed.push_back(p);
+    }
+
+    for (size_t i = 0; i < transformed.size(); ++i) {
+        if (!isAxisAlignedEdge(transformed[i], transformed[(i + 1) % transformed.size()]))
+            return false;
+    }
+
+    double xmin = transformed.front().x, xmax = transformed.front().x;
+    double ymin = transformed.front().y, ymax = transformed.front().y;
+    for (const Point& p : transformed) {
+        xmin = std::min(xmin, p.x);
+        xmax = std::max(xmax, p.x);
+        ymin = std::min(ymin, p.y);
+        ymax = std::max(ymax, p.y);
+    }
+    if (xmax - xmin <= kEps || ymax - ymin <= kEps ||
+        !hasFourRectangleCorners(
+            std::vector<Point>{transformed[0], transformed[1], transformed[2], transformed[3], transformed[0]},
+            xmin, ymin, xmax, ymax)) {
+        return false;
+    }
+
+    output = Rect{xmin, ymin, xmax, ymax};
+    return true;
+}
+
 std::vector<Figure> clipFigures(const std::vector<Figure>& figures,
                                 double xmin, double ymin, double xmax, double ymax) {
     if (!std::isfinite(xmin) || !std::isfinite(ymin) ||

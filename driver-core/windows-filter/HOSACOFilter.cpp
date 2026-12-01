@@ -73,7 +73,7 @@ bool GetAttribute(IXmlReader* reader, const wchar_t* name, std::wstring& value) 
 
 bool HasUnsupportedVisualEffects(IXmlReader* reader, bool isPath) {
     std::wstring value;
-    if (GetAttribute(reader, L"Clip", value) ||
+    if ((isPath && GetAttribute(reader, L"Clip", value)) ||
         GetAttribute(reader, L"OpacityMask", value)) {
         return true;
     }
@@ -166,7 +166,11 @@ HRESULT RenderFixedPage(const std::string& markup, std::string& pdl) {
     if (FAILED(hr)) return hr;
 
     double pageWidthDip = 0.0, pageHeightDip = 0.0;
-    std::vector<hosaco::xps::Matrix> canvasStack(1);
+    struct CanvasState {
+        hosaco::xps::Matrix matrix{};
+        std::vector<hosaco::xps::Rect> clips;
+    };
+    std::vector<CanvasState> canvasStack(1);
     std::vector<hosaco::xps::Figure> allFigures;
     size_t pagePointCount = 0;
     XmlNodeType nodeType{};
@@ -188,14 +192,25 @@ HRESULT RenderFixedPage(const std::string& markup, std::string& pdl) {
                     pageHeightDip = ParsePositive(h);
                 } else if (name == L"Canvas") {
                     if (HasUnsupportedVisualEffects(reader.Get(), false)) {
-                        Trace("Unsupported Canvas effect: Clip, opacity other than 1, or OpacityMask. Refusing to plot potentially hidden or clipped geometry.");
+                        Trace("Unsupported Canvas effect: opacity other than 1 or OpacityMask. Refusing to plot potentially hidden geometry.");
                         return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
                     }
                     auto next = canvasStack.back();
                     std::wstring transform;
                     if (GetAttribute(reader.Get(), L"RenderTransform", transform))
-                        next = Multiply(next, hosaco::xps::Matrix::parse(Narrow(transform.c_str())));
-                    if (!empty) canvasStack.push_back(next);
+                        next.matrix = Multiply(next.matrix, hosaco::xps::Matrix::parse(Narrow(transform.c_str())));
+
+                    std::wstring clipData;
+                    if (GetAttribute(reader.Get(), L"Clip", clipData)) {
+                        hosaco::xps::Rect localClip{}, pageClip{};
+                        if (!hosaco::xps::parseAxisAlignedRectClip(Narrow(clipData.c_str()), localClip) ||
+                            !hosaco::xps::transformAxisAlignedRect(localClip, next.matrix, pageClip)) {
+                            Trace("Unsupported Canvas.Clip: only explicit axis-aligned rectangular clips (including axis-aligned transforms) are supported. Refusing to ignore the clip.");
+                            return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+                        }
+                        next.clips.push_back(pageClip);
+                    }
+                    if (!empty) canvasStack.push_back(std::move(next));
                 } else if (IsUnsupportedPropertyElement(name)) {
                     Trace("Unsupported XPS property element: geometry data, clipping, opacity, and transforms must use supported explicit attributes.");
                     return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
@@ -216,7 +231,7 @@ HRESULT RenderFixedPage(const std::string& markup, std::string& pdl) {
                         Trace("Path.Data uses a resource reference; this build requires explicit path data.");
                         return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
                     }
-                    auto matrix = canvasStack.back();
+                    auto matrix = canvasStack.back().matrix;
                     std::wstring transform;
                     if (GetAttribute(reader.Get(), L"RenderTransform", transform))
                         matrix = Multiply(matrix, hosaco::xps::Matrix::parse(Narrow(transform.c_str())));
@@ -233,6 +248,10 @@ HRESULT RenderFixedPage(const std::string& markup, std::string& pdl) {
                         pagePointCount += figure.points.size();
                     }
                     figures = hosaco::xps::applyTransform(figures, matrix);
+                    for (const auto& clip : canvasStack.back().clips) {
+                        figures = hosaco::xps::clipFigures(
+                            figures, clip.xmin, clip.ymin, clip.xmax, clip.ymax);
+                    }
                     allFigures.insert(allFigures.end(), figures.begin(), figures.end());
                 }
             } else if (nodeType == XmlNodeType_EndElement) {

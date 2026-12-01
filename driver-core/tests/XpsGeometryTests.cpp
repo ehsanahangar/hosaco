@@ -8,6 +8,7 @@
 using hosaco::xps::Figure;
 using hosaco::xps::Matrix;
 using hosaco::xps::Point;
+using hosaco::xps::Rect;
 
 namespace {
 bool near(double a, double b, double e = 1e-6) { return std::abs(a - b) <= e; }
@@ -50,6 +51,35 @@ int main() {
         Point moved = translate.apply({2, 3});
         require(near(moved.x, 7) && near(moved.y, 13), "affine translation");
 
+        // MXDC/LibreCAD emits an explicit axis-aligned rectangular Canvas.Clip.
+        Rect libreCadClip{};
+        require(hosaco::xps::parseAxisAlignedRectClip(
+            "M 0,0 L 0,527.2 408.16,527.2 408.16,0 z", libreCadClip),
+            "LibreCAD Canvas.Clip rectangle parsing");
+        require(near(libreCadClip.xmin, 0) && near(libreCadClip.ymin, 0) &&
+                near(libreCadClip.xmax, 408.16) && near(libreCadClip.ymax, 527.2),
+                "LibreCAD Canvas.Clip rectangle bounds");
+
+        // A Canvas transform is also applied to its clip; translations stay rectangular.
+        Rect translatedClip{};
+        require(hosaco::xps::transformAxisAlignedRect(
+            libreCadClip, Matrix::parse("1,0,0,1,12,24"), translatedClip),
+            "translated rectangular Canvas.Clip");
+        require(near(translatedClip.xmin, 12) && near(translatedClip.ymin, 24) &&
+                near(translatedClip.xmax, 420.16) && near(translatedClip.ymax, 551.2),
+                "translated Canvas.Clip bounds");
+
+        // Non-rectangular clips and rotated/sheared rectangles must be rejected, not ignored.
+        Rect unsupportedClip{};
+        require(!hosaco::xps::parseAxisAlignedRectClip(
+            "M0,0 L10,0 5,10 Z", unsupportedClip),
+            "non-rectangular Canvas.Clip rejected");
+        const double diagonal = std::sqrt(0.5);
+        Matrix rotate45{diagonal, diagonal, -diagonal, diagonal, 0, 0};
+        require(!hosaco::xps::transformAxisAlignedRect(
+            libreCadClip, rotate45, unsupportedClip),
+            "rotated non-axis-aligned Canvas.Clip rejected");
+
         // Liang-Barsky clipping keeps every generated vertex in the requested region.
         auto clipped = hosaco::xps::clipFigures(
             hosaco::xps::parsePathData("M-5,5 L15,5 L15,15"), 0, 0, 10, 10);
@@ -59,6 +89,15 @@ int main() {
                     "clipped point outside rectangle");
         }
 
+
+        auto libreCadRectangle = hosaco::xps::parsePathData(
+            "F1 M 170.72,310.24 L 229.6,310.24 M 229.6,310.24 L 229.6,256.16 "
+            "M 229.6,256.16 L 170.72,256.16 M 170.72,256.16 L 170.72,310.24");
+        const auto insideLibreCadClip = hosaco::xps::clipFigures(
+            libreCadRectangle, libreCadClip.xmin, libreCadClip.ymin,
+            libreCadClip.xmax, libreCadClip.ymax);
+        require(insideLibreCadClip.size() == libreCadRectangle.size(),
+                "LibreCAD paths fully inside the Canvas.Clip remain present");
 
         // FixedPage DIP -> HC-630 command conversion. 40mm at 96 DPI equals 151.1811 DIPs.
         const double dip40 = 40.0 * 96.0 / 25.4;
