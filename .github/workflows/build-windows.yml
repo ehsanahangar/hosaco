@@ -566,10 +566,9 @@ jobs:
           if ($v3Gpd -notmatch '(?im)^\s*\*MaxCopies\s*:') {
             $v3Gpd = $v3Gpd -replace '(?im)^(\s*\*PrinterType\s*:\s*TTY\s*$)', ('$1' + [Environment]::NewLine + '*MaxCopies: 1')
           }
-          # Run #204 proved that this TTY-based XPSDrv package renders WPF/XPS,
-          # but its standard GDI StartDoc failed with ERROR_INVALID_HANDLE.
-          # Retest the same XPSDrv pipeline as a PAGE-class graphics printer.
-          $v3Gpd = $v3Gpd -replace '(?im)^\s*\*PrinterType\s*:\s*TTY\s*$', '*PrinterType: PAGE'
+          # Keep the known-good TTY root used by Run #204. That run created
+          # this V3/XPSDrv queue and passed the WPF/XPS-to-PDL probe. Run #207
+          # isolated PAGE as a root change and proved it prevents queue creation.
           if ($v3Gpd -notmatch '(?im)^\s*\*MasterUnits\s*:\s*PAIR\(1200,\s*1200\)\s*$' -or
               $v3Gpd -notmatch '(?im)^\s*\*ResourceDLL\s*:\s*"unires\.dll"\s*$') {
             throw 'Could not normalize the inbox TTY GPD root for HC-630.'
@@ -600,8 +599,8 @@ jobs:
           if ($v3Gpd.Contains($inboxPaperBlock) -or -not $v3Gpd.Contains('*Feature: PaperSize')) {
             throw 'Failed to replace the inbox PaperSize feature with HC-630 CUSTOMSIZE.'
           }
-          if (-not $v3Gpd.Contains('*PrinterType: PAGE') -or $v3Gpd.Contains('*PrinterType: TTY')) {
-            throw 'The V3 XPSDrv graphics diagnostic GPD must use PrinterType PAGE.'
+          if (-not $v3Gpd.Contains('*PrinterType: TTY') -or $v3Gpd.Contains('*PrinterType: PAGE')) {
+            throw 'The V3 XPSDrv diagnostic GPD must retain the known-good PrinterType TTY.'
           }
 
           [System.IO.File]::WriteAllText(
@@ -610,7 +609,7 @@ jobs:
             [System.Text.Encoding]::ASCII
           )
           if (-not (Test-Path -LiteralPath $filter)) { throw "XPS filter DLL missing: $filter" }
-          if (-not $v3Gpd.Contains('*PrinterType: PAGE')) { throw 'V3 diagnostic GPD must use the PAGE graphics root.' }
+          if (-not $v3Gpd.Contains('*PrinterType: TTY')) { throw 'V3 diagnostic GPD must retain the TTY root.' }
           $amd64Dir = Join-Path $diagDir 'amd64'
           New-Item -ItemType Directory -Force -Path $amd64Dir | Out-Null
           Copy-Item -LiteralPath $filter -Destination (Join-Path $amd64Dir 'HOSACOFilter.dll') -Force
@@ -2851,7 +2850,7 @@ jobs:
           $summary = @(
             'HOSACO queue smoke test: ' + $(if ($passed) { 'PASS' } else { 'FAIL' })
             'Normal WPF/XPS vector-to-HC630 PDL pipeline through V4 queue: ' + $xpsPipelineStatus
-            'V3 XPSDrv GPD type: PAGE (graphics-path experiment)'
+            'V3 XPSDrv GPD type: TTY (Run #204 known-good queue baseline)'
             'V3 XPSDrv Win32 GDI pipeline: ' + $v3GdiPipelineStatus
             'V3 XPSDrv WPF/XPS pipeline: ' + $v3WpfPipelineStatus
             'V3 XPSDrv combined WPF/XPS and GDI pipeline: ' + $v3XpsPipelineStatus
