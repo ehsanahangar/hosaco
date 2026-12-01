@@ -207,7 +207,7 @@ Artifact آزمون و فایل `queue-smoke-test.txt` در صفحهٔ Run #202 
 `0a1519f52c5fef568e76b8dabfe410543d267364`
 
 آخرین کامیت Workflow:
-`142c38000438cbd8dde08549c603b6132818f369`
+`0b27430b27b170dbfbe0921371e338d06f40808b`
 
 فایل‌های تغییرکرده در این مسیر:
 - `.github/workflows/build-windows.yml`
@@ -225,6 +225,8 @@ Artifact آزمون و فایل `queue-smoke-test.txt` در صفحهٔ Run #202 
 - در commit `2a7ad99bc8d8724dadc8b26cc29fbdc33cf68324` parsing گزارش اصلاح شد تا خطای ساخت صف کنترل با خروجی `NOT RUN` اشتباه نشود.
 - در commit `ab4abba3488dee1ba78264878f1559d58c32f506` ابزار برای اجرای دو کنترل GDI مستقل (صف مرجع Generic/Text Only و صف HC-630 Unidrv) گسترش یافت.
 - در commit `142c38000438cbd8dde08549c603b6132818f369` صف دوم GDI control با GPD مرجع TTY به‌همراه `CUSTOMSIZE` HC-630 و درایور Unidrv روی File Port موقت اضافه شد؛ Run #213 آزمون این کنترل است.
+- در commit `28be5a980ba1899014afb0c4d844cdea0e0e0394` ابزار Smoke حالت `--gdi-control-only <queue>` اضافه کرد تا بتوان StartDoc را مستقل از تست کامل چاپ روی هر صف اجرا کرد.
+- در commit `0b27430b27b170dbfbe0921371e338d06f40808b` ماتریس GPD توسعه یافت: GDI StartDoc روی GPD مرجع TTY و نسخه‌های تک‌تغییری PaperSize، MasterUnits، ResourceDLL، MaxCopies، ترکیب سه ویژگی ریشه و PAGE اجرا می‌شود. تمام صف‌ها فقط روی پورت NUL موقت قرار می‌گیرند.
 - فایل‌های PDL در صورت تولید با نام‌های `Win32-GDI.pdl` و `WPF-XPS.pdl` جداگانه در Artifact قرار می‌گیرند.
 - Push صرفاً مستندات چک‌پوینت با `paths-ignore` از اجرای کامل CI معاف است.
 
@@ -240,10 +242,23 @@ Artifact آزمون و فایل `queue-smoke-test.txt` در صفحهٔ Run #202 
   - نتیجهٔ کنترل می‌گوید `PrintDocument/StartDoc` به‌طور عمومی در Runner خراب نیست و `WinPrint/RAW` به‌تنهایی علت کافی نیست؛ شکست فعلی به صف/درایور اختصاصی HOSACO یا مسیر GDI-to-XPS آن محدودتر شده است. علت ریشه‌ای دقیق هنوز اثبات نشده است.
   - Artifact: `15464284199`؛ گزارش `queue-smoke-test.txt` و فایل `HOSACO-V3-XPSDrv-PDL-Capture/WPF-XPS.pdl` (۷۶ بایت). هیچ COM واقعی یا دستگاه HC-630 استفاده نشد.
 - Commit `ab4abba3488dee1ba78264878f1559d58c32f506` ابزار را برای کنترل دوم GDI گسترش داد؛ Run #212 از نسخهٔ واسط آغاز شد: https://github.com/ehsanahangar/hosaco/actions/runs/46604709443. در آن Workflow هنوز صف کنترل دوم ساخته نمی‌شود.
-- آخرین commit Workflow `142c38000438cbd8dde08549c603b6132818f369` صف دوم Unidrv را از GPD مرجع TTY به‌همراه ویژگی `CUSTOMSIZE` مخصوص HC-630، روی File Port موقت ایجاد می‌کند و آن را به ابزار می‌دهد. Run #213 برای آزمون کامل این مسیر آغاز شده است: https://github.com/ehsanahangar/hosaco/actions/runs/46604778649.
-- وضعیت Runهای #212 و #213 هنگام ثبت این چک‌پوینت: in_progress؛ **نتیجهٔ معتبر کنترل دوم هنوز مشخص نیست**. از Run #213 برای نتیجهٔ نهایی استفاده کن.
+- Run #213: https://github.com/ehsanahangar/hosaco/actions/runs/46604778649، commit `142c38000438cbd8dde08549c603b6132818f369` — **FAIL**؛ Generic/Text Only GDI PASS، اما Unidrv با GPD حاوی HC-630 CUSTOMSIZE نیز همان Win32 error 6 را داد؛ XPSDrv GDI نیز FAIL و WPF/XPS PASS با PDL ۷۶ بایتی. Artifact: `15465402877`.
+- Run #214: https://github.com/ehsanahangar/hosaco/actions/runs/46605706650، commit `28be5a980ba1899014afb0c4d844cdea0e0e0394` — اجرای واسط ابزار کنترل GDI مستقل؛ نتیجهٔ ماتریس تازه را شامل نمی‌شد و برای تشخیص PaperSize مبنا نیست.
+- Run #215: https://github.com/ehsanahangar/hosaco/actions/runs/46605849778، commit `0b27430b27b170dbfbe0921371e338d06f40808b` — **FAIL** دروازهٔ پذیرش چاپ؛ ساخت/امضا و GPDCheck PASS، صف‌های تشخیصی ساخته شدند.
+  - ماتریس GDI StartDoc: **GPD مرجع اصلی inbox TTY: PASS**.
+  - **PAPERSIZE (فقط بلوک PaperSize سفارشی HC-630 با ریشهٔ TTY اصلی): صف PASS؛ GDI StartDoc FAIL**.
+  - **MASTERUNITS (فقط تغییر MasterUnits همراه همان PaperSize سفارشی): صف PASS؛ GDI FAIL**.
+  - **RESOURCEDLL (فقط تغییر ResourceDLL همراه همان PaperSize سفارشی): صف PASS؛ GDI FAIL**.
+  - **MAXCOPIES (فقط افزودن MaxCopies همراه همان PaperSize سفارشی): صف PASS؛ GDI FAIL**.
+  - **ROOTCOMBO (MasterUnits + ResourceDLL + MaxCopies با PaperSize اصلی inbox): صف PASS؛ GDI StartDoc PASS**.
+  - **PRINTERTYPE=PAGE** با PaperSize سفارشی نتوانست صف بسازد؛ مطابق نتیجهٔ #207.
+  - نتیجهٔ کنترل Generic/Text Only همچنان PASS؛ کنترل HC-630 CUSTOMSIZE Unidrv و مسیر GDI صف HOSACO XPSDrv همچنان FAIL با Win32 error 6 در `StandardPrintController.OnStartPrint`; WPF/XPS صف HOSACO PASS و PDL معتبر ۷۶ بایتی.
+  - استنتاج قطعی این ماتریس: تغییرهای MasterUnits/ResourceDLL/MaxCopies به‌تنهایی علت GDI نیستند؛ وجود/محتوای بلوک `PaperSize/CUSTOMSIZE` فعلی عامل مشترک تمام نسخه‌های ناموفق است. علت دقیق درون بلوک هنوز تفکیک نشده است.
+  - Artifact: `15466360901`، شامل `queue-smoke-test.txt`، GPDهای variant و `HOSACO-V3-XPSDrv-PDL-Capture/WPF-XPS.pdl` (۷۶ بایت). هیچ COM واقعی یا دستگاه HC-630 استفاده نشد.
+- مستند رسمی Microsoft برای CUSTOMSIZE تأیید می‌کند `MaxPrintableWidth: 1` در روش نسبی مقدار مجازِ placeholder است؛ بنابراین این مقدار به‌تنهایی خطا نیست. همان مستند می‌گوید گزینه باید یک `*Command` برای انتخاب بزرگ‌ترین اندازهٔ چاپگر داشته باشد؛ GPD جاری `CmdSelect` با `*Cmd: ""` دارد. همچنین GPD جاری فقط CUSTOMSIZE را به‌عنوان گزینهٔ پیش‌فرض PaperSize دارد و گزینه‌های استاندارد مثل LETTER را حذف کرده است. هر دو مورد فقط فرضیهٔ بعدی برای آزمون‌اند، نه علت اثبات‌شده. <https://learn.microsoft.com/en-us/windows-hardware/drivers/print/supporting-user-defined-paper-sizes>
+- آخرین commit Workflow `0b27430b27b170dbfbe0921371e338d06f40808b` ماتریس GDI را روی NUL اجرا کرد؛ no COM/hardware.
 
-**اولین اقدام بعدی:** نتیجهٔ Run #213 را بررسی کن. سه نتیجه را جدا بخوان: GDI control روی Generic/Text Only، GDI control روی Unidrv با GPD سفارشی HC-630، و GDI صف HOSACO/XPSDrv؛ WPF/XPS هم باید مستقل PASS بماند. اگر کنترل دوم Unidrv نیز PASS شود، مشکل به پیکربندی/فیلتر XPSDrv یا اتصال GDI-to-XPS صف HOSACO محدودتر می‌شود؛ اگر کنترل دوم FAIL شود، ویژگی‌های GPD/کاغذ HC-630 نیز مظنون‌اند. تا موفقیت مسیر GDI و WPF، گام 1 کامل نیست.
+**اولین اقدام بعدی:** یک آزمون تفکیکی دیگر بساز: (1) حفظ گزینه‌های استاندارد PaperSize مانند LETTER و افزودن CUSTOMSIZE HC-630 به‌عنوان گزینهٔ غیرپیش‌فرض؛ (2) همان CUSTOMSIZE به‌تنهایی با یک فرمان آغاز HP-GL معتبر به‌جای رشتهٔ خالی؛ و (3) درج `rcNameID = USER_DEFINED_SIZE_DISPLAY` طبق نمونهٔ Microsoft. روی صف‌های موقت NUL، هم StartDoc با کاغذ پیش‌فرض و هم انتخاب صریح کاغذ سفارشی آزموده شود. نتیجه مشخص می‌کند آیا مشکل از پیش‌فرض CUSTOMSIZE، Command خالی یا metadata/ساختار option است. تا PASS مسیر GDI و WPF و آزمون برنامه‌های خارجی، گام 1 کامل نیست.
 
 ### گام 2 — تثبیت مسیر V3/XPSDrv
 
@@ -329,6 +344,8 @@ Artifact آزمون و فایل `queue-smoke-test.txt` در صفحهٔ Run #202 
 | `4451ef5df6b84e5adb99a4d00aedfe3b79c7eccf`، Run #210 | Workflow صف مرجع Generic/Text Only V3 را به File Port موقت متصل و قبل از صف HOSACO تست GDI StartDoc را اجرا می‌کند. | `.github/workflows/build-windows.yml`؛ https://github.com/ehsanahangar/hosaco/actions/runs/46603761923 |
 | `2a7ad99bc8d8724dadc8b26cc29fbdc33cf68324`، Run #211 | GDI control روی Generic/Text Only PASS؛ GDI روی صف HOSACO با Win32 error 6 FAIL؛ WPF/XPS روی HOSACO با PDL ۷۶ بایتی PASS. | `.github/workflows/build-windows.yml`؛ Artifact `15464284199`؛ https://github.com/ehsanahangar/hosaco/actions/runs/46603872352 |
 | `ab4abba3488dee1ba78264878f1559d58c32f506`، Run #212 | ابزار Smoke برای اجرای دومین کنترل GDI روی صف Unidrv با GPD سفارشی HC-630 گسترش یافت؛ CI واسط در حال اجراست. | `driver-core/tests/XpsPipelineSmoke/Program.cs`؛ https://github.com/ehsanahangar/hosaco/actions/runs/46604709443 |
-| `142c38000438cbd8dde08549c603b6132818f369`، Run #213 | Workflow صف کنترل دوم با GPD مرجع TTY + `CUSTOMSIZE` HC-630 را روی File Port موقت ایجاد و GDI StartDoc را مستقل می‌سنجد. CI در حال اجراست. | `.github/workflows/build-windows.yml`؛ https://github.com/ehsanahangar/hosaco/actions/runs/46604778649 |
+| `142c38000438cbd8dde08549c603b6132818f369`، Run #213 | GDI control Generic/Text Only PASS؛ GDI control با GPD دارای HC-630 CUSTOMSIZE FAIL؛ XPSDrv GDI FAIL؛ WPF/XPS PASS. | `.github/workflows/build-windows.yml`؛ Artifact `15465402877`؛ https://github.com/ehsanahangar/hosaco/actions/runs/46604778649 |
+| `28be5a980ba1899014afb0c4d844cdea0e0e0394`، Run #214 | ابزار Smoke حالت `--gdi-control-only` را برای تست StartDoc روی GPD variantها اضافه کرد؛ اجرای واسط پیش از اضافه‌شدن ماتریس کامل. | `driver-core/tests/XpsPipelineSmoke/Program.cs`؛ https://github.com/ehsanahangar/hosaco/actions/runs/46605706650 |
+| `0b27430b27b170dbfbe0921371e338d06f40808b`، Run #215 | ماتریس GDI ثابت کرد inbox TTY و ترکیب root attrs بدون CUSTOMSIZE PASS هستند؛ PaperSize سفارشی به‌تنهایی و در تمام ریشه‌های آزموده‌شده GDI را FAIL می‌کند. | `.github/workflows/build-windows.yml`؛ Artifact `15466360901`؛ https://github.com/ehsanahangar/hosaco/actions/runs/46605849778 |
 
-**وضعیت تحویل در تاریخ این چک‌پوینت: درایور مستقل هنوز آمادهٔ تحویل نهایی نیست.** سه اجرای واقعی CI با TTY (Runهای #204، #208 و #211) مسیر WPF/XPS را به PDL معتبر رسانده‌اند، ولی GDI روی صف HOSACO شکست خورده است. Run #211 کنترل Generic/Text Only را PASS کرد و نشان داد StartDoc عمومی کار می‌کند. PAGE در Run #207 صف نمی‌سازد. اقدام جاری، مقایسهٔ GDI روی Unidrv با همان GPD سفارشی HC-630 در Run #213 است.
+**وضعیت تحویل در تاریخ این چک‌پوینت: درایور مستقل هنوز آمادهٔ تحویل نهایی نیست.** چهار اجرای واقعی CI با TTY (Runهای #204، #208، #211 و #215) مسیر WPF/XPS را به PDL معتبر رسانده‌اند، ولی GDI روی صف حاوی بلوک CUSTOMSIZE شکست خورده است. Run #215 ثابت کرد GPD مرجع TTY و root attrs بدون PaperSize سفارشی GDI را PASS می‌کنند؛ PaperSize سفارشی فعلی عامل مشترک FAIL است. اقدام جاری، تفکیک default PAPER SIZE، فرمان CUSTOMSIZE و rcNameID در یک ماتریس جدید است.
