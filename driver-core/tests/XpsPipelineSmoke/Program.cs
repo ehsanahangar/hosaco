@@ -1,3 +1,5 @@
+using System.Drawing;
+using System.Drawing.Printing;
 using System.Printing;
 using System.Text;
 using System.Windows;
@@ -8,39 +10,49 @@ using System.Windows.Markup;
 using System.Windows.Shapes;
 using System.Windows.Xps;
 
-if (args.Length != 2)
+if (args.Length != 4)
 {
-    Console.Error.WriteLine("Usage: HOSACO-XpsPipelineSmoke.exe <printer-queue> <captured-output-file>");
+    Console.Error.WriteLine("Usage: HOSACO-XpsPipelineSmoke.exe <wpf-queue> <gdi-queue> <wpf-capture-file> <gdi-capture-file>");
     return 2;
 }
 
-var printerName = args[0];
-var outputPath = Path.GetFullPath(args[1]);
-
 try
 {
-    if (File.Exists(outputPath))
-        File.Delete(outputPath);
+    PrintWpfVector(args[0], args[2]);
+    VerifyPdl(args[2], "WPF/XPS");
+    PrintGdiVector(args[1]);
+    VerifyPdl(args[3], "Win32 GDI");
+
+    Console.WriteLine("PASS: WPF/XPS and Win32 GDI vector print jobs both passed through the HOSACO V4 render filter.");
+    Console.WriteLine("WPF/XPS queue: " + args[0]);
+    Console.WriteLine("GDI queue: " + args[1]);
+    Console.WriteLine("No COM port was opened and no plotter movement was sent.");
+    return 0;
+}
+catch (Exception ex)
+{
+    Console.Error.WriteLine("FAIL: normal Windows vector print pipeline smoke test.");
+    Console.Error.WriteLine(ex);
+    return 1;
+}
+
+static void PrintWpfVector(string printerName, string outputPath)
+{
+    PrepareCapturePath(outputPath);
 
     using var server = new LocalPrintServer();
     using var queue = server.GetPrintQueue(printerName);
     queue.Refresh();
 
     if (!string.Equals(queue.Name, printerName, StringComparison.Ordinal))
-        throw new InvalidOperationException("The selected print queue could not be opened.");
+        throw new InvalidOperationException("The selected WPF print queue could not be opened: " + printerName);
 
-    // A one-page vector-only FixedDocument. This is a normal WPF/XPS print job,
-    // not RAW, XPS_PASS, or a direct call to the plotter COM port.
+    // Direct WPF printing creates a normal XPS spool job. It is not RAW or XPS_PASS.
     const double pageDip = 480.0;
     var document = new FixedDocument();
     document.DocumentPaginator.PageSize = new Size(pageDip, pageDip);
 
-    var page = new FixedPage
-    {
-        Width = pageDip,
-        Height = pageDip
-    };
-
+    var page = new FixedPage { Width = pageDip, Height = pageDip };
     var outline = new System.Windows.Shapes.Path
     {
         Data = Geometry.Parse("M 96,96 L 192,96 L 192,192 L 96,192 Z"),
@@ -56,11 +68,45 @@ try
 
     var writer = PrintQueue.CreateXpsDocumentWriter(queue);
     writer.Write(document);
+}
 
-    // Local Port monitor writes the rendered device PDL to this path after the
-    // filter pipeline completes. Wait briefly for the file length to stabilize.
+static void PrintGdiVector(string printerName)
+{
+    using var document = new PrintDocument();
+    document.PrinterSettings.PrinterName = printerName;
+    if (!document.PrinterSettings.IsValid)
+        throw new InvalidOperationException("The selected GDI print queue is unavailable: " + printerName);
+
+    document.DocumentName = "HOSACO HC-630 GDI vector pipeline smoke";
+    document.PrintController = new StandardPrintController();
+    document.DefaultPageSettings.Margins = new Margins(0, 0, 0, 0);
+    document.PrintPage += (_, e) =>
+    {
+        using var pen = new Pen(Color.Black, 1.5f);
+        e.Graphics.DrawRectangle(pen, 96, 96, 96, 96);
+        e.HasMorePages = false;
+    };
+
+    // This uses the ordinary Win32 GDI printing API. Windows should convert
+    // the job to XPS before the V4 render filter processes it.
+    document.Print();
+}
+
+static void PrepareCapturePath(string path)
+{
+    var fullPath = Path.GetFullPath(path);
+    Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
+    if (File.Exists(fullPath))
+        File.Delete(fullPath);
+}
+
+static void VerifyPdl(string path, string pipelineName)
+{
+    var outputPath = Path.GetFullPath(path);
     long previousLength = -1;
     var stableReads = 0;
+
+    // A Local Port captures the final device byte stream after the filter pipeline.
     for (var attempt = 0; attempt < 100; attempt++)
     {
         if (File.Exists(outputPath))
@@ -81,11 +127,11 @@ try
     }
 
     if (!File.Exists(outputPath))
-        throw new IOException("The XPS print pipeline did not create the local-port capture file.");
+        throw new IOException(pipelineName + " print pipeline did not create its capture file.");
 
     var bytes = File.ReadAllBytes(outputPath);
     if (bytes.Length == 0)
-        throw new IOException("The local-port capture file is empty.");
+        throw new IOException(pipelineName + " capture file is empty.");
 
     var pdl = Encoding.ASCII.GetString(bytes);
     var required = new[]
@@ -99,25 +145,12 @@ try
     foreach (var marker in required)
     {
         if (!pdl.Contains(marker, StringComparison.Ordinal))
-            throw new InvalidDataException("Rendered device PDL is missing marker: " + marker);
+            throw new InvalidDataException(pipelineName + " output is missing HC-630 PDL marker: " + marker);
     }
 
-    // Ensure the captured output is the plotter PDL emitted by HOSACOFilter,
-    // not an XPS/XML document that bypassed the render pipeline.
     if (pdl.Contains("<FixedPage", StringComparison.Ordinal) ||
         pdl.Contains("<?xml", StringComparison.Ordinal))
-        throw new InvalidDataException("Captured output is still XPS/XML; the HOSACO render filter did not produce device PDL.");
+        throw new InvalidDataException(pipelineName + " output is still XPS/XML; the HOSACO render filter did not produce device PDL.");
 
-    Console.WriteLine("PASS: normal WPF/XPS vector job passed through the HOSACO V4 render filter.");
-    Console.WriteLine("Queue: " + printerName);
-    Console.WriteLine("Captured bytes: " + bytes.Length);
-    Console.WriteLine("Verified markers: " + string.Join(", ", required));
-    Console.WriteLine("No COM port was opened and no plotter movement was sent.");
-    return 0;
-}
-catch (Exception ex)
-{
-    Console.Error.WriteLine("FAIL: XPS-to-HC630 PDL pipeline smoke test.");
-    Console.Error.WriteLine(ex);
-    return 1;
+    Console.WriteLine("PASS: " + pipelineName + " vector print became HC-630 PDL (" + bytes.Length + " bytes).");
 }
