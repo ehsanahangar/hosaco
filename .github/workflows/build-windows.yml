@@ -1516,8 +1516,16 @@ jobs:
               }
               $gpdCompareGpd = $gpdCompareGpd.Replace('*MasterUnits: PAIR(600, 600)', '*MasterUnits: PAIR(1200, 1200)')
               $gpdCompareGpd = $gpdCompareGpd.Replace('*ResourceDLL: "ttyres.dll"', '*ResourceDLL: "unires.dll"')
-              $gpdCompareGpd = $gpdCompareGpd.Replace('*PrinterType: TTY', '*PrinterType: PAGE')
-              $gpdCompareGpd = $gpdCompareGpd.Replace('*PrinterType: PAGE', '*PrinterType: PAGE' + [Environment]::NewLine + '*MaxCopies: 1')
+              # Keep the known-good TTY device type. The previous diagnostic
+              # accidentally changed this to PAGE, so it did not isolate PaperSize.
+              $gpdCompareGpd = $gpdCompareGpd.Replace(
+                '*PrinterType: TTY',
+                '*PrinterType: TTY' + [Environment]::NewLine + '*MaxCopies: 1'
+              )
+              if (-not $gpdCompareGpd.Contains('*PrinterType: TTY') -or
+                  $gpdCompareGpd.Contains('*PrinterType: PAGE')) {
+                throw 'PaperSize isolation must preserve the known-good TTY PrinterType.'
+              }
 
               $hosacoSourceGpd = Get-Content -LiteralPath (Join-Path $package 'HOSACO-HC630.gpd') -Raw
               function Get-GpdFeatureBlock {
