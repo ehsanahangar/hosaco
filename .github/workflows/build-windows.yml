@@ -275,6 +275,7 @@ jobs:
           }
           $updaterText = Get-Content -LiteralPath $scriptPath -Raw
           if ($updaterText -notmatch 'InstallPrinterDriverFromPackageW') { throw 'The updater does not use the Windows printer-package upgrade API.' }
+          if ($updaterText -notmatch '(?i)DllImport\(["'']Spoolss\.dll["'']') { throw 'The updater must import the documented package API from Spoolss.dll.' }
           if ($updaterText -match '(?im)^\s*(Remove-Printer|Remove-PrinterDriver)\b') {
             throw 'The in-place updater must never remove a queue or printer-driver registration.'
           }
@@ -289,6 +290,12 @@ jobs:
           if ($smokeErrors.Count -gt 0) {
             $smokeErrors | ForEach-Object { Write-Host $_.Message -ForegroundColor Red }
             throw 'WindowsInPlaceUpgradeSmoke.ps1 failed PowerShell syntax validation.'
+          }
+          $smokeText = Get-Content -LiteralPath $smokeTestPath -Raw
+          if ($smokeText -notmatch 'DllImport\(["'']Spoolss\.dll["'']' -or
+              $smokeText -notmatch 'Install-HOSACOPrinterPackage -InfPath \$oldStoreInf' -or
+              $smokeText -notmatch 'Install-HOSACOPrinterPackage -InfPath \$newStoreInf') {
+            throw 'The isolated upgrade smoke test must use the same Spoolss.dll V4 package API for both baseline and update.'
           }
           Write-Host 'PASS: updater syntax and non-destructive queue-preservation guards.' -ForegroundColor Green
 
