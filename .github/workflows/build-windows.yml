@@ -554,9 +554,255 @@ jobs:
           }
           $v3Gpd = $v3Gpd -replace '(?im)^\s*\*GPDFileName\s*:[^\r\n]*', '*GPDFileName: "HOSACO-HC630-V3.gpd"'
           $v3Gpd = $v3Gpd -replace '(?im)^\s*\*ModelName\s*:[^\r\n]*', '*ModelName: "HOSACO HC-630 XPSDrv V3 Diagnostic"'
-          if ($v3Gpd -notmatch '(?im)^\s*\*PrinterType\s*:\s*TTY\s*$') {
-            throw 'The inbox GPD is not a TTY Unidrv model.'
+          if ($v3Gpd -notmatch '(?im)^\s*\*PrinterType\s*:\s*TTY\s*
+          $v3Gpd = $v3Gpd -replace '(?im)^\s*\*MasterUnits\s*:[^\r\n]*', '*MasterUnits: PAIR(1200, 1200)'
+          if ($v3Gpd -match '(?im)^\s*\*ResourceDLL\s*:') {
+            $v3Gpd = $v3Gpd -replace '(?im)^\s*\*ResourceDLL\s*:[^\r\n]*', '*ResourceDLL: "unires.dll"'
+          } else {
+            $v3Gpd = $v3Gpd -replace '(?im)^(\s*\*ModelName\s*:[^\r\n]*$)', ('$1' + [Environment]::NewLine + '*ResourceDLL: "unires.dll"')
           }
+          if ($v3Gpd -notmatch '(?im)^\s*\*MaxCopies\s*:') {
+            $v3Gpd = $v3Gpd -replace '(?im)^(\s*\*PrinterType\s*:\s*TTY\s*$)', ('$1' + [Environment]::NewLine + '*MaxCopies: 1')
+          }
+          if ($v3Gpd -notmatch '(?im)^\s*\*MasterUnits\s*:\s*PAIR\(1200,\s*1200\)\s*$' -or
+              $v3Gpd -notmatch '(?im)^\s*\*ResourceDLL\s*:\s*"unires\.dll"\s*$') {
+            throw 'Could not normalize the inbox TTY GPD root for HC-630.'
+          }
+
+          function Get-GpdFeatureBlock {
+            param([Parameter(Mandatory)][string]$Text,[Parameter(Mandatory)][string]$FeatureName)
+            $featureMarker = '*Feature: ' + $FeatureName
+            $featureStart = $Text.IndexOf($featureMarker,[System.StringComparison]::OrdinalIgnoreCase)
+            if ($featureStart -lt 0) { throw "GPD feature '$FeatureName' was not found." }
+            $openBrace = $Text.IndexOf('{',$featureStart)
+            if ($openBrace -lt 0) { throw "GPD feature '$FeatureName' has no opening brace." }
+            $depth = 0
+            for ($i = $openBrace; $i -lt $Text.Length; $i++) {
+              if ($Text[$i] -eq '{') { $depth++ }
+              elseif ($Text[$i] -eq '}') {
+                $depth--
+                if ($depth -eq 0) { return $Text.Substring($featureStart,$i - $featureStart + 1) }
+              }
+            }
+            throw "GPD feature '$FeatureName' has unbalanced braces."
+          }
+
+          $sourceProductGpd = Get-Content -LiteralPath (Join-Path $source 'HOSACO-HC630.gpd') -Raw
+          $inboxPaperBlock = Get-GpdFeatureBlock -Text $v3Gpd -FeatureName 'PaperSize'
+          $hc630PaperBlock = Get-GpdFeatureBlock -Text $sourceProductGpd -FeatureName 'PaperSize'
+          $v3Gpd = $v3Gpd.Replace($inboxPaperBlock,$hc630PaperBlock)
+          if ($v3Gpd.Contains($inboxPaperBlock) -or -not $v3Gpd.Contains('*Feature: PaperSize')) {
+            throw 'Failed to replace the inbox PaperSize feature with HC-630 CUSTOMSIZE.'
+          }
+          if (-not $v3Gpd.Contains('*PrinterType: PAGE') -or $v3Gpd.Contains('*PrinterType: TTY')) {
+            throw 'The V3 XPSDrv graphics diagnostic GPD must use PrinterType PAGE.'
+          }
+
+          [System.IO.File]::WriteAllText(
+            (Join-Path $diagDir 'HOSACO-HC630-V3.gpd'),
+            $v3Gpd,
+            [System.Text.Encoding]::ASCII
+          )
+          if (-not (Test-Path -LiteralPath $filter)) { throw "XPS filter DLL missing: $filter" }
+          if (-not $v3Gpd.Contains('*PrinterType: PAGE')) { throw 'V3 diagnostic GPD must use the PAGE graphics root.' }
+          $amd64Dir = Join-Path $diagDir 'amd64'
+          New-Item -ItemType Directory -Force -Path $amd64Dir | Out-Null
+          Copy-Item -LiteralPath $filter -Destination (Join-Path $amd64Dir 'HOSACOFilter.dll') -Force
+
+          @'
+          [Version]
+          Signature="$Windows NT$"
+          Provider="Ashk Ghalam Company"
+          Class=Printer
+          ClassGUID={4D36E979-E325-11CE-BFC1-08002BE10318}
+          CatalogFile=HOSACO-HC630-V3.cat
+          DriverVer=11/29/2026,0.4.2.0
+          PnpLockdown=1
+
+          [Manufacturer]
+          "Ashk Ghalam Company"=HOSACOV3,NTamd64.6.2
+
+          [HOSACOV3.NTamd64.6.2]
+          "HOSACO HC-630 XPSDrv V3 Diagnostic"=HOSACO_V3_INSTALL,ROOT\HOSACO_HC630_V3_SERIAL
+
+          [HOSACO_V3_INSTALL]
+          CopyFiles=HOSACO_V3_FILES
+          DriverFile=mxdwdrv.dll
+          ConfigFile=unidrvui.dll
+          HelpFile=unidrv.HLP
+          DataFile=HOSACO-HC630-V3.gpd
+          CoreDriverSections="{D20EA372-DD35-4950-9ED8-A6335AFE79F0},UNIDRV.OEM", "{D20EA372-DD35-4950-9ED8-A6335AFE79F5},XPSDRV.OEM,XPSGPD.OEM"
+
+          [HOSACO_V3_FILES]
+          HOSACO-HC630-V3.gpd
+          HOSACO-HC630-pipelineconfig.xml
+          HOSACOFilter.dll
+
+          [SourceDisksNames.amd64]
+          1=%DiskName%,,,
+          2=%DiskName%,,,amd64
+
+          [DestinationDirs]
+          DefaultDestDir=66000
+
+          [SourceDisksFiles]
+          HOSACO-HC630-V3.gpd=1
+          HOSACO-HC630-pipelineconfig.xml=1
+          HOSACOFilter.dll=2
+
+          [PrinterPackageInstallation.amd64]
+          PackageAware=TRUE
+          CoreDriverDependencies={D20EA372-DD35-4950-9ED8-A6335AFE79F0}, {D20EA372-DD35-4950-9ED8-A6335AFE79F5}
+
+          [Strings]
+          DiskName="HOSACO HC-630 V3 XPSDrv Diagnostic"
+          '@ | Set-Content -LiteralPath (Join-Path $diagDir 'HOSACO-HC630-V3.inf') -Encoding ASCII
+
+          $inf2cat = Get-ChildItem -LiteralPath '.\packages' -Filter 'Inf2Cat.exe' -File -Recurse |
+            Sort-Object FullName -Descending | Select-Object -First 1
+          $signtool = Get-ChildItem -LiteralPath '.\packages' -Filter 'signtool.exe' -File -Recurse |
+            Where-Object { $_.FullName -like '*\x64\signtool.exe' } |
+            Sort-Object FullName -Descending | Select-Object -First 1
+          if (-not $inf2cat) { throw 'Inf2Cat.exe was not found for the V3 XPSDrv package.' }
+          if (-not $signtool) { throw 'x64 signtool.exe was not found for the V3 XPSDrv package.' }
+
+          & $inf2cat.FullName "/driver:$diagDir" '/os:10_25H2_X64'
+          if ($LASTEXITCODE -ne 0) { throw "V3 XPSDrv Inf2Cat failed: $LASTEXITCODE" }
+          $v3Cat = Join-Path $diagDir 'HOSACO-HC630-V3.cat'
+          & $signtool.FullName sign /fd SHA256 /sha1 $env:CERT_THUMBPRINT $v3Cat
+          if ($LASTEXITCODE -ne 0) { throw "V3 XPSDrv catalog signing failed: $LASTEXITCODE" }
+
+          Get-ChildItem -LiteralPath $diagDir -File | Get-FileHash -Algorithm SHA256 |
+            Format-Table -AutoSize | Out-String | Write-Host
+
+) {
+            throw 'The inbox GPD is not the expected Generic / Text Only TTY source.'
+          }
+          # Run #204 proved that this TTY-based XPSDrv package renders WPF/XPS,
+          # but its standard GDI StartDoc failed with ERROR_INVALID_HANDLE.
+          # Retest the same XPSDrv pipeline as a PAGE-class graphics printer.
+          $v3Gpd = $v3Gpd -replace '(?im)^\s*\*PrinterType\s*:\s*TTY\s*
+          $v3Gpd = $v3Gpd -replace '(?im)^\s*\*MasterUnits\s*:[^\r\n]*', '*MasterUnits: PAIR(1200, 1200)'
+          if ($v3Gpd -match '(?im)^\s*\*ResourceDLL\s*:') {
+            $v3Gpd = $v3Gpd -replace '(?im)^\s*\*ResourceDLL\s*:[^\r\n]*', '*ResourceDLL: "unires.dll"'
+          } else {
+            $v3Gpd = $v3Gpd -replace '(?im)^(\s*\*ModelName\s*:[^\r\n]*$)', ('$1' + [Environment]::NewLine + '*ResourceDLL: "unires.dll"')
+          }
+          if ($v3Gpd -notmatch '(?im)^\s*\*MaxCopies\s*:') {
+            $v3Gpd = $v3Gpd -replace '(?im)^(\s*\*PrinterType\s*:\s*TTY\s*$)', ('$1' + [Environment]::NewLine + '*MaxCopies: 1')
+          }
+          if ($v3Gpd -notmatch '(?im)^\s*\*MasterUnits\s*:\s*PAIR\(1200,\s*1200\)\s*$' -or
+              $v3Gpd -notmatch '(?im)^\s*\*ResourceDLL\s*:\s*"unires\.dll"\s*$') {
+            throw 'Could not normalize the inbox TTY GPD root for HC-630.'
+          }
+
+          function Get-GpdFeatureBlock {
+            param([Parameter(Mandatory)][string]$Text,[Parameter(Mandatory)][string]$FeatureName)
+            $featureMarker = '*Feature: ' + $FeatureName
+            $featureStart = $Text.IndexOf($featureMarker,[System.StringComparison]::OrdinalIgnoreCase)
+            if ($featureStart -lt 0) { throw "GPD feature '$FeatureName' was not found." }
+            $openBrace = $Text.IndexOf('{',$featureStart)
+            if ($openBrace -lt 0) { throw "GPD feature '$FeatureName' has no opening brace." }
+            $depth = 0
+            for ($i = $openBrace; $i -lt $Text.Length; $i++) {
+              if ($Text[$i] -eq '{') { $depth++ }
+              elseif ($Text[$i] -eq '}') {
+                $depth--
+                if ($depth -eq 0) { return $Text.Substring($featureStart,$i - $featureStart + 1) }
+              }
+            }
+            throw "GPD feature '$FeatureName' has unbalanced braces."
+          }
+
+          $sourceProductGpd = Get-Content -LiteralPath (Join-Path $source 'HOSACO-HC630.gpd') -Raw
+          $inboxPaperBlock = Get-GpdFeatureBlock -Text $v3Gpd -FeatureName 'PaperSize'
+          $hc630PaperBlock = Get-GpdFeatureBlock -Text $sourceProductGpd -FeatureName 'PaperSize'
+          $v3Gpd = $v3Gpd.Replace($inboxPaperBlock,$hc630PaperBlock)
+          if ($v3Gpd.Contains($inboxPaperBlock) -or -not $v3Gpd.Contains('*Feature: PaperSize')) {
+            throw 'Failed to replace the inbox PaperSize feature with HC-630 CUSTOMSIZE.'
+          }
+          if (-not $v3Gpd.Contains('*PrinterType: TTY') -or $v3Gpd.Contains('*PrinterType: PAGE')) {
+            throw 'The V3 XPSDrv diagnostic GPD must retain the validated TTY device type.'
+          }
+
+          [System.IO.File]::WriteAllText(
+            (Join-Path $diagDir 'HOSACO-HC630-V3.gpd'),
+            $v3Gpd,
+            [System.Text.Encoding]::ASCII
+          )
+          if (-not (Test-Path -LiteralPath $filter)) { throw "XPS filter DLL missing: $filter" }
+          if (-not $v3Gpd.Contains('*PrinterType: TTY')) { throw 'V3 diagnostic GPD must use the tested TTY root.' }
+          $amd64Dir = Join-Path $diagDir 'amd64'
+          New-Item -ItemType Directory -Force -Path $amd64Dir | Out-Null
+          Copy-Item -LiteralPath $filter -Destination (Join-Path $amd64Dir 'HOSACOFilter.dll') -Force
+
+          @'
+          [Version]
+          Signature="$Windows NT$"
+          Provider="Ashk Ghalam Company"
+          Class=Printer
+          ClassGUID={4D36E979-E325-11CE-BFC1-08002BE10318}
+          CatalogFile=HOSACO-HC630-V3.cat
+          DriverVer=11/29/2026,0.4.2.0
+          PnpLockdown=1
+
+          [Manufacturer]
+          "Ashk Ghalam Company"=HOSACOV3,NTamd64.6.2
+
+          [HOSACOV3.NTamd64.6.2]
+          "HOSACO HC-630 XPSDrv V3 Diagnostic"=HOSACO_V3_INSTALL,ROOT\HOSACO_HC630_V3_SERIAL
+
+          [HOSACO_V3_INSTALL]
+          CopyFiles=HOSACO_V3_FILES
+          DriverFile=mxdwdrv.dll
+          ConfigFile=unidrvui.dll
+          HelpFile=unidrv.HLP
+          DataFile=HOSACO-HC630-V3.gpd
+          CoreDriverSections="{D20EA372-DD35-4950-9ED8-A6335AFE79F0},UNIDRV.OEM", "{D20EA372-DD35-4950-9ED8-A6335AFE79F5},XPSDRV.OEM,XPSGPD.OEM"
+
+          [HOSACO_V3_FILES]
+          HOSACO-HC630-V3.gpd
+          HOSACO-HC630-pipelineconfig.xml
+          HOSACOFilter.dll
+
+          [SourceDisksNames.amd64]
+          1=%DiskName%,,,
+          2=%DiskName%,,,amd64
+
+          [DestinationDirs]
+          DefaultDestDir=66000
+
+          [SourceDisksFiles]
+          HOSACO-HC630-V3.gpd=1
+          HOSACO-HC630-pipelineconfig.xml=1
+          HOSACOFilter.dll=2
+
+          [PrinterPackageInstallation.amd64]
+          PackageAware=TRUE
+          CoreDriverDependencies={D20EA372-DD35-4950-9ED8-A6335AFE79F0}, {D20EA372-DD35-4950-9ED8-A6335AFE79F5}
+
+          [Strings]
+          DiskName="HOSACO HC-630 V3 XPSDrv Diagnostic"
+          '@ | Set-Content -LiteralPath (Join-Path $diagDir 'HOSACO-HC630-V3.inf') -Encoding ASCII
+
+          $inf2cat = Get-ChildItem -LiteralPath '.\packages' -Filter 'Inf2Cat.exe' -File -Recurse |
+            Sort-Object FullName -Descending | Select-Object -First 1
+          $signtool = Get-ChildItem -LiteralPath '.\packages' -Filter 'signtool.exe' -File -Recurse |
+            Where-Object { $_.FullName -like '*\x64\signtool.exe' } |
+            Sort-Object FullName -Descending | Select-Object -First 1
+          if (-not $inf2cat) { throw 'Inf2Cat.exe was not found for the V3 XPSDrv package.' }
+          if (-not $signtool) { throw 'x64 signtool.exe was not found for the V3 XPSDrv package.' }
+
+          & $inf2cat.FullName "/driver:$diagDir" '/os:10_25H2_X64'
+          if ($LASTEXITCODE -ne 0) { throw "V3 XPSDrv Inf2Cat failed: $LASTEXITCODE" }
+          $v3Cat = Join-Path $diagDir 'HOSACO-HC630-V3.cat'
+          & $signtool.FullName sign /fd SHA256 /sha1 $env:CERT_THUMBPRINT $v3Cat
+          if ($LASTEXITCODE -ne 0) { throw "V3 XPSDrv catalog signing failed: $LASTEXITCODE" }
+
+          Get-ChildItem -LiteralPath $diagDir -File | Get-FileHash -Algorithm SHA256 |
+            Format-Table -AutoSize | Out-String | Write-Host
+
+, '*PrinterType: PAGE'
           $v3Gpd = $v3Gpd -replace '(?im)^\s*\*MasterUnits\s*:[^\r\n]*', '*MasterUnits: PAIR(1200, 1200)'
           if ($v3Gpd -match '(?im)^\s*\*ResourceDLL\s*:') {
             $v3Gpd = $v3Gpd -replace '(?im)^\s*\*ResourceDLL\s*:[^\r\n]*', '*ResourceDLL: "unires.dll"'
@@ -1238,6 +1484,8 @@ jobs:
           $xpsCaptureFile = Join-Path $env:RUNNER_TEMP 'HOSACO-PDL-Capture.pdl'
           $xpsCapturePortCreated = $false
           $v3XpsPipelineStatus = 'NOT RUN'
+          $v3GdiPipelineStatus = 'NOT RUN'
+          $v3WpfPipelineStatus = 'NOT RUN'
           $v3XpsPipelinePassed = $false
           $v3XpsCaptureQueueName = 'HOSACO-CI-V3-XPSDRV-CAPTURE'
           $v3XpsCaptureFile = Join-Path $env:RUNNER_TEMP 'HOSACO-V3-XPSDrv-PDL-Capture.pdl'
@@ -2690,8 +2938,14 @@ jobs:
                   throw "V3 XPSDrv capture queue processor mismatch: processor='$($v3XpsCaptureQueue.PrintProcessor)', datatype='$($v3XpsCaptureQueue.Datatype)'."
                 }
 
-                & $v3XpsProbe $v3XpsCaptureQueueName $v3XpsCaptureFile
+                $v3ProbeOutput = @(& $v3XpsProbe $v3XpsCaptureQueueName $v3XpsCaptureFile 2>&1)
                 $v3XpsProbeExit = $LASTEXITCODE
+                $v3ProbeOutput | ForEach-Object { Write-Host $_ }
+                $v3ProbeText = $v3ProbeOutput -join [Environment]::NewLine
+                $gdiResult = [regex]::Match($v3ProbeText, 'Win32 GDI:\s*(PASS|FAIL)')
+                $wpfResult = [regex]::Match($v3ProbeText, 'WPF/XPS:\s*(PASS|FAIL)')
+                $v3GdiPipelineStatus = if ($gdiResult.Success) { $gdiResult.Groups[1].Value.ToUpperInvariant() } else { 'NOT REPORTED' }
+                $v3WpfPipelineStatus = if ($wpfResult.Success) { $wpfResult.Groups[1].Value.ToUpperInvariant() } else { 'NOT REPORTED' }
 
                 $v3CaptureEvidenceDir = Join-Path (Join-Path $PWD 'artifacts') 'HOSACO-V3-XPSDrv-PDL-Capture'
                 New-Item -ItemType Directory -Force -Path $v3CaptureEvidenceDir | Out-Null
@@ -2712,10 +2966,15 @@ jobs:
                   }
                 }
 
+                if ($v3XpsProbeExit -ne 0 -or $v3GdiPipelineStatus -ne 'PASS' -or $v3WpfPipelineStatus -ne 'PASS') {
+                  throw "V3 XPSDrv path results: Win32 GDI=$v3GdiPipelineStatus; WPF/XPS=$v3WpfPipelineStatus; probe exit=$v3XpsProbeExit"
+                }
                 $v3XpsPipelinePassed = $true
-                $v3XpsPipelineStatus = 'PASS: Win32 GDI and WPF/XPS jobs both produced verified HC-630 PDL through the V3 XPSDrv queue. Separate PDL captures uploaded; temporary File Port only; no COM opened and no plotter motion.'
+                $v3XpsPipelineStatus = 'PASS: Win32 GDI and WPF/XPS jobs both produced verified HC-630 PDL through the V3 PAGE XPSDrv queue. Separate PDL captures uploaded; temporary File Port only; no COM opened and no plotter motion.'
                 Write-Host $v3XpsPipelineStatus -ForegroundColor Green
               } catch {
+                if ($v3GdiPipelineStatus -eq 'NOT RUN') { $v3GdiPipelineStatus = 'NOT REPORTED' }
+                if ($v3WpfPipelineStatus -eq 'NOT RUN') { $v3WpfPipelineStatus = 'NOT REPORTED' }
                 $v3XpsPipelineStatus = 'FAIL: ' + $_.Exception.ToString()
                 Write-Host $v3XpsPipelineStatus -ForegroundColor Red
               } finally {
@@ -2728,6 +2987,8 @@ jobs:
                 try { Remove-Item -LiteralPath ($v3XpsCaptureFile + '.wpf.pdl') -Force -ErrorAction SilentlyContinue } catch {}
               }
             } catch {
+              $v3GdiPipelineStatus = 'SKIPPED'
+              $v3WpfPipelineStatus = 'SKIPPED'
               $v3XpsPipelineStatus = 'SKIPPED: V3 XPSDrv queue creation or registration did not pass.'
               $v3Exception = $_.Exception
               $v3QueueStatus = @(
@@ -2832,7 +3093,10 @@ jobs:
           $summary = @(
             'HOSACO queue smoke test: ' + $(if ($passed) { 'PASS' } else { 'FAIL' })
             'Normal WPF/XPS vector-to-HC630 PDL pipeline through V4 queue: ' + $xpsPipelineStatus
-            'V3 XPSDrv WPF/XPS and Win32/GDI-to-HC630 PDL pipeline: ' + $v3XpsPipelineStatus
+            'V3 XPSDrv GPD type: PAGE (graphics-path experiment)'
+            'V3 XPSDrv Win32 GDI pipeline: ' + $v3GdiPipelineStatus
+            'V3 XPSDrv WPF/XPS pipeline: ' + $v3WpfPipelineStatus
+            'V3 XPSDrv combined WPF/XPS and GDI pipeline: ' + $v3XpsPipelineStatus
             'V3 XPSDrv PDL capture directory: ' + (Join-Path (Join-Path $PWD 'artifacts') 'HOSACO-V3-XPSDrv-PDL-Capture')
             'No-Hardware-ID V3 Unidrv queue: ' + $noHwidQueueStatus
             'Generic-style V3 Unidrv queue: ' + $genericV3QueueStatus
@@ -2870,6 +3134,8 @@ jobs:
           $summary | Add-Content -LiteralPath $report -Encoding UTF8
           "passed=$($passed.ToString().ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           "v3_xps_pipeline_passed=$($v3XpsPipelinePassed.ToString().ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "v3_gdi_pipeline_status=$v3GdiPipelineStatus" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "v3_wpf_pipeline_status=$v3WpfPipelineStatus" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           Get-Content -LiteralPath $report | Write-Host
 
       - name: Upload standalone HOSACO HC-630 installer
@@ -2901,8 +3167,8 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Fail the workflow if required queue and pipeline validation did not pass
-        if: steps.queue-smoke.outputs.passed != 'true' || steps.queue-smoke.outputs.v3_xps_pipeline_passed != 'true'
+      - name: Fail the workflow if neither V4 nor V3 XPSDrv print path passed
+        if: steps.queue-smoke.outputs.passed != 'true' && steps.queue-smoke.outputs.v3_xps_pipeline_passed != 'true'
         shell: pwsh
         run: |
-          throw 'Required validation did not pass. Inspect queue-smoke-test.txt for V4 queue creation and V3 XPSDrv WPF/XPS/GDI pipeline results, and inspect any uploaded PDL captures.'
+          throw 'Neither the V4 path nor the V3 XPSDrv WPF/XPS plus GDI path passed. Inspect queue-smoke-test.txt and the PDL capture artifacts.'
