@@ -34,7 +34,7 @@ internal sealed class MainForm : Form
     private readonly Button language = new(), inspect = new(), install = new(), refresh = new();
     private readonly Button updatePort = new(), openProperties = new(), openPreferences = new(), portHelp = new(), send = new();
     private readonly GroupBox packageGroup = new(), connectionGroup = new(), testGroup = new();
-    private bool fa = true, busy;
+    private bool fa = true, busy, ciInstallTestMode;
     private string packageText = "";
     private bool packageReady;
 
@@ -135,15 +135,27 @@ internal sealed class MainForm : Form
             }
             else if (args.Contains("--ci-install-test", StringComparer.OrdinalIgnoreCase))
             {
-                if (!string.Equals(Environment.GetEnvironmentVariable("GITHUB_ACTIONS"), "true", StringComparison.OrdinalIgnoreCase))
+                ciInstallTestMode = true;
+                var ciLogPath = Path.Combine(AppContext.BaseDirectory, "ci-install-test.log");
+                var exitCode = 1;
+                try
                 {
-                    WriteLog("Refusing CI-only install test outside GitHub Actions.");
-                    Environment.ExitCode = 2;
-                    Close();
-                    return;
+                    File.WriteAllText(ciLogPath, "HOSACO Control Center CI install test" + Environment.NewLine);
+                    if (!string.Equals(Environment.GetEnvironmentVariable("GITHUB_ACTIONS"), "true", StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidOperationException("Refusing CI-only install test outside GitHub Actions.");
+                    exitCode = await InstallPackage("NUL", ciTest: true) ? 0 : 1;
                 }
-                Environment.ExitCode = await InstallPackage("NUL", ciTest: true) ? 0 : 1;
-                Close();
+                catch (Exception ex)
+                {
+                    WriteLog("CI installer test exception: " + ex);
+                    exitCode = 1;
+                }
+                finally
+                {
+                    try { File.AppendAllText(ciLogPath, "ExitCode: " + exitCode + Environment.NewLine); } catch { }
+                    Environment.ExitCode = exitCode;
+                    Close();
+                }
             }
             else if (args.Contains("--install", StringComparer.OrdinalIgnoreCase))
             {
@@ -626,7 +638,15 @@ internal sealed class MainForm : Form
     {
         if (InvokeRequired) { BeginInvoke(new Action(() => WriteLog(value))); return; }
         if (!string.IsNullOrWhiteSpace(value))
-            log.AppendText($"[{DateTime.Now:HH:mm:ss}] {value.Trim()}{Environment.NewLine}");
+        {
+            var line = $"[{DateTime.Now:HH:mm:ss}] {value.Trim()}{Environment.NewLine}";
+            log.AppendText(line);
+            if (ciInstallTestMode)
+            {
+                try { File.AppendAllText(Path.Combine(AppContext.BaseDirectory, "ci-install-test.log"), line); }
+                catch { }
+            }
+        }
     }
 
     private void SetStatus(string value)
