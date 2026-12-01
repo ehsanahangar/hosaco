@@ -415,3 +415,55 @@ Artifact آزمون و فایل `queue-smoke-test.txt` در صفحهٔ Run #202 
 | `a83d5ee5152c253dc3ae62a855798d83cfe1e5ec`، Run #220 | GDI پیش‌فرض و CUSTOMSIZE و نیز GDI vector capture و WPF/XPS روی V3/XPSDrv PASS؛ اما V4 queue creation و No-HWID Unidrv queue creation شکست خوردند و Smoke کلی FAIL شد. GitHub Run به‌علت دروازهٔ جایگزین V3 SUCCESS گزارش شد. | Artifact `15469364779`؛ https://github.com/ehsanahangar/hosaco/actions/runs/46613810394 |
 
 **وضعیت تحویل در تاریخ این چک‌پوینت: درایور مستقل هنوز آمادهٔ تحویل نهایی نیست، اما مسیر چاپ اصلی V3/XPSDrv اکنون در CI PASS شده است.** Run #220 روی صف اصلی V3، GDI پیش‌فرض LETTER، GDI سفارشی 300×400، GDI vector capture و WPF/XPS را PASS کرد و دو PDL معتبر ۷۶ بایتی تولید شد. با این حال Smoke کلی به‌علت شکست ساخت صف V4 و صف تشخیصی No-Hardware-ID Unidrv FAIL ثبت شده است. مهم‌تر از آن، Installer/Control Center فعلی هنوز از package-template مبتنی بر V4 تغذیه می‌شود و به بستهٔ V3 موفق متصل نشده است. گام بعدی ساخت بستهٔ نصب مستقل V3 و نصب امن Add-only در VM/CI، سپس اعتبارسنجی برنامه‌های برداری خارجی است؛ هنوز نصب روی PC کاربر یا اتصال COM/حرکت plotter مجاز/انجام نشده است.
+
+---
+
+## وضعیت به‌روزشدهٔ پروژه — 2026-12-01 (ادامهٔ گام نصب مستقل V3)
+
+### کد و معماری فعلی
+
+HEAD ثبت‌شده پیش از این چک‌پوینت: `37a4f394947ae4d2b5be2ae07329c46ad8ae21b0` روی شاخهٔ `hc630-standalone-driver-v1`.
+
+- `a36c2f1f01acdd5f3e686e7243300da1ae9bdf4f`: Control Center به رفتار Add-only تغییر کرد؛ صف مستقل `HOSACO HC-630 (Standalone)` می‌سازد، در صورت وجود صف هم‌نام متوقف می‌شود، از `Set-Printer` استفاده نمی‌کند، پورت صف موجود را خودکار تغییر نمی‌دهد و COM9 را مسدود می‌کند. `pnputil /install` نیز حذف شد تا صرفاً Stage انجام شود.
+- `52895170fb58bfdeeedf4b34be301de9040e1f41`: اسکریپت نصب قدیمی هم COM9 را فیلتر و رد می‌کند.
+- `6bd897e4695e7310a2e57613b389154136b13b9b` و `536f8f6f5fc99c3397756ee4320123ac37fee6a0`: Control Center به بستهٔ V3/XPSDrv نسخهٔ 0.6.0 وصل شد؛ فایل‌های INF/GPD/CAT/pipelineconfig/گواهی و DLL فیلتر از خروجی تولیدشدهٔ CI به‌صورت منابع تعبیه‌شده وارد Setup می‌شوند. قالب V4 دیگر منبع Setup نیست.
+- `77f992fdb8c5064ddc4d987a330ef90891eec85d`: ساخت تک‌فایل Setup پس از تولید بستهٔ V3 منتقل شد و بررسی `--verify-package` اضافه شد.
+- `d2d1316b1d2d48b1f7ea1282678e7fb6962aeca0` و `d785dd20637edf046c7fc56c6253705737eb3743`: مسیر آزمون نصب Setup در CI با پورت NUL اضافه شد؛ صف آزمایشی فقط در Runner پاک می‌شود.
+- `c62687b78c3829bfd643a1207e51b2155df44ca5`: تغییر Workflow برای Windows 10/11 ابتدا به‌علت خطای جایگزینی رشته، فایل را به 5,428 خط افزایش داد. Run #228 نامعتبر است. فایل از نسخهٔ سالم `d785dd2` بازیابی شد.
+- `527675d33feeec79e97a08f3b5271b85865cd353`: Workflow سالم بازیابی شد؛ اندازهٔ آن 3,280 خط و حدود 196 KB است. فهرست هدف‌های Inf2Cat برای Windows 10/11 گسترش یافت، GPDCheck برای GPD تولیدی V3 سخت‌گیرانه شد و محتوای واقعی `gpdparse.log` بررسی می‌شود.
+- `3553e37f14b4ec1354a6ad7a209729f71f03babf`: حالت CI نصب، فایل `ci-install-test.log` را می‌نویسد و خطاهای startup/نصب را ثبت می‌کند.
+- `4ea95fee3cada0d341a40c1bef4328ead27f5937`: اجرای Setup در Workflow به `Start-Process -Wait -PassThru` تغییر کرد تا کد خروجی واقعی برنامهٔ GUI خوانده شود؛ فایل log نیز به Artifact اضافه شد.
+- مستندات `README-FA.md`، `tools/HOSACO-ControlCenter/README.md` و `driver-core/package-template/README-FA.md` با معماری V3 و وضعیت فعلی هماهنگ شدند. پوشهٔ package-template صریحاً قالب قدیمی V4 تشخیصی معرفی شده است.
+
+### نتایج تأییدشده
+
+- Run #225، SHA `77f992f`: ساخت بستهٔ V3 و CAT، ساخت Setup 0.6.0، و `--verify-package` موفق. Artifact نصب‌کننده: `15482158285` (حدود 67.7 MB). بستهٔ خام V3: Artifact `15485055247`.
+- در Run #225 و نیز Run #229، صف اصلی V3/XPSDrv به‌عنوان V3 با `WinPrint/RAW` ثبت شده است. مسیر GDI پیش‌فرض، GDI سفارشی 300×400، WPF/XPS و PDL capture روی NUL/File Port موفق بوده‌اند؛ این آزمون‌ها هیچ COM یا سخت‌افزاری را باز نکرده‌اند.
+- Run #229، SHA `527675d`: Restore WDK، Build/Sign بسته، تولید V3، GPDCheck سخت‌گیرانه، ساخت Setup و `--verify-package` همگی PASS؛ مرحلهٔ Smoke ثبت درایور و صف V3 هم PASS. کل Run در مرحلهٔ آزمون Setup با خطای قبلی اجرای EXE گرافیکی متوقف شد.
+- در Run #229، مرحلهٔ آزمون Setup از `& $exe --ci-install-test` و `$LASTEXITCODE` استفاده می‌کرد. مقدار exit code خالی برگشت و اسکریپت پیش از تأیید صف خطا داد. بنابراین این Run نه نصب موفق Setup را ثابت می‌کند و نه یک شکست قطعی در Add-Printer؛ روش اجرای GUI نادرست/ناکافی بوده است.
+- Run #227 همین مشکل exit-code را داشت. Run #228 به‌علت Workflow خراب فاقد ارزش فنی است.
+- فهرست هدف‌های Inf2Cat در Run #229 بدون خطا طی شد و GPDCheck strict نیز PASS شد. هدف‌های Setup فعلی Windows 10/11 x64 هستند؛ Windows 8/8.1 برای Setup 0.6.0 ادعا نمی‌شود.
+- Smoke کلی در اجرای #220 و #225 به‌سبب آزمون‌های تشخیصی جداگانهٔ V4/Unidrv FAIL می‌ماند؛ این را نباید با PASS مسیر اصلی V3/XPSDrv یکی دانست.
+
+### آزمون در حال اجرا
+
+- Run #231: `https://github.com/ehsanahangar/hosaco/actions/runs/46641157615`، SHA `4ea95fe`. در آخرین بررسی، Core PASS بود و Job در مرحلهٔ Smoke چاپ V3 قرار داشت. پس از آن مرحلهٔ نصب Setup با اجرای منتظرماندهٔ فرایند و ثبت log باید اجرا شود.
+- Run #232/#233/#234 به‌علت سه Commit مستندسازی متوالی نیز شروع شده‌اند؛ Run #234 روی HEAD مستندات فعلی است: `https://github.com/ehsanahangar/hosaco/actions/runs/46641602862`. در آخرین بررسی هنوز در مرحلهٔ Build هسته بود.
+- نتیجهٔ تست نصب Setup تا این زمان **هنوز تأیید نشده**. وضعیت «فایل‌ها در Setup تعبیه و استخراج می‌شوند» تأیید شده است؛ وضعیت «نصب موفق Setup و ایجاد صف جدید از خود EXE» جداگانه در انتظار نتیجه است.
+
+### محدودیت‌ها و ایمنی
+
+- هیچ نصب یا تغییری روی رایانهٔ اصلی کاربر انجام نشده است.
+- هیچ صف موجود، COM9، RAW/WinPrint صف کاربر و تنظیم پورت موجود دست‌کاری نشده است.
+- تست CI فقط از NUL/File Port استفاده می‌کند؛ هیچ دستور حرکتی به HC-630 ارسال نشده است.
+- گواهی بسته self-signed و آزمایشی CI است؛ WHQL/ناشر تجاری نیست.
+- فیلتر فعلی فقط XPS vector Path را پردازش می‌کند؛ Glyphs/text، raster، brush/resource، مسیرهای وابسته به resource و اسناد چندصفحه‌ای هنوز محدودیت دارند.
+- آزمون CorelDRAW، Illustrator و AutoCAD و سپس تست فیزیکی pen-only با تأیید صریح کاربر باقی است.
+
+### گام بعدی
+
+1. نتیجهٔ Run #231 و سپس #234 را از مرحلهٔ نصب Setup روی NUL بررسی کن؛ در صورت شکست، فایل `standalone-installer-ci.log` را مبنا قرار بده و خطای دقیق را رفع کن.
+2. پس از PASS شدن نصب Setup، Artifact نهایی Setup و Hash آن را از همان Run دریافت و محتویات و امضای آن را بررسی کن.
+3. Run/Workflowهای تشخیصی V4 و Unidrv را از معیار قبولی اصلی V3 جدا نگه دار؛ فقط آن‌ها را به‌عنوان تشخیص مستقل گزارش کن.
+4. پس از تأیید CI، پذیرش نرم‌افزارهای CorelDRAW/Illustrator/AutoCAD در محیط ایزوله و سپس برنامه‌ریزی تست سخت‌افزاری pen-only با تأیید کاربر.
+5. هرگز نصب، تغییر صف یا تست COM روی رایانهٔ اصلی کاربر بدون مجوز صریح انجام نده.
