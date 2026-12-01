@@ -26,8 +26,9 @@
 ### تصمیم مهندسی فعلی
 
 - پیاده‌سازی V4 قبلاً مسیر اصلی بوده است، اما در CI ایجاد صف برای درایور HOSACO V4 هنوز شکست می‌خورد؛ حتی بسته‌های V4 تشخیصی حداقلی و پایه نیز پس از ثبت موفق، صف نمی‌سازند.
-- در مقابل، **صف آزمایشی V3/XPSDrv در Run #202 با موفقیت ایجاد و تنظیمات WinPrint/RAW آن تأیید شده است.**
-- بنابراین گام اجرایی بعدی، آزمایش واقعی XPS/GDI از طریق صف V3/XPSDrv است. این یک مسیر اولویت‌دار برای پیشبرد محصول است، نه اعلام کنارگذاشتن دائمی V4. تحقیق V4 می‌تواند جداگانه ادامه پیدا کند، اما نباید مانع آزمودن مسیر V3/XPSDrv شود.
+- در مسیر V3/XPSDrv، صف آزمایشی TTY با `WinPrint/RAW` ساخته شده و WPF/XPS در Runهای #204، #208، #211، #215، #216 و #217 خروجی PDL معتبر HC-630 (۷۶ بایت) تولید کرده است.
+- مسیر GDI هنوز مانع پذیرش است: GDI روی GPD مرجع inbox TTY و ROOTCOMBO بدون بلوک سفارشی PaperSize موفق بوده، اما با بلوک فعلی HC-630 CUSTOMSIZE شکست خورده است. علت دقیق درون PaperSize هنوز قطعی نشده؛ PAPERADD/CUSTOMONLY variants در Runهای #216 و #217 پیش از چاپ به‌علت خطای اسکریپت ساخت متوقف شدند.
+- مسیر اجرایی فعلی ادامهٔ V3/XPSDrv و اعتبارسنجی اصلاح guard در Run #218 است؛ این تصمیم به معنی کنارگذاشتن دائمی V4 نیست. تحقیق V4 جداگانه قابل پیگیری است اما نباید مانع آزمون مسیر V3/XPSDrv شود.
 - فیلتر نباید برای بازکردن COM به Inkcut یا Runtime خارجی متکی باشد. پورت واقعی فقط در مرحلهٔ ارسال از مسیر صف ویندوز استفاده می‌شود.
 
 ## 3) مخزن، شاخه و مسیرهای اصلی
@@ -35,10 +36,11 @@
 - مخزن: https://github.com/ehsanahangar/hosaco
 - شاخهٔ فعال توسعه: `hc630-standalone-driver-v1`
 - لینک شاخه: https://github.com/ehsanahangar/hosaco/tree/hc630-standalone-driver-v1
-- آخرین کامیت کد/Workflow تأییدشده: `b849bf1bbff2a7147039fb4b1443791ac9e94c46`
-- پیام کامیت: `test: retry PAGE-class V3 XPSDrv GDI pipeline validation`
-- کامیت: https://github.com/ehsanahangar/hosaco/commit/b849bf1bbff2a7147039fb4b1443791ac9e94c46
-- این نسخه از Workflow سالم کامیت `0a1519f` بازسازی شده و تنها تغییر آزمایشی PAGE و گزارش جداگانهٔ GDI/WPF را روی آن اعمال می‌کند.
+- آخرین تغییر کد/Workflow در CI: `f08d8b97714725dbedefd01cc5cb75b28362ab6c` — شرط جایگزینی ویژگی‌های ریشه فقط برای Variantهای دارای هر دو کلید `Old` و `New` اعمال می‌شود.
+- پیام کامیت: `fix: skip root attribute replacement for paper variants`
+- کامیت: https://github.com/ehsanahangar/hosaco/commit/f08d8b97714725dbedefd01cc5cb75b28362ab6c
+- آخرین HEAD مستندات شاخه هنگام این به‌روزرسانی: `92c779ad7bb1c7aa22b19ffc1ab30b4d97e221c7`؛ پیام: `docs: record exact Old New variant bug and CI run 218`.
+- Run #218 روی SHA کد/Workflow بالا فعال است؛ کامیت HEAD مستندات پس از شروع Run ثبت شده و Workflow جدیدی اجرا نکرده است.
 - وضعیت HEAD نهایی شاخه و کامیت‌های بعدی مستندات را در شروع هر چت جدید مستقیماً از GitHub بررسی کن.
 - فایل مرجع همین سند: `driver-core/PROJECT-CHECKPOINT-FA.md`
 
@@ -80,12 +82,28 @@
 - `XpsJobConverter.cpp` واحد DIP را با ضریب 25.4/96 به میلی‌متر تبدیل می‌کند و مقیاس دستگاه را از `PageOptions.unitsPerMm` می‌گیرد؛ مقدار سخت‌افزاری ثبت‌شده 40 واحد بر میلی‌متر است.
 - فیلتر XPS بومی ساخته می‌شود.
 - بستهٔ x64 در CI ساخته و امضا می‌شود؛ امضای CI با گواهی موقت Self-Signed است و به معنی گواهی تجاری/WHQL یا اعتماد پیش‌فرض Windows کاربر نیست.
-- ابزار نصب مستقل نیز در CI build/publish می‌شود؛ اما چون شرط انتشار Artifact نصب‌کننده به موفقیت آزمون صف وابسته است، در Run #202 فایل Setup به‌عنوان Artifact نصب‌کننده منتشر نشد.
+- ابزار نصب مستقل در CI ساخته می‌شود؛ در Run #216 و Run #217 ساخت فایل Setup موفق بود، اما انتشار Artifact نصب‌کننده به‌علت شکست دروازهٔ آزمون چاپ **SKIPPED** شد. در Run #218 مرحلهٔ build ابزار نصب هنوز به اجرا نرسیده است. Artifact بستهٔ تشخیصی/درایور امضاشده در Runهای قبلی منتشر شد، ولی این به معنی تأیید نصب‌کننده یا آماده‌بودن برای نصب روی رایانهٔ کاربر نیست.
 - ساخت DLL، ساخت CAT، امضای تستی، GPDCheck و Publish ابزار نصب به‌تنهایی معیار تحویل نیستند.
 
 ## 6) آخرین وضعیت CI و نتایج قطعی
 
-### آخرین اجرا: Run #202
+### آخرین اجرای CI: Run #218 — در حال اجرا
+
+- Run: **#218**؛ شناسه `46609468353`؛ [جزئیات اجرا](https://github.com/ehsanahangar/hosaco/actions/runs/46609468353).
+- SHA کد/Workflow: `f08d8b97714725dbedefd01cc5cb75b28362ab6c`؛ HEAD فعلی مستندات شاخه: `92c779ad7bb1c7aa22b19ffc1ab30b4d97e221c7`.
+- وضعیت کلی: `in_progress`. Job هسته و تست‌های Windows x64: **PASS**. Job درایور هنوز در مرحلهٔ `Restore official WDK and Windows SDK NuGet packages` است؛ build/امضا، ساخت Variantها، صف و چاپ هنوز **NOT RUN** هستند.
+- تغییر کد این اجرا در `.github/workflows/build-windows.yml`: شاخهٔ `Old/New` فقط برای Variantهایی اجرا می‌شود که هر دو کلید را دارند؛ Variantهای PaperSize بدون این فیلدها از آن عبور می‌کنند.
+- پس از اجرای Smoke، نتیجهٔ PAPERADD_EMPTY، PAPERADD_IN و CUSTOMONLY_IN را در سه سطح ساخت GPD، ساخت صف و GDI (پیش‌فرض LETTER و اندازهٔ صریح 300×400 صدم اینچ) جداگانه ثبت کن. WPF/XPS نیز باید PDL ۷۶ بایتی معتبر تولید کند. تا پایان اجرا هیچ نتیجه‌ای را PASS فرض نکن.
+
+### آخرین اجرای کامل: Run #217 — FAIL
+
+- Run: **#217**؛ شناسه `46608553103`؛ [جزئیات اجرا](https://github.com/ehsanahangar/hosaco/actions/runs/46608553103)؛ SHA کد/Workflow: `c476879535f07e6503baf1d7d48bbcb4c6e4f884`.
+- Job هسته و تست‌های Windows x64: **PASS**. Build و امضای بسته، build ابزار نصب، build ابزار Smoke و GPDCheck: **PASS**. Job بسته به‌علت شکست دروازهٔ پذیرش چاپ **FAIL** شد؛ انتشار Artifact نصب‌کننده **SKIPPED** شد.
+- Artifact آزمون: `15467043078`؛ SHA256: `288c91ec19b67496f54d682b0dd99faf65b854cc37d4407d480b627ee978f8d7`. فایل `queue-smoke-test.txt` نشان داد PAPERADD_EMPTY، PAPERADD_IN و CUSTOMONLY_IN در `Prepare one-attribute GPD` به علت تبدیل `$variant.Old` به رشتهٔ خالی متوقف شدند؛ برای این سه Variant ساخت صف و GDI **NOT RUN** بود.
+- کنترل GDI inbox TTY: **PASS**؛ PAPER SIZE سفارشی فعلی HC-630: صف **PASS** ولی GDI default **FAIL**؛ ROOTCOMBO بدون بلوک PaperSize سفارشی: GDI **PASS**. MASTERUNITS/RESOURCEDLL/MAXCOPIES همراه PaperSize فعلی: GDI **FAIL**. WPF/XPS: **PASS** و PDL معتبر ۷۶ بایتی. GDI روی صف اصلی HOSACO هنوز با Win32 error 6 شکست می‌خورد.
+- اصلاح بعدی در `f08d8b9` شرط `Old/New` را محدود کرد؛ نتیجهٔ آن فقط پس از تکمیل Run #218 مشخص می‌شود.
+
+### سابقهٔ مبنایی: Run #202 (تاریخی)
 
 - Workflow: HOSACO HC-630 Windows x64 validation
 - Run: **#202**
@@ -270,7 +288,7 @@ Artifact آزمون و فایل `queue-smoke-test.txt` در صفحهٔ Run #202 
 - در commit c476879535f07e6503baf1d7d48bbcb4c6e4f884 خطای ساخت Variantها اصلاح شد. از تابعی استفاده می‌شود که Feature را با جست‌وجوی marker و عمق brace جایگزین می‌کند؛ دیگر به String.Replace با oldValue بلوک کامل متکی نیست.
 - Run #217: https://github.com/ehsanahangar/hosaco/actions/runs/46608553103، commit `c476879535f07e6503baf1d7d48bbcb4c6e4f884` — **FAIL**. ساخت و امضای بسته، GPDCheck، baseline GDI و WPF/XPS موفق بودند؛ اما سه Variant جدید در آماده‌سازی با خطای `String.Replace` و `oldValue` خالی شکست خوردند. علت دقیق در شرط حلقه بود: Variantهای PAPERADD و CUSTOMONLY فاقد فیلدهای `Old/New` بودند ولی به شاخهٔ جایگزینی ویژگی ریشه وارد می‌شدند. هیچ نتیجهٔ GDI برای LETTER یا PaperSize صریح از این Run نداریم.
 
-**اولین اقدام بعدی:** Run #218 را بررسی کن. اصلاح commit `f08d8b97714725dbedefd01cc5cb75b28362ab6c` باعث می‌شود شاخهٔ `Old/New` فقط برای Variantهایی اجرا شود که هر دو فیلد را تعریف کرده‌اند؛ PAPERADD و CUSTOMONLY از آن عبور می‌کنند. ابتدا تأیید کن که سه Variant واقعاً به ساخت صف رسیده‌اند؛ سپس GDI پیش‌فرض LETTER و GDI با اندازهٔ صریح 300×400 صدم اینچ را جداگانه بخوان. WPF/XPS هم باید PDL ۷۶ بایتی معتبر تولید کند. تا PASS مسیر GDI و WPF و آزمون برنامه‌های خارجی، گام 1 کامل نیست.
+**اولین اقدام بعدی:** وضعیت Run #218 را پس از پایان Job درایور بررسی کن. اول تأیید کن PAPERADD_EMPTY، PAPERADD_IN و CUSTOMONLY_IN بدون خطای آماده‌سازی ساخته شده‌اند؛ سپس برای هرکدام وضعیت ثبت بسته و ساخت صف، GDI پیش‌فرض LETTER، و GDI با اندازهٔ صریح 300×400 صدم اینچ را جداگانه بخوان. اگر Variantها هنوز در مرحلهٔ آماده‌سازی یا ثبت صف شکست خوردند، فقط از خطا و GPD خروجی همان Variant برای اصلاح استفاده کن. WPF/XPS نیز باید PDL معتبر ۷۶ بایتی بسازد. تا PASS مسیر GDI و WPF و آزمون برنامه‌های خارجی، گام 1 کامل نیست.
 
 ### گام 2 — تثبیت مسیر V3/XPSDrv
 
@@ -363,4 +381,4 @@ Artifact آزمون و فایل `queue-smoke-test.txt` در صفحهٔ Run #202 
 | `c476879535f07e6503baf1d7d48bbcb4c6e4f884`، Run #217 | brace-offset جایگزینی Feature اضافه شد؛ اما PAPERADD/CUSTOMONLY به‌اشتباه وارد شاخهٔ `Old/New` شدند و پیش از تست GDI با oldValue خالی شکست خوردند. | `.github/workflows/build-windows.yml`؛ https://github.com/ehsanahangar/hosaco/actions/runs/46608553103 |
 | `f08d8b97714725dbedefd01cc5cb75b28362ab6c`، Run #218 | شرط حلقه اصلاح شد تا جایگزینی ریشه فقط برای Variantهای دارای هر دو Old/New اجرا شود؛ CI ماتریس PAPERADD را دوباره اجرا می‌کند. | `.github/workflows/build-windows.yml`؛ https://github.com/ehsanahangar/hosaco/actions/runs/46609468353 |
 
-**وضعیت تحویل در تاریخ این چک‌پوینت: درایور مستقل هنوز آمادهٔ تحویل نهایی نیست.** چهار اجرای واقعی CI با TTY (Runهای #204، #208، #211 و #215) مسیر WPF/XPS را به PDL معتبر رسانده‌اند، ولی GDI روی صف حاوی بلوک CUSTOMSIZE شکست خورده است. Run #215 ثابت کرد GPD مرجع TTY و root attrs بدون PaperSize سفارشی GDI را PASS می‌کنند؛ PaperSize سفارشی فعلی عامل مشترک FAIL است. اقدام جاری، بررسی Run #218 پس از اصلاح شرط Old/New است؛ خروجی‌های #216 و #217 برای سه Variant جدید فقط failure آماده‌سازی اسکریپت بودند، نه نتیجهٔ چاپ.
+**وضعیت تحویل در تاریخ این چک‌پوینت: درایور مستقل هنوز آمادهٔ تحویل نهایی نیست.** مسیر V3/XPSDrv در Runهای #204، #208، #211، #215، #216 و #217 از WPF/XPS، PDL معتبر ۷۶ بایتی تولید کرده است؛ اما GDI روی PaperSize سفارشی HC-630 شکست می‌خورد. Run #217 نشان داد خطای parser قبلی رفع نشده بود چون guard جداگانهٔ Old/New هم لازم داشت؛ این اصلاح در commit `f08d8b9` اعمال شده و Run #218 آن را در حال اعتبارسنجی است. تا پایان Run جدید، PAPERADD و CUSTOMONLY نتیجهٔ GDI ندارند و درایور آمادهٔ تحویل نیست.
