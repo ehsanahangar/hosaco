@@ -1,5 +1,6 @@
-using System.Drawing;
 using System.Drawing.Printing;
+using DrawingColor = System.Drawing.Color;
+using DrawingPen = System.Drawing.Pen;
 using System.Printing;
 using System.Text;
 using System.Windows;
@@ -82,7 +83,7 @@ static void PrintGdiVector(string printerName)
     document.DefaultPageSettings.Margins = new Margins(0, 0, 0, 0);
     document.PrintPage += (_, e) =>
     {
-        using var pen = new Pen(Color.Black, 1.5f);
+        using var pen = new DrawingPen(DrawingColor.Black, 1.5f);
         e.Graphics.DrawRectangle(pen, 96, 96, 96, 96);
         e.HasMorePages = false;
     };
