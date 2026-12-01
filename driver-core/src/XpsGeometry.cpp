@@ -244,7 +244,7 @@ private:
             ensureFigure();
             Point p1 = lastCubicControlValid_ ? sub(mul(current_, 2.0), lastCubicControl_) : current_;
             Point p2 = point(rel), p3 = point(rel);
-            flattenCubic(current_, p1, p2, p3, tolerance_, 0, currentFigure_.points);
+            flattenCubic(current_, p1, p2, p3, tolerance_, 0, currentFigure_.points, pointBudget_);
             current_ = p3; lastCubicControl_ = p2; lastCubicControlValid_ = true;
             lastQuadraticControlValid_ = false; break;
         }
@@ -259,7 +259,7 @@ private:
             ensureFigure();
             Point p1 = lastQuadraticControlValid_ ? sub(mul(current_, 2.0), lastQuadraticControl_) : current_;
             Point p2 = point(rel);
-            flattenQuadratic(current_, p1, p2, tolerance_, 0, currentFigure_.points);
+            flattenQuadratic(current_, p1, p2, tolerance_, 0, currentFigure_.points, pointBudget_);
             current_ = p2; lastQuadraticControl_ = p1; lastQuadraticControlValid_ = true;
             lastCubicControlValid_ = false; break;
         }
