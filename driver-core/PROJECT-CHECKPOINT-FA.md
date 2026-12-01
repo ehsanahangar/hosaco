@@ -467,3 +467,47 @@ HEAD ثبت‌شده پیش از این چک‌پوینت: `37a4f394947ae4d2b5be
 3. Run/Workflowهای تشخیصی V4 و Unidrv را از معیار قبولی اصلی V3 جدا نگه دار؛ فقط آن‌ها را به‌عنوان تشخیص مستقل گزارش کن.
 4. پس از تأیید CI، پذیرش نرم‌افزارهای CorelDRAW/Illustrator/AutoCAD در محیط ایزوله و سپس برنامه‌ریزی تست سخت‌افزاری pen-only با تأیید کاربر.
 5. هرگز نصب، تغییر صف یا تست COM روی رایانهٔ اصلی کاربر بدون مجوز صریح انجام نده.
+
+
+---
+
+## نتیجهٔ نهایی آزمون نصب Setup در CI — 2026-12-01
+
+<badge> </badge>
+
+Run **#231** با SHA `4ea95fee3cada0d341a40c1bef4328ead27f5937` با نتیجهٔ **SUCCESS** به پایان رسید:
+https://github.com/ehsanahangar/hosaco/actions/runs/46641157615
+
+تمام مراحل کلیدی موفق شدند:
+- Build هسته و تست‌های خودکار.
+- تولید و امضای بستهٔ V3/XPSDrv.
+- GPDCheck مسیر V3 و کنترل گزارش parser.
+- ساخت Setup تک‌فایل 0.6.0 و بررسی `--verify-package`.
+- Smoke مسیر چاپ V3/XPSDrv: GDI پیش‌فرض، GDI سفارشی 300×400 و WPF/XPS.
+- اجرای خود Setup و نصب V3 در محیط ایزولهٔ GitHub Actions روی NUL.
+
+گزارش `standalone-installer-smoke.txt` و لاگ `standalone-installer-ci.log` صریحاً نتیجهٔ زیر را ثبت کرده‌اند:
+- Queue: `HOSACO HC-630 (Standalone)`
+- Driver: `HOSACO HC-630 XPSDrv V3`
+- Port: `NUL:`
+- PrintProcessor: `winprint`
+- Datatype: `RAW`
+- `ExitCode: 0`
+- هیچ COM باز نشده و هیچ فرمان حرکتی به پلاتر فرستاده نشده است.
+پس از تأیید، فقط صف/درایور آزمایشی همان Runner پاک شده است.
+
+Artifactهای همان Run:
+- Setup: Artifact ID `15483944918`، نام `HOSACO-HC630-Setup-Windows-x64`، حجم ZIP برابر 67,696,830 bytes.
+- بستهٔ درایور و گزارش‌ها: Artifact ID `15484144760`، نام `HOSACO-HC630-Driver-x64-Test`.
+- ابزار pen-test: Artifact ID `15485256656`.
+
+فایل Setup از Artifact #231 در محیط کاری استخراج شد:
+- `HOSACO-HC630-Setup.exe`، اندازهٔ استخراج‌شده 162,408,218 bytes.
+- SHA-256: `594f97b964330a525fc822d54b429ca144ad4e93455b6f114a29dc09aabfbfb8`.
+- ZIP بستهٔ Setup: SHA-256 `9510da4a9657034e790e47a0db7e32fc43d32196ca1cfd50dddc6a8c29a6054e`.
+- ZIP بستهٔ درایور/گزارش: SHA-256 `db2182a31d6eee3aec61792898b20024584766406b33a8494655f0d62d9d588c`.
+
+**حد مرز تأیید:** این نتیجه نصب واقعی Setup و ساخت صف مستقل را روی Windows Runner با NUL Port تأیید می‌کند؛ هنوز معادل نصب روی PC کاربر، اتصال COM واقعی، ارسال چاپ به پلاتر فیزیکی یا پذیرش CorelDRAW/Illustrator/AutoCAD نیست. هیچ تغییر یا نصبی روی PC اصلی کاربر انجام نشده است.
+
+Run #234 که روی Commit مستندسازی بعدی اجرا شده بود، در زمان ثبت این بخش هنوز در مرحلهٔ Build فیلتر/امضای بسته بود:
+https://github.com/ehsanahangar/hosaco/actions/runs/46641602862
