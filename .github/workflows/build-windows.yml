@@ -3209,8 +3209,15 @@ jobs:
           if (Get-Printer -Name $printer -ErrorAction SilentlyContinue) { throw "Refusing CI test because the standalone queue already exists: $printer" }
           if (Get-PrinterDriver -Name $driver -ErrorAction SilentlyContinue) { throw "Refusing CI test because the V3 driver is already registered: $driver" }
           try {
-            & $exe --ci-install-test
-            if ($LASTEXITCODE -ne 0) { throw "Standalone installer install mode failed with exit code $LASTEXITCODE." }
+            $process = Start-Process -FilePath $exe -ArgumentList '--ci-install-test' -Wait -PassThru
+            $installerLog = Join-Path (Split-Path -Parent $exe) 'ci-install-test.log'
+            if (Test-Path -LiteralPath $installerLog) {
+              Get-Content -LiteralPath $installerLog | Write-Host
+              Copy-Item -LiteralPath $installerLog -Destination '.\artifacts\standalone-installer-ci.log' -Force
+            } else {
+              throw 'The standalone installer did not produce its CI diagnostic log.'
+            }
+            if ($process.ExitCode -ne 0) { throw "Standalone installer install mode failed with exit code $($process.ExitCode)." }
             $queue = Get-Printer -Name $printer -ErrorAction Stop
             if ($queue.DriverName -ne $driver -or $queue.PortName -ne 'NUL:' -or
                 $queue.PrintProcessor -ne 'WinPrint' -or $queue.Datatype -ne 'RAW') {
@@ -3262,6 +3269,7 @@ jobs:
             artifacts\driver-package-SHA256.txt
             artifacts\queue-smoke-test.txt
             artifacts\standalone-installer-smoke.txt
+            artifacts\standalone-installer-ci.log
             artifacts\Inbox-Generic-TextOnly-Reference
             artifacts\HOSACO-Inbox-TTY-GPD-Mirror
             artifacts\HOSACO-TTY-Root-Variants
