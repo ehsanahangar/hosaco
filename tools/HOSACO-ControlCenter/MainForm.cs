@@ -487,8 +487,15 @@ internal sealed class MainForm : Form
                 "if (!(Test-Path -LiteralPath $sourceInf)) { throw ('Original package INF missing: ' + $sourceInf) }; " +
                 "if (!(Test-Path -LiteralPath $publishedInfPath)) { throw ('Published Driver Store INF missing: ' + $publishedInfPath) }; " +
                 "if (Get-Printer -Name $printer -ErrorAction SilentlyContinue) { throw ('Refusing to modify an existing printer queue: ' + $printer) }; " +
-                "if (Get-PrinterDriver -Name $driver -ErrorAction SilentlyContinue) { throw ('Refusing to replace an already registered driver: ' + $driver) }; " +
-                "Add-PrinterDriver -Name $driver -InfPath $publishedInfPath -PrinterEnvironment 'Windows x64' -ErrorAction Stop; " +
+                "$existingDriver = Get-PrinterDriver -Name $driver -ErrorAction SilentlyContinue; " +
+                "if ($existingDriver) { " +
+                "  $existingInf = [string]$existingDriver.InfPath; " +
+                "  if (!(Test-Path -LiteralPath $existingInf)) { throw ('Existing driver INF is unavailable: ' + $existingInf) }; " +
+                "  $expectedHash = (Get-FileHash -LiteralPath $publishedInfPath -Algorithm SHA256).Hash; " +
+                "  $existingHash = (Get-FileHash -LiteralPath $existingInf -Algorithm SHA256).Hash; " +
+                "  if ($existingHash -ne $expectedHash) { throw ('Refusing to use a different registered driver package: ' + $driver) }; " +
+                "  Write-Output ('Reusing the exact registered V3 driver package: ' + $driver); " +
+                "} else { Add-PrinterDriver -Name $driver -InfPath $publishedInfPath -PrinterEnvironment 'Windows x64' -ErrorAction Stop }; " +
                 "if (!(Get-PrinterPort -Name $port -ErrorAction SilentlyContinue)) { Add-PrinterPort -Name $port -ErrorAction Stop }; " +
                 "Add-Printer -Name $printer -DriverName $driver -PortName $port -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop; " +
                 "$q=Get-Printer -Name $printer -ErrorAction Stop; " +
