@@ -35,9 +35,10 @@
 - مخزن: https://github.com/ehsanahangar/hosaco
 - شاخهٔ فعال توسعه: `hc630-standalone-driver-v1`
 - لینک شاخه: https://github.com/ehsanahangar/hosaco/tree/hc630-standalone-driver-v1
-- آخرین کامیت اجرایی (کد/Workflow) تأییدشده: `0a1519f52c5fef568e76b8dabfe410543d267364`
-- پیام کامیت: `test: run XPS and GDI smoke tests through V3 XPSDrv queue`
-- کامیت: https://github.com/ehsanahangar/hosaco/commit/0a1519f52c5fef568e76b8dabfe410543d267364
+- آخرین کامیت کد/Workflow تأییدشده: `b849bf1bbff2a7147039fb4b1443791ac9e94c46`
+- پیام کامیت: `test: retry PAGE-class V3 XPSDrv GDI pipeline validation`
+- کامیت: https://github.com/ehsanahangar/hosaco/commit/b849bf1bbff2a7147039fb4b1443791ac9e94c46
+- این نسخه از Workflow سالم کامیت `0a1519f` بازسازی شده و تنها تغییر آزمایشی PAGE و گزارش جداگانهٔ GDI/WPF را روی آن اعمال می‌کند.
 - وضعیت HEAD نهایی شاخه و کامیت‌های بعدی مستندات را در شروع هر چت جدید مستقیماً از GitHub بررسی کن.
 - فایل مرجع همین سند: `driver-core/PROJECT-CHECKPOINT-FA.md`
 
@@ -121,6 +122,32 @@
 
 Artifact آزمون و فایل `queue-smoke-test.txt` در صفحهٔ Run #202 قابل دسترسی‌اند. Job مربوط به ساخت/آزمون بسته با شناسهٔ `142455054965` و Job هسته با شناسهٔ `142454677717` اجرا شده‌اند.
 
+### نتایج آزمون واقعی مسیر V3/XPSDrv — Run #204
+
+- Run: [#204](https://github.com/ehsanahangar/hosaco/actions/runs/46597672278)
+- Commit: `0a1519f52c5fef568e76b8dabfe410543d267364`
+- نتیجهٔ کلی CI: **FAIL**؛ تست‌های هسته موفق، Job بسته شکست خورد.
+- صف V3/XPSDrv با `PrintProcessor=WinPrint` و `Datatype=RAW` ایجاد شد و آزمون Pipeline واقعاً اجرا شد.
+- **WPF/XPS: PASS.** فیلتر روی صف V3/XPSDrv یک فایل PDL معتبر ۷۶ بایتی ساخت. محتوای واقعی Artifact:
+
+```text
+\r\n;IN;PA0,0;PU1416,1416;PD2432,1416,2432,2432,1416,2432,1416,1416;PU0,0;!PG;
+```
+
+- اختلاف مختصات ضلع مربع برابر 1016 واحد است؛ با مقیاس 40 واحد/mm، برابر 25.4 میلی‌متر می‌شود. این نتیجه تبدیل هندسهٔ WPF/XPS به PDL را در محیط CI تأیید می‌کند.
+- **Win32 GDI: FAIL.** خطای `System.ComponentModel.Win32Exception (6): The handle is invalid` در `System.Drawing.Printing.StandardPrintController.OnStartPrint` رخ داده است؛ یعنی Job پیش از رسیدن به رویداد رسم/تولید PDL در شروع چاپ GDI متوقف شده است.
+- V4 همچنان صف اصلی HOSACO را ایجاد نکرد و Pipeline اختصاصی V4 در همین Run با وضعیت SKIPPED ثبت شد.
+- Artifact اصلی آزمون: `15462317823` با نام `HOSACO-HC630-Driver-Windows-8-to-11-x64-Test`. فایل `HOSACO-V3-XPSDrv-PDL-Capture/WPF-XPS.pdl` از آن استخراج و محتوایش بررسی شد. به دلیل شکست GDI، فایل PDL مستقل GDI تولید نشد.
+- هیچ COM واقعی یا دستگاه HC-630 در این تست استفاده نشد.
+
+### آزمایش PAGE و اصلاح Workflow — Runهای #205 تا #207
+
+- بر اساس نتیجهٔ Run #204، یک آزمایش کنترل‌شده تعریف شد: GPD تشخیصی V3/XPSDrv که از GPD مرجع Generic / Text Only ساخته می‌شود، پس از درج ویژگی‌های ریشه و `MaxCopies` از `PrinterType: TTY` به `PrinterType: PAGE` تبدیل شود. هدف، آزمودن مسیر گرافیکی GDI است؛ علت خطای GDI هنوز قطعی اثبات نشده است.
+- Run #205: [لینک](https://github.com/ehsanahangar/hosaco/actions/runs/46598898800)، commit `38b156846d7b4e62ff9334b78a3e0c8d97dfd103`. Workflow به‌علت درج ناخواستهٔ بلوک تکراری در مرحلهٔ Build V3 و ناقص‌شدن خط شرط GPD خراب شد؛ Run هیچ Job یا Artifactی نداشت و **آزمون فنی PAGE محسوب نمی‌شود**.
+- Run #206: [لینک](https://github.com/ehsanahangar/hosaco/actions/runs/46599333585)، commit `72719702933c370181292096dadc6132b71ffec9`. این نسخه فقط بخشی از خط معیوب را ترمیم کرده بود و بلوک تکراری همچنان وجود داشت؛ Run هیچ Job یا Artifactی نداشت و **آزمون فنی PAGE محسوب نمی‌شود**.
+- در commit `b849bf1bbff2a7147039fb4b1443791ac9e94c46` فایل Workflow از نسخهٔ سالم Run #204 بازیابی و اصلاحات محدود PAGE و گزارش مستقل هر مسیر روی همان نسخه اعمال شد. بلوک تکراری حذف شده است.
+- Run #207: [لینک](https://github.com/ehsanahangar/hosaco/actions/runs/46599721152)، commit `b849bf1bbff2a7147039fb4b1443791ac9e94c46`. در آخرین بررسی، Job هسته در حال اجرا بود؛ نتیجهٔ نهایی PAGE هنوز مشخص نیست.
+
 ### سابقهٔ نزدیک CI که باید از تکرار اشتباه جلوگیری کند
 
 - Run #201: https://github.com/ehsanahangar/hosaco/actions/runs/46592246382
@@ -166,32 +193,36 @@ Artifact آزمون و فایل `queue-smoke-test.txt` در صفحهٔ Run #202 
 
 ## 9) نقشهٔ راه اجرایی — از همین نقطه ادامه بده
 
-### گام 1 — در حال تکمیل: اجرای XPS/GDI روی صف V3/XPSDrv
+### گام 1 — در حال تکمیل: تثبیت مسیرهای WPF/XPS و Win32/GDI در V3/XPSDrv
 
-**پیاده‌سازی اولیهٔ این گام ثبت شده است؛ نتیجهٔ اجرای واقعی هنوز در انتظار CI است.**
+**نتیجهٔ معتبر فعلی: WPF/XPS به PDL صحیح تبدیل می‌شود؛ Win32 GDI هنوز شکست می‌خورد.** در نتیجه این گام کامل نشده است.
 
-کامیت کد/Workflow:
+کامیت پایهٔ پیاده‌سازی آزمون مستقل:
 `0a1519f52c5fef568e76b8dabfe410543d267364`
 
-فایل‌های تغییرکرده:
+آخرین کامیت Workflow:
+`b849bf1bbff2a7147039fb4b1443791ac9e94c46`
+
+فایل‌های تغییرکرده در این مسیر:
 - `.github/workflows/build-windows.yml`
 - `driver-core/tests/XpsPipelineSmoke/Program.cs`
 
-تغییرات ثبت‌شده:
-- آزمون V3/XPSDrv در ادامهٔ ایجاد موفق صف V3 اجرا می‌شود و به موفقیت صف V4 وابسته نیست.
-- صف Capture جداگانه با File Port محلی و تنظیمات `WinPrint/RAW` ایجاد می‌شود؛ از COM واقعی استفاده نمی‌شود.
-- هر دو مسیر Win32/GDI و WPF/XPS از ابزار `XpsPipelineSmoke` عبور می‌کنند.
-- PDL دو مسیر در فایل‌های جداگانهٔ `Win32-GDI.pdl` و `WPF-XPS.pdl` ذخیره و به Artifact افزوده می‌شود.
-- اعتبارسنجی محتوای PDL وجود `IN`، `PA`، `PU`، `PD`، پایان `!PG;` و نبود خروجی خام XPS/XML را بررسی می‌کند.
-- وضعیت V3 با خروجی مستقل `v3_xps_pipeline_passed` به CI گزارش می‌شود؛ موفقیت V4 و V3 جدا می‌ماند.
-- Push صرفاً مستندات چک‌پوینت با `paths-ignore` از اجرای کامل CI معاف شده تا تغییر مستندات به‌تنهایی Build تکراری ایجاد نکند.
+یافته‌های تأییدشده:
+- صف V3/XPSDrv به‌صورت مستقل از صف V4 ایجاد می‌شود.
+- صف Capture جداگانه با File Port محلی و تنظیمات `WinPrint/RAW` استفاده می‌کند؛ COM واقعی باز نمی‌شود.
+- آزمون WPF/XPS روی صف V3/XPSDrv در Run #204 موفق شد و ۷۶ بایت PDL معتبر تولید کرد؛ مختصات ضلع مربع 1016 واحد (25.4 mm) است.
+- آزمون Win32 GDI در شروع `StartDoc` با Win32 error 6 شکست خورد؛ هنوز PDL برای این مسیر نداریم.
+- در Workflow جاری، GPD تشخیصی V3 پس از تکمیل تنظیمات ریشه و MaxCopies از TTY به PAGE تبدیل می‌شود تا مسیر GDI دوباره آزمایش شود. این فقط یک آزمایش تفکیکی است و نباید به‌عنوان راه‌حل قطعی یا تغییر GPD محصول نهایی تلقی شود.
+- گزارش CI برای Win32 GDI و WPF/XPS وضعیت مستقل PASS/FAIL/SKIPPED ثبت می‌کند. شکست V4 مانع اجرای تست V3 نمی‌شود.
+- فایل‌های PDL در صورت تولید با نام‌های `Win32-GDI.pdl` و `WPF-XPS.pdl` جداگانه در Artifact قرار می‌گیرند.
+- Push صرفاً مستندات چک‌پوینت با `paths-ignore` از اجرای کامل CI معاف است.
 
-**CI در انتظار بررسی:**
-- Run #204: https://github.com/ehsanahangar/hosaco/actions/runs/46597672278
-- Commit: `0a1519f52c5fef568e76b8dabfe410543d267364`
-- وضعیت آخرین مشاهده: `in_progress`؛ هنوز PASS یا FAIL نهایی ثبت نشده است.
+**CI فعال برای بررسی:**
+- Run #207: https://github.com/ehsanahangar/hosaco/actions/runs/46599721152
+- Commit: `b849bf1bbff2a7147039fb4b1443791ac9e94c46`
+- آخرین وضعیت بررسی‌شده: Job هسته در حال اجرا؛ نتیجهٔ نهایی ثبت نشده است.
 
-اولین اقدام بعدی: نتیجهٔ Run #204 را بررسی کن. اگر آزمون اجرا شد، فایل‌های PDL را از Artifact دریافت و محتوای واقعی آن‌ها را با فرمان‌های HC-630 تطبیق بده. اگر FAIL یا SKIPPED شد، از روی Log و فایل Capture علت را تشخیص بده. تا مشاهدهٔ PDL معتبر، این گام کامل محسوب نمی‌شود.
+**اولین اقدام بعدی:** نتیجهٔ Run #207 و Job ساخت بسته را بررسی کن. اگر مرحلهٔ GPDCheck یا ساخت بسته شکست خورد، نوع PAGE و الزامات GPD را از روی Log تحلیل کن. اگر صف V3 ساخته شد، دو وضعیت GDI/WPF و فایل‌های PDL را جداگانه بررسی کن. تا موفقیت هر دو مسیر و اعتبارسنجی فایل‌های PDL، گام 1 کامل نیست.
 
 ### گام 2 — تثبیت مسیر V3/XPSDrv
 
@@ -268,6 +299,9 @@ Artifact آزمون و فایل `queue-smoke-test.txt` در صفحهٔ Run #202 
 | 2026-12-01 | `857517aa6587a054a498f1abca4cffcd35c27ca8`، Run #201 | اصلاح ساخت بسته‌های تشخیصی V4 و روش ثبت INF؛ آزمون همان Run مشکل pipelineconfig ناقص را آشکار کرد. | `.github/workflows/build-windows.yml`؛ https://github.com/ehsanahangar/hosaco/actions/runs/46592246382 |
 | 2026-12-01 | `62d62013474a09e196fea39cafcb2b1ad51420ff`، Run #202 | pipelineconfig خالی معتبر به بسته‌های تشخیصی اضافه شد. بسته‌های V4 ثبت شدند اما صف‌های HOSACO V4 هنوز ایجاد نشدند. صف V3/XPSDrv ایجاد شد. | `.github/workflows/build-windows.yml`؛ https://github.com/ehsanahangar/hosaco/actions/runs/46592843483 |
 | 2026-12-01 | Run #202 | اجرای XPS Pipeline Smoke به علت شرط وابسته به موفقیت V4، Skip شد؛ با وجود اینکه صف V3/XPSDrv در ادامهٔ همان Job با موفقیت ایجاد شده است. | `driver-core/tests/XpsPipelineSmoke/`؛ `.github/workflows/build-windows.yml`؛ گام 1 بخش 9 |
-| 2026-12-01 | `0a1519f52c5fef568e76b8dabfe410543d267364`، Run #204 | آزمون مستقل WPF/XPS و Win32/GDI برای صف V3/XPSDrv اضافه شد؛ PDLهای دو مسیر جداگانه ذخیره می‌شوند و محتوای فرمان‌های دستگاه بررسی می‌شود. در لحظهٔ ثبت این سطر CI در حال اجراست و نتیجه هنوز تأیید نشده است. | `.github/workflows/build-windows.yml`؛ `driver-core/tests/XpsPipelineSmoke/Program.cs`؛ https://github.com/ehsanahangar/hosaco/actions/runs/46597672278 |
+| 2026-12-01 | `0a1519f52c5fef568e76b8dabfe410543d267364`، Run #204 | صف V3/XPSDrv ایجاد شد؛ WPF/XPS با موفقیت PDL ۷۶ بایتی با فرمان‌های HC-630 تولید کرد؛ Win32 GDI در `StandardPrintController.OnStartPrint` با Win32 error 6 شکست خورد. | `.github/workflows/build-windows.yml`؛ `driver-core/tests/XpsPipelineSmoke/Program.cs`؛ Artifact `15462317823`؛ https://github.com/ehsanahangar/hosaco/actions/runs/46597672278 |
+| 2026-12-01 | `38b156846d7b4e62ff9334b78a3e0c8d97dfd103`، Run #205 | تلاش اولیه برای آزمایش PAGE به علت درج بلوک تکراری و ناقص‌شدن Workflow خراب بود؛ هیچ Job یا Artifactی ایجاد نشد. این Run نتیجهٔ فنی برای PAGE ندارد. | `.github/workflows/build-windows.yml`؛ https://github.com/ehsanahangar/hosaco/actions/runs/46598898800 |
+| 2026-12-01 | `72719702933c370181292096dadc6132b71ffec9`، Run #206 | ترمیم ناقص Workflow؛ بلوک تکراری باقی ماند و هیچ Job یا Artifactی ایجاد نشد. این Run نتیجهٔ فنی برای PAGE ندارد. | `.github/workflows/build-windows.yml`؛ https://github.com/ehsanahangar/hosaco/actions/runs/46599333585 |
+| 2026-12-01 | `b849bf1bbff2a7147039fb4b1443791ac9e94c46`، Run #207 | Workflow از نسخهٔ سالم #204 بازسازی و به‌صورت محدود به آزمایش PAGE، گزارش جداگانهٔ GDI/WPF و عبور موفق از هر یک از مسیرهای V4 یا V3 تنظیم شد. CI در حال اجراست و نتیجه هنوز تأیید نشده است. | `.github/workflows/build-windows.yml`؛ https://github.com/ehsanahangar/hosaco/actions/runs/46599721152 |
 
-**وضعیت تحویل در تاریخ این چک‌پوینت: درایور مستقل هنوز آمادهٔ تحویل نهایی نیست.** پیاده‌سازی آزمون مستقل V3/XPSDrv ثبت شده اما نتیجهٔ واقعی Run #204 و بررسی فایل‌های PDL هنوز باز است. پس از تأیید این گام، طبق نقشهٔ راه بخش 9 به تثبیت مسیر V3/XPSDrv برو.
+**وضعیت تحویل در تاریخ این چک‌پوینت: درایور مستقل هنوز آمادهٔ تحویل نهایی نیست.** مسیر WPF/XPS در CI به PDL معتبر رسیده است، اما GDI هنوز مشکل دارد. آزمایش PAGE در Run #207 در حال اجراست و گام 1 تا نتیجهٔ واقعی آن باز می‌ماند.
