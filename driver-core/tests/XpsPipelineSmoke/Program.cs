@@ -10,7 +10,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
-using System.Windows.Shapes;
 using System.Windows.Xps;
 
 if (args.Length != 4)
@@ -53,15 +52,15 @@ static void PrintWpfVector(string printerName, string outputPath)
     // Direct WPF printing creates a normal XPS spool job. It is not RAW or XPS_PASS.
     const double pageDip = 480.0;
     var document = new FixedDocument();
-    document.DocumentPaginator.PageSize = new Size(pageDip, pageDip);
+    document.DocumentPaginator.PageSize = new System.Windows.Size(pageDip, pageDip);
 
     var page = new FixedPage { Width = pageDip, Height = pageDip };
     var outline = new System.Windows.Shapes.Path
     {
-        Data = Geometry.Parse("M 96,96 L 192,96 L 192,192 L 96,192 Z"),
-        Stroke = Brushes.Black,
+        Data = System.Windows.Media.Geometry.Parse("M 96,96 L 192,96 L 192,192 L 96,192 Z"),
+        Stroke = System.Windows.Media.Brushes.Black,
         StrokeThickness = 1.0,
-        Fill = Brushes.Transparent
+        Fill = System.Windows.Media.Brushes.Transparent
     };
     page.Children.Add(outline);
 
@@ -105,7 +104,7 @@ static void PrepareCapturePath(string path)
 
 static void VerifyPdl(string path, string pipelineName)
 {
-    var outputPath = Path.GetFullPath(path);
+    var outputPath = System.IO.Path.GetFullPath(path);
     long previousLength = -1;
     var stableReads = 0;
 
