@@ -28,6 +28,31 @@ if (args.Length == 2 && args[0].Equals("--gdi-control-only", StringComparison.Or
     }
 }
 
+if (args.Length == 4 && args[0].Equals("--gdi-custom-control", StringComparison.OrdinalIgnoreCase))
+{
+    if (!int.TryParse(args[2], out var customWidth) ||
+        !int.TryParse(args[3], out var customHeight) ||
+        customWidth <= 0 ||
+        customHeight <= 0)
+    {
+        Console.Error.WriteLine("Usage: HOSACO-XpsPipelineSmoke.exe --gdi-custom-control <printer-queue> <width-hundredths-inch> <height-hundredths-inch>");
+        return 2;
+    }
+
+    try
+    {
+        PrintGdiCustomSizeControl(args[1], customWidth, customHeight);
+        Console.WriteLine("GDI CUSTOMSIZE control: PASS (" + customWidth + " x " + customHeight + " hundredths of an inch)");
+        return 0;
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine("GDI CUSTOMSIZE control: FAIL (" + customWidth + " x " + customHeight + " hundredths of an inch)");
+        Console.Error.WriteLine(ex);
+        return 1;
+    }
+}
+
 if (args.Length != 2 && args.Length != 3 && args.Length != 4)
 {
     Console.Error.WriteLine("Usage: HOSACO-XpsPipelineSmoke.exe <hosaco-queue> <capture-file> [generic-gdi-control] [hc630-unidrv-gdi-control] OR --gdi-control-only <printer-queue>");
@@ -183,6 +208,36 @@ static void PrintWpfVector(string printerName, string outputPath)
 
     var writer = PrintQueue.CreateXpsDocumentWriter(queue);
     writer.Write(document);
+}
+
+static void PrintGdiCustomSizeControl(string printerName, int widthHundredthsInch, int heightHundredthsInch)
+{
+    using var document = new PrintDocument();
+    document.PrinterSettings.PrinterName = printerName;
+    if (!document.PrinterSettings.IsValid)
+        throw new InvalidOperationException("The selected GDI custom-size queue is unavailable: " + printerName);
+
+    document.DocumentName = "HOSACO CI GDI CUSTOMSIZE control";
+    document.PrintController = new StandardPrintController();
+    document.DefaultPageSettings.Margins = new Margins(0, 0, 0, 0);
+    document.DefaultPageSettings.PaperSize = new PaperSize(
+        "HC-630 CUSTOMSIZE control",
+        widthHundredthsInch,
+        heightHundredthsInch);
+
+    var pageEventReached = false;
+    document.PrintPage += (_, e) =>
+    {
+        // Explicit dimensions exercise the driver's DEVMODE/custom-form path.
+        // This control does not draw geometry or target a physical plotter.
+        pageEventReached = true;
+        e.HasMorePages = false;
+    };
+
+    document.Print();
+
+    if (!pageEventReached)
+        throw new InvalidOperationException("GDI CUSTOMSIZE control returned without reaching PrintPage.");
 }
 
 static void PrintGdiStartDocControl(string printerName)

@@ -1842,6 +1842,33 @@ jobs:
 
                 $rootTtyPaper = Get-GpdFeatureBlockForRootTest -Text $rootBaseGpd -FeatureName 'PaperSize'
                 $rootHosacoPaper = Get-GpdFeatureBlockForRootTest -Text $hosacoRootSource -FeatureName 'PaperSize'
+
+                function Get-GpdOptionBlockForRootTest {
+                  param([Parameter(Mandatory)][string]$Text,[Parameter(Mandatory)][string]$OptionName)
+                  $optionMarker = '*Option: ' + $OptionName
+                  $optionStart = $Text.IndexOf($optionMarker,[System.StringComparison]::OrdinalIgnoreCase)
+                  if ($optionStart -lt 0) { throw "Root matrix: GPD option '$OptionName' was not found." }
+                  $openBrace = $Text.IndexOf('{',$optionStart)
+                  if ($openBrace -lt 0) { throw "Root matrix: GPD option '$OptionName' has no opening brace." }
+                  $depth = 0
+                  for ($i = $openBrace; $i -lt $Text.Length; $i++) {
+                    if ($Text[$i] -eq '{') { $depth++ }
+                    elseif ($Text[$i] -eq '}') {
+                      $depth--
+                      if ($depth -eq 0) { return $Text.Substring($optionStart,$i - $optionStart + 1) }
+                    }
+                  }
+                  throw "Root matrix: GPD option '$OptionName' has unbalanced braces."
+                }
+
+                $rootTtyCustomOption = Get-GpdOptionBlockForRootTest -Text $rootTtyPaper -OptionName 'CUSTOMSIZE'
+                $rootHosacoCustomOption = Get-GpdOptionBlockForRootTest -Text $rootHosacoPaper -OptionName 'CUSTOMSIZE'
+                $rootHosacoCustomRcIn = $rootHosacoCustomOption -replace '(?im)^\s*\*Name\s*:[^\r\n]*', '*rcNameID: =USER_DEFINED_SIZE_DISPLAY'
+                $rootHosacoCustomRcIn = $rootHosacoCustomRcIn -replace '(?im)^\s*\*Cmd\s*:\s*""\s*$', '*Cmd: "IN;"'
+                $rootPaperAddEmpty = $rootTtyPaper.Replace($rootTtyCustomOption,$rootHosacoCustomOption)
+                $rootPaperAddIn = $rootTtyPaper.Replace($rootTtyCustomOption,$rootHosacoCustomRcIn)
+                $rootCustomOnlyRcIn = $rootHosacoPaper.Replace($rootHosacoCustomOption,$rootHosacoCustomRcIn)
+
                 $rootRequiredCustomSizeAttributes = @(
                   'MinSize','MaxSize','MaxPrintableWidth',
                   'CustCursorOriginX','CustCursorOriginY',
@@ -1862,7 +1889,10 @@ jobs:
                 if ($rootBaseGpd.Contains($rootTtyPaper)) { throw 'Root matrix: the HC-630 PaperSize feature was not inserted.' }
 
                 $rootVariants = @(
-                  @{ Name='PAPERSIZE'; Description='HC-630 PaperSize only'; Template='PAPER' }
+                  @{ Name='PAPERSIZE'; Description='HC-630 PaperSize only, CUSTOMSIZE is the default'; Template='PAPER' }
+                  @{ Name='PAPERADD_EMPTY'; Description='HC-630 CUSTOMSIZE added to standard papers, default LETTER, empty command'; Template='PAPERADD_EMPTY' }
+                  @{ Name='PAPERADD_IN'; Description='HC-630 CUSTOMSIZE added to standard papers, default LETTER, HP-GL IN command and USER_DEFINED_SIZE_DISPLAY'; Template='PAPERADD_IN' }
+                  @{ Name='CUSTOMONLY_IN'; Description='CUSTOMSIZE only, with USER_DEFINED_SIZE_DISPLAY and HP-GL IN command'; Template='CUSTOMONLY_IN' }
                   @{ Name='MASTERUNITS'; Description='MasterUnits only + HC-630 PaperSize'; Template='PAPER'; Old='*MasterUnits: PAIR(600, 600)'; New='*MasterUnits: PAIR(1200, 1200)' }
                   @{ Name='RESOURCEDLL'; Description='ResourceDLL only + HC-630 PaperSize'; Template='PAPER'; Old='*ResourceDLL: "ttyres.dll"'; New='*ResourceDLL: "unires.dll"' }
                   @{ Name='MAXCOPIES'; Description='MaxCopies only + HC-630 PaperSize'; Template='PAPER'; Old='*PrinterType: TTY'; New='*PrinterType: TTY' + [Environment]::NewLine + '*MaxCopies: 1' }
@@ -1894,7 +1924,13 @@ jobs:
                   try {
                     New-Item -ItemType Directory -Force -Path $variantDir | Out-Null
                     $variantFileName = "HOSACO-TTY-ROOT-$variantKey.GPD"
-                    $variantTemplate = if ($variant.Template -eq 'PLAIN') { $rootPlainGpd } else { $rootBaseGpd }
+                    $variantTemplate = switch ([string]$variant.Template) {
+                      'PLAIN' { $rootPlainGpd; break }
+                      'PAPERADD_EMPTY' { $rootBaseGpd.Replace($rootHosacoPaper,$rootPaperAddEmpty); break }
+                      'PAPERADD_IN' { $rootBaseGpd.Replace($rootHosacoPaper,$rootPaperAddIn); break }
+                      'CUSTOMONLY_IN' { $rootBaseGpd.Replace($rootHosacoPaper,$rootCustomOnlyRcIn); break }
+                      default { $rootBaseGpd; break }
+                    }
                     $variantGpd = $variantTemplate.Replace('HOSACO-TTY-ROOT-BASE.GPD',$variantFileName)
                     $variantGpd = $variantGpd.Replace('HOSACO HC-630 Root Attribute Baseline',$variantDriverName)
                     if ($variantKey -eq 'ROOTCOMBO') {
@@ -1958,13 +1994,21 @@ jobs:
                       throw "Root matrix queue verification mismatch for $variantKey."
                     }
                     $variantGdiStatus = 'SKIPPED'
+                    $variantCustomGdiStatus = 'SKIPPED'
                     if (Test-Path -LiteralPath $rootGdiProbe) {
                       $variantGdiOutput = @(& $rootGdiProbe '--gdi-control-only' $variantPrinterName 2>&1)
                       $variantGdiExit = $LASTEXITCODE
                       $variantGdiOutput | ForEach-Object { Write-Host $_ }
                       $variantGdiStatus = if ($variantGdiExit -eq 0 -and (($variantGdiOutput -join [Environment]::NewLine) -match 'GDI control-only:\s*PASS')) { 'PASS' } else { 'FAIL' }
+
+                      if ($variantKey -in @('PAPERADD_EMPTY','PAPERADD_IN','CUSTOMONLY_IN')) {
+                        $variantCustomOutput = @(& $rootGdiProbe '--gdi-custom-control' $variantPrinterName 300 400 2>&1)
+                        $variantCustomExit = $LASTEXITCODE
+                        $variantCustomOutput | ForEach-Object { Write-Host $_ }
+                        $variantCustomGdiStatus = if ($variantCustomExit -eq 0 -and (($variantCustomOutput -join [Environment]::NewLine) -match 'GDI CUSTOMSIZE control:\s*PASS')) { 'PASS' } else { 'FAIL' }
+                      }
                     }
-                    $rootVariantStatuses.Add("$variantKey ($($variant.Description)): QUEUE PASS; GDI StartDoc=$variantGdiStatus")
+                    $rootVariantStatuses.Add("$variantKey ($($variant.Description)): QUEUE PASS; GDI default=$variantGdiStatus; GDI explicit 300x400=$variantCustomGdiStatus")
                   } catch {
                     $variantException = $_.Exception
                     $rootVariantStatuses.Add("$variantKey ($($variant.Description)): FAIL at $variantPhase; $($variantException.Message)")
