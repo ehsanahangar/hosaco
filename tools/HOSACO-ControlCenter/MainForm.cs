@@ -19,13 +19,13 @@ namespace Hosaco.ControlCenter;
 internal sealed class MainForm : Form
 {
     private const string PrinterName = "HOSACO HC-630 (Standalone)";
-    private const string DriverName = "HOSACO HC-630 Plotter";
+    private const string DriverName = "HOSACO HC-630 XPSDrv V3";
     private const string PenCommand =
         "\r\n;IN;PA0,0;PU1000,1000;PD2600,1000;PD2600,2600;PD1000,2600;PD1000,1000;PU0,0;!PG;";
     private const string ResourcePrefix = "Hosaco.Package.";
     private static readonly string PackageRoot = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "HOSACO", "HC-630", "DriverPackage", "0.5.0");
+        "HOSACO", "HC-630", "DriverPackage", "0.6.0");
 
     private readonly Label packageInfo = new(), status = new(), portLabel = new();
     private readonly TextBox log = new();
@@ -40,10 +40,9 @@ internal sealed class MainForm : Form
 
     private static readonly (string Resource, string RelativePath)[] PackageFiles =
     {
-        (ResourcePrefix + "HOSACO-HC630.inf", "HOSACO-HC630.inf"),
-        (ResourcePrefix + "HOSACO-HC630.cat", "HOSACO-HC630.cat"),
-        (ResourcePrefix + "HOSACO-HC630.gpd", "HOSACO-HC630.gpd"),
-        (ResourcePrefix + "HOSACO-HC630-manifest.ini", "HOSACO-HC630-manifest.ini"),
+        (ResourcePrefix + "HOSACO-HC630-V3.inf", "HOSACO-HC630-V3.inf"),
+        (ResourcePrefix + "HOSACO-HC630-V3.cat", "HOSACO-HC630-V3.cat"),
+        (ResourcePrefix + "HOSACO-HC630-V3.gpd", "HOSACO-HC630-V3.gpd"),
         (ResourcePrefix + "HOSACO-HC630-pipelineconfig.xml", "HOSACO-HC630-pipelineconfig.xml"),
         (ResourcePrefix + "HOSACO-HC630-TestSigning.cer", "HOSACO-HC630-TestSigning.cer"),
         (ResourcePrefix + "HOSACOFilter.dll", Path.Combine("amd64", "HOSACOFilter.dll"))
@@ -129,7 +128,12 @@ internal sealed class MainForm : Form
 
         Shown += async (_, _) =>
         {
-            if (args.Contains("--install", StringComparer.OrdinalIgnoreCase))
+            if (args.Contains("--verify-package", StringComparer.OrdinalIgnoreCase))
+            {
+                Environment.ExitCode = CheckPackage(true) ? 0 : 1;
+                Close();
+            }
+            else if (args.Contains("--install", StringComparer.OrdinalIgnoreCase))
             {
                 var port = ArgumentValue(args, "--port") ?? ports.SelectedItem?.ToString() ?? "";
                 await InstallPackage(port);
@@ -174,7 +178,7 @@ internal sealed class MainForm : Form
         testGroup.Text = fa ? "آزمون نخست سخت‌افزار — فقط قلم" : "First hardware test — pen only";
         language.Text = fa ? "English" : "فارسی";
         inspect.Text = fa ? "بررسی فایل‌های نصب" : "Inspect install package";
-        install.Text = fa ? "نصب / تعمیر درایور و ایجاد چاپگر ویندوز" : "Install / repair driver and create Windows printer";
+        install.Text = fa ? "نصب درایور V3 و ایجاد صف مستقل چاپگر" : "Install V3 driver and create a separate printer queue";
         trust.Text = fa
             ? "گواهی آزمایشی خودامضا را برای همین رایانه مورد اعتماد قرار بده (نسخهٔ انتشار عمومی نیست)"
             : "Trust the self-signed test certificate on this PC (not a public-release signature)";
@@ -236,7 +240,7 @@ internal sealed class MainForm : Form
             if (showLog) WriteLog(packageText);
             return false;
         }
-        var inf = File.ReadAllText(Path.Combine(PackageRoot, "HOSACO-HC630.inf"));
+        var inf = File.ReadAllText(Path.Combine(PackageRoot, "HOSACO-HC630-V3.inf"));
         var match = Regex.Match(inf, @"DriverVer\s*=\s*[^,]+,\s*([0-9.]+)", RegexOptions.IgnoreCase);
         packageInfo.ForeColor = Color.DarkGreen;
         packageText = (fa ? "بستهٔ کامل و امضاشدهٔ محلی · نسخهٔ " : "Complete locally signed package · version ")
@@ -344,11 +348,13 @@ internal sealed class MainForm : Form
             AddCertificate(StoreName.TrustedPublisher, cert);
             WriteLog(fa ? "گواهی آزمایشی در مخازن محلی ثبت شد." : "Test certificate added to local trust stores.");
 
-            SetStatus(fa ? "در حال ثبت بسته در Driver Store..." : "Staging package in Driver Store...");
-            var inf = Path.Combine(PackageRoot, "HOSACO-HC630.inf");
+            SetStatus(fa ? "در حال ثبت بسته V3 در Driver Store..." : "Staging V3 package in Driver Store...");
+            var inf = Path.Combine(PackageRoot, "HOSACO-HC630-V3.inf");
             var stage = await RunPowerShell(
                 "$ErrorActionPreference='Stop'; " +
-                "& pnputil.exe /add-driver '" + PsQuote(inf) + "'; " +
+                "$help = (& pnputil.exe /? 2>&1 | Out-String); " +
+                "if ($help -match '(?i)/add-driver') { & pnputil.exe /add-driver '" + PsQuote(inf) + "' } " +
+                "else { & pnputil.exe -a '" + PsQuote(inf) + "' }; " +
                 "if ($LASTEXITCODE -ne 0) { throw ('pnputil exit code: ' + $LASTEXITCODE) }");
             WriteLog(stage.Output);
             if (stage.ExitCode != 0) throw new InvalidOperationException("pnputil failed: " + stage.Output);
@@ -357,7 +363,7 @@ internal sealed class MainForm : Form
             if (publishedInf == null)
                 throw new InvalidOperationException("The signed package was staged, but its published oem INF could not be identified safely.");
 
-            SetStatus(fa ? "در حال ثبت درایور و ساخت/به‌روزرسانی صف چاپگر..." : "Registering driver and creating/updating the printer queue...");
+            SetStatus(fa ? "در حال ثبت درایور V3 و ایجاد صف مستقل..." : "Registering V3 driver and creating a separate queue...");
             var portName = selected.ToUpperInvariant() + ":";
             var script =
                 "$ErrorActionPreference='Stop'; $driver='" + PsQuote(DriverName) + "'; $printer='" + PsQuote(PrinterName) + "'; $port='" + PsQuote(portName) + "'; " +
@@ -365,20 +371,21 @@ internal sealed class MainForm : Form
                 "if (!(Test-Path -LiteralPath $sourceInf)) { throw ('Original package INF missing: ' + $sourceInf) }; " +
                 "if (!(Test-Path -LiteralPath $publishedInfPath)) { throw ('Published Driver Store INF missing: ' + $publishedInfPath) }; " +
                 "if (Get-Printer -Name $printer -ErrorAction SilentlyContinue) { throw ('Refusing to modify an existing printer queue: ' + $printer) }; " +
-                "if (!(Get-PrinterDriver -Name $driver -ErrorAction SilentlyContinue)) { Add-PrinterDriver -Name $driver -InfPath $sourceInf -PrinterEnvironment 'Windows x64' -ErrorAction Stop }; " +
+                "if (Get-PrinterDriver -Name $driver -ErrorAction SilentlyContinue) { throw ('Refusing to replace an already registered driver: ' + $driver) }; " +
+                "Add-PrinterDriver -Name $driver -InfPath $publishedInfPath -PrinterEnvironment 'Windows x64' -ErrorAction Stop; " +
                 "if (!(Get-PrinterPort -Name $port -ErrorAction SilentlyContinue)) { Add-PrinterPort -Name $port -ErrorAction Stop }; " +
-                "Add-Printer -Name $printer -DriverName $driver -PortName $port -ErrorAction Stop; " +
+                "Add-Printer -Name $printer -DriverName $driver -PortName $port -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop; " +
                 "$q=Get-Printer -Name $printer -ErrorAction Stop; " +
-                "if ($q.DriverName -ne $driver -or $q.PortName -ne $port) { throw 'Queue verification failed.' }; " +
-                "$q | Format-List Name,DriverName,PortName | Out-String | Write-Output";
+                "if ($q.DriverName -ne $driver -or $q.PortName -ne $port -or $q.PrintProcessor -ne 'WinPrint' -or $q.Datatype -ne 'RAW') { throw 'Queue verification failed.' }; " +
+                "$q | Format-List Name,DriverName,PortName,PrintProcessor,Datatype | Out-String | Write-Output";
             var registered = await RunPowerShell(script);
             WriteLog(registered.Output);
             if (registered.ExitCode != 0)
                 throw new InvalidOperationException("Driver registration or queue creation failed: " + registered.Output);
 
             SetStatus(fa
-                ? "درایور ثبت شد و چاپگر ویندوز روی " + portName + " قرار گرفت."
-                : "Driver registered; Windows printer queue now uses " + portName + ".");
+                ? "درایور V3 ثبت شد و صف مستقل ایجاد شد؛ پورت: " + portName
+                : "V3 driver registered and separate queue created; port: " + portName);
             MessageBox.Show(this, fa
                 ? "درایور نصب شد. برای پیکربندی سریال، تنظیمات چاپگر را باز کنید و در زبانه Ports گزینه Configure Port را انتخاب کنید."
                 : "Driver installed. To configure serial communication, open Printer Properties and choose Configure Port on the Ports tab.",
