@@ -30,6 +30,45 @@ function Get-InfVersion {
     return [Version]$m.Groups[1].Value
 }
 
+# Use the documented V4 package registration API for both baseline installation and update.
+# Microsoft documents InstallPrinterDriverFromPackageW in Spoolss.dll.
+if (-not ('HOSACOPrinterPackageApi' -as [type])) {
+    $nativeSource = @'
+using System;
+using System.Runtime.InteropServices;
+
+public static class HOSACOPrinterPackageApi {
+    [DllImport("Spoolss.dll",
+        EntryPoint = "InstallPrinterDriverFromPackageW",
+        CharSet = CharSet.Unicode,
+        ExactSpelling = true,
+        PreserveSig = true)]
+    public static extern int InstallPrinterDriverFromPackage(
+        string serverName,
+        string infPath,
+        string driverName,
+        string environment,
+        uint flags);
+}
+'@
+    Add-Type -TypeDefinition $nativeSource -ErrorAction Stop
+}
+
+function Install-HOSACOPrinterPackage {
+    param(
+        [Parameter(Mandatory)][string]$InfPath,
+        [Parameter(Mandatory)][string]$DriverName,
+        [uint32]$Flags = 0
+    )
+    $hr = [HOSACOPrinterPackageApi]::InstallPrinterDriverFromPackage(
+        $null, $InfPath, $DriverName, 'Windows x64', $Flags
+    )
+    if ($hr -ne 0) {
+        throw ('InstallPrinterDriverFromPackage failed for {0}: HRESULT 0x{1:X8}' -f
+            $InfPath, ($hr -band 0xffffffffL))
+    }
+}
+
 $package = (Resolve-Path -LiteralPath $PackagePath).Path
 $newInf = Join-Path $package 'HOSACO-HC630.inf'
 $newFilter = Join-Path $package 'amd64\HOSACOFilter.dll'
@@ -96,7 +135,7 @@ try {
 
     # Register the baseline package through the supported PrintManagement cmdlet.
     # This avoids hard-coding a private DLL export name in the test harness.
-    Add-PrinterDriver -Name $driverName -InfPath $oldStoreInf -PrinterEnvironment 'Windows x64' -ErrorAction Stop
+    Install-HOSACOPrinterPackage -InfPath $oldStoreInf -DriverName $driverName -Flags 0
     $oldRegistered = Get-PrinterDriver -Name $driverName -ErrorAction Stop
     $oldVersion = Get-InfVersion -InfPath $oldRegistered.InfPath
     if ($oldVersion -ne [Version]'0.5.2.0') { throw "Baseline driver version mismatch: $oldVersion" }
@@ -116,7 +155,7 @@ try {
 
     # Update the existing driver registration in place. The CI assertion below
     # verifies the new INF/filter and that the existing queue properties are unchanged.
-    Add-PrinterDriver -Name $driverName -InfPath $newStoreInf -PrinterEnvironment 'Windows x64' -ErrorAction Stop
+    Install-HOSACOPrinterPackage -InfPath $newStoreInf -DriverName $driverName -Flags 0
 
     $updatedDriver = Get-PrinterDriver -Name $driverName -ErrorAction Stop
     $updatedVersion = Get-InfVersion -InfPath $updatedDriver.InfPath
