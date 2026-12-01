@@ -2767,6 +2767,24 @@ jobs:
           "passed=$($passed.ToString().ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           Get-Content -LiteralPath $report | Write-Host
 
+      - name: Verify in-place V4 driver upgrade preserves an existing queue
+        if: steps.queue-smoke.outputs.passed == 'true'
+        shell: pwsh
+        env:
+          CERT_THUMBPRINT: \${{ steps.testcert.outputs.thumbprint }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & .\driver-core\tests\WindowsInPlaceUpgradeSmoke.ps1 -PackagePath '.\driver-core\package-template' -CertificateThumbprint $env:CERT_THUMBPRINT
+
+      - name: Upload in-place upgrade smoke report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: HOSACO-InPlace-Upgrade-Smoke-Report
+          path: artifacts\in-place-update-smoke.txt
+          if-no-files-found: ignore
+          retention-days: 30
+
       - name: Upload signed native driver package
         uses: actions/upload-artifact@v4
         with:
