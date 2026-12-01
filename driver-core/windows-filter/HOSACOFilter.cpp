@@ -130,6 +130,7 @@ HRESULT ReadMarkup(IPrintReadStream* stream, std::string& markup) {
         HRESULT hr = stream->ReadBytes(reinterpret_cast<BYTE*>(buffer.data()), static_cast<ULONG>(buffer.size()), &got, &eof);
         if (FAILED(hr)) return hr;
         if (got) {
+            if (got > buffer.size()) return E_UNEXPECTED;
             if (markup.size() + got > kMaxPageMarkup) return HRESULT_FROM_WIN32(ERROR_FILE_TOO_LARGE);
             markup.append(buffer.data(), got);
         }
@@ -260,6 +261,7 @@ HRESULT WriteAll(IPrintWriteStream* writer, const std::string& bytes) {
         ULONG written = 0;
         HRESULT hr = writer->WriteBytes(reinterpret_cast<const BYTE*>(bytes.data() + offset), chunk, &written);
         if (FAILED(hr)) return hr;
+        if (written > chunk) return E_UNEXPECTED;
         if (!written) return STG_E_WRITEFAULT;
         offset += written;
     }
@@ -294,16 +296,18 @@ public:
         void* in = nullptr;
         HRESULT hr = ifc->RequestReader(&in);
         if (FAILED(hr)) return hr;
+        if (!in) return E_NOINTERFACE;
         provider_.Attach(static_cast<IXpsDocumentProvider*>(in));
         void* out = nullptr;
         hr = ifc->RequestWriter(&out);
         if (FAILED(hr)) return hr;
+        if (!out) return E_NOINTERFACE;
         writer_.Attach(static_cast<IPrintWriteStream*>(out));
         return S_OK;
     }
 
     HRESULT STDMETHODCALLTYPE StartOperation() override {
-        HRESULT hr = S_OK;
+        HRESULT hr = (provider_ && writer_) ? S_OK : E_POINTER;
         std::string wholeJob;
         ULONG pages = 0;
         while (!shutdown_.load()) {
@@ -340,8 +344,14 @@ public:
         }
         if (writer_) {
             ComPtr<IPrintWriteStreamFlush> flush;
-            if (SUCCEEDED(writer_.As(&flush)) && SUCCEEDED(hr)) hr = flush->FlushData();
-            writer_->Close();
+            if (SUCCEEDED(hr) && SUCCEEDED(writer_.As(&flush))) {
+                hr = flush->FlushData();
+            }
+            const HRESULT closeHr = writer_->Close();
+            if (SUCCEEDED(hr) && FAILED(closeHr)) {
+                Trace("Closing the print output stream failed.");
+                hr = closeHr;
+            }
         }
         if (FAILED(hr) && pipeline_) pipeline_->RequestShutdown(hr, nullptr);
         if (pipeline_) pipeline_->FilterFinished();
