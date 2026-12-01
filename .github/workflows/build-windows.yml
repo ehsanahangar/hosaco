@@ -3,7 +3,7 @@ name: HOSACO HC-630 Windows x64 validation
 on:
   workflow_dispatch:
   push:
-    branches: [ main, master, hosaco-standalone-driver-v0.5 ]
+    branches: [ main, master, hosaco-standalone-driver-v0.5, hc630-standalone-driver-v1 ]
 
 permissions:
   contents: read
@@ -1756,7 +1756,7 @@ jobs:
               throw "Published INF was not found in Driver Store: $driverStoreInf"
             }
 
-            Add-PrinterDriver -Name $driverName -InfPath $inf -PrinterEnvironment 'Windows x64' -ErrorAction Stop
+            Add-PrinterDriver -Name $driverName -InfPath $driverStoreInf -PrinterEnvironment 'Windows x64' -ErrorAction Stop
             $driver = Get-PrinterDriver -Name $driverName -ErrorAction Stop
             $driverDetails = $driver | Format-List Name,PrinterEnvironment,MajorVersion,DriverPath,ConfigFile,DataFile,InfPath,IsPackageAware,DependentFiles | Out-String
 
