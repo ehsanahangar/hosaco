@@ -133,8 +133,29 @@ internal sealed class MainForm : Form
                 Environment.ExitCode = CheckPackage(true) ? 0 : 1;
                 Close();
             }
+            else if (args.Contains("--ci-install-test", StringComparer.OrdinalIgnoreCase))
+            {
+                if (!string.Equals(Environment.GetEnvironmentVariable("GITHUB_ACTIONS"), "true", StringComparison.OrdinalIgnoreCase))
+                {
+                    WriteLog("Refusing CI-only install test outside GitHub Actions.");
+                    Environment.ExitCode = 2;
+                    Close();
+                    return;
+                }
+                Environment.ExitCode = await InstallPackage("NUL", ciTest: true) ? 0 : 1;
+                Close();
+            }
             else if (args.Contains("--install", StringComparer.OrdinalIgnoreCase))
             {
+                if (!args.Contains("--trust-test-certificate", StringComparer.OrdinalIgnoreCase))
+                {
+                    MessageBox.Show(this, fa
+                        ? "نصب از خط فرمان بدون تأیید صریح گواهی آزمایشی مجاز نیست. از دکمهٔ نصب در برنامه استفاده کنید."
+                        : "Command-line installation requires explicit test-certificate consent. Use the Install button in the application.",
+                        "HOSACO HC-630", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    Close();
+                    return;
+                }
                 var port = ArgumentValue(args, "--port") ?? ports.SelectedItem?.ToString() ?? "";
                 await InstallPackage(port);
             }
@@ -324,17 +345,25 @@ internal sealed class MainForm : Form
 
         if (!IsAdmin())
         {
-            LaunchElevated("--install", selected!);
+            LaunchElevated("--install", selected!, trustConsentConfirmed: true);
             return;
         }
         await InstallPackage(selected!);
     }
 
-    private async Task InstallPackage(string selected)
+    private async Task<bool> InstallPackage(string selected, bool ciTest = false)
     {
-        if (busy) return;
+        if (busy) return false;
         if (!CheckPackage(false)) throw new FileNotFoundException("The embedded driver package is incomplete.");
-        if (!IsValidPort(selected)) throw new ArgumentException("Invalid or unavailable COM port.");
+        if (ciTest)
+        {
+            if (!string.Equals(selected, "NUL", StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("CI install test is restricted to the NUL port.");
+        }
+        else if (!IsValidPort(selected))
+        {
+            throw new ArgumentException("Invalid or unavailable COM port.");
+        }
         if (!IsAdmin()) throw new InvalidOperationException("Administrator rights are required.");
 
         busy = true; install.Enabled = false;
@@ -364,7 +393,7 @@ internal sealed class MainForm : Form
                 throw new InvalidOperationException("The signed package was staged, but its published oem INF could not be identified safely.");
 
             SetStatus(fa ? "در حال ثبت درایور V3 و ایجاد صف مستقل..." : "Registering V3 driver and creating a separate queue...");
-            var portName = selected.ToUpperInvariant() + ":";
+            var portName = ciTest ? "NUL:" : selected.ToUpperInvariant() + ":";
             var script =
                 "$ErrorActionPreference='Stop'; $driver='" + PsQuote(DriverName) + "'; $printer='" + PsQuote(PrinterName) + "'; $port='" + PsQuote(portName) + "'; " +
                 "$sourceInf='" + PsQuote(inf) + "'; $publishedInfPath=Join-Path $env:windir ('INF\\' + '" + PsQuote(publishedInf) + "'); " +
@@ -386,12 +415,28 @@ internal sealed class MainForm : Form
             SetStatus(fa
                 ? "درایور V3 ثبت شد و صف مستقل ایجاد شد؛ پورت: " + portName
                 : "V3 driver registered and separate queue created; port: " + portName);
-            MessageBox.Show(this, fa
-                ? "درایور نصب شد. برای پیکربندی سریال، تنظیمات چاپگر را باز کنید و در زبانه Ports گزینه Configure Port را انتخاب کنید."
-                : "Driver installed. To configure serial communication, open Printer Properties and choose Configure Port on the Ports tab.",
-                "HOSACO HC-630", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            if (!ciTest)
+            {
+                MessageBox.Show(this, fa
+                    ? "درایور نصب شد. برای پیکربندی سریال، تنظیمات چاپگر را باز کنید و در زبانه Ports گزینه Configure Port را انتخاب کنید."
+                    : "Driver installed. To configure serial communication, open Printer Properties and choose Configure Port on the Ports tab.",
+                    "HOSACO HC-630", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+            return true;
         }
-        catch (Exception ex) { ShowError(ex); }
+        catch (Exception ex)
+        {
+            if (ciTest)
+            {
+                WriteLog(ex.ToString());
+                SetStatus("CI installer installation test failed.");
+            }
+            else
+            {
+                ShowError(ex);
+            }
+            return false;
+        }
         finally { busy = false; install.Enabled = packageReady; }
     }
 
@@ -548,7 +593,7 @@ internal sealed class MainForm : Form
             store.Add(cert);
     }
 
-    private void LaunchElevated(string mode, string port)
+    private void LaunchElevated(string mode, string port, bool trustConsentConfirmed = false)
     {
         try
         {
@@ -559,6 +604,8 @@ internal sealed class MainForm : Form
             start.ArgumentList.Add(mode);
             start.ArgumentList.Add("--port");
             start.ArgumentList.Add(port);
+            if (trustConsentConfirmed)
+                start.ArgumentList.Add("--trust-test-certificate");
             Process.Start(start);
             SetStatus(fa ? "نسخهٔ دارای دسترسی مدیر اجرا شد." : "Started an elevated instance.");
         }
