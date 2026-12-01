@@ -35,6 +35,8 @@ namespace {
 std::atomic<long> g_objects{0};
 std::atomic<long> g_locks{0};
 constexpr size_t kMaxPageMarkup = 32u * 1024u * 1024u;
+constexpr size_t kMaxPageFigures = 100000u;
+constexpr size_t kMaxPagePoints = 500000u;
 constexpr size_t kMaxJobBytes = 128u * 1024u * 1024u;
 
 void Trace(const char* message) noexcept { OutputDebugStringA("HOSACO HC-630 filter: "); OutputDebugStringA(message); OutputDebugStringA("\n"); }
@@ -53,7 +55,10 @@ std::string Narrow(const wchar_t* text) {
 bool GetAttribute(IXmlReader* reader, const wchar_t* name, std::wstring& value) {
     if (!reader || !name) return false;
     const HRESULT moveHr = reader->MoveToAttributeByName(name, nullptr);
-    if (moveHr != S_OK) return false;
+    if (moveHr != S_OK) {
+        reader->MoveToElement();
+        return false;
+    }
     const wchar_t* raw = nullptr;
     UINT length = 0;
     const HRESULT valueHr = reader->GetValue(&raw, &length);
@@ -64,6 +69,37 @@ bool GetAttribute(IXmlReader* reader, const wchar_t* name, std::wstring& value) 
     value.assign(raw, length);
     reader->MoveToElement();
     return true;
+}
+
+bool HasUnsupportedVisualEffects(IXmlReader* reader, bool isPath) {
+    std::wstring value;
+    if (GetAttribute(reader, L"Clip", value) ||
+        GetAttribute(reader, L"OpacityMask", value)) {
+        return true;
+    }
+
+    if (GetAttribute(reader, L"Opacity", value)) {
+        wchar_t* end = nullptr;
+        const double opacity = std::wcstod(value.c_str(), &end);
+        while (end && *end && std::iswspace(*end)) ++end;
+        if (end == value.c_str() || !end || *end != L'\0' ||
+            !std::isfinite(opacity) || std::abs(opacity - 1.0) > 1e-9) {
+            return true;
+        }
+    }
+
+    if (isPath && GetAttribute(reader, L"StrokeDashArray", value) && !value.empty()) {
+        return true;
+    }
+    return false;
+}
+
+bool IsUnsupportedPropertyElement(const std::wstring& name) {
+    return name == L"Canvas.Clip" || name == L"Path.Clip" ||
+           name == L"Canvas.Opacity" || name == L"Path.Opacity" ||
+           name == L"Canvas.OpacityMask" || name == L"Path.OpacityMask" ||
+           name == L"Canvas.RenderTransform" || name == L"Path.RenderTransform" ||
+           name == L"Path.StrokeDashArray" || name == L"Path.Data";
 }
 
 double ParsePositive(const std::wstring& s) {
@@ -96,6 +132,7 @@ HRESULT ReadMarkup(IPrintReadStream* stream, std::string& markup) {
         HRESULT hr = stream->ReadBytes(reinterpret_cast<BYTE*>(buffer.data()), static_cast<ULONG>(buffer.size()), &got, &eof);
         if (FAILED(hr)) return hr;
         if (got) {
+            if (got > buffer.size()) return E_UNEXPECTED;
             if (markup.size() + got > kMaxPageMarkup) return HRESULT_FROM_WIN32(ERROR_FILE_TOO_LARGE);
             markup.append(buffer.data(), got);
         }
@@ -131,6 +168,7 @@ HRESULT RenderFixedPage(const std::string& markup, std::string& pdl) {
     double pageWidthDip = 0.0, pageHeightDip = 0.0;
     std::vector<hosaco::xps::Matrix> canvasStack(1);
     std::vector<hosaco::xps::Figure> allFigures;
+    size_t pagePointCount = 0;
     XmlNodeType nodeType{};
 
     try {
@@ -149,17 +187,31 @@ HRESULT RenderFixedPage(const std::string& markup, std::string& pdl) {
                     pageWidthDip = ParsePositive(w);
                     pageHeightDip = ParsePositive(h);
                 } else if (name == L"Canvas") {
+                    if (HasUnsupportedVisualEffects(reader.Get(), false)) {
+                        Trace("Unsupported Canvas effect: Clip, opacity other than 1, or OpacityMask. Refusing to plot potentially hidden or clipped geometry.");
+                        return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+                    }
                     auto next = canvasStack.back();
                     std::wstring transform;
                     if (GetAttribute(reader.Get(), L"RenderTransform", transform))
                         next = Multiply(next, hosaco::xps::Matrix::parse(Narrow(transform.c_str())));
                     if (!empty) canvasStack.push_back(next);
+                } else if (IsUnsupportedPropertyElement(name)) {
+                    Trace("Unsupported XPS property element: geometry data, clipping, opacity, and transforms must use supported explicit attributes.");
+                    return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
                 } else if (name == L"Glyphs" || name == L"Image" || name == L"ImageBrush" || name == L"VisualBrush") {
                     Trace("Unsupported XPS content: text or raster/visual brush. Convert text to outlines and remove raster objects.");
                     return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
                 } else if (name == L"Path") {
+                    if (HasUnsupportedVisualEffects(reader.Get(), true)) {
+                        Trace("Unsupported Path effect: Clip, opacity other than 1, OpacityMask, or StrokeDashArray. Refusing to emit an inaccurate cut path.");
+                        return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+                    }
                     std::wstring data;
-                    if (!GetAttribute(reader.Get(), L"Data", data)) continue;
+                    if (!GetAttribute(reader.Get(), L"Data", data)) {
+                        Trace("Unsupported Path representation: this filter requires Path.Data as an explicit attribute.");
+                        return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+                    }
                     if (data.find(L"{") != std::wstring::npos) {
                         Trace("Path.Data uses a resource reference; this build requires explicit path data.");
                         return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
@@ -169,6 +221,17 @@ HRESULT RenderFixedPage(const std::string& markup, std::string& pdl) {
                     if (GetAttribute(reader.Get(), L"RenderTransform", transform))
                         matrix = Multiply(matrix, hosaco::xps::Matrix::parse(Narrow(transform.c_str())));
                     auto figures = hosaco::xps::parsePathData(Narrow(data.c_str()), 0.25);
+                    if (figures.size() > kMaxPageFigures - allFigures.size()) {
+                        Trace("XPS FixedPage exceeds the supported vector-figure limit.");
+                        return HRESULT_FROM_WIN32(ERROR_FILE_TOO_LARGE);
+                    }
+                    for (const auto& figure : figures) {
+                        if (figure.points.size() > kMaxPagePoints - pagePointCount) {
+                            Trace("XPS FixedPage exceeds the supported vector-point limit.");
+                            return HRESULT_FROM_WIN32(ERROR_FILE_TOO_LARGE);
+                        }
+                        pagePointCount += figure.points.size();
+                    }
                     figures = hosaco::xps::applyTransform(figures, matrix);
                     allFigures.insert(allFigures.end(), figures.begin(), figures.end());
                 }
@@ -182,6 +245,9 @@ HRESULT RenderFixedPage(const std::string& markup, std::string& pdl) {
             }
         }
         if (hr != S_FALSE) return FAILED(hr) ? hr : E_FAIL;
+    } catch (const std::length_error& e) {
+        Trace(e.what());
+        return HRESULT_FROM_WIN32(ERROR_FILE_TOO_LARGE);
     } catch (const std::exception& e) {
         Trace(e.what());
         return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
@@ -212,6 +278,7 @@ HRESULT WriteAll(IPrintWriteStream* writer, const std::string& bytes) {
         ULONG written = 0;
         HRESULT hr = writer->WriteBytes(reinterpret_cast<const BYTE*>(bytes.data() + offset), chunk, &written);
         if (FAILED(hr)) return hr;
+        if (written > chunk) return E_UNEXPECTED;
         if (!written) return STG_E_WRITEFAULT;
         offset += written;
     }
@@ -246,16 +313,18 @@ public:
         void* in = nullptr;
         HRESULT hr = ifc->RequestReader(&in);
         if (FAILED(hr)) return hr;
+        if (!in) return E_NOINTERFACE;
         provider_.Attach(static_cast<IXpsDocumentProvider*>(in));
         void* out = nullptr;
         hr = ifc->RequestWriter(&out);
         if (FAILED(hr)) return hr;
+        if (!out) return E_NOINTERFACE;
         writer_.Attach(static_cast<IPrintWriteStream*>(out));
         return S_OK;
     }
 
     HRESULT STDMETHODCALLTYPE StartOperation() override {
-        HRESULT hr = S_OK;
+        HRESULT hr = (provider_ && writer_) ? S_OK : E_POINTER;
         std::string wholeJob;
         ULONG pages = 0;
         while (!shutdown_.load()) {
@@ -281,12 +350,22 @@ public:
         }
 
         if (SUCCEEDED(hr) && !shutdown_.load()) {
-            if (!pages || wholeJob.empty()) hr = HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
-            else hr = WriteAll(writer_.Get(), wholeJob);
+            if (!pages || wholeJob.empty()) {
+                hr = HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
+            } else if (pages != 1) {
+                Trace("Multi-page XPS jobs are not enabled until page advance and per-page origin are hardware-verified.");
+                hr = HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+            } else {
+                hr = WriteAll(writer_.Get(), wholeJob);
+            }
         }
         if (writer_) {
             ComPtr<IPrintWriteStreamFlush> flush;
-            if (SUCCEEDED(writer_.As(&flush)) && SUCCEEDED(hr)) hr = flush->FlushData();
+            if (SUCCEEDED(hr) && SUCCEEDED(writer_.As(&flush))) {
+                hr = flush->FlushData();
+            }
+            // IPrintWriteStream::Close returns void; FlushData is the
+            // HRESULT-bearing completion check for this pipeline stream.
             writer_->Close();
         }
         if (FAILED(hr) && pipeline_) pipeline_->RequestShutdown(hr, nullptr);
