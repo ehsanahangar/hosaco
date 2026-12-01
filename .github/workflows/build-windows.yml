@@ -909,7 +909,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $gpdText = Get-Content -LiteralPath '.\\driver-core\\package-template\\HOSACO-HC630.gpd' -Raw
+          $gpdText = Get-Content -LiteralPath '.\driver-core\package-template\HOSACO-HC630.gpd' -Raw
           if ($gpdText -match '(?im)^\\s*\\*rcNameID\\s*:') {
             throw 'V4 GPD localization must use *Name entries, not *rcNameID.'
           }
