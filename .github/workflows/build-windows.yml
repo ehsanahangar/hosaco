@@ -371,9 +371,76 @@ jobs:
           *ModelName: "HOSACO Basic V4 Diagnostic"
           *MasterUnits: PAIR(1200, 1200)
           *MaxCopies: 1
+
+          *Feature: InputBin
+          {
+              *Name: "Media source"
+              *DefaultOption: AUTO
+              *Option: AUTO
+              {
+                  *Name: "Automatic"
+                  *Command: CmdSelect
+                  {
+                      *Order: DOC_SETUP.1
+                      *Cmd: ""
+                  }
+              }
+          }
+
+          *Feature: Orientation
+          {
+              *Name: "Orientation"
+              *DefaultOption: PORTRAIT
+              *Option: PORTRAIT
+              {
+                  *Name: "Portrait"
+              }
+          }
+
+          *Feature: PaperSize
+          {
+              *Name: "Paper size"
+              *DefaultOption: A4
+              *Option: A4
+              {
+                  *Name: "A4"
+                  *PageDimensions: PAIR(9921, 14031)
+                  *PrintableArea: PAIR(9921, 14031)
+                  *PrintableOrigin: PAIR(0, 0)
+                  *Command: CmdSelect
+                  {
+                      *Order: DOC_SETUP.2
+                      *Cmd: ""
+                  }
+              }
+          }
+
+          *Feature: Resolution
+          {
+              *Name: "Resolution"
+              *DefaultOption: VECTOR_300
+              *Option: VECTOR_300
+              {
+                  *Name: "300 dpi"
+                  *DPI: PAIR(300, 300)
+                  *TextDPI: PAIR(300, 300)
+                  *SpotDiameter: 100
+                  *Command: CmdSelect
+                  {
+                      *Order: DOC_SETUP.3
+                      *Cmd: ""
+                  }
+              }
+          }
           '@ | Set-Content -LiteralPath (Join-Path $diagDir 'HOSACO-Basic.gpd') -Encoding ASCII
           if (Select-String -LiteralPath (Join-Path $diagDir 'HOSACO-Basic.gpd') -Pattern '^\s*\*(PrinterType|ResourceDLL)\s*:' -Quiet) {
             throw 'The basic V4 baseline must omit legacy PrinterType and ResourceDLL root directives.'
+          }
+          $basicGpdText = Get-Content -LiteralPath (Join-Path $diagDir 'HOSACO-Basic.gpd') -Raw
+          foreach ($feature in @('InputBin','Orientation','PaperSize','Resolution')) {
+            if (-not $basicGpdText.Contains("*Feature: $feature")) {
+              throw "The basic V4 GPD is missing required control feature $feature."
+            }
           }
 
           @'
