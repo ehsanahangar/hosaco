@@ -1,3 +1,6 @@
+using System;
+using System.IO;
+using System.Threading;
 using System.Drawing.Printing;
 using DrawingColor = System.Drawing.Color;
 using DrawingPen = System.Drawing.Pen;
@@ -7,7 +10,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
-using System.Windows.Markup;
 using System.Windows.Shapes;
 using System.Windows.Xps;
 
@@ -64,7 +66,7 @@ static void PrintWpfVector(string printerName, string outputPath)
     page.Children.Add(outline);
 
     var pageContent = new PageContent();
-    ((IAddChild)pageContent).AddChild(page);
+    pageContent.Child = page;
     document.Pages.Add(pageContent);
 
     var writer = PrintQueue.CreateXpsDocumentWriter(queue);
@@ -95,8 +97,8 @@ static void PrintGdiVector(string printerName)
 
 static void PrepareCapturePath(string path)
 {
-    var fullPath = Path.GetFullPath(path);
-    Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
+    var fullPath = System.IO.Path.GetFullPath(path);
+    Directory.CreateDirectory(System.IO.Path.GetDirectoryName(fullPath)!);
     if (File.Exists(fullPath))
         File.Delete(fullPath);
 }
