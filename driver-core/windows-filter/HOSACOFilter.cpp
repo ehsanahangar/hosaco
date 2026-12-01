@@ -364,11 +364,9 @@ public:
             if (SUCCEEDED(hr) && SUCCEEDED(writer_.As(&flush))) {
                 hr = flush->FlushData();
             }
-            const HRESULT closeHr = writer_->Close();
-            if (SUCCEEDED(hr) && FAILED(closeHr)) {
-                Trace("Closing the print output stream failed.");
-                hr = closeHr;
-            }
+            // IPrintWriteStream::Close returns void; FlushData is the
+            // HRESULT-bearing completion check for this pipeline stream.
+            writer_->Close();
         }
         if (FAILED(hr) && pipeline_) pipeline_->RequestShutdown(hr, nullptr);
         if (pipeline_) pipeline_->FilterFinished();
