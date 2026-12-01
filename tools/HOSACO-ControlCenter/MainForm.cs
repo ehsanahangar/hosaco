@@ -90,7 +90,19 @@ internal sealed class MainForm : Form
         SetupGroup(connectionGroup, "Printer connection", 830, 205, root);
         safeFileOutput.AutoSize = true;
         safeFileOutput.Checked = true;
-        safeFileOutput.CheckedChanged += (_, _) => Translate();
+        safeFileOutput.CheckedChanged += (_, _) =>
+        {
+            if (!safeFileOutput.Checked &&
+                MessageBox.Show(this,
+                    fa
+                        ? "هشدار: با خروج از حالت امن، نصب روی پورت COM انتخابی فعال می‌شود و چاپ می‌تواند پلاتر واقعی را حرکت دهد. فقط با قلم نصب‌شده و پس از بررسی اتصال ادامه دهید. آیا حالت سخت‌افزاری را فعال می‌کنید؟"
+                        : "Warning: leaving safe mode enables installation on the selected COM port; printing may move the physical plotter. Continue only with a pen installed and after checking the connection. Enable hardware mode?",
+                    "HOSACO HC-630", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+            {
+                safeFileOutput.Checked = true;
+            }
+            Translate();
+        };
         Add(connectionGroup, safeFileOutput);
         portLabel.AutoSize = true; Add(connectionGroup, portLabel);
         ports.DropDownStyle = ComboBoxStyle.DropDownList; ports.Width = 180;
@@ -278,6 +290,13 @@ internal sealed class MainForm : Form
         portLabel.Enabled = !safeFileOutput.Checked;
         ports.Enabled = !safeFileOutput.Checked;
         refresh.Enabled = !safeFileOutput.Checked;
+        updatePort.Enabled = !safeFileOutput.Checked;
+        openProperties.Enabled = !safeFileOutput.Checked;
+        portHelp.Enabled = !safeFileOutput.Checked;
+        blade.Enabled = !safeFileOutput.Checked;
+        paper.Enabled = !safeFileOutput.Checked;
+        online.Enabled = !safeFileOutput.Checked;
+        send.Enabled = !safeFileOutput.Checked;
         updatePort.Text = fa ? "راهنمای تنظیم دستی پورت صف مستقل" : "Manual port setup guide for standalone queue";
         openProperties.Text = fa ? "ویژگی‌های چاپگر و تنظیمات سریال" : "Printer properties and serial settings";
         openPreferences.Text = fa ? "تنظیم اندازه کاغذ و متریال" : "Paper and media size preferences";
