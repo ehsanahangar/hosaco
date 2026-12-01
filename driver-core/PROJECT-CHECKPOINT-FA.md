@@ -35,10 +35,10 @@
 - مخزن: https://github.com/ehsanahangar/hosaco
 - شاخهٔ فعال توسعه: `hc630-standalone-driver-v1`
 - لینک شاخه: https://github.com/ehsanahangar/hosaco/tree/hc630-standalone-driver-v1
-- آخرین HEAD تأییدشده هنگام این به‌روزرسانی: `62d62013474a09e196fea39cafcb2b1ad51420ff`
-- پیام آخرین کامیت کد: `test: include required empty V4 pipeline configs in isolation packages`
-- کامیت: https://github.com/ehsanahangar/hosaco/commit/62d62013474a09e196fea39cafcb2b1ad51420ff
-- چک‌پوینت قبلی در کامیت `24c8858e9aefdfdd51a66dbe39f267df6b245673` اضافه شده بود؛ سپس کامیت‌های `857517a` و `62d6201` روی شاخه ثبت شده‌اند.
+- آخرین کامیت اجرایی (کد/Workflow) تأییدشده: `0a1519f52c5fef568e76b8dabfe410543d267364`
+- پیام کامیت: `test: run XPS and GDI smoke tests through V3 XPSDrv queue`
+- کامیت: https://github.com/ehsanahangar/hosaco/commit/0a1519f52c5fef568e76b8dabfe410543d267364
+- وضعیت HEAD نهایی شاخه و کامیت‌های بعدی مستندات را در شروع هر چت جدید مستقیماً از GitHub بررسی کن.
 - فایل مرجع همین سند: `driver-core/PROJECT-CHECKPOINT-FA.md`
 
 مسیرهای اصلی کد و مسئولیت آن‌ها:
@@ -166,18 +166,32 @@ Artifact آزمون و فایل `queue-smoke-test.txt` در صفحهٔ Run #202 
 
 ## 9) نقشهٔ راه اجرایی — از همین نقطه ادامه بده
 
-### گام 1 — اولویت فوری: اجرای XPS/GDI روی صف موفق V3/XPSDrv
+### گام 1 — در حال تکمیل: اجرای XPS/GDI روی صف V3/XPSDrv
 
-فایل اصلی تغییر: `.github/workflows/build-windows.yml`
+**پیاده‌سازی اولیهٔ این گام ثبت شده است؛ نتیجهٔ اجرای واقعی هنوز در انتظار CI است.**
 
-- مرحلهٔ فعلی اجرای `XpsPipelineSmoke` در حوالی بخش «Verify both ordinary Windows vector print paths» و شرط `if ($passed)` به صف V4 اصلی وابسته است.
-- در همان Workflow، صف `$v3PrinterName` با درایور `$v3DriverName` پایین‌تر ایجاد و اعتبارسنجی می‌شود؛ نام‌گذاری و متغیرهای آن در بخش «Create V3 XPSDrv local-port queue» وجود دارد.
-- منطق آزمون را طوری تغییر بده که ابزار `driver-core/tests/XpsPipelineSmoke/XpsPipelineSmoke.csproj` بتواند روی **صف V3/XPSDrv** اجرا شود، حتی وقتی ایجاد صف V4 شکست خورده است.
-- یک File Port موقت مانند مسیر capture فعلی استفاده شود؛ COM واقعی باز نشود و هیچ فرمان حرکتی به پلاتر فرستاده نشود.
-- هر دو مسیر WPF/XPS و Win32/GDI باید از صف V3/XPSDrv عبور داده شوند.
-- خروجی capture باید بررسی محتوایی شود: فایل خالی نباشد، فرمان‌های مورد انتظار HC-630 از جمله `IN`، `PA`، `PU`، `PD` و پایان job با `!PG;` تولید شده باشند و محتوای خام XPS به‌جای PDL تحویل نشده باشد.
-- گزارش CI برای هر مسیر نتیجهٔ مستقل PASS/FAIL/SKIPPED بدهد. شکست صف V4 نباید اجرای آزمون V3/XPSDrv را Skip کند.
-- آزمون V4 همچنان جداگانه حفظ شود؛ شکست V4 نباید پنهان یا به موفقیت V3 تبدیل شود.
+کامیت کد/Workflow:
+`0a1519f52c5fef568e76b8dabfe410543d267364`
+
+فایل‌های تغییرکرده:
+- `.github/workflows/build-windows.yml`
+- `driver-core/tests/XpsPipelineSmoke/Program.cs`
+
+تغییرات ثبت‌شده:
+- آزمون V3/XPSDrv در ادامهٔ ایجاد موفق صف V3 اجرا می‌شود و به موفقیت صف V4 وابسته نیست.
+- صف Capture جداگانه با File Port محلی و تنظیمات `WinPrint/RAW` ایجاد می‌شود؛ از COM واقعی استفاده نمی‌شود.
+- هر دو مسیر Win32/GDI و WPF/XPS از ابزار `XpsPipelineSmoke` عبور می‌کنند.
+- PDL دو مسیر در فایل‌های جداگانهٔ `Win32-GDI.pdl` و `WPF-XPS.pdl` ذخیره و به Artifact افزوده می‌شود.
+- اعتبارسنجی محتوای PDL وجود `IN`، `PA`، `PU`، `PD`، پایان `!PG;` و نبود خروجی خام XPS/XML را بررسی می‌کند.
+- وضعیت V3 با خروجی مستقل `v3_xps_pipeline_passed` به CI گزارش می‌شود؛ موفقیت V4 و V3 جدا می‌ماند.
+- Push صرفاً مستندات چک‌پوینت با `paths-ignore` از اجرای کامل CI معاف شده تا تغییر مستندات به‌تنهایی Build تکراری ایجاد نکند.
+
+**CI در انتظار بررسی:**
+- Run #204: https://github.com/ehsanahangar/hosaco/actions/runs/46597672278
+- Commit: `0a1519f52c5fef568e76b8dabfe410543d267364`
+- وضعیت آخرین مشاهده: `in_progress`؛ هنوز PASS یا FAIL نهایی ثبت نشده است.
+
+اولین اقدام بعدی: نتیجهٔ Run #204 را بررسی کن. اگر آزمون اجرا شد، فایل‌های PDL را از Artifact دریافت و محتوای واقعی آن‌ها را با فرمان‌های HC-630 تطبیق بده. اگر FAIL یا SKIPPED شد، از روی Log و فایل Capture علت را تشخیص بده. تا مشاهدهٔ PDL معتبر، این گام کامل محسوب نمی‌شود.
 
 ### گام 2 — تثبیت مسیر V3/XPSDrv
 
@@ -254,5 +268,6 @@ Artifact آزمون و فایل `queue-smoke-test.txt` در صفحهٔ Run #202 
 | 2026-12-01 | `857517aa6587a054a498f1abca4cffcd35c27ca8`، Run #201 | اصلاح ساخت بسته‌های تشخیصی V4 و روش ثبت INF؛ آزمون همان Run مشکل pipelineconfig ناقص را آشکار کرد. | `.github/workflows/build-windows.yml`؛ https://github.com/ehsanahangar/hosaco/actions/runs/46592246382 |
 | 2026-12-01 | `62d62013474a09e196fea39cafcb2b1ad51420ff`، Run #202 | pipelineconfig خالی معتبر به بسته‌های تشخیصی اضافه شد. بسته‌های V4 ثبت شدند اما صف‌های HOSACO V4 هنوز ایجاد نشدند. صف V3/XPSDrv ایجاد شد. | `.github/workflows/build-windows.yml`؛ https://github.com/ehsanahangar/hosaco/actions/runs/46592843483 |
 | 2026-12-01 | Run #202 | اجرای XPS Pipeline Smoke به علت شرط وابسته به موفقیت V4، Skip شد؛ با وجود اینکه صف V3/XPSDrv در ادامهٔ همان Job با موفقیت ایجاد شده است. | `driver-core/tests/XpsPipelineSmoke/`؛ `.github/workflows/build-windows.yml`؛ گام 1 بخش 9 |
+| 2026-12-01 | `0a1519f52c5fef568e76b8dabfe410543d267364`، Run #204 | آزمون مستقل WPF/XPS و Win32/GDI برای صف V3/XPSDrv اضافه شد؛ PDLهای دو مسیر جداگانه ذخیره می‌شوند و محتوای فرمان‌های دستگاه بررسی می‌شود. در لحظهٔ ثبت این سطر CI در حال اجراست و نتیجه هنوز تأیید نشده است. | `.github/workflows/build-windows.yml`؛ `driver-core/tests/XpsPipelineSmoke/Program.cs`؛ https://github.com/ehsanahangar/hosaco/actions/runs/46597672278 |
 
-**وضعیت تحویل در تاریخ این چک‌پوینت: درایور مستقل هنوز آمادهٔ تحویل نهایی نیست.** قدم بعدی مشخص و اولویت‌دار، اجرای واقعی WPF/XPS و GDI از طریق صف V3/XPSDrv و بررسی فایل PDL حاصل در CI است.
+**وضعیت تحویل در تاریخ این چک‌پوینت: درایور مستقل هنوز آمادهٔ تحویل نهایی نیست.** پیاده‌سازی آزمون مستقل V3/XPSDrv ثبت شده اما نتیجهٔ واقعی Run #204 و بررسی فایل‌های PDL هنوز باز است. پس از تأیید این گام، طبق نقشهٔ راه بخش 9 به تثبیت مسیر V3/XPSDrv برو.
