@@ -810,3 +810,69 @@ Artifact استاندارد Setup همین Run شناسهٔ جداگانهٔ 155
 - تست COM یا هر حرکت سخت‌افزاری انجام نده.
 - فایل صفر‌بایتی را حذف یا overwrite نکن؛ برای مقایسه نگه‌دار.
 - هنوز XPS/OXPS جدید از LibreCAD درخواست نشده؛ ابتدا رخدادهای PrintService و queue/port را بخوان. اگر رویدادها نشان دادند Job به filter رسیده اما fail شده، گام بعدی دریافت XPS/OXPS همان Job از LibreCAD و تطبیق XML آن با parser است.
+
+
+---
+
+## تحلیل رویدادهای واقعی PrintService و تطبیق با کد فیلتر — 2026-12-02
+
+### شواهد جمع‌آوری‌شده از رایانهٔ کاربر
+
+کاربر خروجی کامل اسکریپت read-only PowerShell را ارسال کرد. نتایج مهم:
+
+- صف Clip Test موجود است: `HOSACO HC-630 (LibreCAD Clip Test)`.
+- DriverName: `HOSACO HC-630 XPSDrv V3 Clip Test`؛ MajorVersion=3؛ Package-aware=True.
+- PortName دقیقاً همان فایل گزارش‌شده است:
+  `C:\Users\EHSAN AHANGAR\Documents\HOSACO HC-630 Test Output\HC630-LibreCAD-ClipTest-14050911-075045-939.prn`.
+- PrintProcessor=`winprint` و Datatype=`RAW`؛ صف Status=Normal و JobCount=0 پس از شکست.
+- پورت Local Monitor است و فایل مقصد در 07:55:56 ایجاد شده، اما Length=0 است.
+- Driver از FileRepository مسیر `hosaco-hc630-v3.inf_amd64_97d337cf8b69e077\hosaco-hc630-v3.inf` بارگذاری شده؛ DependentFiles شامل `HOSACOFilter.dll` و pipelineconfig است.
+
+### رویدادهای قطعی Windows PrintService
+
+در PrintService/Admin، رویداد ID 372 برای هر Job شکست ثبت کرده است:
+- Clip Test: حدود 07:52:30، 07:53:22، 07:55:08 و 07:55:56.
+- صف قبلی `HOSACO HC-630 (LibreCAD File Test)`: حدود 07:55:24.
+- برای Clip Test، Spool file size برابر 9820 bytes بوده؛ برای صف قدیمی 9810 bytes.
+- در هر مورد Number of bytes printed برابر کل Spool file size است، اما Number of pages printed=0.
+- خطای Print Processor برابر Win32 error 50 با پیام `The request is not supported` است.
+
+در PrintService/Operational:
+- رویداد ID 842 می‌گوید Job از طریق `MS_XPS_PROC` به pipeline ارسال شده است؛ برای Clip Test، Driver همان `HOSACO HC-630 XPSDrv V3 Clip Test` گزارش شده است.
+- رویداد ID 824 بلافاصله برای همان Job ثبت شده: `A fatal error occurred ... The print filter pipeline process was terminated. Error information: 0x80070032.`
+- `0x80070032` برابر HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED) است.
+- هر دو صف Clip Test و File Test در همان بازه با همین کد pipeline شکست خورده‌اند. بنابراین مشکل صرفاً از نام صف یا File Port موازی نیست؛ هر دو مسیر به XPS filter pipeline مشترک می‌رسند و همان خطای Not Supported را نشان می‌دهند.
+- رویدادهای ID 809/810/812 حدود 07:50:58 دربارهٔ پاک‌سازی پوشهٔ قدیمی `spool\drivers\x64\3\Old\1` و فایل‌های مفقود آن ثبت شده‌اند. این رویدادها قبل از Jobهای ناموفق‌اند و کدهای 0x2/0x3 (یافت‌نشدن فایل/مسیر) دارند؛ در حال حاضر شاهدی نداریم که علت مستقیم HRESULT 0x80070032 چاپ باشند. جداگانه نگه‌داشته شوند و فعلاً دست‌کاری پوشهٔ Driver Store لازم نیست.
+
+### تطبیق با پیاده‌سازی فعلی فیلتر در HEAD
+
+HEAD شاخه هنگام بررسی همچنان `4fc06ce48232a75e60119ed69a7ff8e91b697dbc` بود.
+
+در `driver-core/windows-filter/HOSACOFilter.cpp`، فیلتر در چند مسیر مشخص `HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED)` را برمی‌گرداند، از جمله:
+1. Canvas دارای OpacityMask یا Opacity غیر از 1.
+2. Canvas.Clip که به مستطیل صریح axis-aligned قابل‌تفسیر نباشد یا با Transform به مستطیل axis-aligned تبدیل نشود.
+3. Property Elementهای XPS مانند Canvas.Clip / Path.Clip / Canvas.RenderTransform / Path.Data که در این نسخه پشتیبانی نمی‌شوند.
+4. محتوای Glyphs، Image، ImageBrush یا VisualBrush.
+5. Path دارای Clip، Opacity/OpacityMask پشتیبانی‌نشده یا StrokeDashArray.
+6. Path بدون Data attribute صریح یا Path.Data دارای resource reference.
+7. Job چندصفحه‌ای (بیش از یک FixedPage).
+
+در `StartOperation`، خطای برگشتی RenderFixedPage یا شرط چندصفحه‌ای به `IPrintPipelineManagerControl::RequestShutdown(hr, nullptr)` فرستاده می‌شود؛ این با ثبت رویداد 824 و HRESULT گزارش‌شده سازگار است. پیام متنی تابع `Trace` فقط از `OutputDebugStringA` منتشر می‌شود و در خروجی فعلی Event Viewer علت مشخص (شمارهٔ 1 تا 7) ثبت نشده است.
+
+تعداد صفحات گزارش‌شده توسط Spooler برای Jobهای شکست‌خورده 1 است؛ پس شرط چندصفحه‌ای فعلاً احتمال پایین‌تری دارد، هرچند شمار FixedPageهای دریافتی فیلتر باید با خود XPS تأیید شود.
+
+### جمع‌بندی وضعیت
+
+- **تأییدشده:** Job به MS_XPS_PROC و سپس XPS Print Filter Pipeline رسیده است.
+- **تأییدشده:** خطای نهایی ERROR_NOT_SUPPORTED / 0x80070032 از مسیر چاپ XPS برگشته و قبل از خروج PDL متوقف شده است.
+- **ردشده به‌عنوان علت اصلی فعلی:** اشتباه بودن نام/مسیر Local Port یا نبودن صف؛ پیکربندی صف و تطابق PortName با فایل صفر‌بایتی صحیح است.
+- **هنوز نامشخص:** دقیقاً کدام ویژگی/ساختار XPS باعث ERROR_NOT_SUPPORTED می‌شود. کد فعلی دلیل‌های مختلف را با یک HRESULT یکسان برمی‌گرداند و رویدادهای PrintService متن Trace را حفظ نمی‌کنند.
+- این نتیجه به معنی رفع مشکل نیست؛ چاپ واقعی LibreCAD همچنان **FAIL** است. CI #258 فقط آزمون‌های مصنوعی GDI/WPF-XPS را PASS کرده است.
+
+### گام بعدی — جمع‌آوری XPS واقعی همان تنظیمات LibreCAD
+
+1. هیچ Setup دیگری نصب نشود و هیچ صف، Driver، Port، Print Processor، INF، فایل DLL یا COM تغییر نکند.
+2. از همان نقشه و همان تنظیمات چاپ LibreCAD، یک بار خروجی را به **Microsoft XPS Document Writer** بفرست و فایل `.oxps` یا `.xps` تولیدشده را ذخیره و در گفتگو بارگذاری کن. این فقط یک خروجی فایل‌محور است و به HC-630 یا COM وصل نمی‌شود.
+3. فایل XPS/OXPS را در سطح package و تمام FixedPageها بررسی می‌کنیم و عناصر/attributeهای ناسازگار را دقیقاً با مسیرهای ERROR_NOT_SUPPORTED بالا تطبیق می‌دهیم.
+4. اگر فایل ذخیره‌شده با Job واقعی تفاوت داشت یا علت را نشان نداد، نسخهٔ تشخیصی بعدی فیلتر باید هر شاخهٔ رد را با شناسهٔ HRESULT متمایز یا گزارش تشخیصی قابل‌خواندن ثبت کند؛ قبل از نصب هر build جدید، CI باید آن را روی Runner تأیید کند.
+5. فایل صفر‌بایتی و هر دو صف موجود حفظ شوند؛ هیچ تست سخت‌افزاری یا COM انجام نشود.
