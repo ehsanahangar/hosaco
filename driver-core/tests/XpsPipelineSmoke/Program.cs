@@ -57,6 +57,24 @@ if (args.Length == 4 && args[0].Equals("--gdi-custom-control", StringComparison.
     }
 }
 
+if (args.Length == 3 && args[0].Equals("--pathfigure-segments-smoke", StringComparison.OrdinalIgnoreCase))
+{
+    try
+    {
+        RunSta(() => PrintPathFigureSegmentsSmoke(args[1], args[2]));
+        VerifyPdl(args[2], "XPS PathFigure segment collection");
+        Console.WriteLine("PASS: direct XPS PathGeometry.Figures/PathFigure/Segments fixture reached the native filter and produced HC-630 PDL.");
+        Console.WriteLine("Fixture: " + args[2] + ".pathfigure-fixture.xps");
+        return 0;
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine("XPS PathFigure segment-collection smoke: FAIL");
+        Console.Error.WriteLine(ex);
+        return 1;
+    }
+}
+
 if (args.Length == 3 && args[0].Equals("--pathgeometry-property-smoke", StringComparison.OrdinalIgnoreCase))
 {
     try
@@ -278,6 +296,33 @@ static void PrintPathGeometryPropertySmoke(string printerName, string outputPath
     Console.WriteLine("Submitted direct Path.Data/PathGeometry XPS job. Job ID: " + job.JobIdentifier);
 }
 
+static void PrintPathFigureSegmentsSmoke(string printerName, string outputPath)
+{
+    var capturePath = System.IO.Path.GetFullPath(outputPath);
+    PrepareCapturePath(capturePath);
+    var fixturePath = capturePath + ".pathfigure-fixture.xps";
+    if (File.Exists(fixturePath))
+        File.Delete(fixturePath);
+
+    CreatePathGeometryXpsPackage(fixturePath);
+    RewritePathDataAsPathFigureSegmentsProperty(fixturePath);
+
+    using var server = new LocalPrintServer();
+    using var queue = server.GetPrintQueue(printerName);
+    queue.Refresh();
+    if (!string.Equals(queue.Name, printerName, StringComparison.Ordinal))
+        throw new InvalidOperationException("The selected PathFigure segment test queue could not be opened: " + printerName);
+
+    var queuePort = System.IO.Path.GetFullPath(queue.QueuePort.Name);
+    if (!string.Equals(queuePort, capturePath, StringComparison.OrdinalIgnoreCase))
+        throw new InvalidOperationException(
+            "The PathFigure capture path must match the selected queue's existing File Port. Queue port: " +
+            queuePort + "; requested capture: " + capturePath);
+
+    var job = queue.AddJob("HOSACO XPS PathFigure segment collection fixture", fixturePath, false);
+    Console.WriteLine("Submitted direct PathFigure segment-collection XPS job. Job ID: " + job.JobIdentifier);
+}
+
 static void CreatePathGeometryXpsPackage(string xpsPath)
 {
     const double pageWidthDip = 816.0;
@@ -433,6 +478,110 @@ static void RewritePathDataAsPathGeometryProperty(string xpsPath)
 
         Console.WriteLine("PASS: exact XPS markup verified: <Path.Data><PathGeometry Figures=... FillRule=NonZero Transform=1,0,0,1,1,2 /></Path.Data>.");
         Console.WriteLine("FixedPage part: " + pagePartName);
+    }
+}
+
+static void RewritePathDataAsPathFigureSegmentsProperty(string xpsPath)
+{
+    string pagePartName;
+    using (var archive = ZipFile.Open(xpsPath, ZipArchiveMode.Update))
+    {
+        var pageEntries = archive.Entries
+            .Where(entry => entry.FullName.EndsWith(".fpage", StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+        if (pageEntries.Length != 1)
+            throw new InvalidDataException("The PathFigure fixture must contain exactly one FixedPage part.");
+
+        var pageEntry = pageEntries[0];
+        pagePartName = pageEntry.FullName;
+        XDocument pageDocument;
+        using (var pageStream = pageEntry.Open())
+            pageDocument = XDocument.Load(pageStream, LoadOptions.PreserveWhitespace);
+
+        var pageRoot = pageDocument.Root ?? throw new InvalidDataException("FixedPage XML has no document element.");
+        XNamespace ns = pageRoot.Name.Namespace;
+        var pathElement = pageRoot.DescendantsAndSelf()
+            .Single(element => element.Name.LocalName == "Path");
+        pathElement.Attribute("Data")?.Remove();
+        pathElement.Elements().Where(element => element.Name.LocalName == "Path.Data").Remove();
+        pathElement.SetAttributeValue("RenderTransform", "1,0,0,1,100,100");
+        pathElement.Attribute("Clip")?.Remove();
+
+        var segments = new XElement(ns + "PathFigure.Segments",
+            new XElement(ns + "LineSegment", new XAttribute("Point", "100,0")),
+            new XElement(ns + "PolyLineSegment", new XAttribute("Points", "100,100 0,100")),
+            new XElement(ns + "BezierSegment",
+                new XAttribute("Point1", "0,80"),
+                new XAttribute("Point2", "20,80"),
+                new XAttribute("Point3", "20,100")),
+            new XElement(ns + "PolyBezierSegment",
+                new XAttribute("Points", "30,100 30,80 40,80 50,80 50,100 60,100")),
+            new XElement(ns + "QuadraticBezierSegment",
+                new XAttribute("Point1", "70,100"),
+                new XAttribute("Point2", "70,80")),
+            new XElement(ns + "PolyQuadraticBezierSegment",
+                new XAttribute("Points", "70,60 80,60 80,40 90,40")),
+            new XElement(ns + "ArcSegment",
+                new XAttribute("Size", "10,10"),
+                new XAttribute("RotationAngle", "0"),
+                new XAttribute("IsLargeArc", "False"),
+                new XAttribute("SweepDirection", "Clockwise"),
+                new XAttribute("Point", "100,40")),
+            new XElement(ns + "LineSegment", new XAttribute("Point", "0,0")));
+
+        var figure = new XElement(ns + "PathFigure",
+            new XAttribute("StartPoint", "0,0"),
+            new XAttribute("IsClosed", "True"),
+            new XAttribute("IsFilled", "False"),
+            segments);
+        var geometry = new XElement(ns + "PathGeometry",
+            new XAttribute("FillRule", "NonZero"),
+            new XAttribute("Transform", "1,0,0,1,2,3"),
+            new XElement(ns + "PathGeometry.Figures", figure));
+        pathElement.Add(new XElement(ns + "Path.Data", geometry));
+
+        using var memory = new MemoryStream();
+        var settings = new XmlWriterSettings
+        {
+            Encoding = new UTF8Encoding(false),
+            Indent = false,
+            CloseOutput = false
+        };
+        using (var writer = XmlWriter.Create(memory, settings))
+            pageDocument.Save(writer);
+        var bytes = memory.ToArray();
+
+        pageEntry.Delete();
+        var replacement = archive.CreateEntry(pagePartName, CompressionLevel.Optimal);
+        using var target = replacement.Open();
+        target.Write(bytes, 0, bytes.Length);
+    }
+
+    using (var archive = ZipFile.OpenRead(xpsPath))
+    {
+        var pageEntry = archive.GetEntry(pagePartName)
+            ?? throw new InvalidDataException("Rewritten PathFigure FixedPage part is missing.");
+        using var pageStream = pageEntry.Open();
+        var pageDocument = XDocument.Load(pageStream);
+        var pageRoot = pageDocument.Root ?? throw new InvalidDataException("Rewritten FixedPage has no root.");
+        var pathElement = pageRoot.DescendantsAndSelf().Single(element => element.Name.LocalName == "Path");
+        var geometry = pathElement.Descendants().Single(element => element.Name.LocalName == "PathGeometry");
+        var figure = geometry.Descendants().Single(element => element.Name.LocalName == "PathFigure");
+        var actualSegments = figure.Descendants()
+            .Where(element => element.Parent?.Name.LocalName == "PathFigure.Segments")
+            .Select(element => element.Name.LocalName)
+            .ToArray();
+        var expectedSegments = new[]
+        {
+            "LineSegment", "PolyLineSegment", "BezierSegment", "PolyBezierSegment",
+            "QuadraticBezierSegment", "PolyQuadraticBezierSegment", "ArcSegment", "LineSegment"
+        };
+        if (!actualSegments.SequenceEqual(expectedSegments) ||
+            (string?)figure.Attribute("StartPoint") != "0,0" ||
+            (string?)geometry.Attribute("Transform") != "1,0,0,1,2,3")
+            throw new InvalidDataException("The rewritten XPS PathFigure segment fixture did not retain the expected explicit child markup.");
+
+        Console.WriteLine("PASS: exact XPS markup verified: Path.Data/PathGeometry.Figures/PathFigure with line, polyline, cubic, polycubic, quadratic, polyquadratic, and arc segments.");
     }
 }
 

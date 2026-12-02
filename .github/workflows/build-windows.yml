@@ -3330,6 +3330,22 @@ jobs:
               throw "Direct XPS property-element PDL capture is missing or empty: $propertyPdl"
             }
 
+            New-Item -ItemType Directory -Force -Path $evidenceDir | Out-Null
+            Copy-Item -LiteralPath $propertyPdl -Destination (Join-Path $evidenceDir 'XPS-PathGeometry-Property.pdl') -Force
+            Copy-Item -LiteralPath $propertyFixture -Destination (Join-Path $evidenceDir 'XPS-PathGeometry-Property.fixture.xps') -Force
+
+            # Exercise verbose PathGeometry.Figures / PathFigure / Segments markup.
+            & $smoke --pathfigure-segments-smoke $printer $captureFile
+            if ($LASTEXITCODE -ne 0) { throw "Direct PathFigure segment-collection XPS test failed with exit code $LASTEXITCODE." }
+            $figureFixture = $captureFile + '.pathfigure-fixture.xps'
+            if (-not (Test-Path -LiteralPath $figureFixture)) { throw "PathFigure segment fixture is missing: $figureFixture" }
+            $figurePdl = $captureFile
+            if (-not (Test-Path -LiteralPath $figurePdl) -or (Get-Item -LiteralPath $figurePdl).Length -le 0) {
+              throw "PathFigure segment PDL capture is missing or empty: $figurePdl"
+            }
+            Copy-Item -LiteralPath $figurePdl -Destination (Join-Path $evidenceDir 'XPS-PathFigure-Segments.pdl') -Force
+            Copy-Item -LiteralPath $figureFixture -Destination (Join-Path $evidenceDir 'XPS-PathFigure-Segments.fixture.xps') -Force
+
             $gdiPdl = $captureFile + '.gdi.pdl'
             $wpfPdl = $captureFile + '.wpf.pdl'
             foreach ($pdl in @($gdiPdl, $wpfPdl)) {
@@ -3339,11 +3355,10 @@ jobs:
             New-Item -ItemType Directory -Force -Path $evidenceDir | Out-Null
             Copy-Item -LiteralPath $gdiPdl -Destination (Join-Path $evidenceDir 'Win32-GDI.pdl') -Force
             Copy-Item -LiteralPath $wpfPdl -Destination (Join-Path $evidenceDir 'WPF-XPS.pdl') -Force
-            Copy-Item -LiteralPath $propertyPdl -Destination (Join-Path $evidenceDir 'XPS-PathGeometry-Property.pdl') -Force
-            Copy-Item -LiteralPath $propertyFixture -Destination (Join-Path $evidenceDir 'XPS-PathGeometry-Property.fixture.xps') -Force
             @(
               'Standalone installer setup file-port install test: PASS'
               'Direct Path.Data/PathGeometry property-element XPS test: PASS'
+              'Direct PathGeometry.Figures/PathFigure segment-collection XPS test: PASS'
               "Direct property-element PDL bytes: $((Get-Item -LiteralPath $propertyPdl).Length)"
               "Queue: $($queue.Name)"
               "Driver: $($queue.DriverName)"
