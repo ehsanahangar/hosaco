@@ -15,6 +15,14 @@ bool near(double a, double b, double e = 1e-6) { return std::abs(a - b) <= e; }
 void require(bool condition, const char* message) {
     if (!condition) throw std::runtime_error(message);
 }
+bool rejectsPathData(const std::string& data) {
+    try {
+        (void)hosaco::xps::parsePathData(data);
+    } catch (const std::invalid_argument&) {
+        return true;
+    }
+    return false;
+}
 }
 
 int main() {
@@ -41,10 +49,58 @@ int main() {
         auto quad = hosaco::xps::parsePathData("M0,0 Q5,10 10,0", 0.1);
         require(quad.size() == 1 && quad[0].points.size() > 3, "quadratic curve flattening");
 
-        // Elliptical arc path command.
+        // Elliptical arc path command and all large-arc / sweep combinations.
         auto arc = hosaco::xps::parsePathData("M0,0 A10,10 0 0,1 20,0", 0.25);
         require(arc.size() == 1 && arc[0].points.size() > 3, "arc flattening");
         require(near(arc[0].points.back().x, 20) && near(arc[0].points.back().y, 0), "arc endpoint");
+
+        auto smallClockwiseArc = hosaco::xps::parsePathData("M0,0 A12,10 0 0,1 18,0", 0.1);
+        auto smallCounterclockwiseArc = hosaco::xps::parsePathData("M0,0 A12,10 0 0,0 18,0", 0.1);
+        auto largeClockwiseArc = hosaco::xps::parsePathData("M0,0 A12,10 0 1,1 18,0", 0.1);
+        auto largeCounterclockwiseArc = hosaco::xps::parsePathData("M0,0 A12,10 0 1,0 18,0", 0.1);
+        require(smallClockwiseArc.size() == 1 && smallCounterclockwiseArc.size() == 1 &&
+                largeClockwiseArc.size() == 1 && largeCounterclockwiseArc.size() == 1,
+                "all ArcSegment large-arc/sweep combinations produce one figure");
+        require(largeClockwiseArc[0].points.size() > smallClockwiseArc[0].points.size() &&
+                largeCounterclockwiseArc[0].points.size() > smallCounterclockwiseArc[0].points.size(),
+                "large-arc flag selects the major arc for both sweep directions");
+        auto yBounds = [](const Figure& figure) {
+            double minimum = std::numeric_limits<double>::infinity();
+            double maximum = -std::numeric_limits<double>::infinity();
+            for (const auto& point : figure.points) {
+                minimum = std::min(minimum, point.y);
+                maximum = std::max(maximum, point.y);
+            }
+            return std::pair<double, double>{minimum, maximum};
+        };
+        const auto smallClockwiseBounds = yBounds(smallClockwiseArc[0]);
+        const auto smallCounterclockwiseBounds = yBounds(smallCounterclockwiseArc[0]);
+        require(smallClockwiseBounds.first < -0.1 && smallClockwiseBounds.second <= 1e-6,
+                "clockwise small arc follows the upper side in XPS coordinates");
+        require(smallCounterclockwiseBounds.first >= -1e-6 && smallCounterclockwiseBounds.second > 0.1,
+                "counterclockwise small arc follows the lower side in XPS coordinates");
+        for (const auto* figure : {&smallClockwiseArc[0], &smallCounterclockwiseArc[0],
+                                   &largeClockwiseArc[0], &largeCounterclockwiseArc[0]}) {
+            require(near(figure->points.front().x, 0) && near(figure->points.front().y, 0) &&
+                    near(figure->points.back().x, 18) && near(figure->points.back().y, 0),
+                    "all arc flag combinations preserve exact endpoints");
+        }
+        auto rotatedArc = hosaco::xps::parsePathData("M0,0 A12,10 30 0,1 18,0", 0.1);
+        require(rotatedArc.size() == 1 && rotatedArc[0].points.size() > 3 &&
+                near(rotatedArc[0].points.back().x, 18) && near(rotatedArc[0].points.back().y, 0),
+                "rotated elliptical arc preserves endpoint");
+        require(!near(rotatedArc[0].points[1].x, smallClockwiseArc[0].points[1].x, 1e-3) ||
+                !near(rotatedArc[0].points[1].y, smallClockwiseArc[0].points[1].y, 1e-3),
+                "arc rotation angle changes the flattened path");
+
+        require(rejectsPathData("M0,0 A12,10 0 2,1 18,0"),
+                "invalid large-arc flag is rejected");
+        require(rejectsPathData("M0,0 A12,10 0 0,-1 18,0"),
+                "invalid sweep flag is rejected");
+        require(rejectsPathData("M0,0 C1,1 2,2"),
+                "incomplete cubic segment is rejected");
+        require(rejectsPathData("M0,0 Q1,1"),
+                "incomplete quadratic segment is rejected");
 
         // XPS six-value affine matrix parsing and application.
         Matrix translate = Matrix::parse("1,0,0,1,5,10");
