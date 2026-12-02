@@ -908,3 +908,87 @@ HEAD شاخه هنگام بررسی همچنان `4fc06ce48232a75e60119ed69a7ff8
 - به‌خاطر Event ID 824 و HRESULT 0x80070032، علت دقیق توقف XPS Filter Pipeline هنوز نامشخص است. به‌جای چاپ‌های تکراری روی صف‌های HOSACO، تنها ورودی ضروری بعدی یک‌بار خروجی XPS/OXPS واقعی LibreCAD به Microsoft XPS Document Writer است تا package/FixedPage بررسی شود. این کار هیچ اتصال یا حرکت فیزیکی ندارد و تست درایور HOSACO محسوب نمی‌شود.
 - پس از دریافت XPS/OXPS، فقط مسیرهای رد ERROR_NOT_SUPPORTED بررسی و اصلاح شوند؛ سپس یک اجرای CI هدفمند برای Build/تست parser و تولید PDL. از تکرار ماتریس‌های قبلی GDI، نصب چندباره یا آزمون‌های خارج از مسئله پرهیز شود.
 - تا وقتی ورودی XPS موجود نیست، ادعای رفع مشکل یا آماده‌بودن درایور نهایی ممنوع است. شکست چاپ واقعی LibreCAD و خروجی صفر‌بایتی همچنان وضعیت پذیرش فعلی را **FAIL** نگه می‌دارد.
+
+
+---
+
+## بازبینی واقعی شاخه، CI و Artifact پس از تشخیص XPS Pipeline — 2026-12-02
+
+### وضعیت مخزن در شروع این نوبت
+
+- شاخهٔ فعال: `hc630-standalone-driver-v1`.
+- HEAD واقعی GitHub پیش از این ثبت: `902c9074a603658b1ef37ab2580d03d1191f15a9` — `docs: set finalization priorities and minimize LibreCAD retests`.
+- مقایسهٔ `4fc06ce48232a75e60119ed69a7ff8e91b697dbc...902c9074a603658b1ef37ab2580d03d1191f15a9` نشان داد فقط ۳ کامیت بعدی وجود دارد و هر سه صرفاً `driver-core/PROJECT-CHECKPOINT-FA.md` را تغییر داده‌اند؛ مجموع تغییرات ۹۸ خط افزوده و صفر حذف است. هیچ تغییر کد یا Workflow بعد از آخرین نسخهٔ کد بررسی‌شده ثبت نشده است.
+- آخرین Commit کد/Workflow مربوط به این مرحله: `cbf23124115f164894a4e07e479d12ddc20c9053`؛ آخرین Run فنی روی همین SHA اجرا شده است.
+- Workflow در `.github/workflows/build-windows.yml` تغییر مستندات چک‌پوینت را با `paths-ignore` از CI push مستثنا می‌کند؛ بنابراین برای این ثبت مستنداتی انتظار Run فنی جدید وجود ندارد.
+
+### راستی‌آزمایی آخرین CI و Artifact
+
+- آخرین Run در شاخه: [Run #258](https://github.com/ehsanahangar/hosaco/actions/runs/46806736405)، شناسه `46806736405`، SHA `cbf23124115f164894a4e07e479d12ddc20c9053`، نتیجهٔ نهایی GitHub Actions: **SUCCESS**.
+- هر دو Job کامل شدند: Build هسته و تست‌های خودکار؛ Build/Sign فیلتر و بستهٔ V3/XPSDrv؛ GPDCheck؛ ساخت و Verify Setup؛ ثبت درایور و ساخت صف Clip Test؛ آزمون چاپ فایل‌محور Setup اصلی و Clip Test؛ و Upload Artifactها همگی **PASS**. هیچ مرحلهٔ سخت‌افزاری یا COM اجرا نشد.
+- Artifact Clip Test: `15569900786`، نام `HOSACO-HC630-Clip-Test-Setup-Windows-x64`، حجم `67,848,911` bytes. ZIP دانلود و با `unzip -t` اعتبارسنجی شد؛ SHA-256 مستقل آن `5f605024b01a6cbaf2794222b173c031007b4d12bc507fa9607144dbdef4aa94` است و با مقدار ثبت‌شدهٔ قبلی مطابقت کامل دارد.
+- EXE داخل ZIP: `HOSACO-HC630-Clip-Test-Setup.exe`، حجم `162,424,670` bytes؛ SHA-256 مستقل `71172a75ac60f611b95e5eb8166d9225e600dea428c9b7477fdbe4db7b97921c` و مطابق Hash قبلی است.
+- فایل `clip-test-installer-smoke.txt` صف `HOSACO HC-630 (LibreCAD Clip Test)`، Driver مستقل `HOSACO HC-630 XPSDrv V3 Clip Test`، Local File Port موقت، `winprint/RAW` و دو PDL مصنوعی غیرخالی را تأیید می‌کند: Win32 GDI برابر ۷۶ bytes و WPF/XPS برابر ۷۶ bytes. این فقط آزمون Runner/CI است و چاپ واقعی LibreCAD روی PC کاربر را اثبات نمی‌کند.
+- Artifact و PDLهای آن، ورودی‌های مصنوعی Smoke هستند؛ نتیجهٔ PASS آن‌ها نباید با خطای واقعی LibreCAD یا پذیرش محصول نهایی یکی گرفته شود.
+
+### وضعیت واقعی پذیرش LibreCAD — بدون تغییر
+
+- آخرین خروجی واقعی گزارش‌شده از LibreCAD روی صف Clip Test همچنان فایل صفر‌بایتی است.
+- PrintService/Admin Event ID 372، خطای Print Processor برابر Win32 error 50 را ثبت کرده است.
+- PrintService/Operational Event ID 842 رسیدن Job به `MS_XPS_PROC` و Event ID 824 پایان یافتن XPS Filter Pipeline با `0x80070032` (`ERROR_NOT_SUPPORTED`) را ثبت کرده است.
+- علت دقیق از میان شاخه‌های رد فیلتر هنوز معلوم نیست. مسیرهای محتمل در `driver-core/windows-filter/HOSACOFilter.cpp` قبلاً فهرست شده‌اند؛ تا مشاهدهٔ XPS/OXPS واقعی همین Job نباید یکی را حدس زد یا تغییر کد را بی‌دلیل شروع کرد.
+- پورت فیزیکی دستگاه طبق اصلاح ثبت‌شده COM8 است؛ در این نوبت هیچ COM، صف، Driver Store، Port، Print Processor یا تنظیم Windows کاربر تغییر نکرده است.
+
+### نقطهٔ ادامهٔ قطعی — ورودی لازم پیش از تغییر کد
+
+1. از همان نقشه و همان تنظیمات LibreCAD، یک بار Printer را روی **Microsoft XPS Document Writer** قرار بده و فایل `.oxps` یا `.xps` خروجی را ذخیره و در گفتگو بارگذاری کن. این کار فقط فایل XPS تولید می‌کند و به هیچ‌یک از صف‌های HOSACO یا COM8 وصل نمی‌شود.
+2. پس از دریافت فایل، package و همهٔ `FixedPage`ها را بررسی کن؛ Canvas/Path attributeها، Property Elementها، Clip/Transform/Opacity، resourceها، تعداد صفحات و Geometry را با شرط‌های رد در `driver-core/windows-filter/HOSACOFilter.cpp` تطبیق بده.
+3. فقط شاخه‌ای را که فایل واقعی اثبات می‌کند اصلاح کن و برای همان ساختار XPS تست رگرسیون در `driver-core/tests/` اضافه کن؛ سپس یک CI هدفمند برای Build، تست parser و تولید PDL اجرا کن. ماتریس‌های قبلی GDI، نصب مجدد و تست سخت‌افزار تکرار نشوند.
+4. تا دریافت و تحلیل این ورودی، تغییر کد برای دور زدن حدسی `ERROR_NOT_SUPPORTED` انجام نشود و چاپ LibreCAD/آماده‌بودن نهایی درایور همچنان **FAIL / NOT VERIFIED** باقی بماند.
+
+**وضعیت این نوبت:** بازبینی شاخه، کامیت‌ها، CI و Artifact انجام شد؛ هیچ تغییر سورس یا تست جدیدی انجام نشد، زیرا ورودی XPS/OXPS واقعی هنوز در دسترس نیست. این ثبت صرفاً همگام‌سازی شواهد و تعیین گام بعدی است.
+
+
+---
+
+## تشخیص OXPS واقعی LibreCAD و اصلاح محدود Path.Clip — 2026-12-02
+
+### فایل ورودی واقعی
+
+- فایل کاربر: `test.oxps`
+- حجم: `7,170` bytes؛ SHA-256: `db2c17bfd2bef39b43db34ba77bcf2a8da7e23b5811fff43180f2f5ad8a4278e`.
+- ساختار ZIP: **PASS**؛ ۱۰ جزء، `ZipFile.testzip()` بدون خطا.
+- یک `FixedDocument` و دقیقاً یک `FixedPage` دارد؛ اندازهٔ صفحه `816 × 1056 DIP`.
+- `FixedPage` تنها یک `Path` دارد. `Path.Data` یک مسیر بسته با Cubic Bezier و marker نوع Fill `F1` است؛ متن/Glyph، تصویر Raster و Brush منبع‌دار در صفحه وجود ندارد.
+- Path دارای `RenderTransform="1,0,0,1,816.48,527.84"` و `Clip` صریح به شکل یک مستطیل بستهٔ محورهم‌راستا است. Clip روی خود Path است، نه Canvas.
+- PrintTicket اندازهٔ Letter، Portrait، 600×600 و یک نسخه را ثبت می‌کند. این Metadata علت خطای فیلتر را نشان نمی‌دهد.
+
+### علت مستقیم با شواهد
+
+- در HEAD پیش از اصلاح، `HasUnsupportedVisualEffects(reader, true)` وجود هر Attribute به نام `Clip` روی Path را بدون بررسی شکل Clip رد می‌کرد و `ERROR_NOT_SUPPORTED` برمی‌گرداند.
+- این رفتار با Event ID 824 و `0x80070032` روی رایانهٔ کاربر سازگار است. اکنون علت مستقیم برای همین فایل مشخص است: **Path.Clip مستطیلیِ Attribute**.
+- استاندارد OpenXPS تصریح می‌کند Clip و Path هر دو با effective RenderTransform عنصر تبدیل شوند. مرجع: ECMA-388، بخش Rendering Rules §18.3.2، نتیجهٔ جست‌وجوی استاندارد: https://www.ecma-international.org/wp-content/uploads/ECMA-388_1st_edition_june_2009.pdf
+- parser موجود از قبل Cubic Bezier، marker `F1` و Path RenderTransform را پشتیبانی می‌کرد؛ Property Elementها و Clip غیرمستطیلی همچنان پشتیبانی‌نشده باقی می‌مانند.
+
+### اصلاح کد در Commit
+
+- Commit کد: `7567574e138caeffc7a8d9d2785230dd5264a1e3` — `fix: support rectangular Path.Clip from LibreCAD XPS`.
+- مسیرهای تغییرکرده:
+  - `driver-core/windows-filter/HOSACOFilter.cpp`: Clip از predicate رد عمومی حذف شد؛ پس از تبدیل Path به مختصات صفحه، Attribute `Path.Clip` با effective transform مشترک Parse و اعمال می‌شود.
+  - `driver-core/src/XpsGeometry.hpp` و `driver-core/src/XpsGeometry.cpp`: تابع محدود `applyAxisAlignedRectClip` اضافه شد. فقط یک مستطیل صریح که پس از transform محورهم‌راستا بماند پذیرفته می‌شود؛ هندسه با clipping segment-level بریده می‌شود.
+  - `driver-core/tests/XpsGeometryTests.cpp`: تست مسیر Cubic واقعی OXPS، انتقال، محدودهٔ Clip، clipping خط و رد Clip مثلثی/بدون mutation اضافه شد.
+  - `driver-core/tests/XpsPipelineSmoke/Program.cs`: ورودی WPF/XPS Smoke به Path بستهٔ Cubic با همان Path.Clip و TranslateTransform تغییر کرد تا Filter Pipeline واقعی در CI این حالت را پردازش کند.
+- Clip مثلثی، چرخیده/کج‌شده، Property Element `Path.Clip`، OpacityMask، resource reference و انواع Clip ناشناخته هنوز fail-closed رد می‌شوند. پشتیبانی عمومی از هر نوع Path.Clip ادعا نمی‌شود.
+
+### CI هدفمند
+
+- Run #259، شناسه `46890195015`، SHA `7567574e138caeffc7a8d9d2785230dd5264a1e3`: https://github.com/ehsanahangar/hosaco/actions/runs/46890195015
+- در آخرین بررسی این ثبت: Job هسته و Build/CTest موفق؛ Job ساخت/امضای فیلتر و بسته در حال اجرا بود. نتیجهٔ Pipeline/Installer و Artifact هنوز **PENDING** است؛ تا پایان Run نتیجهٔ موفق اعلام نشود.
+- هیچ COM، صف یا تنظیمی روی رایانهٔ کاربر تغییر نکرد و هیچ Jobی به دستگاه واقعی فرستاده نشد.
+
+### گام بعد
+
+1. Run #259 و لاگ‌های آن را تا پایان بررسی کن؛ به‌خصوص WPF/XPS روی صف Clip Test و تولید PDL غیرخالی را مستقل تأیید کن.
+2. اگر WPF/XPS شکست خورد، گزارش/لاگ مرحلهٔ 20 و ساختار واقعی XPS تولیدی WPF را بررسی کن؛ پشتیبانی Path.Clip را گسترده‌تر از شواهد موجود نکن.
+3. پس از PASS، فایل PRN واقعی LibreCAD باید در یک Job فایل‌محور کنترل‌شده دوباره تولید و بررسی شود؛ صفر‌بایتی قبلی و هر سه صف موجود حفظ شوند.
+4. چاپ LibreCAD روی PC کاربر تا آن آزمون مجدد **NOT VERIFIED** است؛ تست فیزیکی COM8 یا حرکت دستگاه در این مرحله انجام نشود.
