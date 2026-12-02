@@ -18,15 +18,25 @@ namespace Hosaco.ControlCenter;
 
 internal sealed class MainForm : Form
 {
+#if HOSACO_CLIP_TEST_BUILD
+    private const bool IsClipTestBuild = true;
+    private const string PrinterName = "HOSACO HC-630 (Clip Test Hardware Disabled)";
+    private const string FileTestPrinterName = "HOSACO HC-630 (LibreCAD Clip Test)";
+    private const string DriverName = "HOSACO HC-630 XPSDrv V3 Clip Test";
+    private const string PackageVersionDirectory = "0.6.1-cliptest";
+#else
+    private const bool IsClipTestBuild = false;
     private const string PrinterName = "HOSACO HC-630 (Standalone)";
     private const string FileTestPrinterName = "HOSACO HC-630 (LibreCAD File Test)";
     private const string DriverName = "HOSACO HC-630 XPSDrv V3";
+    private const string PackageVersionDirectory = "0.6.1";
+#endif
     private const string PenCommand =
         "\r\n;IN;PA0,0;PU1000,1000;PD2600,1000;PD2600,2600;PD1000,2600;PD1000,1000;PU0,0;!PG;";
     private const string ResourcePrefix = "Hosaco.Package.";
     private static readonly string PackageRoot = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "HOSACO", "HC-630", "DriverPackage", "0.6.1");
+        "HOSACO", "HC-630", "DriverPackage", PackageVersionDirectory);
 
     private readonly Label packageInfo = new(), status = new(), portLabel = new();
     private readonly TextBox log = new();
@@ -91,6 +101,7 @@ internal sealed class MainForm : Form
         SetupGroup(connectionGroup, "Printer connection", 830, 205, root);
         safeFileOutput.AutoSize = true;
         safeFileOutput.Checked = true;
+        safeFileOutput.Enabled = !IsClipTestBuild;
         safeFileOutput.CheckedChanged += (_, _) =>
         {
             if (!safeFileOutput.Checked &&
@@ -138,9 +149,13 @@ internal sealed class MainForm : Form
         log.ScrollBars = ScrollBars.Vertical; log.Font = new Font("Consolas", 9F);
         logPanel.Controls.Add(log); logGroup.Controls.Add(logPanel); root.Controls.Add(logGroup);
 
+#if HOSACO_CLIP_TEST_BUILD
+        testGroup.Enabled = false;
+        openPreferences.Enabled = false;
+#endif
         Translate();
         packageReady = ExtractEmbeddedPackage();
-        RefreshPorts();
+        if (!IsClipTestBuild) RefreshPorts();
         CheckPackage(false);
 
         Shown += async (_, _) =>
@@ -374,6 +389,17 @@ internal sealed class MainForm : Form
             return false;
         }
         var inf = File.ReadAllText(Path.Combine(PackageRoot, "HOSACO-HC630-V3.inf"));
+        var gpd = File.ReadAllText(Path.Combine(PackageRoot, "HOSACO-HC630-V3.gpd"));
+        if (!inf.Contains($"\\"{DriverName}\\"=HOSACO_V3_INSTALL", StringComparison.OrdinalIgnoreCase) ||
+            !gpd.Contains($"*ModelName: \\"{DriverName}\\"", StringComparison.OrdinalIgnoreCase))
+        {
+            packageInfo.ForeColor = Color.Firebrick;
+            packageText = "The embedded INF/GPD model identity does not match this installer build.";
+            packageReady = false;
+            packageInfo.Text = packageText; install.Enabled = false;
+            if (showLog) WriteLog(packageText);
+            return false;
+        }
         var match = Regex.Match(inf, @"DriverVer\s*=\s*[^,]+,\s*([0-9.]+)", RegexOptions.IgnoreCase);
         packageInfo.ForeColor = Color.DarkGreen;
         packageText = (fa ? "بستهٔ کامل و امضاشدهٔ محلی · نسخهٔ " : "Complete locally signed package · version ")
@@ -436,6 +462,8 @@ internal sealed class MainForm : Form
     private async Task RequestInstall()
     {
         if (busy || !CheckPackage(true)) return;
+        if (IsClipTestBuild && !safeFileOutput.Checked)
+            throw new InvalidOperationException("The Clip Test installer is restricted to file capture.");
         var fileCaptureTest = safeFileOutput.Checked;
         var selected = fileCaptureTest ? CreateUserCaptureFilePath() : ports.SelectedItem?.ToString();
         if (!fileCaptureTest && !IsValidPort(selected))
@@ -471,6 +499,8 @@ internal sealed class MainForm : Form
 
     private async Task<bool> InstallPackage(string selected, bool ciTest = false, bool fileCaptureTest = false)
     {
+        if (IsClipTestBuild && !fileCaptureTest)
+            throw new InvalidOperationException("The Clip Test build cannot install a hardware/COM queue.");
         if (busy) return false;
         if (!CheckPackage(false)) throw new FileNotFoundException("The embedded driver package is incomplete.");
         if (ciTest && !fileCaptureTest)
@@ -731,7 +761,8 @@ internal sealed class MainForm : Form
         var folder = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
             "HOSACO HC-630 Test Output");
-        return Path.Combine(folder, "HC630-LibreCAD-" + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff") + ".prn");
+        var prefix = IsClipTestBuild ? "HC630-LibreCAD-ClipTest-" : "HC630-LibreCAD-";
+        return Path.Combine(folder, prefix + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff") + ".prn");
     }
 
     private static bool IsAllowedCaptureFilePath(string? path, bool ciTest)
