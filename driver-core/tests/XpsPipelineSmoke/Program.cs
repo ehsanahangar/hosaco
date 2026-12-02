@@ -1,6 +1,9 @@
 using System;
 using System.IO;
+using System.IO.Compression;
 using System.Threading;
+using System.Xml;
+using System.Xml.Linq;
 using System.Drawing.Printing;
 using DrawingColor = System.Drawing.Color;
 using DrawingPen = System.Drawing.Pen;
@@ -11,6 +14,7 @@ using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Xps;
+using System.Windows.Xps.Packaging;
 
 if (args.Length == 2 && args[0].Equals("--gdi-control-only", StringComparison.OrdinalIgnoreCase))
 {
@@ -48,6 +52,24 @@ if (args.Length == 4 && args[0].Equals("--gdi-custom-control", StringComparison.
     catch (Exception ex)
     {
         Console.Error.WriteLine("GDI CUSTOMSIZE control: FAIL (" + customWidth + " x " + customHeight + " hundredths of an inch)");
+        Console.Error.WriteLine(ex);
+        return 1;
+    }
+}
+
+if (args.Length == 3 && args[0].Equals("--pathgeometry-property-smoke", StringComparison.OrdinalIgnoreCase))
+{
+    try
+    {
+        RunSta(() => PrintPathGeometryPropertySmoke(args[1], args[2]));
+        VerifyPdl(args[2], "XPS Path.Data/PathGeometry property-element");
+        Console.WriteLine("PASS: direct Path.Data/PathGeometry XPS fixture reached the native filter and produced HC-630 PDL.");
+        Console.WriteLine("Fixture: " + args[2] + ".property-fixture.xps");
+        return 0;
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine("XPS Path.Data/PathGeometry property-element smoke: FAIL");
         Console.Error.WriteLine(ex);
         return 1;
     }
@@ -224,6 +246,209 @@ static void PrintWpfVector(string printerName, string outputPath)
 
     var writer = PrintQueue.CreateXpsDocumentWriter(queue);
     writer.Write(document);
+}
+
+static void PrintPathGeometryPropertySmoke(string printerName, string outputPath)
+{
+    var capturePath = System.IO.Path.GetFullPath(outputPath);
+    PrepareCapturePath(capturePath);
+
+    var fixturePath = capturePath + ".property-fixture.xps";
+    if (File.Exists(fixturePath))
+        File.Delete(fixturePath);
+
+    CreatePathGeometryXpsPackage(fixturePath);
+    RewritePathDataAsPathGeometryProperty(fixturePath);
+
+    using var server = new LocalPrintServer();
+    using var queue = server.GetPrintQueue(printerName);
+    queue.Refresh();
+    if (!string.Equals(queue.Name, printerName, StringComparison.Ordinal))
+        throw new InvalidOperationException("The selected XPS property-element print queue could not be opened: " + printerName);
+
+    // false requests validation of the XPS package before it is submitted.
+    // This is a normal XPS print job through the Windows queue and native filter.
+    var job = queue.AddJob("HOSACO XPS Path.Data PathGeometry property fixture", fixturePath, false);
+    Console.WriteLine("Submitted direct Path.Data/PathGeometry XPS job. Job ID: " + job.JobIdentifier);
+}
+
+static void CreatePathGeometryXpsPackage(string xpsPath)
+{
+    const double pageWidthDip = 816.0;
+    const double pageHeightDip = 1056.0;
+
+    var document = new FixedDocument();
+    document.DocumentPaginator.PageSize = new System.Windows.Size(pageWidthDip, pageHeightDip);
+    var page = new FixedPage { Width = pageWidthDip, Height = pageHeightDip };
+
+    var geometry = PathGeometry.CreateFromGeometry(
+        System.Windows.Media.Geometry.Parse(
+            "F1 M 0,0 C 0,225.44 -182.88,408.16 -408.32,408.16 " +
+            "-633.76,408.16 -816.48,225.44 -816.48,0 " +
+            "-816.48,-225.44 -633.76,-408.16 -408.32,-408.16 " +
+            "-182.88,-408.16 0,-225.44 0,0 z"));
+
+    var outline = new System.Windows.Shapes.Path
+    {
+        Data = geometry,
+        RenderTransform = new TranslateTransform(816.48, 527.84),
+        Clip = System.Windows.Media.Geometry.Parse(
+            "M -816.48,-408.8 L -0.48,-408.8 -0.48,408.96 -816.48,408.96 z"),
+        Stroke = System.Windows.Media.Brushes.Black,
+        StrokeThickness = 0.96,
+        Fill = System.Windows.Media.Brushes.Transparent
+    };
+
+    page.Children.Add(outline);
+    var pageContent = new PageContent { Child = page };
+    document.Pages.Add(pageContent);
+
+    // Create a real OPC/XPS package first. The next step rewrites only the
+    // FixedPage markup so the filter receives the exact verbose property form.
+    var xpsDocument = new XpsDocument(xpsPath, FileAccess.ReadWrite);
+    try
+    {
+        var writer = XpsDocument.CreateXpsDocumentWriter(xpsDocument);
+        writer.Write(document);
+    }
+    finally
+    {
+        xpsDocument.Close();
+    }
+}
+
+static void RewritePathDataAsPathGeometryProperty(string xpsPath)
+{
+    string pagePartName;
+    byte[] rewrittenPageBytes;
+
+    using (var archive = ZipFile.Open(xpsPath, ZipArchiveMode.Update))
+    {
+        var pageEntries = archive.Entries
+            .Where(entry => entry.FullName.EndsWith(".fpage", StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+        if (pageEntries.Length != 1)
+            throw new InvalidDataException("The direct PathGeometry fixture must contain exactly one FixedPage part; found " + pageEntries.Length + ".");
+
+        var pageEntry = pageEntries[0];
+        pagePartName = pageEntry.FullName;
+        XDocument pageDocument;
+        using (var pageStream = pageEntry.Open())
+            pageDocument = XDocument.Load(pageStream, LoadOptions.PreserveWhitespace);
+
+        var pageRoot = pageDocument.Root ?? throw new InvalidDataException("FixedPage XML has no document element.");
+        XNamespace pageNamespace = pageRoot.Name.Namespace;
+        var pathElements = pageRoot.DescendantsAndSelf()
+            .Where(element => element.Name.LocalName == "Path")
+            .ToArray();
+        if (pathElements.Length != 1)
+            throw new InvalidDataException("The direct PathGeometry fixture must contain exactly one Path element; found " + pathElements.Length + ".");
+
+        var pathElement = pathElements[0];
+        var dataAttribute = pathElement.Attribute("Data");
+        var dataProperty = pathElement.Elements()
+            .SingleOrDefault(element => element.Name.LocalName == "Path.Data");
+
+        string figures;
+        string fillRule = "NonZero";
+        XElement geometryElement;
+
+        if (dataAttribute != null)
+        {
+            figures = dataAttribute.Value.Trim();
+            dataAttribute.Remove();
+            if (dataProperty != null)
+                throw new InvalidDataException("The generated XPS Path contains both Data attribute and Path.Data property sources.");
+
+            figures = NormalizeFiguresAndFillRule(figures, ref fillRule);
+            geometryElement = new XElement(
+                pageNamespace + "PathGeometry",
+                new XAttribute("Figures", figures),
+                new XAttribute("FillRule", fillRule));
+            dataProperty = new XElement(pageNamespace + "Path.Data", geometryElement);
+            pathElement.Add(dataProperty);
+        }
+        else
+        {
+            if (dataProperty == null)
+                throw new InvalidDataException("The generated XPS Path has neither a Data attribute nor a Path.Data property element.");
+
+            geometryElement = dataProperty.Elements()
+                .SingleOrDefault(element => element.Name.LocalName == "PathGeometry")
+                ?? throw new InvalidDataException("The generated Path.Data property does not contain one direct PathGeometry element.");
+
+            var figuresAttribute = geometryElement.Attribute("Figures");
+            if (figuresAttribute == null || string.IsNullOrWhiteSpace(figuresAttribute.Value))
+                throw new InvalidDataException("The generated PathGeometry does not have a non-empty Figures attribute.");
+
+            figures = NormalizeFiguresAndFillRule(figuresAttribute.Value, ref fillRule);
+            figuresAttribute.Value = figures;
+            geometryElement.SetAttributeValue("FillRule", fillRule);
+        }
+
+        // Exercise the Geometry-local transform as well. This must transform
+        // Path.Data only; Path.Clip remains in the Path element's coordinate space.
+        geometryElement.SetAttributeValue("Transform", "1,0,0,1,1,2");
+
+        using (var memory = new MemoryStream())
+        {
+            var settings = new XmlWriterSettings
+            {
+                Encoding = new UTF8Encoding(false),
+                Indent = false,
+                CloseOutput = false
+            };
+            using (var xmlWriter = XmlWriter.Create(memory, settings))
+                pageDocument.Save(xmlWriter, SaveOptions.DisableFormatting);
+            rewrittenPageBytes = memory.ToArray();
+        }
+
+        pageEntry.Delete();
+        var replacement = archive.CreateEntry(pagePartName, CompressionLevel.Optimal);
+        using var target = replacement.Open();
+        target.Write(rewrittenPageBytes, 0, rewrittenPageBytes.Length);
+    }
+
+    // Re-open the XPS package and verify the literal markup passed to AddJob.
+    using (var archive = ZipFile.OpenRead(xpsPath))
+    {
+        var pageEntry = archive.GetEntry(pagePartName)
+            ?? throw new InvalidDataException("Rewritten FixedPage part is missing from the XPS package.");
+        using var pageStream = pageEntry.Open();
+        var pageDocument = XDocument.Load(pageStream);
+        var pageRoot = pageDocument.Root ?? throw new InvalidDataException("Rewritten FixedPage XML has no document element.");
+        var pathElement = pageRoot.DescendantsAndSelf().Single(element => element.Name.LocalName == "Path");
+        var dataProperty = pathElement.Elements().Single(element => element.Name.LocalName == "Path.Data");
+        var geometryElement = dataProperty.Elements().Single(element => element.Name.LocalName == "PathGeometry");
+        var figures = (string?)geometryElement.Attribute("Figures");
+        var transform = (string?)geometryElement.Attribute("Transform");
+        if (string.IsNullOrWhiteSpace(figures) || transform != "1,0,0,1,1,2")
+            throw new InvalidDataException("The fixed XPS fixture did not retain the expected PathGeometry Figures/Transform attributes.");
+
+        Console.WriteLine("PASS: exact XPS markup verified: <Path.Data><PathGeometry Figures=... FillRule=NonZero Transform=1,0,0,1,1,2 /></Path.Data>.");
+        Console.WriteLine("FixedPage part: " + pagePartName);
+    }
+}
+
+static string NormalizeFiguresAndFillRule(string data, ref string fillRule)
+{
+    var figures = data.Trim();
+    if (figures.StartsWith("F1", StringComparison.Ordinal) &&
+        (figures.Length == 2 || char.IsWhiteSpace(figures[2])))
+    {
+        fillRule = "NonZero";
+        figures = figures.Length == 2 ? string.Empty : figures[2..].TrimStart();
+    }
+    else if (figures.StartsWith("F0", StringComparison.Ordinal) &&
+             (figures.Length == 2 || char.IsWhiteSpace(figures[2])))
+    {
+        fillRule = "EvenOdd";
+        figures = figures.Length == 2 ? string.Empty : figures[2..].TrimStart();
+    }
+
+    if (string.IsNullOrWhiteSpace(figures))
+        throw new InvalidDataException("PathGeometry Figures data is empty after fill-rule normalization.");
+    return figures;
 }
 
 static void PrintGdiCustomSizeControl(string printerName, int widthHundredthsInch, int heightHundredthsInch)

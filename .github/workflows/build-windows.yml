@@ -3315,6 +3315,19 @@ jobs:
             # Its Local Port is a file path under RUNNER_TEMP, never a COM port.
             & $smoke $printer $captureFile
             if ($LASTEXITCODE -ne 0) { throw "File-port GDI/WPF print pipeline failed with exit code $LASTEXITCODE." }
+
+            # Exercise the exact XPS Path.Data/PathGeometry property-element markup
+            # through the production V3 queue, not merely a WPF PathGeometry object.
+            $propertyCapture = Join-Path $env:RUNNER_TEMP 'HOSACO-CI-Installer-PathGeometryProperty.prn'
+            & $smoke --pathgeometry-property-smoke $printer $propertyCapture
+            if ($LASTEXITCODE -ne 0) { throw "Direct Path.Data/PathGeometry XPS property-element test failed with exit code $LASTEXITCODE." }
+            $propertyFixture = $propertyCapture + '.property-fixture.xps'
+            if (-not (Test-Path -LiteralPath $propertyFixture)) { throw "Direct XPS property-element fixture is missing: $propertyFixture" }
+            $propertyPdl = $propertyCapture
+            if (-not (Test-Path -LiteralPath $propertyPdl) -or (Get-Item -LiteralPath $propertyPdl).Length -le 0) {
+              throw "Direct XPS property-element PDL capture is missing or empty: $propertyPdl"
+            }
+
             $gdiPdl = $captureFile + '.gdi.pdl'
             $wpfPdl = $captureFile + '.wpf.pdl'
             foreach ($pdl in @($gdiPdl, $wpfPdl)) {
@@ -3324,8 +3337,12 @@ jobs:
             New-Item -ItemType Directory -Force -Path $evidenceDir | Out-Null
             Copy-Item -LiteralPath $gdiPdl -Destination (Join-Path $evidenceDir 'Win32-GDI.pdl') -Force
             Copy-Item -LiteralPath $wpfPdl -Destination (Join-Path $evidenceDir 'WPF-XPS.pdl') -Force
+            Copy-Item -LiteralPath $propertyPdl -Destination (Join-Path $evidenceDir 'XPS-PathGeometry-Property.pdl') -Force
+            Copy-Item -LiteralPath $propertyFixture -Destination (Join-Path $evidenceDir 'XPS-PathGeometry-Property.fixture.xps') -Force
             @(
               'Standalone installer setup file-port install test: PASS'
+              'Direct Path.Data/PathGeometry property-element XPS test: PASS'
+              "Direct property-element PDL bytes: $((Get-Item -LiteralPath $propertyPdl).Length)"
               "Queue: $($queue.Name)"
               "Driver: $($queue.DriverName)"
               "Port: $($queue.PortName)"
