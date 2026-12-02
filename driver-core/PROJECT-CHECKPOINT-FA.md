@@ -1495,6 +1495,13 @@ Artifact شواهد: `HOSACO-HC630-Driver-x64-Test`، شناسه `15618913552`،
 - لینک‌ها: [#269](https://github.com/ehsanahangar/hosaco/actions/runs/46920502234)، [#270](https://github.com/ehsanahangar/hosaco/actions/runs/46921031314)، [#271](https://github.com/ehsanahangar/hosaco/actions/runs/46921038668).
 - برای نتیجهٔ نهایی، #271 روی HEAD نهایی مبنای تست کد است؛ #269 و #270 فقط برای بررسی مستقل اصلاح Workflow و تغییر parser ثبت می‌شوند. تا اتمام #271، PASS ساخت/CTest برای تغییر اخیر اعلام نشود.
 
+### آخرین وضعیت اجراها پس از ثبت Commitها
+
+- Run #269: Job هسته و CTest **PASS**؛ Job فیلتر/بسته در مرحلهٔ 18، ثبت native driver و ایجاد queue، **IN_PROGRESS**؛ هیچ failure ثبت نشده است.
+- Run #270: Job هسته و CTest **PASS**؛ Job فیلتر/بسته در Restore رسمی WDK/Windows SDK، مرحلهٔ 3، **IN_PROGRESS**؛ هیچ failure ثبت نشده است.
+- Run #271: Job هسته و CTest **PASS**؛ بنابراین تست‌های تازهٔ Arc و malformed path در CTest موفق شده‌اند. Job فیلتر/بسته نیز در Restore رسمی WDK/Windows SDK، مرحلهٔ 3، **IN_PROGRESS**؛ مرحلهٔ Build فیلتر و File-Port هنوز **PENDING**.
+- این به‌روزرسانی فقط وضعیت واقعی Jobها را ثبت می‌کند؛ CI کلی هیچ‌کدام هنوز در این لحظه به نتیجهٔ نهایی نرسیده است.
+
 ### وضعیت شاخه و ایمنی
 
 - HEAD کد هنگام ثبت: `fbbc845a9df352f84f2e1845a5d59a817ffc10db`; دو Commit کد و تست پشت سر هم در تاریخچهٔ شاخه قرار دارند.
