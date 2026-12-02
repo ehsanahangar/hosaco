@@ -13,27 +13,38 @@
     <FileVersion>0.6.1.0</FileVersion>
     <AssemblyVersion>0.6.1.0</AssemblyVersion>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(HosacoClipTestBuild)' == 'true'">
+    <DefineConstants>$(DefineConstants);HOSACO_CLIP_TEST_BUILD</DefineConstants>
+    <AssemblyName>HOSACO-HC630-Clip-Test-Setup</AssemblyName>
+    <Version>0.6.1.248</Version>
+    <FileVersion>0.6.1.248</FileVersion>
+    <AssemblyVersion>0.6.1.248</AssemblyVersion>
+  </PropertyGroup>
+  <PropertyGroup>
+    <HosacoPackageDir Condition="'$(HosacoClipTestBuild)' == 'true'">..\..\artifacts\HOSACO-V3-XPSDrv-ClipTest</HosacoPackageDir>
+    <HosacoPackageDir Condition="'$(HosacoClipTestBuild)' != 'true'">..\..\artifacts\HOSACO-V3-XPSDrv-Serial</HosacoPackageDir>
+  </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="System.IO.Ports" Version="8.0.0" />
     <PackageReference Include="System.Management" Version="8.0.0" />
   </ItemGroup>
   <ItemGroup>
-    <EmbeddedResource Include="..\..\artifacts\HOSACO-V3-XPSDrv-Serial\HOSACO-HC630-V3.inf" Condition="Exists('..\..\artifacts\HOSACO-V3-XPSDrv-Serial\HOSACO-HC630-V3.inf')">
+    <EmbeddedResource Include="..\..\artifacts\$(HosacoPackageDir)\HOSACO-HC630-V3.inf" Condition="Exists('..\..\artifacts\$(HosacoPackageDir)\HOSACO-HC630-V3.inf')">
       <LogicalName>Hosaco.Package.HOSACO-HC630-V3.inf</LogicalName>
     </EmbeddedResource>
-    <EmbeddedResource Include="..\..\artifacts\HOSACO-V3-XPSDrv-Serial\HOSACO-HC630-V3.cat" Condition="Exists('..\..\artifacts\HOSACO-V3-XPSDrv-Serial\HOSACO-HC630-V3.cat')">
+    <EmbeddedResource Include="..\..\artifacts\$(HosacoPackageDir)\HOSACO-HC630-V3.cat" Condition="Exists('..\..\artifacts\$(HosacoPackageDir)\HOSACO-HC630-V3.cat')">
       <LogicalName>Hosaco.Package.HOSACO-HC630-V3.cat</LogicalName>
     </EmbeddedResource>
-    <EmbeddedResource Include="..\..\artifacts\HOSACO-V3-XPSDrv-Serial\HOSACO-HC630-V3.gpd" Condition="Exists('..\..\artifacts\HOSACO-V3-XPSDrv-Serial\HOSACO-HC630-V3.gpd')">
+    <EmbeddedResource Include="..\..\artifacts\$(HosacoPackageDir)\HOSACO-HC630-V3.gpd" Condition="Exists('..\..\artifacts\$(HosacoPackageDir)\HOSACO-HC630-V3.gpd')">
       <LogicalName>Hosaco.Package.HOSACO-HC630-V3.gpd</LogicalName>
     </EmbeddedResource>
-    <EmbeddedResource Include="..\..\artifacts\HOSACO-V3-XPSDrv-Serial\HOSACO-HC630-pipelineconfig.xml" Condition="Exists('..\..\artifacts\HOSACO-V3-XPSDrv-Serial\HOSACO-HC630-pipelineconfig.xml')">
+    <EmbeddedResource Include="..\..\artifacts\$(HosacoPackageDir)\HOSACO-HC630-pipelineconfig.xml" Condition="Exists('..\..\artifacts\$(HosacoPackageDir)\HOSACO-HC630-pipelineconfig.xml')">
       <LogicalName>Hosaco.Package.HOSACO-HC630-pipelineconfig.xml</LogicalName>
     </EmbeddedResource>
-    <EmbeddedResource Include="..\..\artifacts\HOSACO-V3-XPSDrv-Serial\HOSACO-HC630-TestSigning.cer" Condition="Exists('..\..\artifacts\HOSACO-V3-XPSDrv-Serial\HOSACO-HC630-TestSigning.cer')">
+    <EmbeddedResource Include="..\..\artifacts\$(HosacoPackageDir)\HOSACO-HC630-TestSigning.cer" Condition="Exists('..\..\artifacts\$(HosacoPackageDir)\HOSACO-HC630-TestSigning.cer')">
       <LogicalName>Hosaco.Package.HOSACO-HC630-TestSigning.cer</LogicalName>
     </EmbeddedResource>
-    <EmbeddedResource Include="..\..\artifacts\HOSACO-V3-XPSDrv-Serial\amd64\HOSACOFilter.dll" Condition="Exists('..\..\artifacts\HOSACO-V3-XPSDrv-Serial\amd64\HOSACOFilter.dll')">
+    <EmbeddedResource Include="..\..\artifacts\$(HosacoPackageDir)\amd64\HOSACOFilter.dll" Condition="Exists('..\..\artifacts\$(HosacoPackageDir)\amd64\HOSACOFilter.dll')">
       <LogicalName>Hosaco.Package.HOSACOFilter.dll</LogicalName>
     </EmbeddedResource>
   </ItemGroup>
