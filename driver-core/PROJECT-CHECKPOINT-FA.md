@@ -1223,3 +1223,49 @@ HEAD شاخه هنگام بررسی همچنان `4fc06ce48232a75e60119ed69a7ff8
 5. هیچ مقایسهٔ تکراری LibreCAD/HYCAD، نصب روی PC کاربر، تغییر صف/Port یا تست COM8 لازم نیست. این برنامه‌ها فقط clientهای پذیرش در انتهای توسعه‌اند؛ درایور باید به‌طور مستقل از همهٔ آن‌ها کار کند.
 
 **وضعیت این به‌روزرسانی:** Run #262 و اصلاح Transform در مسیر اصلی V3 تأیید شدند؛ آزمون مستقیم XML Property Element اضافه شد ولی دو CI اولیه به دلیل خطای build fixture به آن مرحله نرسیدند. اصلاح کامپایل در Commit `6ba6ea4` ثبت و Run #265 برای اعتبارسنجی آن فعال است.
+
+
+---
+
+## تشخیص و اصلاح ساختار XPS fixture برای PathGeometry Figures — 2026-12-02
+
+### نتیجهٔ قطعی Run #265
+
+- Run **#265**، شناسه `46905722289`، SHA `6ba6ea4c1b0b53af3ffd0e6cf5e87811974ec938`: [Run #265](https://github.com/ehsanahangar/hosaco/actions/runs/46905722289) — **FAIL** در مرحلهٔ Exercise standalone installer/File-Port؛ Job هسته و CTest **PASS**.
+- Build/Sign فیلتر، Build ابزار WPF/XPS، ساخت بستهٔ V3، GPDCheck، Setup اصلی و PathClip، ثبت Driver و ایجاد صف **PASS** بودند.
+- آزمون مستقیم fixture توانست فایل XPS را بسازد و FixedPage آن را دوباره بخواند. گزارش در لاگ:
+  - `PASS: exact XPS markup verified: <Path.Data><PathGeometry Figures=... FillRule=NonZero Transform=... /></Path.Data>`
+  - FixedPage: `Documents/1/Pages/1.fpage`
+- **علت شکست پس از آن:** Windows/XPS reader در مرحلهٔ اعتبارسنجی `PrintQueue.AddJob(..., fastCopy:false)` مقدار Figures را رد کرد؛ متن attribute به شکل `F1M0,0C...` بود. نشانگر fill-rule `F1` بدون فاصله به اولین فرمان `M` چسبیده بود و در نتیجه reader آن را به‌عنوان دستور نامعتبر داخل `PathGeometry.Figures` تفسیر کرد.
+- Stack و پیام اصلی:
+  - `XamlParseException: Failed to create a 'Figures' from the text 'F1M0,0C...'`
+  - inner `FormatException: Unexpected token 'F1M0,0C...' encountered at position '0'`
+  - شکست پیش از رسیدن FixedPage به فیلتر رخ داد؛ بنابراین فیلتر هنوز در این Run ورودی Property Element را دریافت نکرد.
+- طبقه‌بندی: XPS fixture از نظر XML و ZIP بازخوانی می‌شد، اما از نظر XPS object model معتبر نبود. این خطا **خطای ابزار تست/ساخت fixture** است و نه شاهد شکست parser فیلتر.
+
+### اصلاح کد در Commit
+
+- Commit: `ad726e5342f84e06bacfd20f147706661116b79b` — `fix: normalize attached XPS fill rule marker in fixture`
+- فایل تغییرکرده: `driver-core/tests/XpsPipelineSmoke/Program.cs`.
+- تابع `NormalizeFiguresAndFillRule` اکنون `F1` و `F0` را هم در صورت اتصال مستقیم به Move command (`F1M...` / `F0M...`) از Figures جدا می‌کند و مقدار متناظر را در Attribute مستقل `FillRule` قرار می‌دهد.
+- بعد از نرمال‌سازی، fixture کنترل می‌کند که:
+  - Figures خالی نباشد؛
+  - اولین فرمان آن `M` یا `m` باشد؛
+  - هیچ نشانگر `F0/F1` در آغاز Figures باقی نمانده باشد.
+- XPS package همچنان پس از rewrite دوباره بازخوانی می‌شود و markup literal بررسی می‌شود؛ سپس فقط پس از XPS validation به صف File-Port می‌رود.
+
+### وضعیت CI پس از اصلاح
+
+- Run **#266**، شناسه `46906837358`، SHA `ad726e5342f84e06bacfd20f147706661116b79b`: [Run #266](https://github.com/ehsanahangar/hosaco/actions/runs/46906837358) — **IN PROGRESS** در زمان این ثبت.
+- Job هسته/CTest هنگام ثبت در مرحلهٔ Configure x64 بود؛ Job درایور هنوز شروع نشده بود. نتیجهٔ Build، XPS validation، AddJob، Filter Pipeline و PDL همگی **PENDING**.
+- #266 اجرای مبنای بعدی است؛ Runهای #263/#264/#265 نتایج شکست‌خوردهٔ نسخه‌های قدیمی‌تر هستند و نباید بی‌دلیل تکرار شوند.
+
+### گام بعد
+
+1. فقط Run #266 را تا پایان دنبال کن.
+2. اگر XPS validation هنوز شکست خورد، پیام دقیق XamlParse/FormatException و FixedPage artifact را بررسی کن.
+3. اگر AddJob موفق شد، رسیدن Job به فیلتر و تولید PDL غیرخالی را مستقل تأیید کن. فقط در این صورت پشتیبانی `Path.Data/PathGeometry Figures` را در این مسیر **PASS** اعلام کن.
+4. اگر فیلتر Job را دریافت کرد ولی آن را رد کرد، Trace و منطق `PendingPath` در `driver-core/windows-filter/HOSACOFilter.cpp` را اصلاح کن؛ fixture یا ورودی را برای عبور ظاهری دور نزن.
+5. نصب رایانهٔ کاربر، آزمون CAD، تغییر صف/Port، COM8 و سخت‌افزار در این مرحله انجام نشود.
+
+**وضعیت این به‌روزرسانی:** علت خطای XPS fixture با شواهد مستقیم CI مشخص و در Commit `ad726e5` اصلاح شد. فقط مستندات این بخش تغییر کرد؛ به‌دلیل `paths-ignore`، برای این Commit مستنداتی انتظار CI جدید وجود ندارد.
