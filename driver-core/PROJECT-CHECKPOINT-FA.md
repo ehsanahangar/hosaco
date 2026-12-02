@@ -770,3 +770,43 @@ Artifact استاندارد Setup همین Run شناسهٔ جداگانهٔ 155
 ### نقطهٔ ادامه
 
 گام بعدی، تحویل Artifact ویژه و هدایت کاربر برای بررسی Hash و نصب Add-only صف Clip Test است؛ پس از آن باید اولین فایل PRN واقعی LibreCAD از صف موازی بررسی شود. هیچ تغییری روی صف قبلی یا COM انجام نشود.
+
+---
+
+## مشاهدهٔ چاپ واقعی LibreCAD روی صف Clip Test در PC کاربر — خروجی صفر‌بایتی (2026-12-02)
+
+کاربر پس از نصب Setup موازی و چاپ از LibreCAD گزارش داد فایل زیر ایجاد شده اما صفر بایت است:
+
+- `HC630-LibreCAD-ClipTest-14050911-075045-939.prn`
+- حجم: **0 bytes**.
+- این نام با پیشوند خروجی صف Clip Test مطابقت دارد و نشان می‌دهد فایل مقصد ایجاد شده، اما در این Job هیچ بایت PDL به آن نرسیده است.
+- این مشاهده، آزمون واقعی LibreCAD روی رایانهٔ کاربر را **FAIL / NOT WORKING** ثبت می‌کند، هرچند CI #258 روی Runner برای GDI و WPF/XPS مصنوعی PASS بوده است. این دو نتیجه را با هم خلط نکن.
+
+### آنچه هنوز مشخص نیست
+
+- آیا LibreCAD Job را به صف درست فرستاده و آیا Spooler Job را پذیرفته است؟
+- آیا Windows PrintService رویداد خطا برای XPS pipeline/filter/queue ثبت کرده؟
+- آیا فایل صفر‌بایتی مورد بررسی دقیقاً همان مسیر Local Port ثبت‌شده برای صف Clip Test است؟
+- آیا XPS تولیدی جدید LibreCAD از نظر ساختار/Content مشابه XPS/OXPS تشخیصی قبلی است یا تفاوت دارد؟
+- آیا filter در زمان پردازش به علت Canvas.Clip، geometry، اندازه/تعداد صفحات یا parser با HRESULT شکست می‌خورد؟ هنوز دلیل دقیق در دست نیست.
+
+### محدودیت CI که باید در نظر گرفته شود
+
+آزمون `XpsPipelineSmoke` در CI دو مسیر مصنوعی را آزمایش می‌کند: GDI vector و WPF FixedDocument/XPS. `VerifyPdl` بررسی می‌کند خروجی هر دو حاوی مارکرهای HPGL مورد انتظار باشد و `PreserveCapture` فایل‌های evidence را ذخیره می‌کند. این آزمون، XPS واقعی تولیدشده از LibreCAD روی PC کاربر را اجرا نمی‌کند؛ بنابراین PASS آن دلیل قطعی سازگاری LibreCAD نیست.
+
+### گام بعدی — فقط جمع‌آوری شواهد read-only از PC
+
+از کاربر بخواه یک بلوک PowerShell تشخیصی read-only را اجرا کند که موارد زیر را ثبت کند:
+1. مشخصات صف `HOSACO HC-630 (LibreCAD Clip Test)`: DriverName، PortName، Processor، Datatype، Status و JobCount.
+2. جزئیات `Get-PrinterPort` برای PortName همان صف.
+3. مشخصات Driver و مسیر INF واقعی FileRepository.
+4. اندازه/زمان آخرین تغییر PRN صفر‌بایتی و تطبیق با Local Port واقعی.
+5. Jobهای باقیمانده از `Get-PrintJob`.
+6. رویدادهای Warning/Error و رویدادهای شناخته‌شدهٔ PrintService Admin/Operational در 30 دقیقهٔ اخیر؛ خصوصاً پیام‌های مرتبط با نام صف و XPS filter/pipeline.
+
+تا دریافت این خروجی:
+- صف قدیمی و صف جدید را حذف یا بازسازی نکن.
+- Driver Store، INF، CAT، DLL، Local Port یا certificate را دست‌کاری نکن.
+- تست COM یا هر حرکت سخت‌افزاری انجام نده.
+- فایل صفر‌بایتی را حذف یا overwrite نکن؛ برای مقایسه نگه‌دار.
+- هنوز XPS/OXPS جدید از LibreCAD درخواست نشده؛ ابتدا رخدادهای PrintService و queue/port را بخوان. اگر رویدادها نشان دادند Job به filter رسیده اما fail شده، گام بعدی دریافت XPS/OXPS همان Job از LibreCAD و تطبیق XML آن با parser است.
