@@ -198,13 +198,17 @@ static void PrintWpfVector(string printerName, string outputPath)
     document.DocumentPaginator.PageSize = new System.Windows.Size(pageWidthDip, pageHeightDip);
 
     var page = new FixedPage { Width = pageWidthDip, Height = pageHeightDip };
-    var outline = new System.Windows.Shapes.Path
-    {
-        Data = System.Windows.Media.Geometry.Parse(
+    var propertyGeometry = PathGeometry.CreateFromGeometry(
+        System.Windows.Media.Geometry.Parse(
             "F1 M 0,0 C 0,225.44 -182.88,408.16 -408.32,408.16 " +
             "-633.76,408.16 -816.48,225.44 -816.48,0 " +
             "-816.48,-225.44 -633.76,-408.16 -408.32,-408.16 " +
-            "-182.88,-408.16 0,-225.44 0,0 z"),
+            "-182.88,-408.16 0,-225.44 0,0 z"));
+    var outline = new System.Windows.Shapes.Path
+    {
+        // Use PathGeometry rather than a StreamGeometry so the XPS producer
+        // exercises the verbose Path.Data representation where it chooses it.
+        Data = propertyGeometry,
         RenderTransform = new TranslateTransform(816.48, 527.84),
         Clip = System.Windows.Media.Geometry.Parse(
             "M -816.48,-408.8 L -0.48,-408.8 -0.48,408.96 -816.48,408.96 z"),

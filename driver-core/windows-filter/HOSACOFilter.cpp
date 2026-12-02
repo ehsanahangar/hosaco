@@ -98,7 +98,7 @@ bool IsUnsupportedPropertyElement(const std::wstring& name) {
            name == L"Canvas.Opacity" || name == L"Path.Opacity" ||
            name == L"Canvas.OpacityMask" || name == L"Path.OpacityMask" ||
            name == L"Canvas.RenderTransform" || name == L"Path.RenderTransform" ||
-           name == L"Path.StrokeDashArray" || name == L"Path.Data";
+           name == L"Path.StrokeDashArray";
 }
 
 double ParsePositive(const std::wstring& s) {
@@ -172,6 +172,55 @@ HRESULT RenderFixedPage(const std::string& markup, std::string& pdl) {
     std::vector<CanvasState> canvasStack(1);
     std::vector<hosaco::xps::Figure> allFigures;
     size_t pagePointCount = 0;
+    struct PendingPath {
+        bool active{false};
+        bool dataAttributeSeen{false};
+        bool dataPropertySeen{false};
+        bool insideDataProperty{false};
+        bool insidePathGeometry{false};
+        bool pathGeometrySeen{false};
+        bool hasClip{false};
+        std::string data;
+        std::wstring clipData;
+        hosaco::xps::Matrix matrix{};
+    };
+    PendingPath pendingPath;
+    auto finishPendingPath = [&]() -> HRESULT {
+        if (!pendingPath.active || pendingPath.insideDataProperty ||
+            pendingPath.insidePathGeometry || pendingPath.data.empty()) {
+            Trace("Unsupported Path.Data representation: expected explicit Data or one Path.Data/PathGeometry Figures attribute.");
+            return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+        }
+
+        auto figures = hosaco::xps::parsePathData(pendingPath.data, 0.25);
+        if (figures.size() > kMaxPageFigures - allFigures.size()) {
+            Trace("XPS FixedPage exceeds the supported vector-figure limit.");
+            return HRESULT_FROM_WIN32(ERROR_FILE_TOO_LARGE);
+        }
+        for (const auto& figure : figures) {
+            if (figure.points.size() > kMaxPagePoints - pagePointCount) {
+                Trace("XPS FixedPage exceeds the supported vector-point limit.");
+                return HRESULT_FROM_WIN32(ERROR_FILE_TOO_LARGE);
+            }
+            pagePointCount += figure.points.size();
+        }
+
+        figures = hosaco::xps::applyTransform(figures, pendingPath.matrix);
+        if (pendingPath.hasClip &&
+            !hosaco::xps::applyAxisAlignedRectClip(
+                figures, Narrow(pendingPath.clipData.c_str()), pendingPath.matrix)) {
+            Trace("Unsupported Path.Clip: only explicit axis-aligned rectangular clips (including axis-aligned transforms) are supported. Refusing to ignore the clip.");
+            return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+        }
+
+        for (const auto& clip : canvasStack.back().clips) {
+            figures = hosaco::xps::clipFigures(
+                figures, clip.xmin, clip.ymin, clip.xmax, clip.ymax);
+        }
+        allFigures.insert(allFigures.end(), figures.begin(), figures.end());
+        pendingPath = PendingPath{};
+        return S_OK;
+    };
     XmlNodeType nodeType{};
 
     try {
@@ -217,57 +266,99 @@ HRESULT RenderFixedPage(const std::string& markup, std::string& pdl) {
                     Trace("Unsupported XPS content: text or raster/visual brush. Convert text to outlines and remove raster objects.");
                     return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
                 } else if (name == L"Path") {
+                    if (pendingPath.active) {
+                        Trace("Nested Path elements are not valid in the supported FixedPage subset.");
+                        return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+                    }
                     if (HasUnsupportedVisualEffects(reader.Get(), true)) {
                         Trace("Unsupported Path effect: opacity other than 1, OpacityMask, or StrokeDashArray. Refusing to emit an inaccurate cut path.");
                         return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
                     }
+
+                    pendingPath = PendingPath{};
+                    pendingPath.active = true;
+                    pendingPath.matrix = canvasStack.back().matrix;
+
                     std::wstring data;
-                    if (!GetAttribute(reader.Get(), L"Data", data)) {
-                        Trace("Unsupported Path representation: this filter requires Path.Data as an explicit attribute.");
-                        return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+                    if (GetAttribute(reader.Get(), L"Data", data)) {
+                        if (data.find(L"{") != std::wstring::npos) {
+                            Trace("Path.Data uses a resource reference; this build requires explicit path data.");
+                            return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+                        }
+                        pendingPath.dataAttributeSeen = true;
+                        pendingPath.data = Narrow(data.c_str());
                     }
-                    if (data.find(L"{") != std::wstring::npos) {
-                        Trace("Path.Data uses a resource reference; this build requires explicit path data.");
-                        return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
-                    }
-                    auto matrix = canvasStack.back().matrix;
+
                     std::wstring transform;
                     if (GetAttribute(reader.Get(), L"RenderTransform", transform))
-                        matrix = Multiply(matrix, hosaco::xps::Matrix::parse(Narrow(transform.c_str())));
-                    auto figures = hosaco::xps::parsePathData(Narrow(data.c_str()), 0.25);
-                    if (figures.size() > kMaxPageFigures - allFigures.size()) {
-                        Trace("XPS FixedPage exceeds the supported vector-figure limit.");
-                        return HRESULT_FROM_WIN32(ERROR_FILE_TOO_LARGE);
-                    }
-                    for (const auto& figure : figures) {
-                        if (figure.points.size() > kMaxPagePoints - pagePointCount) {
-                            Trace("XPS FixedPage exceeds the supported vector-point limit.");
-                            return HRESULT_FROM_WIN32(ERROR_FILE_TOO_LARGE);
-                        }
-                        pagePointCount += figure.points.size();
-                    }
-                    figures = hosaco::xps::applyTransform(figures, matrix);
+                        pendingPath.matrix = Multiply(
+                            pendingPath.matrix,
+                            hosaco::xps::Matrix::parse(Narrow(transform.c_str())));
 
-                    std::wstring pathClipData;
-                    if (GetAttribute(reader.Get(), L"Clip", pathClipData) &&
-                        !hosaco::xps::applyAxisAlignedRectClip(
-                            figures, Narrow(pathClipData.c_str()), matrix)) {
-                        Trace("Unsupported Path.Clip: only explicit axis-aligned rectangular clips (including axis-aligned transforms) are supported. Refusing to ignore the clip.");
+                    pendingPath.hasClip = GetAttribute(reader.Get(), L"Clip", pendingPath.clipData);
+                    if (empty) {
+                        hr = finishPendingPath();
+                        if (FAILED(hr)) return hr;
+                    }
+                } else if (name == L"Path.Data") {
+                    if (!pendingPath.active || pendingPath.dataAttributeSeen ||
+                        pendingPath.dataPropertySeen) {
+                        Trace("Unsupported Path.Data property placement or duplicate geometry source.");
+                        return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+                    }
+                    pendingPath.dataPropertySeen = true;
+                    pendingPath.insideDataProperty = !empty;
+                } else if (name == L"PathGeometry") {
+                    if (!pendingPath.active || !pendingPath.insideDataProperty ||
+                        pendingPath.pathGeometrySeen) {
+                        Trace("PathGeometry is supported only as the single direct child of Path.Data.");
                         return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
                     }
 
-                    for (const auto& clip : canvasStack.back().clips) {
-                        figures = hosaco::xps::clipFigures(
-                            figures, clip.xmin, clip.ymin, clip.xmax, clip.ymax);
+                    std::wstring figures;
+                    if (!GetAttribute(reader.Get(), L"Figures", figures) || figures.empty() ||
+                        figures.find(L"{") != std::wstring::npos) {
+                        Trace("Path.Data/PathGeometry requires an explicit Figures attribute; child PathFigure collections and resource references are not supported yet.");
+                        return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
                     }
-                    allFigures.insert(allFigures.end(), figures.begin(), figures.end());
+                    pendingPath.data = Narrow(figures.c_str());
+                    pendingPath.pathGeometrySeen = true;
+
+                    std::wstring geometryTransform;
+                    if (GetAttribute(reader.Get(), L"Transform", geometryTransform)) {
+                        if (geometryTransform.find(L"{") != std::wstring::npos) {
+                            Trace("PathGeometry.Transform resource references are not supported.");
+                            return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+                        }
+                        // Geometry.Transform is applied in geometry-local coordinates,
+                        // before the enclosing Path and Canvas transforms.
+                        pendingPath.matrix = Multiply(
+                            pendingPath.matrix,
+                            hosaco::xps::Matrix::parse(Narrow(geometryTransform.c_str())));
+                    }
+                    pendingPath.insidePathGeometry = !empty;
+                } else if (pendingPath.insidePathGeometry) {
+                    Trace("PathGeometry child elements (PathFigure/segment collections) are not supported by this bounded Figures-attribute implementation.");
+                    return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+                } else if (pendingPath.insideDataProperty) {
+                    Trace("Path.Data supports only one explicit PathGeometry child.");
+                    return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
                 }
             } else if (nodeType == XmlNodeType_EndElement) {
                 const wchar_t* local = nullptr;
                 UINT localLength = 0;
-                if (SUCCEEDED(reader->GetLocalName(&local, &localLength)) &&
-                    std::wstring(local, localLength) == L"Canvas" && canvasStack.size() > 1) {
-                    canvasStack.pop_back();
+                if (SUCCEEDED(reader->GetLocalName(&local, &localLength))) {
+                    const std::wstring endedName(local, localLength);
+                    if (endedName == L"PathGeometry" && pendingPath.insidePathGeometry) {
+                        pendingPath.insidePathGeometry = false;
+                    } else if (endedName == L"Path.Data" && pendingPath.insideDataProperty) {
+                        pendingPath.insideDataProperty = false;
+                    } else if (endedName == L"Path" && pendingPath.active) {
+                        hr = finishPendingPath();
+                        if (FAILED(hr)) return hr;
+                    } else if (endedName == L"Canvas" && canvasStack.size() > 1) {
+                        canvasStack.pop_back();
+                    }
                 }
             }
         }
