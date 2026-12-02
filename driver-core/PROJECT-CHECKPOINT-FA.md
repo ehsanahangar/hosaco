@@ -1105,3 +1105,66 @@ HEAD شاخه هنگام بررسی همچنان `4fc06ce48232a75e60119ed69a7ff8
 - مسیر کوچک اضافی در PDL در تحلیل بعدی ثبت و ردیابی شود؛ فعلاً به‌خاطر آن تست تکراری یا تغییر کد انجام نشود.
 
 **وضعیت این به‌روزرسانی:** فقط شواهد HYCAD و طبقه‌بندی آن ثبت شد؛ هیچ کد، صف، پورت، تنظیم Windows یا Workflow تغییر نکرد. چون تغییر فقط در چک‌پوینت است، اجرای CI فنی جدید لازم نیست.
+
+
+---
+
+## بازتنظیم اولویت توسعه: قابلیت‌های مستقل استاندارد XPS — 2026-12-02
+
+### جهت قطعی محصول و نقش برنامه‌های بیرونی
+
+کاربر مجدداً تأکید کرد محصول نهایی باید **درایور مستقل ویندوز برای HOSACO HC-630** باشد؛ نه راهکاری وابسته به LibreCAD، HYCAD یا هر نرم‌افزار طراحی دیگر.
+
+- LibreCAD، HYCAD، CorelDRAW، Illustrator و AutoCAD فقط می‌توانند clientهای خارجی مسیر استاندارد Print برای آزمون پذیرش باشند.
+- مقایسهٔ مکرر خروجی دو برنامه هدف توسعه نیست و نباید گام پیش‌فرض بعدی باشد.
+- توسعه باید روی ورودی استاندارد XPS/Print Pipeline ویندوز، تبدیل هندسهٔ برداری عمومی، تولید PDL و بستهٔ نصب V3/XPSDrv متمرکز بماند.
+- هیچ runtime، plugin یا وابستگی به Inkcut یا نرم‌افزار CAD در محصول نهایی مجاز نیست.
+
+### وضعیت واقعی کد در شروع این مسیر
+
+- HEAD شاخه: `8a91646c8776bee9067ebe92a7f0521019c75935`.
+- آخرین کد پیش از این مسیر، مسیر XPS را فقط برای Pathهای دارای `Data` attribute پشتیبانی می‌کرد؛ Property Element `Path.Data` صریحاً رد می‌شد.
+- شکاف‌های بزرگ‌تر فیلتر همچنان عبارت‌اند از: `PathFigure` و segmentهای verbose، منابع و resource-referenceها، XPS Glyphs/متن، تصاویر و Brushهای Raster/Visual، انواع Clip/Opacity خارج از subset امن و job چندصفحه‌ای.
+- مسیر GDI و WPF/XPS در V3/XPSDrv طبق CIهای #259/#260 در Runner روی NUL/File Port به PDL رسیده‌اند؛ این آزمون‌ها پشتیبانی عمومی همهٔ محتواهای XPS را اثبات نمی‌کنند.
+- بستهٔ نصب اصلی Control Center از V3/XPSDrv تولیدشده در CI تغذیه می‌شود. `driver-core/package-template` قالب قدیمی V4 تشخیصی است و نباید به‌عنوان منبع بستهٔ نصب فعلی فرض شود.
+
+### تغییر کد: پشتیبانی محدود Path.Data / PathGeometry
+
+دو Commit روی شاخه ثبت شده‌اند:
+
+1. `18f2ce0ae71b67d8096832e0ea814b52ba809e84` — `feat: accept XPS Path.Data PathGeometry Figures property`
+   - `driver-core/windows-filter/HOSACOFilter.cpp`: رد عمومی Property Element `Path.Data` برداشته شد. فیلتر اکنون ورودی تک‌هندسه‌ای `<Path.Data><PathGeometry Figures="..."/></Path.Data>` را به‌عنوان منبع صریح Figures می‌خواند؛ Data attribute قبلی همچنان حفظ شده است.
+   - `driver-core/tests/XpsPipelineSmoke/Program.cs`: هندسهٔ نمونه از StreamGeometry به شیء PathGeometry تبدیل شد تا مسیر serialization این نوع هندسه در آزمون Windows نیز استفاده شود.
+   - شکل‌های پیچیده‌تر GeometryGroup، child PathFigure/segment collection، Geometry resource reference و Path.Data مبتنی بر Resource همچنان fail-closed رد می‌شوند.
+2. `8a91646c8776bee9067ebe92a7f0521019c75935` — `fix: keep PathGeometry transform separate from Path clip`
+   - همان فایل `driver-core/windows-filter/HOSACOFilter.cpp`.
+   - Transform مربوط به PathGeometry در ماتریس مختص هندسه نگه داشته می‌شود و فقط روی Path.Data اعمال می‌شود؛ Path.Clip از ماتریس Path/Canvas استفاده می‌کند و Transform هندسه به اشتباه به Clip منتقل نمی‌شود.
+
+### اعتبارسنجی CI تا زمان این ثبت
+
+- Run #261، شناسه `46903401014`، SHA `18f2ce0ae71b67d8096832e0ea814b52ba809e84`: [Run #261](https://github.com/ehsanahangar/hosaco/actions/runs/46903401014) — **IN PROGRESS**.
+  - Job هسته و تست‌های Windows x64: **PASS**؛ Build و CTest موفق.
+  - در Job درایور: Restore WDK/SDK، Build/Sign فیلتر، Build ابزار WPF/XPS، ساخت بستهٔ V3، GPDCheck و ساخت Setup اصلی و PathClip تا زمان این ثبت **PASS**.
+  - گام 18، Smoke ثبت Driver و ایجاد Queue، در حال اجرا است؛ آزمون چاپ PDL هنوز **PENDING**.
+- Run #262، شناسه `46903798967`، SHA نهایی `8a91646c8776bee9067ebe92a7f0521019c75935`: [Run #262](https://github.com/ehsanahangar/hosaco/actions/runs/46903798967) — **IN PROGRESS**.
+  - Job هسته و تست‌ها: **PASS**.
+  - Job درایور هنگام این ثبت در مرحلهٔ Restore WDK/SDK است؛ نتیجهٔ Build، صف، Pipeline و PDL هنوز **PENDING**.
+- Run #262 اجرای مبنای نهایی این تغییر است، چون شامل جداسازی صحیح Transform هندسه از Clip هم هست. Run #261 فقط شواهد میانی برای Commit قبلی محسوب می‌شود.
+- نکتهٔ تست: تغییر ورودی WPF به شیء PathGeometry به‌تنهایی تضمین نمی‌کند serializer حتماً markup verbose `Path.Data/PathGeometry Figures` را تولید کرده باشد. تا زمان اثبات markup واقعی یا تست fixture قطعی، عبور Smoke را اثبات قطعی ورود به شاخهٔ Property Element اعلام نکن؛ نتیجهٔ فعلی برای این شاخه **PENDING DIRECT-FIXTURE VERIFICATION** است.
+
+### تصمیم و گام اجرایی بعدی
+
+1. Run #262 را تا پایان بررسی کن و نتیجهٔ هر دو Job و به‌ویژه گام‌های Register/Queue/FilePort/WPF-XPS PDL را ثبت کن. Run #261 فقط برای تشخیص خطای واسط/Build دنبال شود و در صورت کافی بودن شواهد Run #262، دوباره مبنای کار قرار نگیرد.
+2. تست قطعی برای markup verbose اضافه شود: باید ورودی ثابت و کنترل‌شده‌ای با `Path.Data`، یک `PathGeometry Figures` و در صورت نیاز Matrix Transform به Filter Pipeline داده شود و خروجی HP-GL غیرخالی را اثبات کند. صرف ساخت شیء PathGeometry در WPF کافی نیست مگر markup serializeشده بررسی شود.
+3. پس از تأیید آن، مرحلهٔ بعد گسترش تدریجی همان parser به child `PathFigure` و segmentهای استاندارد است؛ هر segment با تست هندسی مشخص اضافه شود.
+4. سپس XPS Glyphs/Text، resourceها و تصمیم صریح دربارهٔ raster/brush بررسی شوند. سند چندصفحه‌ای تا وقتی page advance/مبدأ هر صفحه در پروتکل HC-630 روشن و آزموده نشده، fail-closed باقی بماند.
+5. نصب مجدد روی رایانهٔ کاربر، دست‌کاری صف‌ها/Portها، استفاده از COM8 و تست حرکتی در این مسیر انجام نشود.
+
+### وضعیت پذیرش
+
+- تولید PDL واقعی گزارش‌شده از HYCAD: شواهد ثبت‌شده در بخش قبل، صرفاً آزمون یکی از clientهاست و وابستگی محصول ایجاد نمی‌کند.
+- پذیرش LibreCAD پس از Commitهای #261/#262: **NOT RUN / NOT VERIFIED**.
+- پشتیبانی Path.Data Property Element: **CODE COMMITTED; CI AND DIRECT-MARKUP TEST PENDING**.
+- درایور نهایی و پشتیبانی عمومی نرم‌افزارهای برداری: **NOT READY / NOT VERIFIED**.
+
+**وضعیت این به‌روزرسانی:** جهت محصول بر اساس تأکید کاربر بازتنظیم و تغییرات Path.Data/PathGeometry مستند شد. این Commit فقط مستندات چک‌پوینت را تغییر می‌دهد؛ Workflow دارای paths-ignore برای این فایل است و CI فنی جدیدی انتظار نمی‌رود.
