@@ -1227,14 +1227,14 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "V3 installer embedded-package verification failed: $LASTEXITCODE" }
           Write-Host 'Standalone setup embeds and extracts the V3 INF, GPD, CAT, pipeline, certificate and filter DLL.' -ForegroundColor Green
 
-      - name: Prepare isolated Clip Test driver package and installer
+      - name: Prepare isolated PathClip Test driver package and installer
         shell: pwsh
         env:
           CERT_THUMBPRINT: ${{ steps.testcert.outputs.thumbprint }}
         run: |
           $ErrorActionPreference = 'Stop'
           $source = Join-Path $PWD 'artifacts\HOSACO-V3-XPSDrv-Serial'
-          $clip = Join-Path $PWD 'artifacts\HOSACO-V3-XPSDrv-ClipTest'
+          $clip = Join-Path $PWD 'artifacts\HOSACO-V3-XPSDrv-PathClipTest'
           if (-not (Test-Path -LiteralPath (Join-Path $source 'HOSACO-HC630-V3.inf'))) {
             throw 'The signed production V3 package is missing.'
           }
@@ -1244,7 +1244,7 @@ jobs:
           $gpdPath = Join-Path $clip 'HOSACO-HC630-V3.gpd'
           $infPath = Join-Path $clip 'HOSACO-HC630-V3.inf'
           $oldDriverName = 'HOSACO HC-630 XPSDrv V3'
-          $clipDriverName = 'HOSACO HC-630 XPSDrv V3 Clip Test'
+          $clipDriverName = 'HOSACO HC-630 XPSDrv V3 PathClip Test'
           $gpd = [System.IO.File]::ReadAllText($gpdPath)
           $oldGpdIdentity = '*ModelName: "' + $oldDriverName + '"'
           $newGpdIdentity = '*ModelName: "' + $clipDriverName + '"'
@@ -1256,18 +1256,18 @@ jobs:
 
           $inf = [System.IO.File]::ReadAllText($infPath)
           $oldInfIdentity = '"' + $oldDriverName + '"=HOSACO_V3_INSTALL,ROOT\HOSACO_HC630_V3_SERIAL'
-          $newInfIdentity = '"' + $clipDriverName + '"=HOSACO_V3_INSTALL,ROOT\HOSACO_HC630_V3_CLIPTEST_SERIAL'
+          $newInfIdentity = '"' + $clipDriverName + '"=HOSACO_V3_INSTALL,ROOT\HOSACO_HC630_V3_PATHCLIPTEST_SERIAL'
           if ([regex]::Matches($inf,[regex]::Escape($oldInfIdentity)).Count -ne 1) {
             throw 'The production INF model identity was not found exactly once.'
           }
           $inf = $inf.Replace($oldInfIdentity,$newInfIdentity)
-          $inf = $inf.Replace('HOSACO HC-630 V3 XPSDrv Package','HOSACO HC-630 Clip Test V3 XPSDrv Package')
+          $inf = $inf.Replace('HOSACO HC-630 V3 XPSDrv Package','HOSACO HC-630 PathClip Test V3 XPSDrv Package')
           [System.IO.File]::WriteAllText($infPath,$inf,[System.Text.Encoding]::ASCII)
 
-          if (-not $inf.Contains('"' + $clipDriverName + '"=HOSACO_V3_INSTALL,ROOT\HOSACO_HC630_V3_CLIPTEST_SERIAL') -or
+          if (-not $inf.Contains('"' + $clipDriverName + '"=HOSACO_V3_INSTALL,ROOT\HOSACO_HC630_V3_PATHCLIPTEST_SERIAL') -or
               -not $gpd.Contains($newGpdIdentity) -or
               $inf.Contains('"' + $oldDriverName + '"=HOSACO_V3_INSTALL')) {
-            throw 'The isolated Clip Test INF/GPD identity did not validate.'
+            throw 'The isolated PathClip Test INF/GPD identity did not validate.'
           }
 
           $gpdcheck = Get-ChildItem -LiteralPath '.\packages' -Filter 'gpdcheck.exe' -File -Recurse |
@@ -1283,7 +1283,7 @@ jobs:
           Push-Location $clip
           try {
             & $gpdcheck.FullName '-x' 'HOSACO-HC630-V3.gpd'
-            if ($LASTEXITCODE -ne 0) { throw "Clip Test GPDCheck failed: $LASTEXITCODE" }
+            if ($LASTEXITCODE -ne 0) { throw "PathClip Test GPDCheck failed: $LASTEXITCODE" }
           } finally {
             Pop-Location
           }
@@ -1292,20 +1292,20 @@ jobs:
           if (Test-Path -LiteralPath $oldCat) { Remove-Item -LiteralPath $oldCat -Force }
           $v3TargetOs = '10_25H2_X64,10_GE_X64,10_NI_X64,10_CO_X64,10_VB_X64,10_19H1_X64,10_RS5_X64,10_RS4_X64,10_RS3_X64,10_RS2_X64,10_AU_X64,10_X64'
           & $inf2cat.FullName "/driver:$clip" "/os:$v3TargetOs"
-          if ($LASTEXITCODE -ne 0) { throw "Clip Test Inf2Cat failed: $LASTEXITCODE" }
+          if ($LASTEXITCODE -ne 0) { throw "PathClip Test Inf2Cat failed: $LASTEXITCODE" }
           $cat = Join-Path $clip 'HOSACO-HC630-V3.cat'
-          if (-not (Test-Path -LiteralPath $cat)) { throw 'Clip Test catalog was not generated.' }
+          if (-not (Test-Path -LiteralPath $cat)) { throw 'PathClip Test catalog was not generated.' }
           & $signtool.FullName sign /fd SHA256 /sha1 $env:CERT_THUMBPRINT $cat
-          if ($LASTEXITCODE -ne 0) { throw "Clip Test catalog signing failed: $LASTEXITCODE" }
+          if ($LASTEXITCODE -ne 0) { throw "PathClip Test catalog signing failed: $LASTEXITCODE" }
 
-          dotnet publish .\tools\HOSACO-ControlCenter\HOSACO.ControlCenter.csproj -c Release -r win-x64 --self-contained true -p:HosacoClipTestBuild=true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:DebugSymbols=false -o .\artifacts\HOSACO-HC630-Clip-Test-Installer
-          if ($LASTEXITCODE -ne 0) { throw "Clip Test installer publish failed: $LASTEXITCODE" }
-          $clipExe = '.\artifacts\HOSACO-HC630-Clip-Test-Installer\HOSACO-HC630-Clip-Test-Setup.exe'
-          if (-not (Test-Path -LiteralPath $clipExe)) { throw 'Clip Test installer EXE was not produced.' }
+          dotnet publish .\tools\HOSACO-ControlCenter\HOSACO.ControlCenter.csproj -c Release -r win-x64 --self-contained true -p:HosacoPathClipTestBuild=true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:DebugSymbols=false -o .\artifacts\HOSACO-HC630-PathClip-Test-Installer
+          if ($LASTEXITCODE -ne 0) { throw "PathClip Test installer publish failed: $LASTEXITCODE" }
+          $clipExe = '.\artifacts\HOSACO-HC630-PathClip-Test-Installer\HOSACO-HC630-PathClip-Test-Setup.exe'
+          if (-not (Test-Path -LiteralPath $clipExe)) { throw 'PathClip Test installer EXE was not produced.' }
           & $clipExe --verify-package
-          if ($LASTEXITCODE -ne 0) { throw "Clip Test embedded package verification failed: $LASTEXITCODE" }
+          if ($LASTEXITCODE -ne 0) { throw "PathClip Test embedded package verification failed: $LASTEXITCODE" }
           Get-FileHash -LiteralPath $clipExe -Algorithm SHA256 | Format-List | Out-String | Write-Host
-          Write-Host 'Isolated Clip Test package and file-only installer verified.' -ForegroundColor Green
+          Write-Host 'Isolated PathClip Test package and file-only installer verified.' -ForegroundColor Green
 
       - name: Smoke-test native driver registration and queue creation
         id: queue-smoke
@@ -3350,19 +3350,19 @@ jobs:
             $global:LASTEXITCODE = 0
           }
 
-      - name: Exercise isolated Clip Test installer and file-port print path
+      - name: Exercise isolated PathClip Test installer and file-port print path
         if: steps.queue-smoke.outputs.v3_xps_pipeline_passed == 'true'
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $exe = '.\artifacts\HOSACO-HC630-Clip-Test-Installer\HOSACO-HC630-Clip-Test-Setup.exe'
+          $exe = '.\artifacts\HOSACO-HC630-PathClip-Test-Installer\HOSACO-HC630-PathClip-Test-Setup.exe'
           $smoke = '.\artifacts\HOSACO-XpsPipelineSmoke\HOSACO-XpsPipelineSmoke.exe'
-          $printer = 'HOSACO HC-630 (LibreCAD Clip Test)'
-          $driver = 'HOSACO HC-630 XPSDrv V3 Clip Test'
-          $captureFile = Join-Path $env:RUNNER_TEMP 'HOSACO-CI-Clip-Test-FilePort.prn'
-          $report = '.\artifacts\clip-test-installer-smoke.txt'
-          $evidenceDir = '.\artifacts\HOSACO-Clip-Test-FilePort-PrintCapture'
-          if (-not (Test-Path -LiteralPath $exe)) { throw "Clip Test setup executable is missing: $exe" }
+          $printer = 'HOSACO HC-630 (LibreCAD PathClip Test)'
+          $driver = 'HOSACO HC-630 XPSDrv V3 PathClip Test'
+          $captureFile = Join-Path $env:RUNNER_TEMP 'HOSACO-CI-PathClip-Test-FilePort.prn'
+          $report = '.\artifacts\pathclip-test-installer-smoke.txt'
+          $evidenceDir = '.\artifacts\HOSACO-PathClip-Test-FilePort-PrintCapture'
+          if (-not (Test-Path -LiteralPath $exe)) { throw "PathClip Test setup executable is missing: $exe" }
           if (-not (Test-Path -LiteralPath $smoke)) { throw "XPS pipeline smoke utility is missing: $smoke" }
           if (Get-Printer -Name $printer -ErrorAction SilentlyContinue) { throw "Refusing CI test because the parallel queue already exists: $printer" }
           if (Get-PrinterDriver -Name $driver -ErrorAction SilentlyContinue) { throw "Refusing CI test because the parallel driver name is already registered: $driver" }
@@ -3371,38 +3371,38 @@ jobs:
             $process = Start-Process -FilePath $exe -ArgumentList "--ci-file-install-test --capture-file $captureFile" -Wait -PassThru
             $installerLog = Join-Path (Split-Path -Parent $exe) 'ci-install-test.log'
             if (-not (Test-Path -LiteralPath $installerLog)) {
-              throw 'The Clip Test installer did not produce its CI diagnostic log.'
+              throw 'The PathClip Test installer did not produce its CI diagnostic log.'
             }
             Get-Content -LiteralPath $installerLog | Write-Host
-            Copy-Item -LiteralPath $installerLog -Destination '.\artifacts\clip-test-installer-ci.log' -Force
-            if ($process.ExitCode -ne 0) { throw "Clip Test file-port install failed with exit code $($process.ExitCode)." }
+            Copy-Item -LiteralPath $installerLog -Destination '.\artifacts\pathclip-test-installer-ci.log' -Force
+            if ($process.ExitCode -ne 0) { throw "PathClip Test file-port install failed with exit code $($process.ExitCode)." }
 
             $queue = Get-Printer -Name $printer -ErrorAction Stop
             $expectedPort = [System.IO.Path]::GetFullPath($captureFile)
             $actualPort = [System.IO.Path]::GetFullPath([string]$queue.PortName)
             if ($queue.DriverName -ne $driver -or $actualPort -ine $expectedPort -or
                 $queue.PrintProcessor -ne 'WinPrint' -or $queue.Datatype -ne 'RAW') {
-              throw "Parallel Clip Test queue has unexpected settings: $($queue | Format-List * | Out-String)"
+              throw "Parallel PathClip Test queue has unexpected settings: $($queue | Format-List * | Out-String)"
             }
             $registeredDriver = Get-PrinterDriver -Name $driver -ErrorAction Stop
             if ([string]::IsNullOrWhiteSpace([string]$registeredDriver.InfPath) -or
                 -not (Test-Path -LiteralPath ([string]$registeredDriver.InfPath))) {
-              throw "Parallel Clip Test driver INF path is missing or invalid: $($registeredDriver.InfPath)"
+              throw "Parallel PathClip Test driver INF path is missing or invalid: $($registeredDriver.InfPath)"
             }
 
             & $smoke $printer $captureFile
-            if ($LASTEXITCODE -ne 0) { throw "Clip Test GDI/WPF file-port print failed with exit code $LASTEXITCODE." }
+            if ($LASTEXITCODE -ne 0) { throw "PathClip Test GDI/WPF file-port print failed with exit code $LASTEXITCODE." }
             $gdiPdl = $captureFile + '.gdi.pdl'
             $wpfPdl = $captureFile + '.wpf.pdl'
             foreach ($pdl in @($gdiPdl,$wpfPdl)) {
-              if (-not (Test-Path -LiteralPath $pdl)) { throw "Clip Test PDL evidence is missing: $pdl" }
-              if ((Get-Item -LiteralPath $pdl).Length -le 0) { throw "Clip Test PDL evidence is empty: $pdl" }
+              if (-not (Test-Path -LiteralPath $pdl)) { throw "PathClip Test PDL evidence is missing: $pdl" }
+              if ((Get-Item -LiteralPath $pdl).Length -le 0) { throw "PathClip Test PDL evidence is empty: $pdl" }
             }
             New-Item -ItemType Directory -Force -Path $evidenceDir | Out-Null
             Copy-Item -LiteralPath $gdiPdl -Destination (Join-Path $evidenceDir 'Win32-GDI.pdl') -Force
             Copy-Item -LiteralPath $wpfPdl -Destination (Join-Path $evidenceDir 'WPF-XPS.pdl') -Force
             @(
-              'Isolated Clip Test installer file-port test: PASS'
+              'Isolated PathClip Test installer file-port test: PASS'
               "Queue: $($queue.Name)"
               "Driver: $($queue.DriverName)"
               "Driver INF: $($registeredDriver.InfPath)"
@@ -3415,7 +3415,7 @@ jobs:
             ) | Set-Content -LiteralPath $report -Encoding UTF8
             Get-Content -LiteralPath $report | Write-Host
           } catch {
-            ("Isolated Clip Test installer file-port test: FAIL" + [Environment]::NewLine + $_.Exception.ToString()) |
+            ("Isolated PathClip Test installer file-port test: FAIL" + [Environment]::NewLine + $_.Exception.ToString()) |
               Set-Content -LiteralPath $report -Encoding UTF8
             throw
           } finally {
@@ -3425,17 +3425,17 @@ jobs:
             $global:LASTEXITCODE = 0
           }
 
-      - name: Upload isolated HOSACO HC-630 Clip Test installer and evidence
+      - name: Upload isolated HOSACO HC-630 PathClip Test installer and evidence
         if: steps.queue-smoke.outputs.v3_xps_pipeline_passed == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: HOSACO-HC630-Clip-Test-Setup-Windows-x64
+          name: HOSACO-HC630-PathClip-Test-Setup-Windows-x64
           path: |
-            artifacts\HOSACO-HC630-Clip-Test-Installer\HOSACO-HC630-Clip-Test-Setup.exe
-            artifacts\clip-test-installer-smoke.txt
-            artifacts\clip-test-installer-ci.log
-            artifacts\HOSACO-Clip-Test-FilePort-PrintCapture
-            artifacts\HOSACO-V3-XPSDrv-ClipTest
+            artifacts\HOSACO-HC630-PathClip-Test-Installer\HOSACO-HC630-PathClip-Test-Setup.exe
+            artifacts\pathclip-test-installer-smoke.txt
+            artifacts\pathclip-test-installer-ci.log
+            artifacts\HOSACO-PathClip-Test-FilePort-PrintCapture
+            artifacts\HOSACO-V3-XPSDrv-PathClipTest
           if-no-files-found: error
           retention-days: 30
 
@@ -3460,12 +3460,12 @@ jobs:
             artifacts\queue-smoke-test.txt
             artifacts\standalone-installer-smoke.txt
             artifacts\standalone-installer-ci.log
-            artifacts\clip-test-installer-smoke.txt
-            artifacts\clip-test-installer-ci.log
-            artifacts\HOSACO-Clip-Test-FilePort-PrintCapture
+            artifacts\pathclip-test-installer-smoke.txt
+            artifacts\pathclip-test-installer-ci.log
+            artifacts\HOSACO-PathClip-Test-FilePort-PrintCapture
             artifacts\HOSACO-V3-Generic-Style-INF
             artifacts\HOSACO-V3-XPSDrv-Serial
-            artifacts\HOSACO-V3-XPSDrv-ClipTest
+            artifacts\HOSACO-V3-XPSDrv-PathClipTest
             artifacts\HOSACO-V3-XPSDrv-PDL-Capture
             artifacts\HOSACO-Installer-FilePort-PrintCapture
             artifacts\Inbox-Generic-TextOnly-Reference

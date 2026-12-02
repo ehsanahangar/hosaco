@@ -18,12 +18,12 @@ namespace Hosaco.ControlCenter;
 
 internal sealed class MainForm : Form
 {
-#if HOSACO_CLIP_TEST_BUILD
+#if HOSACO_PATHCLIP_TEST_BUILD
     private const bool IsClipTestBuild = true;
-    private const string PrinterName = "HOSACO HC-630 (Clip Test Hardware Disabled)";
-    private const string FileTestPrinterName = "HOSACO HC-630 (LibreCAD Clip Test)";
-    private const string DriverName = "HOSACO HC-630 XPSDrv V3 Clip Test";
-    private const string PackageVersionDirectory = "0.6.1-cliptest";
+    private const string PrinterName = "HOSACO HC-630 (PathClip Test Hardware Disabled)";
+    private const string FileTestPrinterName = "HOSACO HC-630 (LibreCAD PathClip Test)";
+    private const string DriverName = "HOSACO HC-630 XPSDrv V3 PathClip Test";
+    private const string PackageVersionDirectory = "0.6.1-pathcliptest";
 #else
     private const bool IsClipTestBuild = false;
     private const string PrinterName = "HOSACO HC-630 (Standalone)";
@@ -149,7 +149,7 @@ internal sealed class MainForm : Form
         log.ScrollBars = ScrollBars.Vertical; log.Font = new Font("Consolas", 9F);
         logPanel.Controls.Add(log); logGroup.Controls.Add(logPanel); root.Controls.Add(logGroup);
 
-#if HOSACO_CLIP_TEST_BUILD
+#if HOSACO_PATHCLIP_TEST_BUILD
         testGroup.Enabled = false;
         openPreferences.Enabled = false;
 #endif
@@ -243,7 +243,7 @@ internal sealed class MainForm : Form
             {
                 if (IsClipTestBuild)
                 {
-                    WriteLog("Clip Test installer refused hardware/COM installation mode.");
+                    WriteLog("PathClip Test installer refused hardware/COM installation mode.");
                     Environment.ExitCode = 2;
                     Close();
                     return;
@@ -470,7 +470,7 @@ internal sealed class MainForm : Form
     {
         if (busy || !CheckPackage(true)) return;
         if (IsClipTestBuild && !safeFileOutput.Checked)
-            throw new InvalidOperationException("The Clip Test installer is restricted to file capture.");
+            throw new InvalidOperationException("The PathClip Test installer is restricted to file capture.");
         var fileCaptureTest = safeFileOutput.Checked;
         var selected = fileCaptureTest ? CreateUserCaptureFilePath() : ports.SelectedItem?.ToString();
         if (!fileCaptureTest && !IsValidPort(selected))
@@ -507,7 +507,7 @@ internal sealed class MainForm : Form
     private async Task<bool> InstallPackage(string selected, bool ciTest = false, bool fileCaptureTest = false)
     {
         if (IsClipTestBuild && !fileCaptureTest)
-            throw new InvalidOperationException("The Clip Test build cannot install a hardware/COM queue.");
+            throw new InvalidOperationException("The PathClip Test build cannot install a hardware/COM queue.");
         if (busy) return false;
         if (!CheckPackage(false)) throw new FileNotFoundException("The embedded driver package is incomplete.");
         if (ciTest && !fileCaptureTest)
@@ -768,7 +768,7 @@ internal sealed class MainForm : Form
         var folder = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
             "HOSACO HC-630 Test Output");
-        var prefix = IsClipTestBuild ? "HC630-LibreCAD-ClipTest-" : "HC630-LibreCAD-";
+        var prefix = IsClipTestBuild ? "HC630-LibreCAD-PathClipTest-" : "HC630-LibreCAD-";
         return Path.Combine(folder, prefix + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff") + ".prn");
     }
 
