@@ -1233,8 +1233,8 @@ jobs:
           CERT_THUMBPRINT: ${{ steps.testcert.outputs.thumbprint }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $source = '.\artifacts\HOSACO-V3-XPSDrv-Serial'
-          $clip = '.\artifacts\HOSACO-V3-XPSDrv-ClipTest'
+          $source = Join-Path $PWD 'artifacts\HOSACO-V3-XPSDrv-Serial'
+          $clip = Join-Path $PWD 'artifacts\HOSACO-V3-XPSDrv-ClipTest'
           if (-not (Test-Path -LiteralPath (Join-Path $source 'HOSACO-HC630-V3.inf'))) {
             throw 'The signed production V3 package is missing.'
           }
