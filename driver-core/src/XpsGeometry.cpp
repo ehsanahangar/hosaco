@@ -464,6 +464,20 @@ bool transformAxisAlignedRect(const Rect& input, const Matrix& matrix, Rect& out
     return true;
 }
 
+bool applyAxisAlignedRectClip(std::vector<Figure>& figures,
+                              const std::string& clipPathData,
+                              const Matrix& effectiveTransform) {
+    Rect localClip{}, pageClip{};
+    if (!parseAxisAlignedRectClip(clipPathData, localClip) ||
+        !transformAxisAlignedRect(localClip, effectiveTransform, pageClip)) {
+        return false;
+    }
+
+    figures = clipFigures(figures, pageClip.xmin, pageClip.ymin,
+                          pageClip.xmax, pageClip.ymax);
+    return true;
+}
+
 std::vector<Figure> clipFigures(const std::vector<Figure>& figures,
                                 double xmin, double ymin, double xmax, double ymax) {
     if (!std::isfinite(xmin) || !std::isfinite(ymin) ||

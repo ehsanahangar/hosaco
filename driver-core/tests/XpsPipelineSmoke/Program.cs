@@ -188,16 +188,28 @@ static void PrintWpfVector(string printerName, string outputPath)
         throw new InvalidOperationException("The selected WPF print queue could not be opened: " + printerName);
 
     // Direct WPF printing creates a normal XPS spool job. It is not RAW or XPS_PASS.
-    const double pageDip = 480.0;
+    // Mirror the real LibreCAD/MXDC page that exposed the user-PC failure:
+    // one cubic Path, an explicit rectangular Path.Clip, and a translated
+    // element coordinate system. The native filter must emit PDL for this
+    // normal WPF/XPS job instead of rejecting Path.Clip as unsupported.
+    const double pageWidthDip = 816.0;
+    const double pageHeightDip = 1056.0;
     var document = new FixedDocument();
-    document.DocumentPaginator.PageSize = new System.Windows.Size(pageDip, pageDip);
+    document.DocumentPaginator.PageSize = new System.Windows.Size(pageWidthDip, pageHeightDip);
 
-    var page = new FixedPage { Width = pageDip, Height = pageDip };
+    var page = new FixedPage { Width = pageWidthDip, Height = pageHeightDip };
     var outline = new System.Windows.Shapes.Path
     {
-        Data = System.Windows.Media.Geometry.Parse("M 96,96 L 192,96 L 192,192 L 96,192 Z"),
+        Data = System.Windows.Media.Geometry.Parse(
+            "F1 M 0,0 C 0,225.44 -182.88,408.16 -408.32,408.16 " +
+            "-633.76,408.16 -816.48,225.44 -816.48,0 " +
+            "-816.48,-225.44 -633.76,-408.16 -408.32,-408.16 " +
+            "-182.88,-408.16 0,-225.44 0,0 z"),
+        RenderTransform = new TranslateTransform(816.48, 527.84),
+        Clip = System.Windows.Media.Geometry.Parse(
+            "M -816.48,-408.8 L -0.48,-408.8 -0.48,408.96 -816.48,408.96 z"),
         Stroke = System.Windows.Media.Brushes.Black,
-        StrokeThickness = 1.0,
+        StrokeThickness = 0.96,
         Fill = System.Windows.Media.Brushes.Transparent
     };
     page.Children.Add(outline);

@@ -73,8 +73,7 @@ bool GetAttribute(IXmlReader* reader, const wchar_t* name, std::wstring& value) 
 
 bool HasUnsupportedVisualEffects(IXmlReader* reader, bool isPath) {
     std::wstring value;
-    if ((isPath && GetAttribute(reader, L"Clip", value)) ||
-        GetAttribute(reader, L"OpacityMask", value)) {
+    if (GetAttribute(reader, L"OpacityMask", value)) {
         return true;
     }
 
@@ -219,7 +218,7 @@ HRESULT RenderFixedPage(const std::string& markup, std::string& pdl) {
                     return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
                 } else if (name == L"Path") {
                     if (HasUnsupportedVisualEffects(reader.Get(), true)) {
-                        Trace("Unsupported Path effect: Clip, opacity other than 1, OpacityMask, or StrokeDashArray. Refusing to emit an inaccurate cut path.");
+                        Trace("Unsupported Path effect: opacity other than 1, OpacityMask, or StrokeDashArray. Refusing to emit an inaccurate cut path.");
                         return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
                     }
                     std::wstring data;
@@ -248,6 +247,15 @@ HRESULT RenderFixedPage(const std::string& markup, std::string& pdl) {
                         pagePointCount += figure.points.size();
                     }
                     figures = hosaco::xps::applyTransform(figures, matrix);
+
+                    std::wstring pathClipData;
+                    if (GetAttribute(reader.Get(), L"Clip", pathClipData) &&
+                        !hosaco::xps::applyAxisAlignedRectClip(
+                            figures, Narrow(pathClipData.c_str()), matrix)) {
+                        Trace("Unsupported Path.Clip: only explicit axis-aligned rectangular clips (including axis-aligned transforms) are supported. Refusing to ignore the clip.");
+                        return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+                    }
+
                     for (const auto& clip : canvasStack.back().clips) {
                         figures = hosaco::xps::clipFigures(
                             figures, clip.xmin, clip.ymin, clip.xmax, clip.ymax);

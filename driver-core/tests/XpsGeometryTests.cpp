@@ -69,6 +69,61 @@ int main() {
                 near(translatedClip.xmax, 420.16) && near(translatedClip.ymax, 551.2),
                 "translated Canvas.Clip bounds");
 
+        // The user's LibreCAD OXPS uses Path.Clip (not Canvas.Clip) on a
+        // translated cubic circle. The clip and path share the effective
+        // RenderTransform, as required by OpenXPS rendering rules.
+        const std::string libreCadCircleData =
+            "F1 M 0,0 C 0,225.44 -182.88,408.16 -408.32,408.16 "
+            "-633.76,408.16 -816.48,225.44 -816.48,0 "
+            "-816.48,-225.44 -633.76,-408.16 -408.32,-408.16 "
+            "-182.88,-408.16 0,-225.44 0,0 z";
+        const std::string libreCadPathClip =
+            "M -816.48,-408.8 L -0.48,-408.8 -0.48,408.96 -816.48,408.96 z";
+        const Matrix libreCadPathTransform = Matrix::parse("1,0,0,1,816.48,527.84");
+        auto libreCadCircle = hosaco::xps::parsePathData(libreCadCircleData, 0.25);
+        require(libreCadCircle.size() == 1 && libreCadCircle[0].closed &&
+                libreCadCircle[0].points.size() > 20,
+                "LibreCAD Path.Clip cubic path parsing");
+        libreCadCircle = hosaco::xps::applyTransform(libreCadCircle, libreCadPathTransform);
+        require(hosaco::xps::applyAxisAlignedRectClip(
+                    libreCadCircle, libreCadPathClip, libreCadPathTransform),
+                "LibreCAD Path.Clip rectangle parsing and effective transform");
+        require(!libreCadCircle.empty(), "LibreCAD Path.Clip preserved visible circle geometry");
+        double circleMinX = std::numeric_limits<double>::infinity();
+        double circleMinY = std::numeric_limits<double>::infinity();
+        double circleMaxX = -std::numeric_limits<double>::infinity();
+        double circleMaxY = -std::numeric_limits<double>::infinity();
+        for (const auto& fig : libreCadCircle) for (const auto& pt : fig.points) {
+            circleMinX = std::min(circleMinX, pt.x);
+            circleMinY = std::min(circleMinY, pt.y);
+            circleMaxX = std::max(circleMaxX, pt.x);
+            circleMaxY = std::max(circleMaxY, pt.y);
+            require(pt.x >= -1e-6 && pt.x <= 816.0 + 1e-6 &&
+                    pt.y >= 119.04 - 1e-6 && pt.y <= 936.8 + 1e-6,
+                    "LibreCAD Path.Clip point outside transformed rectangular clip");
+        }
+        require(near(circleMinX, 0.0, 1e-5) && near(circleMaxX, 816.0, 1e-5),
+                "LibreCAD Path.Clip transformed horizontal bounds");
+
+        // A separate crossing segment proves that Path.Clip actually trims geometry.
+        auto crossingPath = hosaco::xps::parsePathData("M -5,5 L15,5");
+        require(hosaco::xps::applyAxisAlignedRectClip(
+                    crossingPath, "M0,0 L10,0 10,10 0,10 z", Matrix{}),
+                "Path.Clip clips a line with an explicit rectangle");
+        require(crossingPath.size() == 1 && crossingPath[0].points.size() == 2 &&
+                near(crossingPath[0].points.front().x, 0.0) &&
+                near(crossingPath[0].points.back().x, 10.0),
+                "Path.Clip trims line to rectangle bounds");
+
+        // Unsupported Path.Clip shapes fail closed and leave the input unchanged.
+        auto unsupportedPath = hosaco::xps::parsePathData("M -5,5 L15,5");
+        require(!hosaco::xps::applyAxisAlignedRectClip(
+                    unsupportedPath, "M0,0 L10,0 5,10 z", Matrix{}),
+                "non-rectangular Path.Clip rejected");
+        require(unsupportedPath[0].points.front().x == -5.0 &&
+                unsupportedPath[0].points.back().x == 15.0,
+                "rejected Path.Clip does not mutate geometry");
+
         // Non-rectangular clips and rotated/sheared rectangles must be rejected, not ignored.
         Rect unsupportedClip{};
         require(!hosaco::xps::parseAxisAlignedRectClip(
@@ -123,7 +178,7 @@ int main() {
         }
         require(pointLimitRejected, "oversized path point limit");
 
-        std::cout << "PASS: XPS path parsing, curves, arcs, affine transform, and clipping.\n";
+        std::cout << "PASS: XPS path parsing, curves, arcs, affine transform, Canvas.Clip, and Path.Clip.\n";
         return 0;
     } catch (const std::exception& e) {
         std::cerr << "FAIL: " << e.what() << "\n";
