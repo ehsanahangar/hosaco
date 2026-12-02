@@ -3329,6 +3329,8 @@ jobs:
             if (-not (Test-Path -LiteralPath $propertyPdl) -or (Get-Item -LiteralPath $propertyPdl).Length -le 0) {
               throw "Direct XPS property-element PDL capture is missing or empty: $propertyPdl"
             }
+            # Save the size before the next smoke overwrites the shared Local Port capture.
+            $propertyPdlBytes = (Get-Item -LiteralPath $propertyPdl).Length
 
             New-Item -ItemType Directory -Force -Path $evidenceDir | Out-Null
             Copy-Item -LiteralPath $propertyPdl -Destination (Join-Path $evidenceDir 'XPS-PathGeometry-Property.pdl') -Force
@@ -3359,7 +3361,8 @@ jobs:
               'Standalone installer setup file-port install test: PASS'
               'Direct Path.Data/PathGeometry property-element XPS test: PASS'
               'Direct PathGeometry.Figures/PathFigure segment-collection XPS test: PASS'
-              "Direct property-element PDL bytes: $((Get-Item -LiteralPath $propertyPdl).Length)"
+              "Direct property-element PDL bytes: $propertyPdlBytes"
+              "Direct PathFigure segment PDL bytes: $((Get-Item -LiteralPath $figurePdl).Length)"
               "Queue: $($queue.Name)"
               "Driver: $($queue.DriverName)"
               "Port: $($queue.PortName)"
