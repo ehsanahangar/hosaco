@@ -992,3 +992,75 @@ HEAD شاخه هنگام بررسی همچنان `4fc06ce48232a75e60119ed69a7ff8
 2. اگر WPF/XPS شکست خورد، گزارش/لاگ مرحلهٔ 20 و ساختار واقعی XPS تولیدی WPF را بررسی کن؛ پشتیبانی Path.Clip را گسترده‌تر از شواهد موجود نکن.
 3. پس از PASS، فایل PRN واقعی LibreCAD باید در یک Job فایل‌محور کنترل‌شده دوباره تولید و بررسی شود؛ صفر‌بایتی قبلی و هر سه صف موجود حفظ شوند.
 4. چاپ LibreCAD روی PC کاربر تا آن آزمون مجدد **NOT VERIFIED** است؛ تست فیزیکی COM8 یا حرکت دستگاه در این مرحله انجام نشود.
+
+
+---
+
+## نتیجهٔ نهایی Run #259 و ساخت هویت مستقل PathClip — 2026-12-02
+
+### نتیجهٔ نهایی اصلاح Path.Clip
+
+- Run **#259**، شناسه `46890195015`، Commit کد `7567574e138caeffc7a8d9d2785230dd5264a1e3`: **GitHub Actions SUCCESS**؛ هر دو Job اصلی موفق شدند.
+- Build و CTest هسته، ساخت/امضای فیلتر، ساخت ابزار WPF/XPS، GPDCheck، بستهٔ V3، ساخت و Verify Setup، ثبت Driver/Queue و آزمون‌های File-Port همگی **PASS** شدند.
+- دروازهٔ V3/XPSDrv شامل GDI و WPF/XPS **PASS** شد. دو PDL معتبر تولید شد: GDI برابر ۷۶ بایت و WPF/XPS برابر **۱۳۱۰ بایت**.
+- PDL مربوط به WPF/XPS شامل مارکرهای `;IN;`, `;PA0,0`, `;PU`, `;PD` و پایان `;PU0,0;!PG;` است؛ خروجی XML خام نیست.
+- SHA-256 فایل WPF/XPS PDL: `72710da2417087e193a17281c357731914a50e7105b79347ee9ca06ed0b12993`.
+- مختصات PDL در محدودهٔ Clip تبدیل‌شده قرار دارند؛ با مقیاس فعلی 40 واحد/mm، حداقل/حداکثر X برابر 400 و 9036 و حداقل/حداکثر Y برابر 1667 و 10306 واحد دستگاه است.
+- گزارش تشخیصی کلی `HOSACO queue smoke test: FAIL` همچنان به علت شاخه‌های تشخیصی جداگانهٔ V4 و Unidrv شکست دارد؛ از جمله ساخت صف‌های V4 و کنترل GDI روی Unidrv. این موارد نتیجهٔ PASS مسیر تولیدی V3/XPSDrv را نفی نمی‌کنند و نباید با آن ادغام شوند.
+- Artifact #259 با هویت قبلی `HOSACO HC-630 XPSDrv V3 Clip Test` و صف `HOSACO HC-630 (LibreCAD Clip Test)` ساخته شده بود. چون همین هویت روی PC کاربر قبلاً ثبت شده و بستهٔ جدید با همان نام از روی Hash متفاوت توسط محافظ نصب رد می‌شود، **Artifact #259 برای نصب روی PC کاربر مناسب نیست و نباید به‌عنوان Setup بعدی استفاده شود**.
+
+### هویت موازی جدید برای آزمون واقعی کاربر
+
+- Commit کد/Workflow هویت موازی: `92ecee143a9cf2ce5ecf70f6592fa597a457c09e` — `safety: isolate LibreCAD PathClip retest identity`.
+- فایل‌های تغییرکرده:
+  - `tools/HOSACO-ControlCenter/MainForm.cs`
+  - `tools/HOSACO-ControlCenter/HOSACO.ControlCenter.csproj`
+  - `.github/workflows/build-windows.yml`
+- هویت مستقل:
+  - Queue: `HOSACO HC-630 (LibreCAD PathClip Test)`
+  - DriverName: `HOSACO HC-630 XPSDrv V3 PathClip Test`
+  - INF Model Hardware ID: `ROOT\\HOSACO_HC630_V3_PATHCLIPTEST_SERIAL`
+  - Package extraction directory: `0.6.1-pathcliptest`
+  - Setup assembly/file version: `0.6.1.260`
+- Build ویژه با `HosacoPathClipTestBuild=true` و `HOSACO_PATHCLIP_TEST_BUILD` ساخته می‌شود. در این Build متغیر محافظ file-only فعال است؛ پورت‌ها enumerate نمی‌شوند، کنترل‌های سخت‌افزار و Preferences غیرفعال‌اند، CLI سخت‌افزاری رد می‌شود و نصب فقط صف فایل‌محور را مجاز می‌کند.
+- مسیر خروجی فایل کاربر با پیشوند `HC630-LibreCAD-PathClipTest-` است. این Build از مسیر بستهٔ `HOSACO-V3-XPSDrv-PathClipTest` و نام‌های جدید Driver/Queue/INF استفاده می‌کند.
+- محافظ نصب همچنان صف هم‌نام موجود را تغییر نمی‌دهد؛ اگر صف جدید از قبل وجود داشته باشد نصب متوقف می‌شود. اگر DriverName از قبل موجود باشد، فقط بستهٔ byte-identical پذیرفته می‌شود و بستهٔ متفاوت رد خواهد شد. هیچ `Set-Printer` یا جایگزینی صف موجود اضافه نشده است.
+- این هویت به صف قبلی `HOSACO HC-630 (LibreCAD Clip Test)` و DriverName قبلی متصل نیست؛ بنابراین می‌توان آزمون بعدی را Add-only و در صف موازی جدا انجام داد.
+
+### نتیجهٔ نهایی CI هویت PathClip
+
+- Run **#260**، شناسه `46892101205`، SHA اجراشده `92ecee143a9cf2ce5ecf70f6592fa597a457c09e`: [GitHub Actions Run #260](https://github.com/ehsanahangar/hosaco/actions/runs/46892101205) — **SUCCESS**؛ هر دو Job اصلی SUCCESS.
+- Build/CTest، Build/Sign فیلتر و CAT، WPF/XPS smoke utility، بستهٔ تولیدی V3، GPDCheck، ساخت و Verify Setup اصلی، ساخت/امضای INF/GPD و Setup ویژهٔ PathClip، ثبت Driver/Queue و آزمون File-Port Setup اصلی و PathClip همگی **PASS**.
+- گام 20، `Exercise isolated PathClip Test installer and file-port print path`: **PASS**.
+- گزارش `pathclip-test-installer-smoke.txt`:
+  - Queue: `HOSACO HC-630 (LibreCAD PathClip Test)`
+  - Driver: `HOSACO HC-630 XPSDrv V3 PathClip Test`
+  - Driver INF از FileRepository اختصاصی PathClip بارگذاری شده است.
+  - Port: Local File Port موقت در Runner.
+  - PrintProcessor: `winprint`؛ Datatype: `RAW`.
+  - GDI PDL: **76 bytes**؛ WPF/XPS PDL: **1310 bytes**.
+  - هیچ COM باز نشده و هیچ حرکت پلاتری رخ نداده است.
+- Artifact نصب PathClip:
+  - نام: `HOSACO-HC630-PathClip-Test-Setup-Windows-x64`
+  - Artifact ID: `15609054390`
+  - لینک: https://github.com/ehsanahangar/hosaco/actions/runs/46892101205/artifacts/15609054390
+  - ZIP size: `67,852,493` bytes
+  - ZIP SHA-256: `9b129a06be4d963d54a27717712235f648ae3df271f8a53d3a3986d7efcfbfda`
+  - EXE داخل ZIP: `HOSACO-HC630-PathClip-Test-Installer/HOSACO-HC630-PathClip-Test-Setup.exe`
+  - EXE size: `162,428,790` bytes
+  - EXE SHA-256: `e8c8610350510681e656a527f92327ca612f2621ba0fa61b29f78d5078192736`
+  - ZIP در محیط بررسی با `ZipFile.testzip()` اعتبارسنجی شد؛ هیچ خطای ساختاری نداشت.
+  - WPF/XPS PDL داخل Artifact: ۱۳۱۰ بایت، SHA-256 همان `72710da2417087e193a17281c357731914a50e7105b79347ee9ca06ed0b12993`.
+- این Artifact برای ایجاد **صف جدید PathClip Test** به‌صورت file-only طراحی شده است؛ هنوز روی PC کاربر نصب نشده است.
+
+### گام بعدی — آزمون واقعی LibreCAD با صف جدید
+
+1. کاربر ZIP را از لینک Artifact #260 دریافت و پیش از استخراج SHA-256 آن را با مقدار بالا تطبیق دهد؛ سپس EXE را استخراج و اندازه و SHA-256 آن را نیز جداگانه کنترل کند.
+2. فقط `HOSACO-HC630-PathClip-Test-Setup.exe` را اجرا کند. گواهی self-signed/تستی است؛ اعتماد فقط با پذیرش آگاهانهٔ نسخهٔ آزمایشی انجام شود.
+3. حالت File Output پیش‌فرض حفظ شود و صف جدید `HOSACO HC-630 (LibreCAD PathClip Test)` ایجاد گردد.
+4. صف/Driver قدیمی `LibreCAD Clip Test`، صف `LibreCAD File Test`، صف اصلی `HOSACO HC-630`، پورت‌ها و تنظیمات آن‌ها دست‌نخورده باقی بمانند. هیچ COM انتخاب یا باز نشود؛ پورت فیزیکی اعلام‌شده COM8 است ولی در این آزمون استفاده نمی‌شود.
+5. همان فایل/نقشهٔ LibreCAD یک بار از مسیر Print روی صف **PathClip Test** ارسال شود؛ PRN تازه با پیشوند `HC630-LibreCAD-PathClipTest-` حفظ و برای تحلیل PDL بارگذاری شود.
+6. وضعیت چاپ واقعی LibreCAD روی PC کاربر تا دریافت PRN تازه **NOT RUN / NOT VERIFIED** است. CI #259/#260 اثبات می‌کند فیلتر نسخهٔ جدید برای یک WPF/XPS هم‌ساخت با ورودی OXPS، Path.Clip مستطیلی را درست پردازش می‌کند؛ اما هنوز اجرای واقعی LibreCAD روی PC کاربر پس از اصلاح انجام نشده است.
+7. تست فیزیکی، COM8، حرکت دستگاه یا برش در این مرحله **NOT RUN** و خارج از دامنه است.
+
+**وضعیت این نوبت:** Path.Clip مستطیلی تشخیص و اصلاح شد؛ Run #259/#260 موفق شدند؛ Artifact موازی با هویت یکتا ساخته و Hash آن بررسی شد. هیچ نصب یا تغییر صف روی رایانهٔ اصلی کاربر انجام نشد. نقطهٔ باز بعدی فقط نصب Add-only صف PathClip Test و بررسی PRN واقعی LibreCAD است.
