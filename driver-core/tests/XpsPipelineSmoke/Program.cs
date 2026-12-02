@@ -439,14 +439,21 @@ static void RewritePathDataAsPathGeometryProperty(string xpsPath)
 static string NormalizeFiguresAndFillRule(string data, ref string fillRule)
 {
     var figures = data.Trim();
-    if (figures.StartsWith("F1", StringComparison.Ordinal) &&
-        (figures.Length == 2 || char.IsWhiteSpace(figures[2])))
+
+    // WPF's abbreviated geometry serialization may attach the fill-rule
+    // marker directly to the first Move command (for example, "F1M0,0...").
+    // In OpenXPS, FillRule is a separate PathGeometry attribute and Figures
+    // must contain only the PathFigure collection text.
+    bool HasMarkerPayload() =>
+        figures.Length == 2 || char.IsWhiteSpace(figures[2]) ||
+        figures[2] == 'M' || figures[2] == 'm';
+
+    if (figures.StartsWith("F1", StringComparison.Ordinal) && HasMarkerPayload())
     {
         fillRule = "NonZero";
         figures = figures.Length == 2 ? string.Empty : figures[2..].TrimStart();
     }
-    else if (figures.StartsWith("F0", StringComparison.Ordinal) &&
-             (figures.Length == 2 || char.IsWhiteSpace(figures[2])))
+    else if (figures.StartsWith("F0", StringComparison.Ordinal) && HasMarkerPayload())
     {
         fillRule = "EvenOdd";
         figures = figures.Length == 2 ? string.Empty : figures[2..].TrimStart();
@@ -454,6 +461,11 @@ static string NormalizeFiguresAndFillRule(string data, ref string fillRule)
 
     if (string.IsNullOrWhiteSpace(figures))
         throw new InvalidDataException("PathGeometry Figures data is empty after fill-rule normalization.");
+    if (figures[0] != 'M' && figures[0] != 'm')
+        throw new InvalidDataException("PathGeometry Figures must start with an explicit Move command after fill-rule normalization.");
+    if (figures.StartsWith("F0", StringComparison.Ordinal) ||
+        figures.StartsWith("F1", StringComparison.Ordinal))
+        throw new InvalidDataException("PathGeometry Figures still contains an embedded fill-rule marker.");
     return figures;
 }
 
