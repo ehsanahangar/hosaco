@@ -1324,3 +1324,52 @@ Artifact شواهد: `HOSACO-HC630-Driver-x64-Test`، شناسه `15618913552`،
 6. تنها پس از پوشش segmentهای خطی و Bézier، سراغ Glyphs/Text، resources و image/brush برو. مقایسهٔ تکراری LibreCAD/HYCAD و تست سخت‌افزار در این مرحله انجام نشود.
 
 **وضعیت این به‌روزرسانی:** #266 موفق و Path.Data Property Element به‌صورت مستقیم تأیید شد. این Commit فقط چک‌پوینت را به‌روز می‌کند؛ CI فنی جدید برای مستندات انتظار نمی‌رود.
+
+
+---
+
+## آغاز پشتیبانی child PathFigure و segmentهای استاندارد XPS — 2026-12-02
+
+### تغییر فیلتر
+
+- Commit کد: `596afacd9b215faaee8a572b362e70c96f1877ef` — `feat: parse explicit XPS PathFigure segment collections`.
+- فایل: `driver-core/windows-filter/HOSACOFilter.cpp`.
+- به‌جای رد فوری تمام childهای PathGeometry، parser اکنون subset صریح و محدود زیر را به مسیر هندسی داخلی تبدیل می‌کند:
+  - `PathGeometry.Figures` و `PathFigure` با `StartPoint`.
+  - `PathFigure.Segments`.
+  - `LineSegment` و `PolyLineSegment` به فرمان L.
+  - `BezierSegment` و `PolyBezierSegment` به فرمان C.
+  - `QuadraticBezierSegment` و `PolyQuadraticBezierSegment` به فرمان Q.
+  - `ArcSegment` به فرمان A با خواندن Size، RotationAngle، IsLargeArc، SweepDirection و Point.
+  - `IsClosed` به فرمان Z تبدیل می‌شود؛ Booleanهای IsClosed/IsFilled اعتبارسنجی می‌شوند. IsFilled روی centerline ارسالی به پلاتر اثری ندارد و برای همین فقط صحت مقدار آن بررسی می‌شود.
+- عددها و تعداد مختصات در parser هندسی موجود اعتبارسنجی می‌شوند؛ segment ناشناخته، attribute مفقود/دارای resource reference، شکل ناقص، collection اشتباه یا PathFigure بدون segment fail-closed رد می‌شود.
+- محدودیت اندازهٔ markup/geometry و سقف تعداد نقطه/شکل موجود حفظ شده است.
+- هنوز ادعای پشتیبانی کامل همهٔ اشکال XPS مطرح نیست؛ resourceها و segmentهای ناشناخته همچنان رد می‌شوند.
+
+### CI مربوط به Build اولیه
+
+- Run **#267**، شناسه `46910638096`، SHA `596afacd9b215faaee8a572b362e70c96f1877ef`: [Run #267](https://github.com/ehsanahangar/hosaco/actions/runs/46910638096).
+- Job هسته و CTest: **PASS**.
+- Job فیلتر: Restore WDK/SDK، Build و Sign فیلتر، Build ابزار WPF/XPS و ساخت بسته‌های V3/V4 تا گام 17 **PASS**.
+- در زمان ثبت، گام 18 (ثبت Driver و ایجاد صف آزمایشی) هنوز `in_progress` بود؛ File-Port/PDL این Run **PENDING**. این Run قبل از اضافه‌شدن fixture جدید PathFigure ایجاد شده است؛ بنابراین فقط Build/کامپایل تغییر فیلتر را بررسی می‌کند.
+
+### آزمون Pipeline مستقیم برای PathFigure
+
+- Commit آزمون: `5c9228de5e8ac08b4731d71520ce1738bceb4dab` — `test: exercise XPS PathFigure segment collections in filter pipeline`.
+- فایل‌ها:
+  - `driver-core/tests/XpsPipelineSmoke/Program.cs`: حالت `--pathfigure-segments-smoke` اضافه شد. XPS package واقعی ایجاد و FixedPage آن به ساختار صریح `Path.Data/PathGeometry/PathGeometry.Figures/PathFigure/PathFigure.Segments` بازنویسی می‌شود؛ fixture قبل از AddJob از داخل ZIP دوباره خوانده و نام و ترتیب segmentها بررسی می‌شود.
+  - `.github/workflows/build-windows.yml`: fixture به همان صف تولیدی V3 و Local File Port CI ارسال می‌شود؛ PDL و XPS fixture باید غیرخالی و در Artifact ذخیره شوند.
+- Fixture عمداً هر هفت نوع segment را در یک مسیر واحد می‌آزماید: Line، PolyLine، Bezier، PolyBezier، QuadraticBezier، PolyQuadraticBezier و Arc؛ به‌علاوه PathFigure بسته و Geometry.Transform.
+- Run **#268**، شناسه `46911067553`، SHA `5c9228de5e8ac08b4731d71520ce1738bceb4dab`: [Run #268](https://github.com/ehsanahangar/hosaco/actions/runs/46911067553) — هنگام ثبت **QUEUED** برای Job فیلتر؛ Job هسته/CTest **IN PROGRESS**. آزمون XPS/PDL هنوز **PENDING**.
+- این fixture یک آزمون جدید است؛ هنوز هیچ segment child را PASS اعلام نکن.
+
+### گام بعد
+
+1. Run #267 را فقط برای نتیجهٔ Build فیلتر و علت وضعیت طولانی ثبت Queue دنبال کن؛ در صورت پایان، نتیجه‌اش را به‌عنوان Build-only ثبت کن.
+2. Run #268 را تا پایان دنبال کن. اول Build C++ و ابزار WPF؛ سپس بررسی کن XPS reader خود Windows این markup را می‌پذیرد، Job به Filter می‌رسد و PDL غیرخالی/معتبر تولید می‌شود.
+3. اگر #268 در XML/XPS validation یا AddJob شکست خورد، fixture و schema را اصلاح کن؛ اگر به Filter رسید و parser رد کرد، Trace state machine و نام property/segment واقعی را اصلاح کن.
+4. بعد از PASS مستقیم، تست‌های واحد مثبت و منفی برای تعداد مختصات، Booleanها، attributeهای مفقود، resource references و segment ناشناخته اضافه کن. سپس فقط با شواهد، پشتیبانی subset را ثبت کن.
+5. ArcSegment فقط پس از بررسی جهت Sweep و چند حالت قوس کوچک/بزرگ، clockwise/counterclockwise و transform در تست مستقل قابل اعلام PASS است؛ fixture فعلی فقط یک حالت Arc را می‌آزماید.
+6. هیچ نصب روی رایانهٔ کاربر، دست‌کاری صف/Port موجود، COM8/COM9 یا تست حرکتی انجام نشود.
+
+**وضعیت این به‌روزرسانی:** parser child PathFigure و segmentها به کد اضافه شده و Build فیلتر در #267 از مرحلهٔ کامپایل عبور کرده است؛ پذیرش XPS object model و تولید PDL برای این مسیر هنوز **PENDING DIRECT PIPELINE TEST** است. هدف همچنان درایور مستقل است؛ CADها فقط ابزارهای تولید Job برای پذیرش انتهایی هستند.
