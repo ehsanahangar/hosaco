@@ -183,6 +183,7 @@ HRESULT RenderFixedPage(const std::string& markup, std::string& pdl) {
         std::string data;
         std::wstring clipData;
         hosaco::xps::Matrix matrix{};
+        hosaco::xps::Matrix geometryMatrix{};
     };
     PendingPath pendingPath;
     auto finishPendingPath = [&]() -> HRESULT {
@@ -205,7 +206,10 @@ HRESULT RenderFixedPage(const std::string& markup, std::string& pdl) {
             pagePointCount += figure.points.size();
         }
 
-        figures = hosaco::xps::applyTransform(figures, pendingPath.matrix);
+        const auto figureMatrix = Multiply(pendingPath.matrix, pendingPath.geometryMatrix);
+        figures = hosaco::xps::applyTransform(figures, figureMatrix);
+        // Path.Clip is a sibling property of Path.Data: PathGeometry.Transform
+        // transforms only the data geometry, not the clip geometry.
         if (pendingPath.hasClip &&
             !hosaco::xps::applyAxisAlignedRectClip(
                 figures, Narrow(pendingPath.clipData.c_str()), pendingPath.matrix)) {
@@ -330,11 +334,11 @@ HRESULT RenderFixedPage(const std::string& markup, std::string& pdl) {
                             Trace("PathGeometry.Transform resource references are not supported.");
                             return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
                         }
-                        // Geometry.Transform is applied in geometry-local coordinates,
-                        // before the enclosing Path and Canvas transforms.
-                        pendingPath.matrix = Multiply(
-                            pendingPath.matrix,
-                            hosaco::xps::Matrix::parse(Narrow(geometryTransform.c_str())));
+                        // Geometry.Transform is applied to Path.Data only, before
+                        // the enclosing Path and Canvas transforms. Keep it separate
+                        // because Path.Clip is a sibling property and does not inherit it.
+                        pendingPath.geometryMatrix =
+                            hosaco::xps::Matrix::parse(Narrow(geometryTransform.c_str()));
                     }
                     pendingPath.insidePathGeometry = !empty;
                 } else if (pendingPath.insidePathGeometry) {
