@@ -266,8 +266,14 @@ private:
         case 'A': {
             ensureFigure();
             const double rx = number(), ry = number(), rotation = number();
-            const bool largeArc = number() != 0.0;
-            const bool sweep = number() != 0.0;
+            const double largeArcFlag = number();
+            const double sweepFlag = number();
+            if ((largeArcFlag != 0.0 && largeArcFlag != 1.0) ||
+                (sweepFlag != 0.0 && sweepFlag != 1.0)) {
+                throw std::invalid_argument("XPS arc flags must be exactly 0 or 1");
+            }
+            const bool largeArc = largeArcFlag == 1.0;
+            const bool sweep = sweepFlag == 1.0;
             Point p = point(rel);
             flattenArc(current_, rx, ry, rotation, largeArc, sweep, p, tolerance_, currentFigure_.points, pointBudget_);
             current_ = p; lastCubicControlValid_ = lastQuadraticControlValid_ = false;
