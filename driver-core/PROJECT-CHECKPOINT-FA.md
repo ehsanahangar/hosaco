@@ -712,3 +712,61 @@ https://github.com/ehsanahangar/hosaco/actions/runs/46647791596
 4. روی PC کاربر فقط Setup ویژهٔ Clip Test با نام صف `HOSACO HC-630 (LibreCAD Clip Test)` نصب شود؛ صف قدیمی، DriverName قدیمی، پورت، RAW/WinPrint، COM9 و هر صف موجود دیگر دست‌نخورده بمانند.
 5. پس از نصب تأییدشدهٔ صف موازی، همان رسم تشخیصی LibreCAD به آن چاپ شود؛ فایل `.prn` واقعی از نظر PDL، ابعاد، تعداد خطوط/مسیرهای تکراری، مقیاس و جهت بررسی شود. تا آن زمان پشتیبانی اجرایی Canvas.Clip روی PC کاربر **NOT TESTED** است.
 6. هیچ حرکت یا تست COM سخت‌افزاری در این مرحله انجام نشود.
+
+---
+
+## نتیجهٔ نهایی Run #258 و تأیید Artifact موازی Clip Test — 2026-12-02
+
+### نتیجهٔ نهایی CI
+
+- Run **#258**، شناسهٔ 46806736405، روی کد/Workflow SHA cbf23124115f164894a4e07e479d12ddc20c9053 با نتیجهٔ نهایی GitHub Actions **SUCCESS** پایان یافت: https://github.com/ehsanahangar/hosaco/actions/runs/46806736405
+- هر دو Job اصلی CI: **SUCCESS**.
+- Build هسته و CTest: **PASS**؛ ProtocolTests و XpsGeometryTests موفق.
+- Build/Sign فیلتر XPS، ساخت CAT، بستهٔ V3/XPSDrv، GPDCheck و Verify Setup: **PASS**.
+- گام 17: تهیهٔ INF/GPD/CAT و Setup با هویت مستقل Clip Test: **PASS**.
+- گام 18: ثبت Native Driver و ایجاد صف آزمایشی: **PASS**.
+- گام 19: نصب Setup اصلی V3 در CI و آزمون فایل‌محور: **PASS**.
+- گام 20: نصب Setup موازی Clip Test، ایجاد صف مستقل و چاپ GDI/WPF/XPS به Local File Port: **PASS**.
+- گام‌های آپلود Artifactهای Clip Test، Setup اصلی و بستهٔ درایور: **PASS**.
+- همچنان نتیجهٔ تشخیصی کلی HOSACO queue smoke test: FAIL در فایل گزارش ثبت شده است؛ این شکست مربوط به بعضی تست‌های جداگانهٔ V4/Unidrv است. در همان Run، مسیر اصلی V3/XPSDrv و دو آزمون مستقل Setup/File-Port صریحاً **PASS** هستند. نباید این دو سطح را یکی دانست.
+
+### شواهد آزمون Clip Test در CI
+
+گزارش clip-test-installer-smoke.txt در Artifact نشان می‌دهد:
+- Queue: HOSACO HC-630 (LibreCAD Clip Test).
+- Driver: HOSACO HC-630 XPSDrv V3 Clip Test.
+- Driver INF از FileRepository اختصاصی بستهٔ Clip Test بارگذاری شده است.
+- Port: Local File Port در RUNNER_TEMP.
+- PrintProcessor: winprint؛ Datatype: RAW.
+- GDI PDL: **76 bytes**؛ WPF/XPS PDL: **76 bytes**؛ هر دو غیرخالی.
+- گزارش صریح می‌گوید DriverName و INF model ID مستقل‌اند؛ Local Port تنها مسیر خروجی بوده؛ هیچ COM باز نشده و هیچ حرکت پلاتری رخ نداده است.
+- این شواهد آزمون نصب/چاپ مصنوعی CI را اثبات می‌کند؛ هنوز معادل چاپ واقعی LibreCAD روی PC کاربر نیست.
+
+### Artifact قابل استفاده برای آزمون کنترل‌شدهٔ کاربر
+
+Artifact ویژهٔ Clip Test:
+- نام: HOSACO-HC630-Clip-Test-Setup-Windows-x64.
+- Artifact ID: 15569900786.
+- لینک دانلود رسمی GitHub: https://github.com/ehsanahangar/hosaco/actions/runs/46806736405/artifacts/15569900786
+- اندازهٔ ZIP: 67,848,911 bytes.
+- SHA-256 خود ZIP: 5f605024b01a6cbaf2794222b173c031007b4d12bc507fa9607144dbdef4aa94.
+- ZIP در محیط بررسی با unzip -t اعتبارسنجی شد؛ هیچ خطای ساختاری نداشت.
+- EXE در مسیر داخلی HOSACO-HC630-Clip-Test-Installer/HOSACO-HC630-Clip-Test-Setup.exe است؛ اندازهٔ EXE: 162,424,670 bytes.
+- SHA-256 EXE: 71172a75ac60f611b95e5eb8166d9225e600dea428c9b7477fdbe4db7b97921c؛ با Hash چاپ‌شده در CI مطابقت کامل دارد.
+- PDLهای شاهد داخل Artifact: HOSACO-Clip-Test-FilePort-PrintCapture/Win32-GDI.pdl و WPF-XPS.pdl، هر کدام 76 bytes.
+
+Artifact استاندارد Setup همین Run شناسهٔ جداگانهٔ 15568173836 دارد؛ **برای آزمون LibreCAD از آن استفاده نکن**. فقط Artifact با عنوان Clip Test و شناسهٔ 15569900786 برای صف موازی اختصاص دارد.
+
+### محدودیت‌ها و اقدام بعدی کاربر
+
+- Setup موازی برای Windows x64 ساخته شده و داخل CI با DriverName/Queue جداگانه تست شده است؛ گواهی بسته Self-Signed تستی است و Windows ممکن است برای اعتماد به آن تأیید آگاهانه بخواهد.
+- کاربر باید ابتدا ZIP را از لینک Artifact رسمی دانلود و اندازه و SHA-256 را قبل از استخراج تطبیق دهد؛ سپس EXE را استخراج و SHA-256/اندازهٔ آن را نیز بررسی کند.
+- پس از بررسی Hash، فقط HOSACO-HC630-Clip-Test-Setup.exe را اجرا کند؛ حالت پیش‌فرض File Output باقی بماند و در درخواست اعتماد به گواهی تستی، فقط در صورت پذیرش آگاهانه تأیید کند.
+- صف جدید باید با نام HOSACO HC-630 (LibreCAD Clip Test) ایجاد شود. صف قبلی HOSACO HC-630 (LibreCAD File Test) و هر صف موجود دیگر نباید حذف، بازسازی، تغییر پورت یا تغییر تنظیمات شوند.
+- COM9 و هر COM دیگری نباید انتخاب یا باز شود؛ گزینهٔ حالت سخت‌افزاری در Setup ویژه عمداً غیرفعال است.
+- پس از نصب، ابتدا فقط یک Job آزمایشی از LibreCAD به صف Clip Test بفرستد؛ فایل خروجی PRN را نگه دارد تا PDL واقعی، هندسه، ابعاد، تعداد خطوط/مسیرهای تکراری و جهت بررسی شود.
+- وضعیت فعلی چاپ واقعی LibreCAD روی PC کاربر: **NOT RUN**. وضعیت تست فیزیکی/حرکت پلاتر: **NOT RUN**؛ بدون تیغه و با قلم، و فقط پس از اجازهٔ صریح جداگانه.
+
+### نقطهٔ ادامه
+
+گام بعدی، تحویل Artifact ویژه و هدایت کاربر برای بررسی Hash و نصب Add-only صف Clip Test است؛ پس از آن باید اولین فایل PRN واقعی LibreCAD از صف موازی بررسی شود. هیچ تغییری روی صف قبلی یا COM انجام نشود.
