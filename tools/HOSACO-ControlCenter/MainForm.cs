@@ -390,8 +390,8 @@ internal sealed class MainForm : Form
         }
         var inf = File.ReadAllText(Path.Combine(PackageRoot, "HOSACO-HC630-V3.inf"));
         var gpd = File.ReadAllText(Path.Combine(PackageRoot, "HOSACO-HC630-V3.gpd"));
-        if (!inf.Contains($"\\"{DriverName}\\"=HOSACO_V3_INSTALL", StringComparison.OrdinalIgnoreCase) ||
-            !gpd.Contains($"*ModelName: \\"{DriverName}\\"", StringComparison.OrdinalIgnoreCase))
+        if (!inf.Contains(string.Concat("\"", DriverName, "\"=HOSACO_V3_INSTALL"), StringComparison.OrdinalIgnoreCase) ||
+            !gpd.Contains(string.Concat("*ModelName: \"", DriverName, "\""), StringComparison.OrdinalIgnoreCase))
         {
             packageInfo.ForeColor = Color.Firebrick;
             packageText = "The embedded INF/GPD model identity does not match this installer build.";
