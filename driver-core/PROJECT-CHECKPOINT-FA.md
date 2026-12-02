@@ -1269,3 +1269,58 @@ HEAD شاخه هنگام بررسی همچنان `4fc06ce48232a75e60119ed69a7ff8
 5. نصب رایانهٔ کاربر، آزمون CAD، تغییر صف/Port، COM8 و سخت‌افزار در این مرحله انجام نشود.
 
 **وضعیت این به‌روزرسانی:** علت خطای XPS fixture با شواهد مستقیم CI مشخص و در Commit `ad726e5` اصلاح شد. فقط مستندات این بخش تغییر کرد؛ به‌دلیل `paths-ignore`، برای این Commit مستنداتی انتظار CI جدید وجود ندارد.
+
+
+---
+
+## پذیرش قطعی Path.Data / PathGeometry Property Element و نتیجهٔ CI #266 — 2026-12-02
+
+### وضعیت نهایی CI
+
+- Run **#266**، شناسه `46906837358`، SHA کد `ad726e5342f84e06bacfd20f147706661116b79b`: [GitHub Actions Run #266](https://github.com/ehsanahangar/hosaco/actions/runs/46906837358) — **SUCCESS**؛ هر دو Job اصلی موفق شدند.
+- Job هسته و تست‌های Windows x64: **PASS**؛ Build و CTest موفق.
+- Job فیلتر و بسته:
+  - Restore رسمی WDK/SDK: **PASS**.
+  - Build فیلتر XPS، تولید CAT و امضای بسته: **PASS**.
+  - Build ابزار WPF/XPS و fixture مستقیم: **PASS**.
+  - Build بستهٔ تولیدی V3/XPSDrv x64، Setup مستقل و GPDCheck: **PASS**.
+  - ثبت Driver و ایجاد صف آزمایشی V3: **PASS**.
+  - آزمون File-Port نصب‌کنندهٔ اصلی و بستهٔ ایزولهٔ PathClip: **PASS**.
+  - Upload نصب‌کنندهٔ اصلی، بستهٔ Native Driver و PathClip Test: **PASS**.
+- خطاهای قبلی #263/#264 (کامپایل overload اشتباه XDocument.Save) و #265 (چسبیدن F1 به Move command در Figures) رفع شده‌اند. این Run همان fixture اصلاح‌شده را از XPS validation تا Filter/PDL عبور داد.
+
+### شواهد مستقیم Property Element
+
+Artifact شواهد: `HOSACO-HC630-Driver-x64-Test`، شناسه `15618913552`، حجم `2,182,612` بایت، در زمان ثبت منقضی نشده بود.
+
+محتویات کلیدی:
+- `HOSACO-Installer-FilePort-PrintCapture/XPS-PathGeometry-Property.fixture.xps`: 2,004 بایت، SHA256:
+  `387e3a0ee95df39e36c388c427b9e197c3343dc9d18f2e445dbc979d95786582`.
+- FixedPage واقعی داخل fixture شامل ساختار صریح:
+  `<Path.Data><PathGeometry Figures="..." FillRule="NonZero" Transform="1,0,0,1,1,2" /></Path.Data>`.
+- همان Path دارای `RenderTransform` و Clip مستطیلی است؛ Geometry.Transform جداگانه نیز وجود دارد.
+- `XPS-PathGeometry-Property.pdl`: **1,283 بایت**، SHA256:
+  `44ae447443813fefa817857e81b12a3119dfeff86f972ee77f0ae0a14ae39bb8`.
+- PDL با `;IN;` شروع و با `;PU0,0;!PG;` تمام می‌شود؛ فرمان‌های قلم و مختصات برداری واقعی دارد.
+- PDL معمول WPF/XPS همان Run نیز 1,310 بایت است؛ GDI PDL برابر 76 بایت.
+- این شواهد از فایل‌های داخل Artifact دریافت و محتوای FixedPage و PDL مستقلاً بررسی شد؛ صرفاً به پیام PASS ابزار اکتفا نشده است.
+
+### نتیجه و محدودهٔ ادعا
+
+- **PASS:** شکل صریح XPS `Path.Data/PathGeometry Figures` با FillRule و Geometry.Transform مستقل، از Windows XPS Print Pipeline عبور می‌کند، به Filter می‌رسد و PDL غیرخالی HP-GL تولید می‌کند.
+- **PASS:** ترکیب این هندسه با Path.RenderTransform و rectangular Path.Clip در fixture مستقیم.
+- **NOT YET SUPPORTED:** child elementهای `PathFigure` و segment collectionهای verbose، منابع/Resource references، Glyphs/Text، تصاویر/Brushها و چندصفحه‌ای.
+- **NOT RUN:** نصب/تست جدید روی رایانهٔ کاربر و پذیرش LibreCAD پس از این اصلاح. نیازی به نصب مجدد بسته برای ادامهٔ توسعهٔ کد نیست.
+- هیچ تغییری روی صف‌های رایانهٔ کاربر، COM8/COM9 یا سخت‌افزار انجام نشده است.
+
+### گام بعدی توسعه — بدون بازگشت به مقایسهٔ CADها
+
+هدف بعدی گسترش parser خود درایور در `driver-core/windows-filter/HOSACOFilter.cpp` از `PathGeometry Figures` به childهای استاندارد `PathFigure` و segmentهای برداری XPS است. قبل از پیاده‌سازی:
+1. قرارداد و محدودیت‌های parser فعلی `driver-core/src/XpsGeometry.cpp` و `Figure/Point` را بررسی کن.
+2. در Filter XML reader، state machine محدود و fail-closed برای یک `PathGeometry` با `PathFigure StartPoint` و segmentهای شناخته‌شده طراحی کن.
+3. مرحله‌ای پشتیبانی `LineSegment`، `PolyLineSegment`، `BezierSegment`، `PolyBezierSegment`، `QuadraticBezierSegment` و `PolyQuadraticBezierSegment` را اضافه کن؛ ArcSegment فقط پس از تعریف تبدیل هندسی و تست مستقل.
+4. IsClosed/IsFilled و fill rule را صریح مدیریت کن؛ ورودی ناشناخته، segment ناقص، عدد نامعتبر، تعداد نقطهٔ نامعتبر و resource reference باید رد شوند و هرگز به هندسهٔ ظاهراً موفق تبدیل نشوند.
+5. برای هر segment تست واحد هندسی و یک XPS fixture pipeline اضافه کن؛ سپس CI را اجرا کن و عبور واقعی Filter/PDL را تأیید کن.
+6. تنها پس از پوشش segmentهای خطی و Bézier، سراغ Glyphs/Text، resources و image/brush برو. مقایسهٔ تکراری LibreCAD/HYCAD و تست سخت‌افزار در این مرحله انجام نشود.
+
+**وضعیت این به‌روزرسانی:** #266 موفق و Path.Data Property Element به‌صورت مستقیم تأیید شد. این Commit فقط چک‌پوینت را به‌روز می‌کند؛ CI فنی جدید برای مستندات انتظار نمی‌رود.
