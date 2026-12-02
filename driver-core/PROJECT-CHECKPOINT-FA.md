@@ -1168,3 +1168,58 @@ HEAD شاخه هنگام بررسی همچنان `4fc06ce48232a75e60119ed69a7ff8
 - درایور نهایی و پشتیبانی عمومی نرم‌افزارهای برداری: **NOT READY / NOT VERIFIED**.
 
 **وضعیت این به‌روزرسانی:** جهت محصول بر اساس تأکید کاربر بازتنظیم و تغییرات Path.Data/PathGeometry مستند شد. این Commit فقط مستندات چک‌پوینت را تغییر می‌دهد؛ Workflow دارای paths-ignore برای این فایل است و CI فنی جدیدی انتظار نمی‌رود.
+
+
+---
+
+## تثبیت Transform هندسه و ساخت آزمون مستقیم Path.Data — 2026-12-02
+
+### نتیجهٔ نهایی Run #262 برای اصلاح Geometry Transform
+
+- Run **#262**، شناسه `46903798967`، SHA `8a91646c8776bee9067ebe92a7f0521019c75935`: [GitHub Actions Run #262](https://github.com/ehsanahangar/hosaco/actions/runs/46903798967) — **SUCCESS**؛ هر دو Job اصلی موفق شدند.
+- Job هسته و تست‌های Windows x64: **PASS**.
+- Job فیلتر و بسته:
+  - Build و Sign فیلتر XPS، CAT: **PASS**.
+  - ساخت ابزار WPF/XPS و بستهٔ V3/XPSDrv x64: **PASS**.
+  - GPDCheck و ساخت/Verify Setup اصلی و PathClip Test: **PASS**.
+  - ثبت Driver و ایجاد صف V3/XPSDrv: **PASS**.
+  - آزمون File-Port نصب‌کنندهٔ اصلی و PathClip: **PASS**.
+  - GDI PDL: **۷۶ بایت، PASS**؛ WPF/XPS PDL: **۱۳۱۰ بایت، PASS**.
+  - GDI اندازهٔ پیش‌فرض و CUSTOMSIZE روی صف اصلی V3: **PASS**.
+  - هیچ COM باز نشد و هیچ حرکت پلاتری در CI انجام نشد.
+- گزارش تشخیصی کلی `HOSACO queue smoke test: FAIL` همچنان به علت کنترل‌های مستقل V4/Unidrv شکست دارد؛ در همان گزارش مسیر تولیدی V3/XPSDrv و ترکیب WPF/XPS+GDI **PASS** است. نتیجهٔ V3 را نباید با Gateهای تشخیصی V4/Unidrv یکی دانست.
+- این Run اصلاح `geometryMatrix` جدا از ماتریس Path/Canvas را روی Build/Pipeline موجود اعتبارسنجی می‌کند؛ هنوز اثبات مستقیم اجرای XML فرم Property Element نیست.
+
+### آزمون مستقیم و قطعی XPS Property Element — کد اضافه‌شده
+
+سه Commit روی شاخه ثبت شده‌اند:
+
+1. `bd543285de092e8a72375811c6b2b54dbbc4b45f` — `test: exercise direct XPS PathGeometry property markup`
+   - `driver-core/tests/XpsPipelineSmoke/Program.cs`: حالت مستقل `--pathgeometry-property-smoke` اضافه شد. ابزار یک XPS package واقعی با WPF می‌سازد، FixedPage را در ZIP package بازنویسی می‌کند تا فرم صریح `<Path.Data><PathGeometry Figures="..." FillRule="NonZero" Transform="..."/></Path.Data>` را داشته باشد، markup را دوباره از package می‌خواند و تأیید می‌کند، سپس XPS را با `PrintQueue.AddJob(..., fastCopy:false)` به صف می‌فرستد.
+   - آزمون شامل Path.RenderTransform، Path.Clip مستطیلی و Geometry.Transform مستقل است؛ هدف این است که فیلتر شکل property-element واقعی را دریافت کند و در انتهای File Port خروجی PDL تولید شود.
+   - `.github/workflows/build-windows.yml`: آزمون مستقیم به گام File-Port نصب‌کنندهٔ اصلی V3 اضافه شد. XPS fixture و PDL آن در مسیر Artifact شواهد `HOSACO-Installer-FilePort-PrintCapture` کپی می‌شوند.
+2. `02a8910547934e3c370e38b400ab76f43af7e020` — `fix: bind XPS property fixture to queue file port`
+   - همان دو فایل بالا.
+   - ورودی capture به Port واقعی صف وابسته شد؛ Program مقدار `PrintQueue.QueuePort.Name` را با مسیر درخواست‌شده مقایسه می‌کند و در صورت عدم تطابق پیش از چاپ fail می‌شود. Workflow همان File Port queue را برای این job مجدداً استفاده می‌کند.
+3. `6ba6ea4c1b0b53af3ffd0e6cf5e87811974ec938` — `fix: use supported XDocument writer overload in XPS fixture`
+   - `driver-core/tests/XpsPipelineSmoke/Program.cs`: فراخوانی نامعتبر `XDocument.Save(XmlWriter, SaveOptions)` با `XDocument.Save(XmlWriter)` جایگزین شد؛ تنظیمات عدم تورفتگی توسط XmlWriter حفظ می‌شود.
+
+### CI آزمون مستقیم — وضعیت واقعی
+
+- Run **#263**، شناسه `46905067745`، SHA `bd543285de092e8a72375811c6b2b54dbbc4b45f`: [Run #263](https://github.com/ehsanahangar/hosaco/actions/runs/46905067745) — **FAIL** در Job فیلتر/Setup، گام Build ابزار WPF/XPS.
+  - علت قطعی کامپایل: `CS1503` در `Program.cs`، انتقال آرگومان `XmlWriter` به overload پشتیبانی‌نشدهٔ `XDocument.Save(XmlWriter, SaveOptions)`.
+  - آزمون ثبت Driver، صف، مستقیم Path.Data، و تولید PDL به علت شکست کامپایل **NOT RUN**.
+  - Job هسته و CTest در این Run **PASS**.
+- Run **#264**، شناسه `46905342159`، SHA `02a8910547934e3c370e38b400ab76f43af7e020`: [Run #264](https://github.com/ehsanahangar/hosaco/actions/runs/46905342159) — همان خطای کامپایل `CS1503`؛ آزمون مستقیم **NOT RUN**. Job هسته **PASS**.
+- Run **#265**، شناسه `46905722289`، SHA `6ba6ea4c1b0b53af3ffd0e6cf5e87811974ec938`: [Run #265](https://github.com/ehsanahangar/hosaco/actions/runs/46905722289) — **IN PROGRESS** در زمان این ثبت. Job هسته/CTest **PASS**؛ Job درایور هنوز در Restore وابستگی‌های WDK/SDK است. نتیجهٔ کامپایل جدید، XPS validation، File-Port printing و PDL **PENDING**.
+- بنابراین پشتیبانی مستقیم Property Element در این لحظه **CODE COMMITTED; DIRECT XPS TEST PENDING** است؛ PASS اعلام نمی‌شود تا یک FixedPage با markup تأییدشده وارد فیلتر شود و PDL غیرخالی تولید کند.
+
+### نقطهٔ ادامه و اولویت‌ها
+
+1. فقط Run #265 را تا پایان دنبال کن؛ Runهای #263/#264 شکست‌های ثبت‌شدهٔ نسخه‌های قبل‌اند و نباید بی‌دلیل تکرار شوند.
+2. اگر #265 در کامپایل شکست خورد، همان خط/علت را اصلاح کن. اگر XPS validation یا AddJob شکست خورد، XPS package و markup ذخیره‌شده را بررسی کن. اگر Job پردازش شد ولی PDL صفر/نامعتبر بود، Trace فیلتر و همان FixedPage را بررسی کن.
+3. پس از PASS مستقیم Property Element، مرحلهٔ توسعهٔ بعدی پشتیبانی محدود و fail-closed از childهای `PathFigure` و segmentهای استاندارد (Line/PolyLine/Bezier/PolyBezier/Quadratic/PolyQuadratic/Arc) در `driver-core/windows-filter/HOSACOFilter.cpp` و helperهای هندسه است؛ برای هر نوع segment تست مشخص اضافه شود.
+4. بعد از هندسهٔ برداری، Glyphs/Text، resource references و محتوای تصویری به‌صورت جداگانه بررسی شوند. سند چندصفحه‌ای تا وقتی رفتار صفحه/مبدأ و page advance در HC-630 ثابت نشده، fail-closed بماند.
+5. هیچ مقایسهٔ تکراری LibreCAD/HYCAD، نصب روی PC کاربر، تغییر صف/Port یا تست COM8 لازم نیست. این برنامه‌ها فقط clientهای پذیرش در انتهای توسعه‌اند؛ درایور باید به‌طور مستقل از همهٔ آن‌ها کار کند.
+
+**وضعیت این به‌روزرسانی:** Run #262 و اصلاح Transform در مسیر اصلی V3 تأیید شدند؛ آزمون مستقیم XML Property Element اضافه شد ولی دو CI اولیه به دلیل خطای build fixture به آن مرحله نرسیدند. اصلاح کامپایل در Commit `6ba6ea4` ثبت و Run #265 برای اعتبارسنجی آن فعال است.
