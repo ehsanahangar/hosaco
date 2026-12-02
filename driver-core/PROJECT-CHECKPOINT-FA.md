@@ -1470,3 +1470,43 @@ Artifact شواهد: `HOSACO-HC630-Driver-x64-Test`، شناسه `15618913552`،
 - هیچ صف، Port، COM8 یا سخت‌افزار کاربر در این تغییر لمس نشده است.
 
 **وضعیت این به‌روزرسانی:** اشکال محاسبه و گزارش اندازهٔ PDL در کد Workflow اصلاح و Commit شد؛ CI #269 برای تأیید اجرایی **IN_PROGRESS**.
+
+---
+
+## اعتبارسنجی پرچم‌های Arc و تست‌های منفی مسیر — 2026-12-02
+
+### تغییرات کد و تست
+
+- Commit parser: `d3bfeda3e4a55f222b5f2ee45b61ea254ffe6f95` — `fix: validate XPS elliptical arc flags`.
+  - فایل: `driver-core/src/XpsGeometry.cpp`.
+  - در parser فرمان `A`، مقادیر `large-arc-flag` و `sweep-flag` اکنون فقط در صورت دقیقاً 0 یا 1 بودن پذیرفته می‌شوند؛ مقدارهای 2، -1 و هر عدد نامعتبر با `std::invalid_argument` رد می‌شوند.
+  - این اصلاح از تبدیل بی‌صدای مقدارهای نامعتبر به Boolean true جلوگیری می‌کند. مسیر ArcSegment فیلتر همچنان IsLargeArc را با Boolean معتبر XPS و SweepDirection را با دو مقدار شناخته‌شده تبدیل می‌کند.
+- Commit تست: `fbbc845a9df352f84f2e1845a5d59a817ffc10db` — `test: cover arc direction and malformed path segments`.
+  - فایل: `driver-core/tests/XpsGeometryTests.cpp`.
+  - چهار ترکیب Arc (small/large × clockwise/counterclockwise) بررسی می‌شوند؛ آزمون‌ها جهت مسیر، انتخاب قوس بزرگ‌تر، نقاط ابتدا/انتها و اثر RotationAngle را کنترل می‌کنند.
+  - ورودی‌های Arc با flag خارج از مجموعهٔ {0,1}، Cubic ناقص و Quadratic ناقص باید با خطای parser رد شوند.
+- اعتبارسنجی ایستا: وجود guard در parser و حضور هر دسته assertion در فایل تست **PASS**؛ نتیجهٔ کامپایل/CTest تا پایان CI هنوز **PENDING** است.
+
+### CIهای مربوط
+
+- Run #269، شناسه `46920502234`، SHA `95afacfa65a466ba152429b63842989c626f5cc2`: اصلاح گزارش byte-count؛ هنگام این ثبت **IN_PROGRESS**.
+- Run #270، شناسه `46921031314`، SHA `d3bfeda3e4a55f222b5f2ee45b61ea254ffe6f95`: parser Arc flag validation؛ هنگام این ثبت **IN_PROGRESS**.
+- Run #271، شناسه `46921038668`، SHA `fbbc845a9df352f84f2e1845a5d59a817ffc10db`: تست‌های Arc و malformed path؛ هنگام این ثبت **IN_PROGRESS**.
+- لینک‌ها: [#269](https://github.com/ehsanahangar/hosaco/actions/runs/46920502234)، [#270](https://github.com/ehsanahangar/hosaco/actions/runs/46921031314)، [#271](https://github.com/ehsanahangar/hosaco/actions/runs/46921038668).
+- برای نتیجهٔ نهایی، #271 روی HEAD نهایی مبنای تست کد است؛ #269 و #270 فقط برای بررسی مستقل اصلاح Workflow و تغییر parser ثبت می‌شوند. تا اتمام #271، PASS ساخت/CTest برای تغییر اخیر اعلام نشود.
+
+### وضعیت شاخه و ایمنی
+
+- HEAD کد هنگام ثبت: `fbbc845a9df352f84f2e1845a5d59a817ffc10db`; دو Commit کد و تست پشت سر هم در تاریخچهٔ شاخه قرار دارند.
+- اصلاح جداگانهٔ Workflow برای شمارش PDL در Commit `95afacfa65a466ba152429b63842989c626f5cc2` است و در #269 اعتبارسنجی می‌شود.
+- فقط parser و تست‌های هسته تغییر کرده‌اند؛ فیلتر Windows، بسته، INF/GPD، تنظیمات صف و پورت تغییر نکرده‌اند.
+- هیچ تغییری روی رایانهٔ کاربر، صف‌ها، پورت‌ها، COM8 یا سخت‌افزار انجام نشده است.
+
+### گام بعد
+
+1. #269، #270 و به‌ویژه #271 را تا پایان بررسی کن؛ در #271 CTest و سپس Build/Sign و Smoke اصلی V3/XPSDrv باید جداگانه PASS باشند.
+2. Artifact گزارش #269 را بررسی کن تا اندازهٔ Property Element و PathFigure مستقل و منطبق با فایل‌های شواهد گزارش شوند.
+3. اگر تست قوس شکست خورد، مختصات و تعداد نقاط واقعی را از assertion/log استخراج کن؛ expected value را صرفاً برای سبزشدن CI شل نکن.
+4. پس از تأیید Arc، به پشتیبانی متن/Glyphs و resourceها برو؛ از مقایسهٔ مجدد CAD و نصب کاربر خودداری کن.
+
+**وضعیت این به‌روزرسانی:** اعتبارسنجی flag قوس و تست‌های مثبت/منفی اضافه و Commit شدند؛ سه اجرای CI برای تأیید نهایی **IN_PROGRESS**.
