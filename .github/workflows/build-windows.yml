@@ -3318,7 +3318,9 @@ jobs:
 
             # Exercise the exact XPS Path.Data/PathGeometry property-element markup
             # through the production V3 queue, not merely a WPF PathGeometry object.
-            $propertyCapture = Join-Path $env:RUNNER_TEMP 'HOSACO-CI-Installer-PathGeometryProperty.prn'
+            # Reuse the queue's actual Local File Port path for this isolated job;
+            # Program.cs verifies that the argument equals the queue's configured port.
+            $propertyCapture = $captureFile
             & $smoke --pathgeometry-property-smoke $printer $propertyCapture
             if ($LASTEXITCODE -ne 0) { throw "Direct Path.Data/PathGeometry XPS property-element test failed with exit code $LASTEXITCODE." }
             $propertyFixture = $propertyCapture + '.property-fixture.xps'

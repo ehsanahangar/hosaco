@@ -266,6 +266,12 @@ static void PrintPathGeometryPropertySmoke(string printerName, string outputPath
     if (!string.Equals(queue.Name, printerName, StringComparison.Ordinal))
         throw new InvalidOperationException("The selected XPS property-element print queue could not be opened: " + printerName);
 
+    var queuePort = System.IO.Path.GetFullPath(queue.QueuePort.Name);
+    if (!string.Equals(queuePort, capturePath, StringComparison.OrdinalIgnoreCase))
+        throw new InvalidOperationException(
+            "The XPS property-element capture path must match the selected queue's existing File Port. Queue port: " +
+            queuePort + "; requested capture: " + capturePath);
+
     // false requests validation of the XPS package before it is submitted.
     // This is a normal XPS print job through the Windows queue and native filter.
     var job = queue.AddJob("HOSACO XPS Path.Data PathGeometry property fixture", fixturePath, false);
