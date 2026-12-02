@@ -1381,3 +1381,61 @@ Artifact شواهد: `HOSACO-HC630-Driver-x64-Test`، شناسه `15618913552`،
 - در این Run، Build/Sign فیلتر، Build ابزار Smoke، بسته‌های V3، ثبت Driver و صف، File-Port چاپ استاندارد و PathClip و Upload Artifactها **PASS** شدند.
 - چون #267 از SHA پیش از fixture مستقیم PathFigure ساخته شده بود، موفقیت آن فقط Build و مسیرهای قبلی را تأیید می‌کند؛ پشتیبانی child PathFigure/segmentها با آن **اثبات نمی‌شود**.
 - Run **#268**، شناسه `46911067553`، SHA `5c9228de5e8ac08b4731d71520ce1738bceb4dab`: در زمان این اصلاح، Job هسته/CTest **PASS** و Job فیلتر در مرحلهٔ Smoke ثبت Driver/Queue (گام 18) **IN PROGRESS** بود. گام‌های File-Port و PathFigure fixture هنوز **PENDING**.
+
+---
+
+## نتیجهٔ نهایی CI #268 — تأیید مستقیم PathFigure — 2026-12-02
+
+### وضعیت اجرا
+
+- Run **#268**، شناسه `46911067553`، SHA کد/Workflow برابر `5c9228de5e8ac08b4731d71520ce1738bceb4dab`: **SUCCESS**؛ [GitHub Actions Run #268](https://github.com/ehsanahangar/hosaco/actions/runs/46911067553).
+- Job هسته و تست‌های Windows x64: **PASS**؛ Build و CTest و بستهٔ آزمون pen تکمیل شدند.
+- Job فیلتر و بسته: **PASS**؛ Restore WDK/SDK، Build و Sign فیلتر، Build ابزار WPF/XPS، ساخت بستهٔ V3، ساخت Installer مستقل، آماده‌سازی بستهٔ PathClip، ثبت Driver و ساخت صف، آزمون File-Port نصب‌کننده و PathClip، و Upload Artifactها موفق شدند.
+- شرط نهایی Fail در Workflow اجرا نشد (**SKIPPED**) چون مسیر V3/XPSDrv از آزمون چاپ عبور کرد.
+- توجه: گزارش تشخیصی گسترده هنوز `HOSACO queue smoke test: FAIL` دارد؛ چند کنترل مستقل V4 و Unidrv و آزمون GDI روی صف تشخیصی HC-630 CUSTOMSIZE همچنان شکست می‌خورند. در مقابل، دروازهٔ چاپ اصلی V3/XPSDrv، شامل WPF/XPS و GDI روی صف Capture و GDI پیش‌فرض و CUSTOMSIZE روی صف اصلی، **PASS** است. نتیجهٔ کلی CI و نتیجهٔ ماتریس تشخیصی را یکی فرض نکن.
+
+### آزمون مستقیم PathFigure و شواهد Artifact
+
+- آزمون از نصب‌کنندهٔ مستقل V3 روی صف آزمایشی File-Port با `PrintProcessor=winprint` و `Datatype=RAW` اجرا شد؛ نام صف CI: `HOSACO HC-630 (LibreCAD File Test)`.
+- ابزار WPF/XPS در حالت `--pathfigure-segments-smoke` یک XPS package واقعی ساخت، FixedPage را بازخوانی و ساختار markup را کنترل کرد، سپس سند را به همان صف چاپ فرستاد.
+- Fixture: `HOSACO-Installer-FilePort-PrintCapture/XPS-PathFigure-Segments.fixture.xps`، اندازه **2,132 bytes**، SHA256:
+  `3fbf96fb214a87dc12c74feeff59f7cfb5e67e5d59a51ed2c920bbb5a143e438`.
+- محتوای FixedPage واقعاً شامل تمام segmentهای هدف بود: دو `LineSegment`، یک `PolyLineSegment`، یک `BezierSegment`، یک `PolyBezierSegment`، یک `QuadraticBezierSegment`، یک `PolyQuadraticBezierSegment` و یک `ArcSegment`. همچنین `PathFigure IsClosed=True`، `IsFilled=False` و `Geometry.Transform` در همان fixture وجود دارند.
+- خروجی Filter: `XPS-PathFigure-Segments.pdl`، اندازه **706 bytes**، SHA256:
+  `3170648267c6510c8bdd456269e6a05ebf67b413d0a408c6c5e3da4e40f1e962`.
+- PDL غیرخالی است؛ شامل `;IN;`، `;PA0,0;`، فرمان‌های `PU/PD`، 68 جفت مختصات و خاتمهٔ `;PU0,0;!PG;` است. این مدرک، عبور همین fixture شامل هفت نوع segment از Windows XPS pipeline و فیلتر V3 و تولید خروجی HP-GL را تأیید می‌کند.
+- بنابراین برای subset و ترکیب مشخص این fixture، پذیرش childهای `PathGeometry.Figures/PathFigure/Segments` و تبدیل segmentهای نام‌برده **PASS** است. این به معنی پشتیبانی کامل همهٔ حالت‌های Arc، تمام XPS، resourceها یا سندهای چندصفحه‌ای نیست؛ Arc فعلی فقط یک ترکیب Size/Rotation/IsLargeArc/SweepDirection را پوشش می‌دهد.
+
+### اصلاح نکتهٔ گزارش PDL
+
+- Artifact این Run علاوه بر خروجی PathFigure، فایل مستقل `XPS-PathGeometry-Property.pdl` با اندازهٔ **1,283 bytes** و SHA256 برابر
+  `44ae447443813fefa817857e81b12a3119dfeff86f972ee77f0ae0a14ae39bb8`
+  را نگه داشته است.
+- در فایل `standalone-installer-smoke.txt`، خط `Direct property-element PDL bytes: 706` نادرست است: capture مشترک پس از آزمون PathFigure بازنویسی شده و متغیر اندازه در زمان گزارش به فایل 706 بایتی اشاره کرده است. فایل Property Element ذخیره‌شده جداگانه 1,283 بایت است و fixture قبلی در #266 نیز همان اندازه/هش ثبت‌شده را تأیید کرده بود. این فقط اشکال گزارش byte-count است؛ وجود دو PDL مجزا در Artifact و موفقیت هر دو مرحله برقرار است.
+- اصلاح لازم در Workflow: اندازهٔ PDL مربوط به Property Element باید پیش از اجرای PathFigure در متغیر مستقل ذخیره شود؛ گزارش باید اندازهٔ PathFigure را نیز با عنوان خودش نشان دهد.
+
+### Artifactها و هش‌ها
+
+- Artifact شواهد/بستهٔ آزمون `HOSACO-HC630-Driver-x64-Test`، شناسه `15620193974`، اندازهٔ **2,199,727 bytes**، SHA256:
+  `49c19cef3e7eb51b364af71f82098961c341a1330cfd50d6af4f5accca3f2744`.
+- Artifact نصب‌کنندهٔ مستقل `HOSACO-HC630-Setup-Windows-x64`، شناسه `15622726148`، اندازهٔ **67,727,927 bytes**، digest:
+  `080501a1815f64c3dd42e80de5b9152a4af18b7430ec79739a6839ec279a664a`.
+- Artifact نصب‌کنندهٔ PathClip ایزوله `HOSACO-HC630-PathClip-Test-Setup-Windows-x64`، شناسه `15622456289`، اندازهٔ **67,864,022 bytes**، digest:
+  `f0b02831314d9df9b4a35deeb10045c696dfafa70326b947118912db351ef006`.
+- نصب‌کنندهٔ مستقل و PathClip در محیط CI هر دو از مسیر File-Port **PASS** شدند. این موضوع به معنی نیاز به نصب مجدد روی رایانهٔ کاربر نیست.
+
+### محدودیت ایمنی و محدودهٔ اثبات
+
+- همهٔ آزمون‌های این Run روی Runner موقت GitHub Actions و پورت NUL یا Local File Port انجام شدند. هیچ COM باز نشد، هیچ فرمانی به HC-630 واقعی ارسال نشد و هیچ حرکت مکانیکی رخ نداد.
+- هیچ صف یا Port موجود روی رایانهٔ کاربر دست‌کاری نشد.
+- این نتیجه فقط parser subset مشخص PathFigure را تأیید می‌کند؛ توسعهٔ متن/Glyphs، resource references، تصویر/Brush، رفتار چندصفحه‌ای، گسترهٔ کامل هندسه و پذیرش نهایی روی نسخه‌های واقعی Windows همچنان کار باقی‌مانده است.
+
+### ادامهٔ توسعه
+
+1. خطای شمارش PDL در گزارش Workflow اصلاح شود؛ اندازه‌های Property Element و PathFigure مستقل و بدون overwrite ثبت شوند.
+2. تست واحد مثبت/منفی برای segmentهای ناقص، تعداد مختصات نامعتبر، Boolean نامعتبر، attribute مفقود، resource reference و segment ناشناخته تکمیل شود.
+3. ArcSegment در تست مستقل برای قوس کوچک/بزرگ و دو جهت Sweep و ترکیب Rotation/Transform بررسی شود؛ تا آن زمان ادعا فقط به حالت آزموده‌شده محدود بماند.
+4. سپس به‌ترتیب سراغ Glyphs/Text، resourceها و تصویر/Brush برویم؛ چندصفحه‌ای فقط پس از تعیین رفتار page origin و advance.
+5. هدف همان درایور مستقل ویندوزی است؛ LibreCAD/HYCAD/Inkcut وابستگی محصول نیستند و مقایسهٔ مجدد آن‌ها در این مرحله انجام نشود.
+
+**وضعیت نهایی این مرحله:** آزمون مستقیم child PathFigure و هفت نوع segment در Pipeline واقعی V3/XPSDrv و File-Port **PASS**؛ CI #268 **SUCCESS**؛ نصب و تست روی رایانهٔ کاربر و سخت‌افزار **NOT RUN**.
