@@ -3350,6 +3350,130 @@ jobs:
             $global:LASTEXITCODE = 0
           }
 
+      - name: Exercise isolated Clip Test installer and file-port print path
+        if: steps.queue-smoke.outputs.v3_xps_pipeline_passed == 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = '.\artifacts\HOSACO-HC630-Clip-Test-Installer\HOSACO-HC630-Clip-Test-Setup.exe'
+          $smoke = '.\artifacts\HOSACO-XpsPipelineSmoke\HOSACO-XpsPipelineSmoke.exe'
+          $printer = 'HOSACO HC-630 (LibreCAD Clip Test)'
+          $driver = 'HOSACO HC-630 XPSDrv V3 Clip Test'
+          $captureFile = Join-Path $env:RUNNER_TEMP 'HOSACO-CI-Clip-Test-FilePort.prn'
+          $report = '.\artifacts\clip-test-installer-smoke.txt'
+          $evidenceDir = '.\artifacts\HOSACO-Clip-Test-FilePort-PrintCapture'
+          if (-not (Test-Path -LiteralPath $exe)) { throw "Clip Test setup executable is missing: $exe" }
+          if (-not (Test-Path -LiteralPath $smoke)) { throw "XPS pipeline smoke utility is missing: $smoke" }
+          if (Get-Printer -Name $printer -ErrorAction SilentlyContinue) { throw "Refusing CI test because the parallel queue already exists: $printer" }
+          if (Get-PrinterDriver -Name $driver -ErrorAction SilentlyContinue) { throw "Refusing CI test because the parallel driver name is already registered: $driver" }
+          if (Test-Path -LiteralPath $captureFile) { Remove-Item -LiteralPath $captureFile -Force }
+          try {
+            $process = Start-Process -FilePath $exe -ArgumentList "--ci-file-install-test --capture-file $captureFile" -Wait -PassThru
+            $installerLog = Join-Path (Split-Path -Parent $exe) 'ci-install-test.log'
+            if (-not (Test-Path -LiteralPath $installerLog)) {
+              throw 'The Clip Test installer did not produce its CI diagnostic log.'
+            }
+            Get-Content -LiteralPath $installerLog | Write-Host
+            Copy-Item -LiteralPath $installerLog -Destination '.\artifacts\clip-test-installer-ci.log' -Force
+            if ($process.ExitCode -ne 0) { throw "Clip Test file-port install failed with exit code $($process.ExitCode)." }
+
+            $queue = Get-Printer -Name $printer -ErrorAction Stop
+            $expectedPort = [System.IO.Path]::GetFullPath($captureFile)
+            $actualPort = [System.IO.Path]::GetFullPath([string]$queue.PortName)
+            if ($queue.DriverName -ne $driver -or $actualPort -ine $expectedPort -or
+                $queue.PrintProcessor -ne 'WinPrint' -or $queue.Datatype -ne 'RAW') {
+              throw "Parallel Clip Test queue has unexpected settings: $($queue | Format-List * | Out-String)"
+            }
+            $registeredDriver = Get-PrinterDriver -Name $driver -ErrorAction Stop
+            if ([string]$registeredDriver.InfPath -notmatch 'oem\d+\.inf
+        uses: actions/upload-artifact@v4
+        with:
+          name: HOSACO-HC630-Setup-Windows-x64
+          path: artifacts\\HOSACO-HC630-Standalone-Installer\\HOSACO-HC630-Setup.exe
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload signed native driver package
+        uses: actions/upload-artifact@v4
+        with:
+          name: HOSACO-HC630-Driver-x64-Test
+          path: |
+            artifacts\HOSACO-HC630-Driver-x64-Test
+            artifacts\native-build-status.txt
+            artifacts\native-package-hashes.txt
+            artifacts\driver-package-SHA256.txt
+            artifacts\queue-smoke-test.txt
+            artifacts\standalone-installer-smoke.txt
+            artifacts\standalone-installer-ci.log
+            artifacts\HOSACO-Installer-FilePort-PrintCapture
+            artifacts\Inbox-Generic-TextOnly-Reference
+            artifacts\HOSACO-Inbox-TTY-GPD-Mirror
+            artifacts\HOSACO-TTY-Root-Variants
+            artifacts\HOSACO-TTY-HC630-PAPERSIZE
+            artifacts\HOSACO-V3-Generic-Style-INF
+            artifacts\HOSACO-V3-XPSDrv-Serial
+            artifacts\HOSACO-V3-XPSDrv-PDL-Capture
+            artifacts\Inbox-Generic-Text-Only
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Fail the workflow if neither V4 nor V3 XPSDrv print path passed
+        if: steps.queue-smoke.outputs.passed != 'true' && steps.queue-smoke.outputs.v3_xps_pipeline_passed != 'true'
+        shell: pwsh
+        run: |
+          throw 'Neither the V4 path nor the V3 XPSDrv WPF/XPS plus GDI path passed. Inspect queue-smoke-test.txt and the PDL capture artifacts.') {
+              throw "Parallel Clip Test driver was not registered from a published package INF: $($registeredDriver.InfPath)"
+            }
+
+            & $smoke $printer $captureFile
+            if ($LASTEXITCODE -ne 0) { throw "Clip Test GDI/WPF file-port print failed with exit code $LASTEXITCODE." }
+            $gdiPdl = $captureFile + '.gdi.pdl'
+            $wpfPdl = $captureFile + '.wpf.pdl'
+            foreach ($pdl in @($gdiPdl,$wpfPdl)) {
+              if (-not (Test-Path -LiteralPath $pdl)) { throw "Clip Test PDL evidence is missing: $pdl" }
+              if ((Get-Item -LiteralPath $pdl).Length -le 0) { throw "Clip Test PDL evidence is empty: $pdl" }
+            }
+            New-Item -ItemType Directory -Force -Path $evidenceDir | Out-Null
+            Copy-Item -LiteralPath $gdiPdl -Destination (Join-Path $evidenceDir 'Win32-GDI.pdl') -Force
+            Copy-Item -LiteralPath $wpfPdl -Destination (Join-Path $evidenceDir 'WPF-XPS.pdl') -Force
+            @(
+              'Isolated Clip Test installer file-port test: PASS'
+              "Queue: $($queue.Name)"
+              "Driver: $($queue.DriverName)"
+              "Published INF: $($registeredDriver.InfPath)"
+              "Port: $($queue.PortName)"
+              "PrintProcessor: $($queue.PrintProcessor)"
+              "Datatype: $($queue.Datatype)"
+              "GDI PDL bytes: $((Get-Item -LiteralPath $gdiPdl).Length)"
+              "WPF/XPS PDL bytes: $((Get-Item -LiteralPath $wpfPdl).Length)"
+              'Isolation: separate DriverName and INF model ID; Local Port only; no COM opened; no plotter motion.'
+            ) | Set-Content -LiteralPath $report -Encoding UTF8
+            Get-Content -LiteralPath $report | Write-Host
+          } catch {
+            ("Isolated Clip Test installer file-port test: FAIL" + [Environment]::NewLine + $_.Exception.ToString()) |
+              Set-Content -LiteralPath $report -Encoding UTF8
+            throw
+          } finally {
+            # Remove only this test's queue and Local Port. Keep the staged package in the disposable runner.
+            try { Remove-Printer -Name $printer -ErrorAction SilentlyContinue } catch {}
+            try { Remove-PrinterPort -Name $captureFile -ErrorAction SilentlyContinue } catch {}
+            $global:LASTEXITCODE = 0
+          }
+
+      - name: Upload isolated HOSACO HC-630 Clip Test installer and evidence
+        if: steps.queue-smoke.outputs.v3_xps_pipeline_passed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: HOSACO-HC630-Clip-Test-Setup-Windows-x64
+          path: |
+            artifacts\HOSACO-HC630-Clip-Test-Installer\HOSACO-HC630-Clip-Test-Setup.exe
+            artifacts\clip-test-installer-smoke.txt
+            artifacts\clip-test-installer-ci.log
+            artifacts\HOSACO-Clip-Test-FilePort-PrintCapture
+            artifacts\HOSACO-V3-XPSDrv-ClipTest
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Upload standalone HOSACO HC-630 V3 installer
         if: steps.queue-smoke.outputs.v3_xps_pipeline_passed == 'true'
         uses: actions/upload-artifact@v4
