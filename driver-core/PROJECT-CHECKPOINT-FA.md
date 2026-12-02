@@ -645,3 +645,70 @@ https://github.com/ehsanahangar/hosaco/actions/runs/46647791596
 4. فقط پس از PASS این CI، Setup موازی برای نصب Add-only صف آزمایشی جدید به کاربر داده شود؛ سپس همان فایل LibreCAD مجدداً از مسیر Print ارسال و PDL بررسی شود.
 
 تا انجام مرحلهٔ 4، پشتیبانی جدید `Canvas.Clip` فقط از نظر Build و تست واحد تأیید شده است؛ سازگاری اجرایی آن با چاپ LibreCAD واقعی روی PC کاربر **هنوز NOT TESTED** است. آزمون سخت‌افزاری و حرکت دستگاه نیز انجام نشده و به تأیید صریح جداگانه نیاز دارد.
+
+---
+
+## پیشرفت مسیر آزمون موازی LibreCAD برای فیلتر Canvas.Clip — 2026-12-02
+
+### تأیید فایل Setup دریافت‌شده توسط کاربر
+
+کاربر ZIP مربوط به Run #248 را از مسیر محلی زیر بررسی کرد:
+
+`C:\Users\EHSAN AHANGAR\Desktop\TEMP\hosaco\New folder\HOSACO-HC630-Setup-Windows-x64.zip`
+
+- ZIP size: `67,721,719` bytes — **PASS**.
+- ZIP SHA-256: `9fd21b1d83e46569b8add280012c6a4001e18248ddbae77d685294f06994283e` — byte-identical با Artifact رسمی #248.
+- ZIP structure: **PASS**؛ تنها ورودی `HOSACO-HC630-Setup.exe` با اندازهٔ `162,424,602` bytes.
+- EXE استخراج‌شده در `HOSACO-CI248-Extracted\HOSACO-HC630-Setup.exe`: اندازهٔ `162,424,602` bytes و SHA-256 برابر `90ae670988d3c18417b3a0d01f1152a7bc537a330f4e01d1d635e0b5a4a75cb0` — **PASS**.
+- این تأیید فقط صحت Artifact است؛ Setup اصلی #248 روی PC کاربر نصب نشده است و نباید نصب شود، چون نام Driver/Queue با نسخهٔ قبلی مشترک است و منطق محافظ نصب، تغییر بستهٔ ثبت‌شده یا صف موجود را رد می‌کند.
+
+### طراحی مسیر موازی و ایزوله
+
+هدف این مسیر، آزمایش فیلتر تازه با نام‌های کاملاً مستقل است تا صف فعلی `HOSACO HC-630 (LibreCAD File Test)` و درایور قبلی دست‌نخورده بمانند.
+
+- Build ویژه با ثابت `HOSACO_CLIP_TEST_BUILD` و پارامتر `HosacoClipTestBuild=true` اضافه شد.
+- نام Driver در build ویژه: `HOSACO HC-630 XPSDrv V3 Clip Test`.
+- نام Queue فایل‌محور: `HOSACO HC-630 (LibreCAD Clip Test)`.
+- PackageRoot مستقل: `%LOCALAPPDATA%\HOSACO\HC-630\DriverPackage\0.6.1-cliptest`.
+- INF و GPD کپی موازی، با ModelName/مدل و Hardware ID مجزا بازنویسی می‌شوند؛ CAT جدید از INF/فایل‌های همین بسته تولید و با گواهی تست همان Runner امضا می‌شود.
+- Setup ویژه فقط File Port را مجاز می‌کند؛ checkbox حالت امن غیرفعال، پورت‌ها در شروع enumerate نمی‌شوند، گروه تست سخت‌افزار و Preferences غیرفعال‌اند، backend نصب غیر File Capture را رد می‌کند و مسیر CLI سخت‌افزاری `--install` نیز به‌صورت صریح رد می‌شود.
+- فایل capture در Documents با پیشوند `HC630-LibreCAD-ClipTest-` ایجاد می‌شود.
+- منطق installer همچنان صف هم‌نام را تغییر نمی‌دهد و بستهٔ ثبت‌شده را فقط در صورت byte-identical بودن قبول می‌کند؛ هویت جدید برای جلوگیری از برخورد با بستهٔ قدیمی طراحی شده است.
+
+### Commitهای مسیر موازی
+
+- `e51b6e0eb6985cc83433f711c3fc7875066acc34` — افزودن حالت Setup فایل‌محور و نام‌های موازی.
+- `92a9ee0f48884367f237a9d94001f1694b50c843` — تطبیق هویت INF/GPD با DriverName.
+- `4d1737ae375463e0a16ffd0b712155900467a4ac` — پشتیبانی csproj از منابع بستهٔ موازی.
+- `89c8688853809eefb61ea5b031eb05de15b6643f` — اصلاح مسیرهای EmbeddedResource شرطی.
+- `036237c74e21a74946d357289b48d1ac14dd9eb4` — افزودن گام CI برای ایجاد/امضای بستهٔ Clip Test.
+- `8ba46a32e353e8afa70e3da7d0c4891e9e8e267e` — افزودن آزمون نصب و چاپ File Port موازی.
+- `606425038a1ced79aaf2daecb42f5b20126600ce` — اصلاح جداکنندهٔ مسیر/Hardware ID در INF موازی.
+- `1466f29ac22edec8d20b6962091d59e6e0b77056` — hard guard برای رد CLI سخت‌افزاری در Setup ویژه.
+- `aa313beeb379348e8381c88b3409f95b41a144b7` — استفاده از مسیر absolute در آماده‌سازی/امضای بسته.
+- `cbf23124115f164894a4e07e479d12ddc20c9053` — بازسازی کامل انتهای Workflow پس از کشف فساد YAML در گام درج آزمون موازی.
+
+### نتایج CI میانی و شکست‌ها (حفظ برای عدم تکرار)
+
+- Run #253، شناسهٔ `46806364738` روی SHA `036237c74e21a74946d357289b48d1ac14dd9eb4`: Job هسته **PASS**؛ Job درایور در گام Prepare Clip Test **FAIL**. علت دقیق در log: رشتهٔ INF مورد انتظار با دو backslash نوشته شده بود و با یک backslash واقعی در INF تطبیق نمی‌کرد؛ خطای ثبت‌شده `The production INF model identity was not found exactly once.` بود. این رشته در Commit `6064250` به یک backslash اصلاح شد.
+- Runهای #254، #255، #256 و #257 (شناسه‌های `46806467263`, `46806516013`, `46806530060`, `46806557466`) Job قابل اجرا نداشتند؛ آنها را به‌عنوان شکست آزمون فنی درایور تفسیر نکن. بررسی فایل Workflow نشان داد جایگزینی رشته‌ای JavaScript با suffix خاص `$'`، بخشی از متن PowerShell را از محل خود جدا و YAML را خراب کرده بود. انتهای Workflow در Commit `cbf2312` با slice کامل و بازنویسی ایمن بازسازی شد.
+- Run #257 پیش از اصلاح بازسازی Workflow، روی Commit `aa313be` اجرا شد؛ نتیجه‌اش نیز فاقد Job اجرایی بود. هیچ نتیجهٔ تست نصب/صف از آن وجود ندارد.
+
+### Run #258 — وضعیت زمان این ثبت
+
+- Run **#258**، شناسهٔ `46806736405`، URL: https://github.com/ehsanahangar/hosaco/actions/runs/46806736405
+- SHA اجراشده: `cbf23124115f164894a4e07e479d12ddc20c9053`.
+- Job هسته: **SUCCESS**؛ Build x64 و `ProtocolTests` و `XpsGeometryTests` همگی PASS.
+- Job درایور تا مرحلهٔ 17 شامل Restore WDK/SDK، Visual Studio، test certificate، build/sign فیلتر، WPF/XPS smoke utility، بسته‌های تشخیصی، V3 XPSDrv، GPDCheck و ساخت/Verify Setup اصلی و بسته/Setup موازی Clip Test: **PASS**.
+- هنگام آخرین بررسی، گام 18 `Smoke-test native driver registration and queue creation` هنوز **IN_PROGRESS** بود و هیچ failure ثبت نشده بود.
+- گام‌های بعدی، شامل فایل‌محور بودن Setup موازی، عبور GDI/WPF/XPS از صف جدید، تولید و بررسی PDL و upload Artifact، هنوز **NOT RUN / PENDING** بودند.
+- بنابراین در این checkpoint، اجرای #258 هنوز پایان‌یافته نیست و Artifact موازی هنوز برای تحویل به کاربر تأیید نشده است. وضعیت CI را نباید SUCCESS یا نصب موازی را PASS اعلام کرد.
+
+### گام بعدی
+
+1. Run #258 را از GitHub دوباره بررسی کن؛ نتیجهٔ گام 18، سپس گام 19 و 20 را جدا ثبت کن.
+2. اگر گام 18 شکست خورد، گزارش/لاگ دقیق همان Job را بخوان و فقط علت را اصلاح کن؛ اگر PASS شد، تست Setup عادی و سپس Setup Clip Test باید هر دو File Port-only و بدون COM باشند.
+3. Artifact ویژهٔ `HOSACO-HC630-Clip-Test-Setup-Windows-x64` فقط پس از PASS نصب موازی و تولید غیرصفر PDL قابل تحویل است. SHA256 و اندازهٔ EXE را از log CI استخراج و در چک‌پوینت درج کن.
+4. روی PC کاربر فقط Setup ویژهٔ Clip Test با نام صف `HOSACO HC-630 (LibreCAD Clip Test)` نصب شود؛ صف قدیمی، DriverName قدیمی، پورت، RAW/WinPrint، COM9 و هر صف موجود دیگر دست‌نخورده بمانند.
+5. پس از نصب تأییدشدهٔ صف موازی، همان رسم تشخیصی LibreCAD به آن چاپ شود؛ فایل `.prn` واقعی از نظر PDL، ابعاد، تعداد خطوط/مسیرهای تکراری، مقیاس و جهت بررسی شود. تا آن زمان پشتیبانی اجرایی Canvas.Clip روی PC کاربر **NOT TESTED** است.
+6. هیچ حرکت یا تست COM سخت‌افزاری در این مرحله انجام نشود.
