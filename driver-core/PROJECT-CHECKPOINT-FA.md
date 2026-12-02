@@ -1373,3 +1373,11 @@ Artifact شواهد: `HOSACO-HC630-Driver-x64-Test`، شناسه `15618913552`،
 6. هیچ نصب روی رایانهٔ کاربر، دست‌کاری صف/Port موجود، COM8/COM9 یا تست حرکتی انجام نشود.
 
 **وضعیت این به‌روزرسانی:** parser child PathFigure و segmentها به کد اضافه شده و Build فیلتر در #267 از مرحلهٔ کامپایل عبور کرده است؛ پذیرش XPS object model و تولید PDL برای این مسیر هنوز **PENDING DIRECT PIPELINE TEST** است. هدف همچنان درایور مستقل است؛ CADها فقط ابزارهای تولید Job برای پذیرش انتهایی هستند.
+
+
+### تکمیل وضعیت اجرای Build-only #267 — به‌روزرسانی 2026-12-02
+
+- Run **#267**، شناسه `46910638096`: پس از ثبت موقت وضعیت گام 18، اجرا ادامه یافت و در نهایت **SUCCESS** شد؛ هر دو Job اصلی موفق شدند.
+- در این Run، Build/Sign فیلتر، Build ابزار Smoke، بسته‌های V3، ثبت Driver و صف، File-Port چاپ استاندارد و PathClip و Upload Artifactها **PASS** شدند.
+- چون #267 از SHA پیش از fixture مستقیم PathFigure ساخته شده بود، موفقیت آن فقط Build و مسیرهای قبلی را تأیید می‌کند؛ پشتیبانی child PathFigure/segmentها با آن **اثبات نمی‌شود**.
+- Run **#268**، شناسه `46911067553`، SHA `5c9228de5e8ac08b4731d71520ce1738bceb4dab`: در زمان این اصلاح، Job هسته/CTest **PASS** و Job فیلتر در مرحلهٔ Smoke ثبت Driver/Queue (گام 18) **IN PROGRESS** بود. گام‌های File-Port و PathFigure fixture هنوز **PENDING**.
