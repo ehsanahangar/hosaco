@@ -241,6 +241,13 @@ internal sealed class MainForm : Form
             }
             else if (args.Contains("--install", StringComparer.OrdinalIgnoreCase))
             {
+                if (IsClipTestBuild)
+                {
+                    WriteLog("Clip Test installer refused hardware/COM installation mode.");
+                    Environment.ExitCode = 2;
+                    Close();
+                    return;
+                }
                 if (!args.Contains("--trust-test-certificate", StringComparer.OrdinalIgnoreCase))
                 {
                     MessageBox.Show(this, fa
