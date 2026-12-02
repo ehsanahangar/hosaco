@@ -1495,9 +1495,28 @@ Artifact شواهد: `HOSACO-HC630-Driver-x64-Test`، شناسه `15618913552`،
 - لینک‌ها: [#269](https://github.com/ehsanahangar/hosaco/actions/runs/46920502234)، [#270](https://github.com/ehsanahangar/hosaco/actions/runs/46921031314)، [#271](https://github.com/ehsanahangar/hosaco/actions/runs/46921038668).
 - برای نتیجهٔ نهایی، #271 روی HEAD نهایی مبنای تست کد است؛ #269 و #270 فقط برای بررسی مستقل اصلاح Workflow و تغییر parser ثبت می‌شوند. تا اتمام #271، PASS ساخت/CTest برای تغییر اخیر اعلام نشود.
 
+### نتیجهٔ نهایی Run #269 و بررسی مستقل Artifact — 2026-12-02
+
+- Run #269، شناسهٔ `46920502234`، SHA `95afacfa65a466ba152429b63842989c626f5cc2`: **SUCCESS**؛ هر دو Job اصلی موفق شدند.
+- مسیر Build/Sign فیلتر، ساخت بستهٔ V3/XPSDrv، ساخت/Verify Setup، ثبت Driver و Queue، نصب Setup اصلی، آزمون File-Port اصلی و PathClip و Upload Artifactها **PASS** شدند.
+- گزارش `standalone-installer-smoke.txt` داخل Artifact نشان می‌دهد:
+  - `Direct Path.Data/PathGeometry property-element XPS test: PASS`
+  - `Direct PathGeometry.Figures/PathFigure segment-collection XPS test: PASS`
+  - `Direct property-element PDL bytes: 1283`
+  - `Direct PathFigure segment PDL bytes: 706`
+  - GDI PDL: 76 bytes؛ WPF/XPS PDL: 1310 bytes
+  - Queue: `HOSACO HC-630 (LibreCAD File Test)`؛ Driver: `HOSACO HC-630 XPSDrv V3`؛ Port: Local File Port زیر RUNNER_TEMP؛ PrintProcessor=winprint؛ Datatype=RAW.
+- Artifact شواهد `HOSACO-HC630-Driver-x64-Test`: شناسه `15627867018`؛ حجم **2,200,039 bytes**؛ SHA-256:
+  `90a8ce98dacb7280c5ec2419b2ae05ccabfb7b3785674cf74328d8a49ae983ab`.
+- ZIP Artifact مستقلاً با `ZipFile.testzip()` بررسی شد و سالم بود؛ SHA-256 محاسبه‌شده دقیقاً با digest GitHub برابر است.
+- فایل‌های PDL ذخیره‌شده مستقلاً کنترل شدند:
+  - `XPS-PathGeometry-Property.pdl`: 1,283 bytes؛ SHA-256 `44ae447443813fefa817857e81b12a3119dfeff86f972ee77f0ae0a14ae39bb8`.
+  - `XPS-PathFigure-Segments.pdl`: 706 bytes؛ SHA-256 `3170648267c6510c8bdd456269e6a05ebf67b413d0a408c6c5e3da4e40f1e962`.
+- بنابراین اصلاح گزارش byte-count در Workflow **اجرای عملی و Artifact مستقل PASS** شده است. این آزمون CI روی Local File Port بوده و هیچ COM یا Plotter واقعی را لمس نکرده است.
+
 ### آخرین وضعیت اجراها پس از ثبت Commitها
 
-- Run #269: Job هسته و CTest **PASS**؛ گام 19، نصب‌کنندهٔ اصلی و چاپ File-Port، **PASS**؛ گام 20، نصب‌کنندهٔ موازی PathClip و چاپ File-Port، هنگام آخرین بررسی **IN_PROGRESS**؛ هیچ failure ثبت نشده است.
+- Run #269: کل Run **SUCCESS**؛ هر دو Job اصلی و تمام گام‌های نصب و File-Port اصلی و PathClip **PASS**؛ جزئیات و Artifact در بخش «نتیجهٔ نهایی Run #269» ثبت شده است.
 - Run #270: Job هسته و CTest **PASS**؛ Job فیلتر/بسته در Restore رسمی WDK/Windows SDK، مرحلهٔ 3، **IN_PROGRESS**؛ هیچ failure ثبت نشده است.
 - Run #271: Job هسته و CTest **PASS**؛ لاگ CTest صریحاً `100% tests passed, 0 tests failed out of 2` را نشان می‌دهد و هر دو `ProtocolTests` و `XpsGeometryTests` PASS هستند. Job فیلتر/بسته نیز در Restore رسمی WDK/Windows SDK، مرحلهٔ 3، **IN_PROGRESS**؛ Build فیلتر و File-Port هنوز **PENDING**.
 - این به‌روزرسانی فقط وضعیت واقعی Jobها را ثبت می‌کند؛ CI کلی هیچ‌کدام هنوز در این لحظه به نتیجهٔ نهایی نرسیده است.
