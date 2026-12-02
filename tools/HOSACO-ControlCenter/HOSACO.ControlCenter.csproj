@@ -29,22 +29,22 @@
     <PackageReference Include="System.Management" Version="8.0.0" />
   </ItemGroup>
   <ItemGroup>
-    <EmbeddedResource Include="..\..\artifacts\$(HosacoPackageDir)\HOSACO-HC630-V3.inf" Condition="Exists('..\..\artifacts\$(HosacoPackageDir)\HOSACO-HC630-V3.inf')">
+    <EmbeddedResource Include="$(HosacoPackageDir)\HOSACO-HC630-V3.inf" Condition="Exists('$(HosacoPackageDir)\HOSACO-HC630-V3.inf')">
       <LogicalName>Hosaco.Package.HOSACO-HC630-V3.inf</LogicalName>
     </EmbeddedResource>
-    <EmbeddedResource Include="..\..\artifacts\$(HosacoPackageDir)\HOSACO-HC630-V3.cat" Condition="Exists('..\..\artifacts\$(HosacoPackageDir)\HOSACO-HC630-V3.cat')">
+    <EmbeddedResource Include="$(HosacoPackageDir)\HOSACO-HC630-V3.cat" Condition="Exists('$(HosacoPackageDir)\HOSACO-HC630-V3.cat')">
       <LogicalName>Hosaco.Package.HOSACO-HC630-V3.cat</LogicalName>
     </EmbeddedResource>
-    <EmbeddedResource Include="..\..\artifacts\$(HosacoPackageDir)\HOSACO-HC630-V3.gpd" Condition="Exists('..\..\artifacts\$(HosacoPackageDir)\HOSACO-HC630-V3.gpd')">
+    <EmbeddedResource Include="$(HosacoPackageDir)\HOSACO-HC630-V3.gpd" Condition="Exists('$(HosacoPackageDir)\HOSACO-HC630-V3.gpd')">
       <LogicalName>Hosaco.Package.HOSACO-HC630-V3.gpd</LogicalName>
     </EmbeddedResource>
-    <EmbeddedResource Include="..\..\artifacts\$(HosacoPackageDir)\HOSACO-HC630-pipelineconfig.xml" Condition="Exists('..\..\artifacts\$(HosacoPackageDir)\HOSACO-HC630-pipelineconfig.xml')">
+    <EmbeddedResource Include="$(HosacoPackageDir)\HOSACO-HC630-pipelineconfig.xml" Condition="Exists('$(HosacoPackageDir)\HOSACO-HC630-pipelineconfig.xml')">
       <LogicalName>Hosaco.Package.HOSACO-HC630-pipelineconfig.xml</LogicalName>
     </EmbeddedResource>
-    <EmbeddedResource Include="..\..\artifacts\$(HosacoPackageDir)\HOSACO-HC630-TestSigning.cer" Condition="Exists('..\..\artifacts\$(HosacoPackageDir)\HOSACO-HC630-TestSigning.cer')">
+    <EmbeddedResource Include="$(HosacoPackageDir)\HOSACO-HC630-TestSigning.cer" Condition="Exists('$(HosacoPackageDir)\HOSACO-HC630-TestSigning.cer')">
       <LogicalName>Hosaco.Package.HOSACO-HC630-TestSigning.cer</LogicalName>
     </EmbeddedResource>
-    <EmbeddedResource Include="..\..\artifacts\$(HosacoPackageDir)\amd64\HOSACOFilter.dll" Condition="Exists('..\..\artifacts\$(HosacoPackageDir)\amd64\HOSACOFilter.dll')">
+    <EmbeddedResource Include="$(HosacoPackageDir)\amd64\HOSACOFilter.dll" Condition="Exists('$(HosacoPackageDir)\amd64\HOSACOFilter.dll')">
       <LogicalName>Hosaco.Package.HOSACOFilter.dll</LogicalName>
     </EmbeddedResource>
   </ItemGroup>
