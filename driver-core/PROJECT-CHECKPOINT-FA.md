@@ -1497,9 +1497,9 @@ Artifact شواهد: `HOSACO-HC630-Driver-x64-Test`، شناسه `15618913552`،
 
 ### آخرین وضعیت اجراها پس از ثبت Commitها
 
-- Run #269: Job هسته و CTest **PASS**؛ Job فیلتر/بسته در مرحلهٔ 18، ثبت native driver و ایجاد queue، **IN_PROGRESS**؛ هیچ failure ثبت نشده است.
+- Run #269: Job هسته و CTest **PASS**؛ گام 19، نصب‌کنندهٔ اصلی و چاپ File-Port، **PASS**؛ گام 20، نصب‌کنندهٔ موازی PathClip و چاپ File-Port، هنگام آخرین بررسی **IN_PROGRESS**؛ هیچ failure ثبت نشده است.
 - Run #270: Job هسته و CTest **PASS**؛ Job فیلتر/بسته در Restore رسمی WDK/Windows SDK، مرحلهٔ 3، **IN_PROGRESS**؛ هیچ failure ثبت نشده است.
-- Run #271: Job هسته و CTest **PASS**؛ بنابراین تست‌های تازهٔ Arc و malformed path در CTest موفق شده‌اند. Job فیلتر/بسته نیز در Restore رسمی WDK/Windows SDK، مرحلهٔ 3، **IN_PROGRESS**؛ مرحلهٔ Build فیلتر و File-Port هنوز **PENDING**.
+- Run #271: Job هسته و CTest **PASS**؛ لاگ CTest صریحاً `100% tests passed, 0 tests failed out of 2` را نشان می‌دهد و هر دو `ProtocolTests` و `XpsGeometryTests` PASS هستند. Job فیلتر/بسته نیز در Restore رسمی WDK/Windows SDK، مرحلهٔ 3، **IN_PROGRESS**؛ Build فیلتر و File-Port هنوز **PENDING**.
 - این به‌روزرسانی فقط وضعیت واقعی Jobها را ثبت می‌کند؛ CI کلی هیچ‌کدام هنوز در این لحظه به نتیجهٔ نهایی نرسیده است.
 
 ### وضعیت شاخه و ایمنی
