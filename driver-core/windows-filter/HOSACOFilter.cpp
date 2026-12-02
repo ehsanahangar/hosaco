@@ -71,6 +71,77 @@ bool GetAttribute(IXmlReader* reader, const wchar_t* name, std::wstring& value) 
     return true;
 }
 
+bool ReadRequiredAttribute(IXmlReader* reader, const wchar_t* name, std::string& value) {
+    std::wstring wide;
+    if (!GetAttribute(reader, name, wide) || wide.empty() ||
+        wide.find(L"{") != std::wstring::npos) return false;
+    value = Narrow(wide.c_str());
+    return !value.empty();
+}
+
+bool ParseXpsBoolean(const std::wstring& value, bool& result) {
+    if (_wcsicmp(value.c_str(), L"true") == 0 || value == L"1") {
+        result = true;
+        return true;
+    }
+    if (_wcsicmp(value.c_str(), L"false") == 0 || value == L"0") {
+        result = false;
+        return true;
+    }
+    return false;
+}
+
+bool AppendPathFigureSegment(IXmlReader* reader, const std::wstring& name,
+                             std::string& data) {
+    auto required = [&](const wchar_t* attribute, std::string& value) {
+        return ReadRequiredAttribute(reader, attribute, value);
+    };
+    auto append = [&](const char* command, std::initializer_list<const wchar_t*> attributes) {
+        std::string addition = command;
+        for (const auto* attribute : attributes) {
+            std::string value;
+            if (!required(attribute, value)) return false;
+            addition += " ";
+            addition += value;
+        }
+        if (addition.size() > kMaxPageMarkup - data.size()) return false;
+        data += addition;
+        return true;
+    };
+
+    if (name == L"LineSegment")
+        return append(" L", {L"Point"});
+    if (name == L"PolyLineSegment")
+        return append(" L", {L"Points"});
+    if (name == L"BezierSegment")
+        return append(" C", {L"Point1", L"Point2", L"Point3"});
+    if (name == L"PolyBezierSegment")
+        return append(" C", {L"Points"});
+    if (name == L"QuadraticBezierSegment")
+        return append(" Q", {L"Point1", L"Point2"});
+    if (name == L"PolyQuadraticBezierSegment")
+        return append(" Q", {L"Points"});
+    if (name == L"ArcSegment") {
+        std::string size, rotation, largeArc, sweep, point;
+        if (!required(L"Size", size) || !required(L"RotationAngle", rotation) ||
+            !required(L"IsLargeArc", largeArc) || !required(L"SweepDirection", sweep) ||
+            !required(L"Point", point)) return false;
+        std::wstring largeWide, sweepWide;
+        if (!GetAttribute(reader, L"IsLargeArc", largeWide) ||
+            !GetAttribute(reader, L"SweepDirection", sweepWide)) return false;
+        bool isLarge = false;
+        if (!ParseXpsBoolean(largeWide, isLarge)) return false;
+        const bool clockwise = _wcsicmp(sweepWide.c_str(), L"Clockwise") == 0;
+        if (!clockwise && _wcsicmp(sweepWide.c_str(), L"Counterclockwise") != 0) return false;
+        const std::string addition = " A " + size + " " + rotation + " " +
+            (isLarge ? "1" : "0") + " " + (clockwise ? "1" : "0") + " " + point;
+        if (addition.size() > kMaxPageMarkup - data.size()) return false;
+        data += addition;
+        return true;
+    }
+    return false;
+}
+
 bool HasUnsupportedVisualEffects(IXmlReader* reader, bool isPath) {
     std::wstring value;
     if (GetAttribute(reader, L"OpacityMask", value)) {
@@ -179,6 +250,12 @@ HRESULT RenderFixedPage(const std::string& markup, std::string& pdl) {
         bool insideDataProperty{false};
         bool insidePathGeometry{false};
         bool pathGeometrySeen{false};
+        bool insideFiguresProperty{false};
+        bool figuresPropertySeen{false};
+        bool insidePathFigure{false};
+        bool insideSegmentsProperty{false};
+        bool pathFigureClosed{false};
+        bool pathFigureHasSegment{false};
         bool hasClip{false};
         std::string data;
         std::wstring clipData;
@@ -188,7 +265,9 @@ HRESULT RenderFixedPage(const std::string& markup, std::string& pdl) {
     PendingPath pendingPath;
     auto finishPendingPath = [&]() -> HRESULT {
         if (!pendingPath.active || pendingPath.insideDataProperty ||
-            pendingPath.insidePathGeometry || pendingPath.data.empty()) {
+            pendingPath.insidePathGeometry || pendingPath.insideFiguresProperty ||
+            pendingPath.insidePathFigure || pendingPath.insideSegmentsProperty ||
+            pendingPath.data.empty()) {
             Trace("Unsupported Path.Data representation: expected explicit Data or one Path.Data/PathGeometry Figures attribute.");
             return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
         }
@@ -320,12 +399,14 @@ HRESULT RenderFixedPage(const std::string& markup, std::string& pdl) {
                     }
 
                     std::wstring figures;
-                    if (!GetAttribute(reader.Get(), L"Figures", figures) || figures.empty() ||
-                        figures.find(L"{") != std::wstring::npos) {
-                        Trace("Path.Data/PathGeometry requires an explicit Figures attribute; child PathFigure collections and resource references are not supported yet.");
-                        return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+                    if (GetAttribute(reader.Get(), L"Figures", figures)) {
+                        if (figures.empty() || figures.find(L"{") != std::wstring::npos) {
+                            Trace("PathGeometry Figures must be explicit non-empty path data.");
+                            return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+                        }
+                        pendingPath.data = Narrow(figures.c_str());
+                        pendingPath.figuresPropertySeen = true;
                     }
-                    pendingPath.data = Narrow(figures.c_str());
                     pendingPath.pathGeometrySeen = true;
 
                     std::wstring geometryTransform;
@@ -341,8 +422,62 @@ HRESULT RenderFixedPage(const std::string& markup, std::string& pdl) {
                             hosaco::xps::Matrix::parse(Narrow(geometryTransform.c_str()));
                     }
                     pendingPath.insidePathGeometry = !empty;
+                } else if (name == L"PathGeometry.Figures") {
+                    if (!pendingPath.active || !pendingPath.insidePathGeometry ||
+                        pendingPath.figuresPropertySeen || pendingPath.insideFiguresProperty ||
+                        !pendingPath.data.empty() || empty) {
+                        Trace("PathGeometry.Figures must be one non-empty explicit child collection.");
+                        return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+                    }
+                    pendingPath.insideFiguresProperty = true;
+                    pendingPath.figuresPropertySeen = true;
+                } else if (name == L"PathFigure") {
+                    if (!pendingPath.active || !pendingPath.insideFiguresProperty ||
+                        pendingPath.insidePathFigure || empty) {
+                        Trace("PathFigure must be a non-empty child of PathGeometry.Figures.");
+                        return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+                    }
+                    std::string startPoint;
+                    if (!ReadRequiredAttribute(reader.Get(), L"StartPoint", startPoint)) {
+                        Trace("PathFigure requires an explicit StartPoint.");
+                        return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+                    }
+                    std::wstring closed, filled;
+                    bool isClosed = false, isFilled = true;
+                    if (GetAttribute(reader.Get(), L"IsClosed", closed) &&
+                        !ParseXpsBoolean(closed, isClosed)) {
+                        Trace("PathFigure.IsClosed is not a valid XPS Boolean.");
+                        return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
+                    }
+                    if (GetAttribute(reader.Get(), L"IsFilled", filled) &&
+                        !ParseXpsBoolean(filled, isFilled)) {
+                        Trace("PathFigure.IsFilled is not a valid XPS Boolean.");
+                        return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
+                    }
+                    (void)isFilled; // Fill does not change the centerline sent to the plotter.
+                    if (startPoint.size() + pendingPath.data.size() + 3 > kMaxPageMarkup) {
+                        Trace("PathFigure collection exceeds the supported geometry-data limit.");
+                        return HRESULT_FROM_WIN32(ERROR_FILE_TOO_LARGE);
+                    }
+                    pendingPath.data += " M ";
+                    pendingPath.data += startPoint;
+                    pendingPath.insidePathFigure = true;
+                    pendingPath.pathFigureClosed = isClosed;
+                    pendingPath.pathFigureHasSegment = false;
+                } else if (name == L"PathFigure.Segments") {
+                    if (!pendingPath.insidePathFigure || pendingPath.insideSegmentsProperty || empty) {
+                        Trace("PathFigure.Segments must be one non-empty property collection.");
+                        return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+                    }
+                    pendingPath.insideSegmentsProperty = true;
+                } else if (pendingPath.insideSegmentsProperty) {
+                    if (!AppendPathFigureSegment(reader.Get(), name, pendingPath.data)) {
+                        Trace("Unsupported or malformed XPS PathFigure segment; only explicit line, polyline, cubic, quadratic, and arc segments are accepted.");
+                        return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+                    }
+                    pendingPath.pathFigureHasSegment = true;
                 } else if (pendingPath.insidePathGeometry) {
-                    Trace("PathGeometry child elements (PathFigure/segment collections) are not supported by this bounded Figures-attribute implementation.");
+                    Trace("Unsupported PathGeometry child element or property placement.");
                     return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
                 } else if (pendingPath.insideDataProperty) {
                     Trace("Path.Data supports only one explicit PathGeometry child.");
@@ -353,7 +488,20 @@ HRESULT RenderFixedPage(const std::string& markup, std::string& pdl) {
                 UINT localLength = 0;
                 if (SUCCEEDED(reader->GetLocalName(&local, &localLength))) {
                     const std::wstring endedName(local, localLength);
-                    if (endedName == L"PathGeometry" && pendingPath.insidePathGeometry) {
+                    if (endedName == L"PathFigure.Segments" && pendingPath.insideSegmentsProperty) {
+                        pendingPath.insideSegmentsProperty = false;
+                    } else if (endedName == L"PathFigure" && pendingPath.insidePathFigure) {
+                        if (!pendingPath.pathFigureHasSegment) {
+                            Trace("PathFigure has no supported drawing segments.");
+                            return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
+                        }
+                        if (pendingPath.pathFigureClosed) pendingPath.data += " Z";
+                        pendingPath.insidePathFigure = false;
+                        pendingPath.pathFigureClosed = false;
+                        pendingPath.pathFigureHasSegment = false;
+                    } else if (endedName == L"PathGeometry.Figures" && pendingPath.insideFiguresProperty) {
+                        pendingPath.insideFiguresProperty = false;
+                    } else if (endedName == L"PathGeometry" && pendingPath.insidePathGeometry) {
                         pendingPath.insidePathGeometry = false;
                     } else if (endedName == L"Path.Data" && pendingPath.insideDataProperty) {
                         pendingPath.insideDataProperty = false;
