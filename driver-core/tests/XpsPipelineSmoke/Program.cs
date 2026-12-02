@@ -405,7 +405,7 @@ static void RewritePathDataAsPathGeometryProperty(string xpsPath)
                 CloseOutput = false
             };
             using (var xmlWriter = XmlWriter.Create(memory, settings))
-                pageDocument.Save(xmlWriter, SaveOptions.DisableFormatting);
+                pageDocument.Save(xmlWriter);
             rewrittenPageBytes = memory.ToArray();
         }
 
