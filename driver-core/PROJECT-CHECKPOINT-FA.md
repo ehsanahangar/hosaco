@@ -1536,3 +1536,64 @@ Artifact شواهد: `HOSACO-HC630-Driver-x64-Test`، شناسه `15618913552`،
 4. پس از تأیید Arc، به پشتیبانی متن/Glyphs و resourceها برو؛ از مقایسهٔ مجدد CAD و نصب کاربر خودداری کن.
 
 **وضعیت این به‌روزرسانی:** اعتبارسنجی flag قوس و تست‌های مثبت/منفی اضافه و Commit شدند؛ سه اجرای CI برای تأیید نهایی **IN_PROGRESS**.
+
+---
+
+## نتایج نهایی Runهای #270 و #271 — اعتبارسنجی Arc و تست‌های منفی — 2026-12-02
+
+### نتیجهٔ قطعی CI
+
+- Run **#270**، شناسهٔ `46921031314`، SHA `d3bfeda3e4a55f222b5f2ee45b61ea254ffe6f95`: **SUCCESS**؛ [GitHub Actions #270](https://github.com/ehsanahangar/hosaco/actions/runs/46921031314).
+  - تست‌های هسته/CTest: **PASS**.
+  - کامپایل و امضای XPS Filter، ساخت ابزار WPF/XPS، بستهٔ V3/XPSDrv، GPDCheck و Setup: **PASS**.
+  - ثبت Driver/Queue، نصب Setup اصلی و PathClip و آزمون‌های File-Port: **PASS**.
+  - این Run تغییر parser برای اعتبارسنجی flagهای Arc را Build و در Pipeline بسته‌بندی کرد؛ مجموعهٔ تست‌های تکمیلی در Run #271 اضافه شد.
+- Run **#271**، شناسهٔ `46921038668`، SHA نهایی کد/تست `fbbc845a9df352f84f2e1845a5d59a817ffc10db`: **SUCCESS**؛ [GitHub Actions #271](https://github.com/ehsanahangar/hosaco/actions/runs/46921038668).
+  - Job هسته: Build موفق؛ `ProtocolTests` و `XpsGeometryTests` هر دو **PASS**؛ گزارش CTest: `100% tests passed, 0 tests failed out of 2`.
+  - Job فیلتر: Restore WDK/SDK، Build/Sign فیلتر، Build ابزار WPF/XPS، بستهٔ V3/XPSDrv، GPDCheck، ساخت/Verify Setup و بستهٔ PathClip: **PASS**.
+  - ثبت Native Driver و ایجاد صف: **PASS**.
+  - نصب Setup اصلی و چاپ GDI/WPF/XPS به Local File Port: **PASS**.
+  - نصب Setup ایزولهٔ PathClip و چاپ GDI/WPF/XPS به Local File Port: **PASS**.
+  - Upload Artifactهای Setup، PathClip و Driver: **PASS**.
+  - هیچ COM یا سخت‌افزار واقعی استفاده نشد.
+- Run #269 نیز طبق بخش قبلی **SUCCESS** است و اصلاح اندازه‌های مستقل PDL را تأیید کرده است.
+
+### تأیید مستقل Artifact مربوط به #271
+
+- Artifact: `HOSACO-HC630-Driver-x64-Test`، شناسهٔ `15628810809`، حجم **2,201,437 bytes**.
+- SHA-256 محاسبه‌شده از ZIP دانلودشده:
+  `eb8ec050f1cdcbf9e3e4384c126349918a7c9f2ce13511f1f449288924b925c4`
+  که با digest اعلام‌شدهٔ GitHub برابر است. `ZipFile.testzip()`: بدون خطا.
+- گزارش `standalone-installer-smoke.txt` داخل Artifact:
+  - Path.Data/PathGeometry Property Element: **PASS**.
+  - PathGeometry.Figures/PathFigure/Segments: **PASS**.
+  - Property Element PDL: **1,283 bytes**.
+  - PathFigure PDL: **706 bytes**.
+  - GDI PDL: **76 bytes**؛ WPF/XPS PDL: **1,310 bytes**.
+  - صف CI: `HOSACO HC-630 (LibreCAD File Test)`؛ Driver: `HOSACO HC-630 XPSDrv V3`؛ Local File Port زیر RUNNER_TEMP؛ PrintProcessor=winprint؛ Datatype=RAW.
+- PDLها از ZIP استخراج و مستقل هش شدند:
+  - `XPS-PathGeometry-Property.pdl`: SHA256 `44ae447443813fefa817857e81b12a3119dfeff86f972ee77f0ae0a14ae39bb8`.
+  - `XPS-PathFigure-Segments.pdl`: SHA256 `3170648267c6510c8bdd456269e6a05ebf67b413d0a408c6c5e3da4e40f1e962`.
+  - هر دو PDL با `;IN;` شروع و با `;PU0,0;!PG;` خاتمه می‌یابند.
+
+### هشدار دربارهٔ گزارش Smoke تشخیصی
+
+- در هر دو Run #270/#271، متن تشخیصی گسترده همچنان `HOSACO queue smoke test: FAIL` ثبت کرده است.
+- کنترل GDI روی صف Generic/Text Only: **PASS**؛ کنترل GDI روی صف HC-630 CUSTOMSIZE/Unidrv: **FAIL**؛ مسیر WPF/XPS صف V3: **PASS**؛ مسیر ترکیبی تولیدی V3/XPSDrv شامل Capture GDI و WPF/XPS و GDI پیش‌فرض و CUSTOMSIZE روی صف اصلی: **PASS**.
+- GitHub Actions کلی SUCCESS است، چون Workflow مسیر چاپ اصلی V3/XPSDrv را معیار نهایی قابل قبول قرار داده است؛ این SUCCESS به معنی PASS شدن تمام کنترل‌های Unidrv/V4 نیست. شکست کنترل تشخیصی Unidrv همچنان جداگانه باز است و نباید به مسیر اصلی V3 نسبت داده شود.
+
+### نتیجهٔ فنی تست‌های Arc
+
+- Guard parser در `driver-core/src/XpsGeometry.cpp` فقط flagهای دقیقاً 0 یا 1 را به‌عنوان ورودی معتبر Arc می‌پذیرد.
+- تست‌های `driver-core/tests/XpsGeometryTests.cpp` در Run #271 چهار حالت small/large و clockwise/counterclockwise، جهت قوس، انتخاب قوس بزرگ‌تر، حفظ نقاط ابتدا/انتها، اثر RotationAngle، flag نامعتبر و دستورهای Cubic/Quadratic ناقص را بررسی کردند.
+- کل CTest در #271 موفق بود؛ بنابراین این موارد در parser هندسهٔ مشترک **PASS** هستند. آزمون مستقل XPS Filter XML برای همهٔ ترکیب‌های ArcSegment هنوز جداگانه لازم است؛ fixture قبلی Pipeline تنها یک نمونهٔ Arc را پوشش می‌دهد.
+
+### نقطهٔ ادامه
+
+1. گام توسعهٔ بعدی قابلیت‌های مستقل XPS، شروع با `Glyphs/Text` و سپس resource references است؛ هرکدام به‌صورت subset محدود، fail-closed و با fixture مستقیم XPS/PDL اضافه شوند.
+2. پیش از پیاده‌سازی متن، قرارداد مختصات Glyphs (OriginX/OriginY، FontRenderingEmSize، Indices، UnicodeString و FontUri) و تبدیل به مسیر/خطوطی که HC-630 می‌فهمد بررسی شود؛ نباید متن به خروجی ناقص یا بی‌صدا حذف شود.
+3. PathFigure Segment parser و Arc flag validation در کد فعلی Build/CTest و Pipeline استاندارد را گذرانده‌اند. حالت‌های مختلف Arc در Pipeline XPS و تست‌های منفی XML مربوط به attribute/resource/segment ناشناخته هنوز باید به‌صورت مستقل پوشش داده شوند.
+4. مسیر واقعی LibreCAD که پیش‌تر به علت Path.Clip شکست داشت، فقط پس از ادامهٔ توسعه و در صورت نیاز یک آزمون کنترل‌شدهٔ فایل‌محور بررسی شود؛ از مقایسهٔ تکراری CADها و نصب مجدد غیرضروری اجتناب شود.
+5. هیچ Queue، Port، COM8 یا سخت‌افزار کاربر تغییر یا لمس نشده است.
+
+**وضعیت این مرحله:** Runهای #270 و #271 هر دو **SUCCESS**؛ parser Arc flag و تست‌های واحد مثبت/منفی **PASS**؛ بسته و چاپ آزمایشی V3/XPSDrv در CI **PASS**؛ کنترل تشخیصی Unidrv همچنان **FAIL**؛ پذیرش نهایی LibreCAD و تست فیزیکی **NOT VERIFIED / NOT RUN**.
