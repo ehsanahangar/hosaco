@@ -1439,3 +1439,34 @@ Artifact شواهد: `HOSACO-HC630-Driver-x64-Test`، شناسه `15618913552`،
 5. هدف همان درایور مستقل ویندوزی است؛ LibreCAD/HYCAD/Inkcut وابستگی محصول نیستند و مقایسهٔ مجدد آن‌ها در این مرحله انجام نشود.
 
 **وضعیت نهایی این مرحله:** آزمون مستقیم child PathFigure و هفت نوع segment در Pipeline واقعی V3/XPSDrv و File-Port **PASS**؛ CI #268 **SUCCESS**؛ نصب و تست روی رایانهٔ کاربر و سخت‌افزار **NOT RUN**.
+
+---
+
+## اصلاح گزارش اندازهٔ PDL در CI و اجرای اعتبارسنجی #269 — 2026-12-02
+
+### تغییر Workflow
+
+- Commit: `95afacfa65a466ba152429b63842989c626f5cc2` — `fix: report independent XPS capture byte counts`.
+- فایل تغییرکرده: `.github/workflows/build-windows.yml`.
+- مسئله: آزمون Property Element و آزمون PathFigure از یک Local File Port capture path مشترک استفاده می‌کنند. آزمون دوم فایل capture را بازنویسی می‌کند؛ بنابراین گزارش قبلی که اندازهٔ `$propertyPdl` را در پایان هر دو آزمون می‌خواند، به‌اشتباه اندازهٔ PathFigure را به‌عنوان اندازهٔ Property Element چاپ می‌کرد.
+- اصلاح: مقدار `$propertyPdlBytes` بلافاصله پس از اعتبارسنجی و پیش از اجرای PathFigure ذخیره می‌شود؛ گزارش همچنین مقدار مستقل `Direct PathFigure segment PDL bytes` را از capture مربوط به PathFigure ثبت می‌کند.
+- اعتبارسنجی ایستا پیش از Commit:
+  - جایگاه ذخیرهٔ اندازهٔ Property Element قبل از اجرای `--pathfigure-segments-smoke`: **PASS**.
+  - حذف خواندن دیرهنگام اندازهٔ Property Element از capture بازنویسی‌شده: **PASS**.
+  - وجود خط گزارش مستقل برای PathFigure: **PASS**.
+- منطق فیلتر، parser، INF/GPD، صف و Port تغییر نکرده‌اند.
+
+### اجرای CI
+
+- Run **#269**، شناسهٔ `46920502234`، روی SHA `95afacfa65a466ba152429b63842989c626f5cc2`: [GitHub Actions Run #269](https://github.com/ehsanahangar/hosaco/actions/runs/46920502234).
+- هنگام ثبت این بخش، Run #269 برابر **IN_PROGRESS** است؛ نتیجهٔ Build، تست‌های هسته، ثبت صف و آزمون File-Port **PENDING** هستند.
+- این Run برای تأیید Workflow اصلاح‌شده است؛ تا پایان CI نباید نتیجهٔ اصلاح گزارش را PASS نهایی اعلام کرد.
+
+### وضعیت شاخه و ادامه
+
+- HEAD زنده هنگام ثبت این بخش، Commit کد/Workflow برابر `95afacfa65a466ba152429b63842989c626f5cc2` بود.
+- گام بعد: Run #269 و محتوای تازهٔ `standalone-installer-smoke.txt` را بررسی کن؛ دو اندازه باید مستقل و غیرصفر باشند و با دو PDL مجزای Artifact تطابق داشته باشند.
+- پس از تأیید گزارش، تست‌های منفی parser برای ورودی ناقص/نامعتبر و Arc sweep/large-arc در fixture مستقل توسعه یابند. از تکرار آزمون‌های CAD یا نصب روی رایانهٔ کاربر خودداری شود.
+- هیچ صف، Port، COM8 یا سخت‌افزار کاربر در این تغییر لمس نشده است.
+
+**وضعیت این به‌روزرسانی:** اشکال محاسبه و گزارش اندازهٔ PDL در کد Workflow اصلاح و Commit شد؛ CI #269 برای تأیید اجرایی **IN_PROGRESS**.
