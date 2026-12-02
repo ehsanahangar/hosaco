@@ -1227,6 +1227,86 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "V3 installer embedded-package verification failed: $LASTEXITCODE" }
           Write-Host 'Standalone setup embeds and extracts the V3 INF, GPD, CAT, pipeline, certificate and filter DLL.' -ForegroundColor Green
 
+      - name: Prepare isolated Clip Test driver package and installer
+        shell: pwsh
+        env:
+          CERT_THUMBPRINT: ${{ steps.testcert.outputs.thumbprint }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $source = '.\\artifacts\\HOSACO-V3-XPSDrv-Serial'
+          $clip = '.\\artifacts\\HOSACO-V3-XPSDrv-ClipTest'
+          if (-not (Test-Path -LiteralPath (Join-Path $source 'HOSACO-HC630-V3.inf'))) {
+            throw 'The signed production V3 package is missing.'
+          }
+          if (Test-Path -LiteralPath $clip) { Remove-Item -LiteralPath $clip -Recurse -Force }
+          Copy-Item -LiteralPath $source -Destination $clip -Recurse
+
+          $gpdPath = Join-Path $clip 'HOSACO-HC630-V3.gpd'
+          $infPath = Join-Path $clip 'HOSACO-HC630-V3.inf'
+          $oldDriverName = 'HOSACO HC-630 XPSDrv V3'
+          $clipDriverName = 'HOSACO HC-630 XPSDrv V3 Clip Test'
+          $gpd = [System.IO.File]::ReadAllText($gpdPath)
+          $oldGpdIdentity = '*ModelName: "' + $oldDriverName + '"'
+          $newGpdIdentity = '*ModelName: "' + $clipDriverName + '"'
+          if ([regex]::Matches($gpd,[regex]::Escape($oldGpdIdentity)).Count -ne 1) {
+            throw 'The production GPD model identity was not found exactly once.'
+          }
+          $gpd = $gpd.Replace($oldGpdIdentity,$newGpdIdentity)
+          [System.IO.File]::WriteAllText($gpdPath,$gpd,[System.Text.Encoding]::ASCII)
+
+          $inf = [System.IO.File]::ReadAllText($infPath)
+          $oldInfIdentity = '"' + $oldDriverName + '"=HOSACO_V3_INSTALL,ROOT\\HOSACO_HC630_V3_SERIAL'
+          $newInfIdentity = '"' + $clipDriverName + '"=HOSACO_V3_INSTALL,ROOT\\HOSACO_HC630_V3_CLIPTEST_SERIAL'
+          if ([regex]::Matches($inf,[regex]::Escape($oldInfIdentity)).Count -ne 1) {
+            throw 'The production INF model identity was not found exactly once.'
+          }
+          $inf = $inf.Replace($oldInfIdentity,$newInfIdentity)
+          $inf = $inf.Replace('HOSACO HC-630 V3 XPSDrv Package','HOSACO HC-630 Clip Test V3 XPSDrv Package')
+          [System.IO.File]::WriteAllText($infPath,$inf,[System.Text.Encoding]::ASCII)
+
+          if (-not $inf.Contains('"' + $clipDriverName + '"=HOSACO_V3_INSTALL,ROOT\\HOSACO_HC630_V3_CLIPTEST_SERIAL') -or
+              -not $gpd.Contains($newGpdIdentity) -or
+              $inf.Contains('"' + $oldDriverName + '"=HOSACO_V3_INSTALL')) {
+            throw 'The isolated Clip Test INF/GPD identity did not validate.'
+          }
+
+          $gpdcheck = Get-ChildItem -LiteralPath '.\\packages' -Filter 'gpdcheck.exe' -File -Recurse |
+            Sort-Object FullName -Descending | Select-Object -First 1
+          $inf2cat = Get-ChildItem -LiteralPath '.\\packages' -Filter 'Inf2Cat.exe' -File -Recurse |
+            Sort-Object FullName -Descending | Select-Object -First 1
+          $signtool = Get-ChildItem -LiteralPath '.\\packages' -Filter 'signtool.exe' -File -Recurse |
+            Where-Object { $_.FullName -like '*\\x64\\signtool.exe' } |
+            Sort-Object FullName -Descending | Select-Object -First 1
+          if (-not $gpdcheck -or -not $inf2cat -or -not $signtool) {
+            throw 'WDK GPDCheck, Inf2Cat or x64 SignTool is missing.'
+          }
+          Push-Location $clip
+          try {
+            & $gpdcheck.FullName '-x' 'HOSACO-HC630-V3.gpd'
+            if ($LASTEXITCODE -ne 0) { throw "Clip Test GPDCheck failed: $LASTEXITCODE" }
+          } finally {
+            Pop-Location
+          }
+
+          $oldCat = Join-Path $clip 'HOSACO-HC630-V3.cat'
+          if (Test-Path -LiteralPath $oldCat) { Remove-Item -LiteralPath $oldCat -Force }
+          $v3TargetOs = '10_25H2_X64,10_GE_X64,10_NI_X64,10_CO_X64,10_VB_X64,10_19H1_X64,10_RS5_X64,10_RS4_X64,10_RS3_X64,10_RS2_X64,10_AU_X64,10_X64'
+          & $inf2cat.FullName "/driver:$clip" "/os:$v3TargetOs"
+          if ($LASTEXITCODE -ne 0) { throw "Clip Test Inf2Cat failed: $LASTEXITCODE" }
+          $cat = Join-Path $clip 'HOSACO-HC630-V3.cat'
+          if (-not (Test-Path -LiteralPath $cat)) { throw 'Clip Test catalog was not generated.' }
+          & $signtool.FullName sign /fd SHA256 /sha1 $env:CERT_THUMBPRINT $cat
+          if ($LASTEXITCODE -ne 0) { throw "Clip Test catalog signing failed: $LASTEXITCODE" }
+
+          dotnet publish .\\tools\\HOSACO-ControlCenter\\HOSACO.ControlCenter.csproj -c Release -r win-x64 --self-contained true -p:HosacoClipTestBuild=true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:DebugSymbols=false -o .\\artifacts\\HOSACO-HC630-Clip-Test-Installer
+          if ($LASTEXITCODE -ne 0) { throw "Clip Test installer publish failed: $LASTEXITCODE" }
+          $clipExe = '.\\artifacts\\HOSACO-HC630-Clip-Test-Installer\\HOSACO-HC630-Clip-Test-Setup.exe'
+          if (-not (Test-Path -LiteralPath $clipExe)) { throw 'Clip Test installer EXE was not produced.' }
+          & $clipExe --verify-package
+          if ($LASTEXITCODE -ne 0) { throw "Clip Test embedded package verification failed: $LASTEXITCODE" }
+          Get-FileHash -LiteralPath $clipExe -Algorithm SHA256 | Format-List | Out-String | Write-Host
+          Write-Host 'Isolated Clip Test package and file-only installer verified.' -ForegroundColor Green
+
       - name: Smoke-test native driver registration and queue creation
         id: queue-smoke
         continue-on-error: true
