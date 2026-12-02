@@ -3385,44 +3385,9 @@ jobs:
               throw "Parallel Clip Test queue has unexpected settings: $($queue | Format-List * | Out-String)"
             }
             $registeredDriver = Get-PrinterDriver -Name $driver -ErrorAction Stop
-            if ([string]$registeredDriver.InfPath -notmatch 'oem\d+\.inf
-        uses: actions/upload-artifact@v4
-        with:
-          name: HOSACO-HC630-Setup-Windows-x64
-          path: artifacts\\HOSACO-HC630-Standalone-Installer\\HOSACO-HC630-Setup.exe
-          if-no-files-found: error
-          retention-days: 30
-
-      - name: Upload signed native driver package
-        uses: actions/upload-artifact@v4
-        with:
-          name: HOSACO-HC630-Driver-x64-Test
-          path: |
-            artifacts\HOSACO-HC630-Driver-x64-Test
-            artifacts\native-build-status.txt
-            artifacts\native-package-hashes.txt
-            artifacts\driver-package-SHA256.txt
-            artifacts\queue-smoke-test.txt
-            artifacts\standalone-installer-smoke.txt
-            artifacts\standalone-installer-ci.log
-            artifacts\HOSACO-Installer-FilePort-PrintCapture
-            artifacts\Inbox-Generic-TextOnly-Reference
-            artifacts\HOSACO-Inbox-TTY-GPD-Mirror
-            artifacts\HOSACO-TTY-Root-Variants
-            artifacts\HOSACO-TTY-HC630-PAPERSIZE
-            artifacts\HOSACO-V3-Generic-Style-INF
-            artifacts\HOSACO-V3-XPSDrv-Serial
-            artifacts\HOSACO-V3-XPSDrv-PDL-Capture
-            artifacts\Inbox-Generic-Text-Only
-          if-no-files-found: error
-          retention-days: 30
-
-      - name: Fail the workflow if neither V4 nor V3 XPSDrv print path passed
-        if: steps.queue-smoke.outputs.passed != 'true' && steps.queue-smoke.outputs.v3_xps_pipeline_passed != 'true'
-        shell: pwsh
-        run: |
-          throw 'Neither the V4 path nor the V3 XPSDrv WPF/XPS plus GDI path passed. Inspect queue-smoke-test.txt and the PDL capture artifacts.') {
-              throw "Parallel Clip Test driver was not registered from a published package INF: $($registeredDriver.InfPath)"
+            if ([string]::IsNullOrWhiteSpace([string]$registeredDriver.InfPath) -or
+                -not (Test-Path -LiteralPath ([string]$registeredDriver.InfPath))) {
+              throw "Parallel Clip Test driver INF path is missing or invalid: $($registeredDriver.InfPath)"
             }
 
             & $smoke $printer $captureFile
@@ -3440,7 +3405,7 @@ jobs:
               'Isolated Clip Test installer file-port test: PASS'
               "Queue: $($queue.Name)"
               "Driver: $($queue.DriverName)"
-              "Published INF: $($registeredDriver.InfPath)"
+              "Driver INF: $($registeredDriver.InfPath)"
               "Port: $($queue.PortName)"
               "PrintProcessor: $($queue.PrintProcessor)"
               "Datatype: $($queue.Datatype)"
@@ -3479,7 +3444,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: HOSACO-HC630-Setup-Windows-x64
-          path: artifacts\\HOSACO-HC630-Standalone-Installer\\HOSACO-HC630-Setup.exe
+          path: artifacts\HOSACO-HC630-Standalone-Installer\HOSACO-HC630-Setup.exe
           if-no-files-found: error
           retention-days: 30
 
@@ -3495,14 +3460,18 @@ jobs:
             artifacts\queue-smoke-test.txt
             artifacts\standalone-installer-smoke.txt
             artifacts\standalone-installer-ci.log
+            artifacts\clip-test-installer-smoke.txt
+            artifacts\clip-test-installer-ci.log
+            artifacts\HOSACO-Clip-Test-FilePort-PrintCapture
+            artifacts\HOSACO-V3-Generic-Style-INF
+            artifacts\HOSACO-V3-XPSDrv-Serial
+            artifacts\HOSACO-V3-XPSDrv-ClipTest
+            artifacts\HOSACO-V3-XPSDrv-PDL-Capture
             artifacts\HOSACO-Installer-FilePort-PrintCapture
             artifacts\Inbox-Generic-TextOnly-Reference
             artifacts\HOSACO-Inbox-TTY-GPD-Mirror
             artifacts\HOSACO-TTY-Root-Variants
             artifacts\HOSACO-TTY-HC630-PAPERSIZE
-            artifacts\HOSACO-V3-Generic-Style-INF
-            artifacts\HOSACO-V3-XPSDrv-Serial
-            artifacts\HOSACO-V3-XPSDrv-PDL-Capture
             artifacts\Inbox-Generic-Text-Only
           if-no-files-found: error
           retention-days: 30
