@@ -530,22 +530,24 @@ jobs:
           if ($v3Gpd -notmatch '(?im)^\s*\*GPDFileName\s*:') {
             throw "Inbox Unidrv GPD has no GPDFileName directive: $inboxGpdPath"
           }
-          # Every Unidrv-based XPSDrv root GPD must include MSxpsinc.gpd.
-          # The inbox Generic/Text-Only TTY GPD used as our V3 base does not.
-          $msxpsIncludePattern = '(?im)^\s*\*Include\s*:\s*"?MSxpsinc\.gpd"?\s*$'
+          # Match the user's proven legacy HC-630 XPSDrv GPD dependency ordering:
+          # StdNames first, followed by MSxpsinc.gpd before the model declarations.
+          $stdNamesInclude = [regex]::Match($v3Gpd,'(?im)^[ \t]*\*Include[ \t]*:[ \t]*"?StdNames\.gpd"?[ \t]*')
+          if (-not $stdNamesInclude.Success) {
+            throw 'The inbox TTY root GPD is missing its StdNames.gpd include.'
+          }
+          $msxpsIncludePattern = '(?im)^[ \t]*\*Include[ \t]*:[ \t]*"?MSxpsinc\.gpd"?[ \t]*$'
           $msxpsIncludeCount = ([regex]::Matches($v3Gpd,$msxpsIncludePattern)).Count
           if ($msxpsIncludeCount -eq 0) {
-            $v3Gpd = '*Include: "MSxpsinc.gpd"' + [Environment]::NewLine + $v3Gpd
+            $insertAt = $stdNamesInclude.Index + $stdNamesInclude.Length
+            $v3Gpd = $v3Gpd.Insert($insertAt,[Environment]::NewLine + '*Include: "MSxpsinc.gpd"')
           } elseif ($msxpsIncludeCount -ne 1) {
             throw "Expected one MSxpsinc.gpd include in the XPSDrv root GPD; found $msxpsIncludeCount."
           }
           if (([regex]::Matches($v3Gpd,$msxpsIncludePattern)).Count -ne 1) {
             throw 'The V3 XPSDrv root GPD must include MSxpsinc.gpd exactly once.'
           }
-          # Every Unidrv-based XPSDrv root GPD must include MSxpsinc.gpd.
-          # The old, user-tested HC-630 package had this dependency; the inbox
-          # Generic/Text-Only TTY GPD used as our V3 base does not.
-          $msxpsIncludePattern = '(?im)^\s*\*Include\s*:\s*"?MSxpsinc\.gpd"?\s*          if ($v3Gpd -notmatch '(?im)^\s*\*ModelName\s*:') {
+          if ($v3Gpd -notmatch '(?im)^\s*\*ModelName\s*:') {
             throw "Inbox Unidrv GPD has no ModelName directive: $inboxGpdPath"
           }
           $v3Gpd = $v3Gpd -replace '(?im)^\s*\*GPDFileName\s*:[^\r\n]*', '*GPDFileName: "HOSACO-HC630-V3.gpd"'
