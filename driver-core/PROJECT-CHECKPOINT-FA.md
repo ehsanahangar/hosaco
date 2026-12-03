@@ -2577,3 +2577,50 @@ Loader و Reader هر دو build شده‌اند، اما هنوز هیچ‌کد
 - حالت عادی بدون Mirror پیش‌فرض؛ گزینهٔ Mirror فعلاً از UI GPD حذف است تا مسیر سازگار آن جداگانه تأیید شود. parser PrintTicket در Filter حفظ شده است.
 - Speed/Force/Pressure/MediaType تا وقتی فرمان‌ها و بازه‌های پروتکل معتبر ندارند به UI اضافه نشوند.
 - زبان پیش‌فرض English/Latin با کلید فارسی؛ Developer: Ehsan Ahangar؛ Website: https://ashkghalam.ir.
+
+
+---
+
+## نتیجهٔ Run #332 و اصلاح محدودهٔ قابلیت‌های V1.1 — 2026-12-03
+
+### اصلاح ایمنی ورودی فونت در Commit `9f866f2a1ea3f65cf6047ccb957481e778ff13e9`
+- در `XpsDirectWriteFont.cpp` شرط اعتبارسنجی ورودی فونت از بررسی خالی‌بودن به بررسی حداقل طول ۴ بایت تغییر کرد؛ ورودی کوتاه‌تر از ۴ بایت پیش از خواندن امضای SFNT رد می‌شود.
+- در `XpsDirectWriteFontTests.cpp` ورودی‌های ۱، ۲ و ۳ بایتی به‌عنوان regression test افزوده شدند؛ انتظار می‌رود هر سه بدون ساخت FontFace رد شوند.
+- تغییر روی سرشاخهٔ تازهٔ `hc630-standalone-driver-v1` و بدون Force Push ثبت شد.
+
+### نتیجهٔ کامل Run #332
+- Run #332 شناسهٔ `47119874012` روی Commit بالا در 2026-12-03 با conclusion=success پایان یافت.
+- Job هسته و تست‌های Windows x64 موفق شدند؛ CTest سه تست `ProtocolTests`، `XpsGeometryTests` و `XpsDirectWriteFontTests` را با نتیجهٔ ۳ از ۳ PASS ثبت کرد.
+- Job ساخت درایور نیز موفق شد: ساخت و امضای فیلتر XPS، GPDCheck، build و verify نصب‌کنندهٔ مستقل V1.1، ثبت درایور و ایجاد صف اصلی V3 XPSDrv.
+- مسیر چاپ اصلی V1.1 با Local File Port تأیید شد:
+  - Win32 GDI: خروجی PDL برابر ۷۶ بایت
+  - WPF/XPS عادی: خروجی PDL برابر ۱۳۱۰ بایت
+  - Path.Data/PathGeometry property-element: خروجی PDL برابر ۱۲۸۳ بایت
+  - PathGeometry.Figures/PathFigure/Segments: خروجی PDL برابر ۷۰۶ بایت
+  - XPS Glyphs با OpenType embedded و متن ساده BMP/LTR: خروجی برداری ۲۶۴۸ بایت، شامل ۹ contour پایین‌قلم و ۲۵۰ جفت مختصات
+- آزمون جداگانهٔ PathClip نیز GDI و WPF/XPS را با موفقیت به PDL تبدیل کرد.
+- در ماتریس تشخیصی، ساخت صف Minimal V3 Unidrv و حالت آزمایشی WITH_PAGEMIRROR موفق نبودند؛ این‌ها صف اصلی تولیدی V3 XPSDrv نیستند. صف تولیدی V1.1 و آزمون File Port آن موفق شدند.
+
+### تصحیح قطعی Mirror در رابط و مستندات
+- GPD انتشار V1.1 عمداً Feature مربوط به `PageMirrorImage` را ارائه نمی‌کند؛ آزمون ایزوله نشان داده افزودن این Feature ساخت صف را مختل می‌کند.
+- بنابراین در نسخهٔ فعلی فقط Normal/unmirrored قابل انتخاب و تضمین است؛ گزینهٔ Mirror در GPD واقعی در دسترس نیست.
+- parser/کد تبدیل PrintTicket در فیلتر برای کار آینده حفظ شده، اما این به معنی وجود تنظیم Mirror قابل استفاده در نصب‌کنندهٔ فعلی نیست.
+- متن Control Center و READMEها باید همین محدودیت را نشان دهند تا کاربر تصور نکند Mirror از تنظیمات واقعی قابل انتخاب است.
+
+### EasySIGN — دو مسیر جدا
+- مستند رسمی EasySIGN مدل‌های HOSACO HC 630 با پروتکل HPGL و DMPL را در لیست دستگاه‌های پشتیبانی‌شده ذکر می‌کند.
+- مسیر `Windows Print` از صف چاپگر Windows استفاده می‌کند و هدف درایور مستقل V1.1 است.
+- مسیر `Plotting` از پروفایل پلاتر داخلی EasySIGN و تنظیمات پورت استفاده می‌کند؛ این مسیر با تست GDI/XPS صف Windows اثبات نشده و باید جداگانه ارزیابی شود.
+
+### Artifactهای Run #332
+- نصب‌کننده: `HOSACO-HC630-Setup-Windows-x64`, artifact ID `15730475587`.
+- گزارش و بستهٔ تست x64: `HOSACO-HC630-Driver-x64-Test`, artifact ID `15730785491`.
+- شواهد تشخیص Glyphs: `HOSACO-HC630-XPS-Glyphs-Diagnostics`, artifact ID `15729031601`.
+- بستهٔ نصب‌کننده self-signed و مهندسی است؛ WHQL یا امضای تجاری مورد اعتماد عمومی نیست.
+- CI فقط Local File Port استفاده کرد؛ هیچ COM باز نشد و هیچ فرمانی به دستگاه واقعی ارسال نشد.
+
+### محدودیت‌های تحویل
+- هدف نصب‌کنندهٔ گرافیکی Windows 10/11 x64 است؛ Windows 8/8.1 در این Run تأیید نشده‌اند.
+- Glyphs فقط متن سادهٔ BMP/LTR با فونت OpenType embedded را پوشش می‌دهد؛ complex shaping، cluster mapping چندکدواحدی، surrogate pair و non-BMP تأیید نشده‌اند.
+- Raster image، Brush/Resource، resource-based Path.Data و تمام انواع سند XPS تأیید نشده‌اند.
+- هیچ‌یک از تست‌های File Port جایگزین تست فیزیکی، تست برش یا پذیرش EasySIGN Plotting نیست.

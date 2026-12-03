@@ -342,8 +342,8 @@ internal sealed class MainForm : Form
         connectionGroup.Text = fa ? "اتصال چاپگر" : "Printer connection";
         pageSetupGroup.Text = fa ? "تنظیمات صفحه و چاپ" : "Page layout and print settings";
         pageSetupInfo.Text = fa
-            ? "اندازه‌های استاندارد و رول سفارشی، جهت عمودی/افقی و حالت عادی/آینه‌ای از تنظیمات واقعی درایور ویندوز انتخاب می‌شوند. حالت عادی پیش‌فرض است. پیش‌نمایش طرح در نرم‌افزار طراحی مبدأ نمایش داده می‌شود."
-            : "Choose standard or custom roll size, portrait/landscape orientation, and Normal/Mirror in the real Windows driver preferences. Normal is the default. The design preview is shown by the originating design application.";
+            ? "اندازهٔ استاندارد یا رول سفارشی و جهت عمودی/افقی را در تنظیمات واقعی چاپ ویندوز انتخاب کنید. خروجی فعلی در حالت عادی و بدون آینه است؛ گزینهٔ Mirror فعلاً فعال نیست، چون تعریف آن در GPD مانع ایجاد صف چاپ می‌شد. پیش‌نمایش طرح در نرم‌افزار طراحی مبدأ نمایش داده می‌شود."
+            : "Choose a standard or custom roll size and portrait/landscape orientation in the real Windows driver preferences. The current production queue prints in Normal (unmirrored) mode; Mirror is not exposed because its GPD feature prevented queue creation. The design preview is shown by the originating design application.";
         testGroup.Text = fa ? "آزمون نخست سخت‌افزار — فقط قلم" : "First hardware test — pen only";
         language.Text = fa ? "English" : "فارسی";
         attribution.Text = fa

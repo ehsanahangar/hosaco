@@ -18,16 +18,13 @@ Windows x64 self-contained installer and safety/control utility, version **1.1.0
 - The previous V1 queue/driver is not deleted or rewritten by this versioned installer. Both versions can remain installed until the user chooses otherwise.
 - COM9 is filtered from the UI and rejected by the port validator.
 
-## Page setup and mirror setting
+## Page setup and output orientation
 
-The driver's generated Unidrv GPD now exposes the standard Windows Print Schema feature **PageMirrorImage**:
+The production V1.1 V3 XPSDrv GPD exposes standard Windows paper-size and orientation settings, including the HC-630 custom roll-size option. The current production output is **Normal (unmirrored)**.
 
-- **Normal (None)** is the GPD default.
-- **Mirror (MirrorImageWidth)** is optional and must be explicitly selected in Windows Printing Preferences.
-- The XPS filter reads the PrintTicket at FixedDocumentSequence, FixedDocument and FixedPage scope. A page-level setting takes precedence over document and sequence settings.
-- The converter applies the requested horizontal reflection to the vector geometry only when Mirror is selected. Unit tests cover the default normal path and the optional mirrored path.
-- The existing Unidrv paper-size feature retains standard Windows sizes and the HC-630 custom roll-size option. The standard Orientation feature supplies Portrait/Landscape. The Control Center's Page Setup button opens the driver's actual Windows Printing Preferences; these are not decorative controls.
-- A preview of the actual design remains available in the originating design application's Print Preview. The Control Center is an installer/settings utility and does not own the design document, so it does not claim to preview an arbitrary open FreeHand/HYCAD document.
+The optional Windows Print Schema feature `PageMirrorImage` is **not exposed** in the production GPD. CI isolation tests showed that adding this GPD feature prevents the production queue from being created. The XPS filter retains the PrintTicket parsing and geometry code for future work, but this is not an available user setting in the current package. Do not promise or select Mirror mode until a compatible GPD/PrintTicket implementation passes queue-creation and file-port print validation.
+
+The Control Center's Page Setup button opens the driver's actual Windows Printing Preferences; paper size and Portrait/Landscape are real driver settings. A preview of the actual design remains available in the originating design application's Print Preview. The Control Center does not own the design document and does not claim to preview an arbitrary open FreeHand, HYCAD or EasySIGN document.
 
 ## Hardware controls not exposed yet
 
@@ -35,11 +32,15 @@ Media profiles, cutting speed and blade pressure are intentionally not exposed a
 
 ## Validation and acceptance
 
-- User acceptance: the installed previous package was reported as working from FreeHand, HYCAD and similar design programs. This is recorded as final acceptance for the applications and ordinary vector jobs the user tested. Do not repeat that broad compatibility test without a concrete regression caused by a new change.
-- The V1.1 change adds automated geometry coverage for Normal/None and MirrorImageWidth and exposes the setting through the generated GPD and PrintTicket path. It still requires the current GitHub Actions build to pass before V1.1 is considered a distributable installer.
-- A separate CI limitation remains for embedded XPS Glyphs/font content. That CI result is not the same test as the user's successful FreeHand/HYCAD vector-job acceptance and is not silently described as passed.
-- CI targets Windows 10/11 x64. Windows 8/8.1 installation is not claimed.
-- The certificate is self-signed for engineering validation; it is not WHQL or a commercially trusted publisher signature.
+- GitHub Actions Run **#332** completed successfully on 2026-12-03 for Windows x64. The three automated core tests passed: `ProtocolTests`, `XpsGeometryTests` and `XpsDirectWriteFontTests` (3/3).
+- The production V1.1 V3 XPSDrv queue was registered and exercised through an isolated Local File Port. Win32 GDI produced 76 bytes of HC-630 PDL; ordinary WPF/XPS produced 1310 bytes. Additional XPS path tests produced 1283 bytes for a Path.Data/PathGeometry property-element fixture and 706 bytes for PathFigure/segment collections.
+- An embedded OpenType-font XPS Glyphs fixture for simple BMP left-to-right text produced 2648 bytes of vector PDL, including 9 pen-down contours and 250 coordinate pairs. This validates only that tested subset; it does not establish support for complex shaping, multi-code-unit clusters, surrogate pairs/non-BMP text or every font.
+- Raster images, Brush/Resource rendering, resource-based Path.Data, and other untested XPS constructs remain unsupported or unvalidated; the filter should continue to fail closed rather than silently produce incomplete cutting output.
+- The previous package was reported as working from FreeHand, HYCAD and similar design applications. That user acceptance is recorded for the specific applications and ordinary vector jobs tested then. CI validation of the Windows Print path does not prove every application/content type, EasySIGN's separate native Plotting workflow, or physical movement of the HC-630.
+- EasySIGN lists HOSACO HC 630 (HPGL) and HOSACO HC 630 DMPL in its supported-device documentation. Its Windows Print route uses the Windows printer driver, while its separate Plotting route uses the selected plotter profile and port. The V1.1 Windows printer queue targets Windows Print; it does not replace or validate EasySIGN's built-in direct Plotting profile.
+- CI validated Windows 10/11 x64. Windows 8/8.1 installation is not claimed.
+- The certificate is self-signed for engineering validation; it is not WHQL or a commercially trusted publisher signature. Windows may require explicit trust of the test certificate.
+- Run #332 used Local File Ports only. No COM port was opened and no movement command was sent to a physical plotter.
 
 ## Hardware safety
 
