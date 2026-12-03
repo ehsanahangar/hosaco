@@ -1705,3 +1705,87 @@ Artifact شواهد: `HOSACO-HC630-Driver-x64-Test`، شناسه `15618913552`،
 4. سپس تحلیل `Glyphs`، subset محدود و fixture واقعی دارای فونت embedded در XPS Filter pipeline.
 
 **وضعیت فعلی این مرحله:** helperهای URI و de-obfuscation در Commit کد ثبت شده و Core CTest روی Windows PASS شده است؛ build و sign فیلتر WDK نیز PASS است. اتصال Font resource به Filter، DirectWrite outline و چاپ واقعی Glyphs هنوز پیاده‌سازی نشده و پشتیبانی متن اعلام نمی‌شود.
+
+
+---
+
+## تکمیل نتیجهٔ CI #272 و پیاده‌سازی Reader منبع فونت XPS — 2026-12-03
+
+### اصلاح وضعیت نهایی Run #272
+
+یادداشت قبلی #272 هنگام اجرای Job دوم نوشته شده بود؛ وضعیت زندهٔ GitHub و Artifactها پس از آن دوباره بررسی شد:
+
+- Run #272، شناسهٔ `47028653881`، روی commit کد `63d7b6729407631b5185278559975b1b1afab682`: **SUCCESS**؛ هر دو Job نهایی شدند.
+- Job هسته روی Windows 2022: **SUCCESS**؛ `ProtocolTests` و `XpsGeometryTests` هر دو PASS و CTest برابر `100% tests passed, 0 tests failed out of 2`.
+- Job درایور: **SUCCESS**؛ Restore WDK/SDK، Build فیلتر XPS، ساخت CAT و امضای آزمایشی، بستهٔ V3 و Setup مستقل، ثبت Driver/Queue در Runner و آزمون File-Port تکمیل شدند.
+- گزارش `standalone-installer-smoke.txt`:
+  - نصب و ایجاد صف آزمایشی با Setup مستقل: **PASS**.
+  - GDI به PDL: **76 bytes**.
+  - WPF/XPS به PDL: **1310 bytes**.
+  - Property Element مستقیم XPS: **1283 bytes**.
+  - PathFigure segment collection مستقیم XPS: **706 bytes**.
+  - Queue: `HOSACO HC-630 (LibreCAD File Test)`؛ Driver: `HOSACO HC-630 XPSDrv V3`.
+  - Port فقط Local File Port در `RUNNER_TEMP` بود؛ هیچ COM باز نشد و هیچ فرمان حرکتی به دستگاه ارسال نشد.
+- تفکیک گزارش تشخیصی: فایل `queue-smoke-test.txt` همچنان `HOSACO queue smoke test: FAIL` دارد؛ این گزارش چند کنترل تشخیصی V4/Unidrv و بعضی ترکیب‌های GDI/CUSTOMSIZE را نیز اجرا می‌کند که شکست خورده‌اند. مسیر تولیدی V3/XPSDrv و آزمون مستقل Setup/File-Port فوق **PASS** هستند و نباید این دو نتیجه با هم خلط شوند.
+- Artifactهای Run #272:
+  - `HOSACO-HC630-Setup-Windows-x64`، ID `15683022815`، SHA-256: `c0d2426bbbedb5f7a9356aaf77b53dfbeed5ccb36fb978346933f02a952aaabc`.
+  - `HOSACO-HC630-Driver-x64-Test`، ID `15682952901`، SHA-256: `d2aa8a4bc79d4d31ea9ad0c1878ef1ce1ddb52cd8e5560d6ea85fde25f9348d6`.
+  - `HOSACO-HC630-PathClip-Test-Setup-Windows-x64`، ID `15682908239`، SHA-256: `7bd0f24a3f0127e25c6f20d6613abdbc74e4f42546fd159907c4375d972030a3`.
+  - `HOSACO-HC630-Pen-Test-Windows-x64`، ID `15681479646`، SHA-256: `2e835ee53e405b36b0ebbaec121fbcfc7bb3a5fbea46fedd307afb68ebedd3ee`.
+- لینک Run: https://github.com/ehsanahangar/hosaco/actions/runs/47028653881
+
+### Commit جدید Reader فونت
+
+- Commit: `8438b1b5fb50759106fc48a9c4720fda4da80364`
+- پیام: `feat: read embedded XPS font parts safely in memory`
+- فایل‌های تغییرکرده:
+  - افزوده شد: `driver-core/windows-filter/XpsFontResourceReader.hpp`
+  - افزوده شد: `driver-core/windows-filter/XpsFontResourceReader.cpp`
+  - تغییر: `driver-core/windows-filter/HOSACOFilter.vcxproj` برای build فایل جدید و لینک `oleaut32.lib`.
+
+### محدوده و رفتار Reader
+
+- `IFixedPage::GetPagePart` برای دریافت part مرتبط با همان FixedPage استفاده می‌شود؛ fragment مربوط به TTC face index از URI مربوط به Package Part جدا می‌ماند.
+- شیء part باید به `IPartFont` QueryInterface شود و `GetFontProperties` برای دریافت `BSTR Content Type` و `EXpsFontOptions` فراخوانی شود.
+- `IPartFont2::GetFontRestriction` خوانده می‌شود؛ `NoEmbedding` رد می‌شود و مقادیر مجاز Installable، PreviewPrint و Editable پذیرفته می‌شوند. مقادیر ناشناخته fail-closed هستند.
+- برای دادهٔ واقعی فونت، `IPartBase::GetStream` استفاده می‌شود؛ سقف خواندن **64 MiB** است و خواندن به bufferهای 64 KiB محدود شده است.
+- فقط دو Content Type استاندارد `application/vnd.ms-opentype` و `application/vnd.ms-package.obfuscated-opentype` پذیرفته می‌شوند. اختلاف Content Type با `EXpsFontOptions` رد می‌شود.
+- de-obfuscation تنها در صورت وجود Content Type مربوط به obfuscated OpenType اعمال می‌شود؛ پسوند فایل به‌تنهایی معیار تصمیم نیست.
+- بایت‌های فونت فقط در حافظه نگهداری می‌شوند؛ هیچ فایل موقت، نصب فونت در Windows یا تغییر Font Store ایجاد نمی‌شود.
+
+### وضعیت اعتبارسنجی Commit Reader — Run #273
+
+- Run #273، شناسهٔ `47031112074`، commit هدف `8438b1b5fb50759106fc48a9c4720fda4da80364`.
+- Job هسته روی Windows 2022: **SUCCESS**؛ Build و CTest و بستهٔ آزمون پن انجام شدند.
+- در Job درایور، مراحل Restore WDK/SDK، Locate Visual Studio، ایجاد گواهی آزمایشی موقت، و `Build XPS filter, create CAT and sign package`: **SUCCESS**. مرحلهٔ ساخت ابزار WPF/XPS در آخرین مشاهده در حال اجرا بود.
+- نتیجهٔ کلی Run #273 در زمان این ثبت **IN_PROGRESS** است؛ ثبت صف، چاپ File-Port، Installer smoke و Artifactهای آن هنوز نتیجهٔ نهایی ندارند. هیچ‌کدام را PASS فرض نکن.
+- لینک Run: https://github.com/ehsanahangar/hosaco/actions/runs/47031112074
+- نکته: موفقیت Build فیلتر به معنای فراخوانی یا آزمون runtime تابع `readXpsEmbeddedFontResource` نیست. در این Commit Reader به `RenderFixedPage` وصل نشده و هنوز fixture واقعی دارای فونت Embedded آن را اجرا نکرده است؛ Glyphs همچنان fail-closed رد می‌شود.
+
+### تصمیم سازگاری DirectWrite
+
+- `IDWriteInMemoryFontFileLoader` آمادهٔ سیستم از Windows 10 Build 14393 به بعد است و برای هدف شامل Windows 8/8.1 مناسب نیست.
+- بنابراین پیاده‌سازی بعدی باید از `IDWriteFontFileLoader` و `IDWriteFontFileStream` سفارشی همراه `IDWriteFactory::RegisterFontFileLoader` و `CreateCustomFontFileReference` استفاده کند. این خانوادهٔ API پایه در مستندات Microsoft برای Windows 7 و بالاتر موجود است.
+- Loader باید عمر محدود به پردازش Job داشته باشد، fragmentها را با بررسی مرز buffer ارائه کند و پس از آزادشدن font face و file، از Factory unregister شود. هیچ نسخهٔ فونتی روی دیسک نوشته یا در سیستم نصب نشود.
+- منابع رسمی:
+  - https://learn.microsoft.com/en-us/windows/DirectWrite/custom-font-collections
+  - https://learn.microsoft.com/en-us/windows/win32/api/dwrite/nf-dwrite-idwritefactory-createcustomfontfilereference
+  - https://learn.microsoft.com/en-us/windows/win32/api/dwrite/nf-dwrite-idwritefontfileloader-createstreamfromkey
+  - https://learn.microsoft.com/en-us/windows/win32/api/dwrite/nf-dwrite-idwritefontfilestream-readfilefragment
+  - https://learn.microsoft.com/en-us/windows/win32/api/dwrite/nf-dwrite-idwritefontface-getglyphrunoutline
+
+### گام بعدی قطعی
+
+1. تکمیل و بررسی نهایی Run #273؛ اگر شکست خورد، Log همان مرحله استخراج و علت اصلاح شود. در صورت موفقیت، Build/Sign و File-Port آن ثبت شوند؛ نه بیشتر.
+2. پیاده‌سازی custom DirectWrite Font File Loader/Stream سازگار با Windows 8/8.1، بررسی نوع/تعداد faceهای فایل و ایجاد `IDWriteFontFace` بدون فایل موقت.
+3. اتصال Reader و font face به پردازش `Glyphs` در `RenderFixedPage`؛ ابتدا فقط subset محدود و fail-closed (LTR، بدون sideways و بدون cluster/shaping پشتیبانی‌نشده).
+4. افزودن XPS fixture واقعی دارای font part embedded و اجرای آن از V3 XPSDrv به Local File Port؛ بررسی contourهای خروجی، نه صرفاً non-zero byte count.
+5. سپس تست advance/offset و متن ساده؛ موارد خارج از subset باید صریحاً رد شوند، نه نادیده گرفته شوند.
+
+### وضعیت PC کاربر و ایمنی
+
+- آخرین مشاهدهٔ ثبت‌شدهٔ LibreCAD روی PC کاربر، Job با خروجی PRN صفر‌بایتی و خطای Not Supported در مسیر قبلی بوده است. بعد از تغییرات بعدی، آزمون مجدد واقعی LibreCAD روی PC کاربر در این نوبت انجام نشده است؛ بنابراین وضعیت پذیرش واقعی هنوز **NOT VERIFIED** است.
+- هیچ Setup جدیدی روی PC اصلی نصب نشده؛ صف‌های موجود، پورت‌ها و تنظیمات آن‌ها تغییر نکرده‌اند. COM9 و سخت‌افزار HC-630 لمس نشده‌اند.
+- تست حرکت فیزیکی هنوز **NOT RUN** است و فقط با تأیید صریح جداگانه، با قلم و بدون تیغه مجاز خواهد بود.
+
+**نقطهٔ ادامه:** پس از نهایی شدن Run #273، کار از `driver-core/windows-filter/XpsFontResourceReader.cpp` و ساخت custom DirectWrite loader/stream ادامه یابد. فایل `driver-core/windows-filter/HOSACOFilter.cpp` فعلاً Glyphs را fail-closed نگه می‌دارد؛ تا زمان پیاده‌سازی outline و fixture واقعی، پشتیبانی متن اعلام نشود.
