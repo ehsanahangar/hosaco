@@ -1966,3 +1966,35 @@ Loader و Reader هر دو build شده‌اند، اما هنوز هیچ‌کد
 - نصب روی Windows اصلی کاربر، آزمون مجدد LibreCAD و تست فیزیکی قلم/تیغه در این مرحله NOT RUN هستند.
 
 **نقطهٔ ادامه:** شاخهٔ hc630-standalone-driver-v1؛ کد جاری 2d7611d972771a7e12b8da173246e0c76687f2fd؛ Run #285 در حال اعتبارسنجی. مسیر اصلی کد: HOSACOFilter.cpp، XpsFontResourceReader.cpp، XpsDirectWriteFont.cpp و XpsGlyphRenderer.cpp؛ ابزار آزمون: XpsPipelineSmoke/Program.cs؛ Workflow: .github/workflows/build-windows.yml.
+
+
+---
+
+## اصلاح وضعیت نهایی Run #285 و تشخیص رنگ Glyphs — 2026-12-03
+
+- یادداشت قبلی Run #285 را در حال اجرا ثبت کرده بود؛ نتیجهٔ نهایی آن اکنون مشخص است: Run #285، شناسهٔ 47039471652، روی کد 2d7611d972771a7e12b8da173246e0c76687f2fd با نتیجهٔ کلی **FAIL** بسته شد.
+- Core Job موفق شد و هر سه تست CTest PASS شدند. Filter Job نیز Restore WDK/SDK، Build/Sign فیلتر، Build ابزار WPF/XPS، بستهٔ V3، Setup مستقل، GPDCheck و ایجاد صف CI را PASS کرد.
+- مرحلهٔ Exercise the standalone installer and file-capture print path شکست خورد. Fixture XPS واقعی با Glyphs، Fill=#FF000000، FontUri داخلی، Font Part تعبیه‌شده با Content Type استاندارد obfuscated OpenType و required-resource Relationship معتبر ساخته شد؛ اما Event ID 824 همچنان HRESULT آزمایشی 0x80076310 را ثبت کرد. PDL خالی بود.
+- Artifact تشخیصی Run #285: ID 15687037865، نام HOSACO-HC630-XPS-Glyphs-Diagnostics. در آن FixedPage.xml، Glyphs-element.xml، FixedPage.rels، Content_Types.xml، manifest و PrintService-Operational.txt وجود دارند؛ بایت‌های فونت به‌صورت جداگانه export نشده‌اند.
+- نتیجهٔ Run #285 ثابت می‌کند که اصلاح locale در Commit 2d7611d به‌تنهایی مشکل را برطرف نکرده است. ادعای پشتیبانی Glyphs ممنوع است.
+
+### Validator مستقل رنگ Glyphs
+
+- Commit جدید: 76b8ff42e56d35f7904915f492db844233ea15b8 — test: isolate XPS Glyphs Fill validation and rejection reason.
+- اعتبارسنجی Fill از HOSACOFilter.cpp به تابع مستقل validateXpsGlyphFill در XpsGlyphRenderer منتقل شد.
+- تابع حالت‌های WrongLength، MissingHashPrefix، InvalidHexDigit و FullyTransparent را جدا می‌کند؛ در خطای رقم هگز، index نویسهٔ نامعتبر را هم برمی‌گرداند.
+- تست‌های CTest افزوده‌شده: قبول #FF000000 و #ff000000، رد alpha=00، رد نبودن prefix و شناسایی دقیق نویسهٔ غیرهگز.
+- Filter از همان تابع مشترک استفاده می‌کند؛ HRESULTهای موقت بعدی هر علت را جدا می‌کنند:
+  - 0x6311 طول اشتباه
+  - 0x6312 پیشوند # مفقود
+  - 0x6313 تا 0x631A نویسهٔ هگز نامعتبر در index متناظر
+  - 0x631C alpha صفر
+- این کدهای stage-specific همچنان instrumentation موقت هستند و برای نسخهٔ production نهایی باید پس از عبور مسیر پاک‌سازی شوند.
+
+### CI جاری
+
+- Run #286، شناسهٔ 47040306015، روی Commit 76b8ff42e56d35f7904915f492db844233ea15b8 در آخرین مشاهده **QUEUED** است.
+- هدف اول #286: Core Build/CTest باید validator مستقل را PASS کند؛ هدف دوم، Build/Sign Native Filter و اجرای دوبارهٔ fixture XPS Glyphs از V3/File-Port است.
+- تا دریافت نتیجهٔ #286، علت دقیق 0x6310 حل‌شده محسوب نمی‌شود. نتیجهٔ #285 همچنان FAIL باقی می‌ماند و از تاریخچه حذف نمی‌شود.
+
+**نقطهٔ ادامهٔ قطعی:** شاخهٔ hc630-standalone-driver-v1؛ Commit کد 76b8ff42e56d35f7904915f492db844233ea15b8؛ پیگیری Run #286، سپس بررسی HRESULT دقیق Glyphs. هیچ نصب یا آزمون COM8 روی رایانهٔ کاربر مجاز یا انجام‌شده نیست.
