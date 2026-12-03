@@ -2331,3 +2331,19 @@ Loader و Reader هر دو build شده‌اند، اما هنوز هیچ‌کد
 - حالت Normal باید پیش‌فرض باشد و Mirror فقط با انتخاب کاربر. آزمون هندسهٔ خودکار Normal/Mirror در CI باید پاس باشد.
 - تست CI فقط با NUL یا File Port باشد؛ به پورت COM و سخت‌افزار فرمان حرکتی ارسال نشود.
 - MediaType، Speed و Force/Pressure تا پیدا شدن فرمان واقعی و دامنهٔ ایمن HC-630 به UI فعال اضافه نشوند. Preview سند واقعی در برنامهٔ طراحی مبدأ باقی می‌ماند؛ پنل نصب در حال حاضر فقط راه‌انداز تنظیمات واقعی ویندوز است.
+
+---
+
+## سازگاری اعتبارسنجی Include با CRLF و اجرای CI شمارهٔ 314 — 2026-12-03
+
+### نتیجهٔ اجرای شمارهٔ 313
+- Run #313، شناسهٔ `47070910043`، روی commit `adcdfe24bc4b1539df1757f2bf93d6a25c8b30b0`، کامپایل فیلتر و ساخت CAT را با موفقیت انجام داد؛ اما مرحلهٔ تولید GPD با پیام `The V3 XPSDrv root GPD must include MSxpsinc.gpd exactly once.` متوقف شد.
+- خطا از نبودن Include نبود؛ اسکریپت آن را بعد از StdNames وارد کرده بود، ولی Pattern اعتبارسنجی `[ \t]*$` کاراکتر CR در انتهای خط CRLF را نمی‌پذیرفت. لاگ همان مرحله این تفاوت را ثابت کرد.
+- Pattern به `[ \t]*\r?$` اصلاح شد؛ commit `48c31de199fe9ed2e97cf0ca56c74c23ead1c3f9`، blob `020e3312f53806266b23c0cfed19bc00f0b16db9`. این تغییر فقط اعتبارسنجی Include را اصلاح می‌کند و مدل/منطق GPD را عوض نمی‌کند.
+
+### وضعیت اجرای شمارهٔ 314
+- Run #314: شناسهٔ `47071466004`، commit `48c31de199fe9ed2e97cf0ca56c74c23ead1c3f9`.
+- Job هستهٔ Windows x64 و CTest با موفقیت کامل شده است.
+- Job ساخت/امضای درایور در وضعیت In Progress است؛ در آخرین بررسی، محیط WDK/SDK در حال Restore بود. نتیجهٔ تولید GPD و GPDCheck و آزمون صف هنوز معلوم نیست.
+- ادامه: پس از پایان Restore، مرحلهٔ فیلتر، WPF smoke، تولید GPD، GPDCheck، build installer، queue smoke و file-port print path را به ترتیب بررسی کن. اگر Include count باز هم ناموفق شد، محتوای واقعی رشتهٔ تولیدشده و خروجی Pattern را در log ثبت کن؛ حدس نزن.
+- فقط پس از موفقیت queue smoke و file-capture print path و مشاهدهٔ artifact جداگانهٔ Setup V1.1 آن را به کاربر ارائه کن.
