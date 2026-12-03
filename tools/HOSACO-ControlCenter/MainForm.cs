@@ -26,10 +26,10 @@ internal sealed class MainForm : Form
     private const string PackageVersionDirectory = "1.0.0-independent-v1-pathcliptest";
 #else
     private const bool IsClipTestBuild = false;
-    private const string PrinterName = "HOSACO HC-630 (Independent V1)";
-    private const string FileTestPrinterName = "HOSACO HC-630 (File Output Test)";
-    private const string DriverName = "HOSACO HC-630 Independent V1";
-    private const string PackageVersionDirectory = "1.0.0-independent-v1";
+    private const string PrinterName = "HOSACO HC-630 (Independent V1.1)";
+    private const string FileTestPrinterName = "HOSACO HC-630 (File Output Test V1.1)";
+    private const string DriverName = "HOSACO HC-630 Independent V1.1";
+    private const string PackageVersionDirectory = "1.1.0-independent-v1";
 #endif
     private const string PenCommand =
         "\r\n;IN;PA0,0;PU1000,1000;PD2600,1000;PD2600,2600;PD1000,2600;PD1000,1000;PU0,0;!PG;";
@@ -341,7 +341,7 @@ internal sealed class MainForm : Form
         send.Enabled = !safeFileOutput.Checked;
         updatePort.Text = fa ? "راهنمای تنظیم دستی پورت صف مستقل" : "Manual port setup guide for standalone queue";
         openProperties.Text = fa ? "ویژگی‌های چاپگر و تنظیمات سریال" : "Printer properties and serial settings";
-        openPreferences.Text = fa ? "تنظیم اندازه کاغذ و متریال" : "Paper and media size preferences";
+        openPreferences.Text = fa ? "تنظیمات صفحه: اندازه، جهت و حالت آینه‌ای (پیش‌فرض عادی)" : "Page setup: size, orientation and mirror (Normal by default)";
         portHelp.Text = fa ? "راهنمای تغییر COM و تنظیمات سریال" : "COM change and serial settings guide";
         blade.Text = fa ? "تیغه خارج شده و قلم نصب است" : "Blade removed; pen installed";
         paper.Text = fa ? "کاغذ ثابت است و مسیر هد خالی است" : "Paper secured; head travel area is clear";
