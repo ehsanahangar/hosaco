@@ -265,7 +265,7 @@ bool ParseFiniteNumber(const std::wstring& text, double& value) {
     wchar_t* end = nullptr;
     const double parsed = std::wcstod(text.c_str(), &end);
     while (end && *end && std::iswspace(*end)) ++end;
-    if (end == text.c_str() || !end || *end != L'\\0' || !std::isfinite(parsed))
+    if (end == text.c_str() || !end || *end != L'\0' || !std::isfinite(parsed))
         return false;
     value = parsed;
     return true;
