@@ -8,6 +8,12 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>HOSACO-HC630-Setup</AssemblyName>
+    <AssemblyTitle>HOSACO HC-630 Control Center</AssemblyTitle>
+    <Company>احسان آهنگر</Company>
+    <Authors>احسان آهنگر</Authors>
+    <Product>HOSACO HC-630 Independent Printer Driver</Product>
+    <Description>Independent HOSACO HC-630 printer driver and setup utility. Developer: Ehsan Ahangar. Website: https://ashkghalam.ir</Description>
+    <PackageProjectUrl>https://ashkghalam.ir</PackageProjectUrl>
     <RootNamespace>Hosaco.ControlCenter</RootNamespace>
     <Version>1.1.0</Version>
     <FileVersion>1.1.0.0</FileVersion>
