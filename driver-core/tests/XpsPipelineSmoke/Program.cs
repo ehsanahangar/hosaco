@@ -516,6 +516,44 @@ static void VerifyEmbeddedGlyphsPackage(string xpsPath)
         contentType != "application/vnd.ms-opentype")
         throw new InvalidDataException("The embedded XPS font has an unsupported or missing OpenType Content Type: " + (contentType ?? "<missing>"));
 
+    // Independently validate the XPS package's embedded-font obfuscation before
+    // submitting it to the native filter. This uses the documented XPS/WPF GUID
+    // byte order and records only signature booleans; licensed font bytes remain
+    // in memory and are never exported to diagnostic artifacts.
+    if (fontEntry.Length > 64 * 1024 * 1024)
+        throw new InvalidDataException("The embedded XPS font exceeds the diagnostic size limit.");
+    byte[] rawFontBytes;
+    using (var rawFontStream = fontEntry.Open())
+    using (var rawFontBuffer = new MemoryStream())
+    {
+        rawFontStream.CopyTo(rawFontBuffer);
+        rawFontBytes = rawFontBuffer.ToArray();
+    }
+
+    static bool HasOpenTypeSignature(byte[] bytes)
+    {
+        if (bytes.Length < 4) return false;
+        return (bytes[0] == 0x00 && bytes[1] == 0x01 && bytes[2] == 0x00 && bytes[3] == 0x00) ||
+               (bytes[0] == (byte)'O' && bytes[1] == (byte)'T' && bytes[2] == (byte)'T' && bytes[3] == (byte)'O') ||
+               (bytes[0] == (byte)'t' && bytes[1] == (byte)'r' && bytes[2] == (byte)'u' && bytes[3] == (byte)'e') ||
+               (bytes[0] == (byte)'t' && bytes[1] == (byte)'y' && bytes[2] == (byte)'p' && bytes[3] == (byte)'1') ||
+               (bytes[0] == (byte)'t' && bytes[1] == (byte)'t' && bytes[2] == (byte)'c' && bytes[3] == (byte)'f');
+    }
+
+    var rawFontHasSfntSignature = HasOpenTypeSignature(rawFontBytes);
+    var xpsDeobfuscatedFontHasSfntSignature = rawFontHasSfntSignature;
+    if (contentType == "application/vnd.ms-package.obfuscated-opentype")
+    {
+        var fontGuidText = System.IO.Path.GetFileNameWithoutExtension(fontPartName);
+        var canonicalGuidHex = Guid.Parse(fontGuidText).ToString("N");
+        var guidBytes = Convert.FromHexString(canonicalGuidHex);
+        var deobfuscatedBytes = (byte[])rawFontBytes.Clone();
+        for (var index = 0; index < Math.Min(32, deobfuscatedBytes.Length); ++index)
+            deobfuscatedBytes[index] ^= guidBytes[15 - (index % 16)];
+        xpsDeobfuscatedFontHasSfntSignature = HasOpenTypeSignature(deobfuscatedBytes);
+        Array.Clear(deobfuscatedBytes);
+    }
+
     // Preserve markup and relationship evidence without exporting the embedded font bytes.
     // The system font is licensed test input; diagnostics retain only the part metadata and hash.
     var diagnosticDirectory = System.IO.Path.Combine(
@@ -554,6 +592,8 @@ static void VerifyEmbeddedGlyphsPackage(string xpsPath)
         .AppendLine("Resolved font part: " + fontPartName)
         .AppendLine("Font Content Type: " + contentType)
         .AppendLine("Font part bytes: " + fontEntry.Length)
+        .AppendLine("Raw font has SFNT signature: " + rawFontHasSfntSignature)
+        .AppendLine("XPS GUID-deobfuscated font has SFNT signature: " + xpsDeobfuscatedFontHasSfntSignature)
         .AppendLine("Font part SHA-256 (bytes not exported): " + fontSha256)
         .AppendLine("FixedPage relationship part: " + relationshipsPart)
         .ToString();
@@ -567,6 +607,8 @@ static void VerifyEmbeddedGlyphsPackage(string xpsPath)
     Console.WriteLine("Embedded FontUri part: " + fontPartName);
     Console.WriteLine("Embedded Font Content Type: " + contentType);
     Console.WriteLine("Embedded Font bytes: " + fontEntry.Length);
+    Console.WriteLine("Raw font SFNT signature: " + rawFontHasSfntSignature);
+    Console.WriteLine("XPS GUID-deobfuscated font SFNT signature: " + xpsDeobfuscatedFontHasSfntSignature);
     Console.WriteLine("Embedded Font SHA-256 (not exported): " + fontSha256);
     Console.WriteLine("Glyphs diagnostic markup/evidence: " + diagnosticDirectory);
 }
