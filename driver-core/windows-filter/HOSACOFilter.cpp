@@ -428,7 +428,7 @@ HRESULT ReadPageMirrorSetting(IPartPrintTicket* ticket, bool& specified, bool& m
             const wchar_t* local = nullptr;
             UINT localLength = 0;
             hr = reader->GetLocalName(&local, &localLength);
-            if (FAILED(hr) || !local) return FAILED(hr) ? hr : E_INVALID_DATA;
+            if (FAILED(hr) || !local) return FAILED(hr) ? hr : HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
             const std::wstring elementName(local, localLength);
 
             if (elementName == L"Feature") {
@@ -456,7 +456,7 @@ HRESULT ReadPageMirrorSetting(IPartPrintTicket* ticket, bool& specified, bool& m
             const wchar_t* local = nullptr;
             UINT localLength = 0;
             hr = reader->GetLocalName(&local, &localLength);
-            if (FAILED(hr) || !local) return FAILED(hr) ? hr : E_INVALID_DATA;
+            if (FAILED(hr) || !local) return FAILED(hr) ? hr : HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
             if (std::wstring(local, localLength) == L"Feature")
                 inMirrorFeature = false;
         }
