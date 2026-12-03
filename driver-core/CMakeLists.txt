@@ -20,9 +20,17 @@ else()
 endif()
 
 if(WIN32)
-    target_sources(HosacoProtocol PRIVATE src/Win32SerialTransport.cpp)
+    target_sources(HosacoProtocol PRIVATE
+        src/Win32SerialTransport.cpp
+        src/XpsDirectWriteFont.cpp
+    )
+    target_link_libraries(HosacoProtocol PUBLIC dwrite)
+
     add_executable(HosacoSquareTest tests/WindowsSquareSender.cpp)
     target_link_libraries(HosacoSquareTest PRIVATE HosacoProtocol)
+
+    add_executable(XpsDirectWriteFontTests tests/XpsDirectWriteFontTests.cpp)
+    target_link_libraries(XpsDirectWriteFontTests PRIVATE HosacoProtocol)
 endif()
 
 add_executable(ProtocolTests tests/ProtocolTests.cpp)
@@ -34,3 +42,9 @@ target_link_libraries(XpsGeometryTests PRIVATE HosacoProtocol)
 enable_testing()
 add_test(NAME ProtocolTests COMMAND ProtocolTests)
 add_test(NAME XpsGeometryTests COMMAND XpsGeometryTests)
+if(WIN32)
+    add_test(
+        NAME XpsDirectWriteFontTests
+        COMMAND XpsDirectWriteFontTests "$ENV{WINDIR}/Fonts/arial.ttf"
+    )
+endif()
