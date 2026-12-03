@@ -1226,24 +1226,24 @@ jobs:
           & $exe --verify-package
           if ($LASTEXITCODE -ne 0) { throw "V3 installer embedded-package verification failed: $LASTEXITCODE" }
           Write-Host 'Standalone setup embeds and extracts the V3 INF, GPD, CAT, pipeline, certificate and filter DLL.' -ForegroundColor Green
-           $deliveryInfo = @'
-           HOSACO HC-630 Independent V1 — Windows x64 installer
-           Build type: engineering validation package; self-signed test certificate
-           CI-validated OS: Windows 10/11 x64. Windows 8/8.1 are not validated.
-           Driver identity: HOSACO HC-630 Independent V1
-           Queues: HOSACO HC-630 (Independent V1); HOSACO HC-630 (File Output Test)
-           Validated using temporary Local File Ports only (no COM port and no physical plotter):
-           - GDI vector output: 76-byte HC-630 PDL
-           - WPF/XPS vector output: 1310-byte HC-630 PDL
-           - Direct Path.Data/PathGeometry: 1283-byte HC-630 PDL
-           - PathFigure/segment collection: 706-byte HC-630 PDL
-           Known limitation: embedded-font XPS Glyphs failed in the latest CI run; capture was empty and PrintService reported 0x8007000D. Do not rely on XPS Glyphs/text in this build.
-           Raster image and brush/resource rendering are not validated. Resource-based Path.Data is not validated.
-           The driver package is test-signed, not WHQL or commercially signed. Windows may require explicit trust of its self-signed certificate.
-           Start with the File Output Test queue. COM9 is blocked. No physical-device test is implied by the CI results.
-           '@
-           $deliveryInfo | Set-Content -LiteralPath '.\artifacts\HOSACO-HC630-Standalone-Installer\INSTALL-INFO.txt' -Encoding UTF8
-           Get-FileHash $exe -Algorithm SHA256 | Format-List | Out-String | Write-Host
+          $deliveryInfo = @'
+          HOSACO HC-630 Independent V1 — Windows x64 installer
+          Build type: engineering validation package; self-signed test certificate
+          CI-validated OS: Windows 10/11 x64. Windows 8/8.1 are not validated.
+          Driver identity: HOSACO HC-630 Independent V1
+          Queues: HOSACO HC-630 (Independent V1); HOSACO HC-630 (File Output Test)
+          Validated using temporary Local File Ports only (no COM port and no physical plotter):
+          - GDI vector output: 76-byte HC-630 PDL
+          - WPF/XPS vector output: 1310-byte HC-630 PDL
+          - Direct Path.Data/PathGeometry: 1283-byte HC-630 PDL
+          - PathFigure/segment collection: 706-byte HC-630 PDL
+          Known limitation: embedded-font XPS Glyphs failed in the latest CI run; capture was empty and PrintService reported 0x8007000D. Do not rely on XPS Glyphs/text in this build.
+          Raster image and brush/resource rendering are not validated. Resource-based Path.Data is not validated.
+          The driver package is test-signed, not WHQL or commercially signed. Windows may require explicit trust of its self-signed certificate.
+          Start with the File Output Test queue. COM9 is blocked. No physical-device test is implied by the CI results.
+          '@
+          $deliveryInfo | Set-Content -LiteralPath '.\artifacts\HOSACO-HC630-Standalone-Installer\INSTALL-INFO.txt' -Encoding UTF8
+          Get-FileHash $exe -Algorithm SHA256 | Format-List | Out-String | Write-Host
 
       - name: Prepare isolated PathClip Test driver package and installer
         shell: pwsh
