@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.Globalization;
 using System.IO.Ports;
 using System.Linq;
 using System.Management;
@@ -26,10 +27,10 @@ internal sealed class MainForm : Form
     private const string PackageVersionDirectory = "1.0.0-independent-v1-pathcliptest";
 #else
     private const bool IsClipTestBuild = false;
-    private const string PrinterName = "HOSACO HC-630 (Independent V1.1)";
-    private const string FileTestPrinterName = "HOSACO HC-630 (File Output Test V1.1)";
-    private const string DriverName = "HOSACO HC-630 Independent V1.1";
-    private const string PackageVersionDirectory = "1.1.0-independent-v1";
+    private const string PrinterName = "HOSACO HC-630 (Independent V1.2)";
+    private const string FileTestPrinterName = "HOSACO HC-630 (File Output Test V1.2)";
+    private const string DriverName = "HOSACO HC-630 Independent V1.2";
+    private const string PackageVersionDirectory = "1.2.0-independent-v1.2";
 #endif
     private const string PenCommand =
         "\r\n;IN;PA0,0;PU1000,1000;PD2600,1000;PD2600,2600;PD1000,2600;PD1000,1000;PU0,0;!PG;";
@@ -46,10 +47,21 @@ internal sealed class MainForm : Form
     private readonly Button language = new(), inspect = new(), install = new(), refresh = new();
     private readonly Button updatePort = new(), openProperties = new(), openPreferences = new(), portHelp = new(), send = new();
     private readonly GroupBox packageGroup = new(), connectionGroup = new(), pageSetupGroup = new(), testGroup = new();
-    private readonly Label pageSetupInfo = new();
-    private bool fa = false, busy, ciInstallTestMode;
+    private readonly Label pageSetupInfo = new(), materialLabel = new(), widthLabel = new(), lengthLabel = new(), materialNote = new();
+    private readonly ComboBox materialProfile = new();
+    private readonly NumericUpDown materialWidth = new(), materialLength = new();
+    private readonly CheckBox mirrorOutput = new();
+    private readonly Button saveMediaProfile = new(), previewGuide = new();
+    private bool fa = false, busy, ciInstallTestMode, suppressSettingsEvents;
     private string packageText = "";
     private bool packageReady;
+    private const decimal MinimumMediaMm = 30m;
+    private const decimal MaximumMediaWidthMm = 610m;
+    private const decimal MaximumMediaLengthMm = 4980m;
+    private static readonly string SettingsDirectory = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "HOSACO", "HC-630");
+    private static readonly string SettingsFile = Path.Combine(SettingsDirectory, "settings.ini");
+    private static readonly string[] MaterialKeys = { "General", "Vinyl", "Paper", "HeatTransfer", "Other" };
 
     private static readonly (string Resource, string RelativePath)[] PackageFiles =
     {
@@ -130,10 +142,48 @@ internal sealed class MainForm : Form
         portHelp.AutoSize = true; portHelp.Click += (_, _) => ShowPortHelp();
         Add(connectionGroup, portHelp);
 
-        SetupGroup(pageSetupGroup, "Print layout and preferences", 830, 135, root);
+        SetupGroup(pageSetupGroup, "Material, page size and print preferences", 830, 285, root);
         pageSetupInfo.AutoSize = true;
         pageSetupInfo.MaximumSize = new Size(780, 0);
         Add(pageSetupGroup, pageSetupInfo);
+        mirrorOutput.AutoSize = true;
+        mirrorOutput.Checked = true;
+        mirrorOutput.CheckedChanged += (_, _) => { if (!suppressSettingsEvents) SaveMirrorPreference(); };
+        Add(pageSetupGroup, mirrorOutput);
+        var materialRow = new FlowLayoutPanel
+        {
+            Width = 790, Height = 38, WrapContents = false, FlowDirection = FlowDirection.LeftToRight,
+            Margin = new Padding(0, 3, 0, 0)
+        };
+        materialLabel.AutoSize = true; materialLabel.Margin = new Padding(3, 8, 8, 0);
+        materialRow.Controls.Add(materialLabel);
+        materialProfile.DropDownStyle = ComboBoxStyle.DropDownList; materialProfile.Width = 165;
+        materialProfile.Items.AddRange(new object[] { "General", "Vinyl", "Paper", "Heat transfer", "Other" });
+        materialProfile.SelectedIndex = 0;
+        materialRow.Controls.Add(materialProfile);
+        Add(pageSetupGroup, materialRow);
+        var sizeRow = new FlowLayoutPanel
+        {
+            Width = 790, Height = 38, WrapContents = false, FlowDirection = FlowDirection.LeftToRight,
+            Margin = new Padding(0, 2, 0, 0)
+        };
+        widthLabel.AutoSize = true; widthLabel.Margin = new Padding(3, 8, 5, 0);
+        sizeRow.Controls.Add(widthLabel);
+        ConfigureMillimetres(materialWidth, 610m, MaximumMediaWidthMm);
+        sizeRow.Controls.Add(materialWidth);
+        lengthLabel.AutoSize = true; lengthLabel.Margin = new Padding(10, 8, 5, 0);
+        sizeRow.Controls.Add(lengthLabel);
+        ConfigureMillimetres(materialLength, 1000m, MaximumMediaLengthMm);
+        sizeRow.Controls.Add(materialLength);
+        Add(pageSetupGroup, sizeRow);
+        materialNote.AutoSize = true; materialNote.MaximumSize = new Size(780, 0);
+        Add(pageSetupGroup, materialNote);
+        saveMediaProfile.AutoSize = true;
+        saveMediaProfile.Click += async (_, _) => await SaveMediaProfile();
+        Add(pageSetupGroup, saveMediaProfile);
+        previewGuide.AutoSize = true;
+        previewGuide.Click += (_, _) => ShowFreeHandPreviewGuide();
+        Add(pageSetupGroup, previewGuide);
         openPreferences.AutoSize = true;
         openPreferences.Click += (_, _) => OpenPrintingPreferences();
         Add(pageSetupGroup, openPreferences);
@@ -179,6 +229,7 @@ internal sealed class MainForm : Form
 #endif
         Translate();
         packageReady = ExtractEmbeddedPackage();
+        LoadSettings();
         if (!IsClipTestBuild) RefreshPorts();
         CheckPackage(false);
 
@@ -303,6 +354,34 @@ internal sealed class MainForm : Form
                 }
                 await InstallPackage(port);
             }
+            else if (args.Contains("--apply-media-settings", StringComparer.OrdinalIgnoreCase))
+            {
+                try
+                {
+                    if (!IsAdmin()) throw new InvalidOperationException("Administrator rights are required to register a Windows paper form.");
+                    var width = ParseMediaArgument(args, "--media-width", MinimumMediaMm, MaximumMediaWidthMm);
+                    var length = ParseMediaArgument(args, "--media-length", MinimumMediaMm, MaximumMediaLengthMm);
+                    var mirror = string.Equals(ArgumentValue(args, "--mirror"), "1", StringComparison.OrdinalIgnoreCase);
+                    var material = ArgumentValue(args, "--material") ?? "General";
+                    if (!MaterialKeys.Contains(material, StringComparer.OrdinalIgnoreCase))
+                        throw new ArgumentException("Unknown material profile.");
+                    await EnsureSettingsAccessAsync();
+                    var formName = WindowsMediaForm.Register(width, length);
+                    WriteSettingsFile(mirror, material, width, length, formName);
+                    Environment.ExitCode = 0;
+                    MessageBox.Show(this,
+                        (fa ? "اندازهٔ سفارشی ویندوز ثبت شد: " : "Windows custom paper form registered: ") +
+                        formName + Environment.NewLine +
+                        (fa ? "اکنون در FreeHand آن را از فهرست Paper Size انتخاب کنید." : "Select it from FreeHand's Paper Size list."),
+                        "HOSACO HC-630", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+                catch (Exception ex)
+                {
+                    Environment.ExitCode = 1;
+                    ShowError(ex);
+                }
+                finally { Close(); }
+            }
             else if (args.Contains("--update-port", StringComparer.OrdinalIgnoreCase))
             {
                 ShowPortHelp();
@@ -342,9 +421,25 @@ internal sealed class MainForm : Form
         connectionGroup.Text = fa ? "اتصال چاپگر" : "Printer connection";
         pageSetupGroup.Text = fa ? "تنظیمات صفحه و چاپ" : "Page layout and print settings";
         pageSetupInfo.Text = fa
-            ? "اندازهٔ استاندارد یا رول سفارشی و جهت عمودی/افقی را در تنظیمات واقعی چاپ ویندوز انتخاب کنید. خروجی فعلی در حالت عادی و بدون آینه است؛ گزینهٔ Mirror فعلاً فعال نیست، چون تعریف آن در GPD مانع ایجاد صف چاپ می‌شد. پیش‌نمایش طرح در نرم‌افزار طراحی مبدأ نمایش داده می‌شود."
-            : "Choose a standard or custom roll size and portrait/landscape orientation in the real Windows driver preferences. The current production queue prints in Normal (unmirrored) mode; Mirror is not exposed because its GPD feature prevented queue creation. The design preview is shown by the originating design application.";
+            ? "اندازه‌های استاندارد در FreeHand قابل انتخاب‌اند. برای اندازهٔ دلخواه، عرض و طول را اینجا ثبت کنید تا به فرم کاغذ ویندوز اضافه شود؛ سپس همان نام را در Paper Size نرم‌افزار انتخاب کنید. پیش‌نمایش و جابه‌جایی طرح در خود FreeHand انجام می‌شود."
+            : "Standard sizes are available to FreeHand. Register a custom width and length here as a Windows paper form, then select that form by name in FreeHand Paper Size. Preview and artwork placement stay in FreeHand.";
         testGroup.Text = fa ? "آزمون نخست سخت‌افزار — فقط قلم" : "First hardware test — pen only";
+        mirrorOutput.Text = fa ? "چاپ آینه‌ای (پیش‌فرض روشن)" : "Mirror output (enabled by default)";
+        materialLabel.Text = fa ? "نوع متریال:" : "Material profile:";
+        widthLabel.Text = fa ? "عرض (میلی‌متر):" : "Width (mm):";
+        lengthLabel.Text = fa ? "طول (میلی‌متر):" : "Length (mm):";
+        var selectedMaterialIndex = Math.Max(0, materialProfile.SelectedIndex);
+        materialProfile.Items.Clear();
+        materialProfile.Items.AddRange(fa
+            ? new object[] { "عمومی", "وینیل", "کاغذ", "ترانسفر حرارتی", "سایر" }
+            : new object[] { "General", "Vinyl", "Paper", "Heat transfer", "Other" });
+        materialProfile.SelectedIndex = Math.Min(selectedMaterialIndex, materialProfile.Items.Count - 1);
+        materialNote.Text = fa
+            ? "نام متریال برای ذخیرهٔ پروفایل کاری است؛ فرمان سرعت و فشار تا زمان تأیید پروتکل به دستگاه ارسال نمی‌شود. اندازهٔ سفارشی پس از ثبت در ویندوز، در فهرست Paper Size برنامه‌هایی مانند FreeHand ظاهر می‌شود."
+            : "Material names are saved as workflow profiles only. No speed or pressure command is sent until the controller protocol is verified. A registered custom size appears in the Windows Paper Size list used by applications such as FreeHand.";
+        saveMediaProfile.Text = fa ? "ثبت و ذخیرهٔ اندازهٔ سفارشی در ویندوز" : "Register and save custom paper size";
+        previewGuide.Text = fa ? "راهنمای پیش‌نمایش و جای‌گذاری در FreeHand" : "FreeHand preview and placement guide";
+        openPreferences.Text = fa ? "تنظیمات پیشرفتهٔ چاپگر ویندوز" : "Advanced Windows printer preferences";
         language.Text = fa ? "English" : "فارسی";
         attribution.Text = fa
             ? "توسعه‌دهنده: احسان آهنگر | وب‌سایت: https://ashkghalam.ir"
@@ -377,7 +472,7 @@ internal sealed class MainForm : Form
         send.Enabled = !safeFileOutput.Checked;
         updatePort.Text = fa ? "راهنمای تنظیم دستی پورت صف مستقل" : "Manual port setup guide for standalone queue";
         openProperties.Text = fa ? "ویژگی‌های چاپگر و تنظیمات سریال" : "Printer properties and serial settings";
-        openPreferences.Text = fa ? "باز کردن تنظیمات صفحه و چاپ" : "Open page and print preferences";
+        openPreferences.Text = fa ? "تنظیمات پیشرفتهٔ چاپگر ویندوز" : "Advanced Windows printer preferences";
         portHelp.Text = fa ? "راهنمای تغییر COM و تنظیمات سریال" : "COM change and serial settings guide";
         blade.Text = fa ? "تیغه خارج شده و قلم نصب است" : "Blade removed; pen installed";
         paper.Text = fa ? "کاغذ ثابت است و مسیر هد خالی است" : "Paper secured; head travel area is clear";
@@ -385,6 +480,183 @@ internal sealed class MainForm : Form
         send.Text = fa ? "ارسال مربع ۴۰×۴۰ میلی‌متر با قلم" : "Send 40 x 40 mm pen test";
         status.Text = fa ? "آماده — هنوز فرمان حرکتی ارسال نشده است." : "Ready — no movement command has been sent.";
         packageInfo.Text = packageText;
+    }
+
+    private static void ConfigureMillimetres(NumericUpDown control, decimal initialValue, decimal maximum)
+    {
+        control.Minimum = MinimumMediaMm;
+        control.Maximum = maximum;
+        control.DecimalPlaces = 0;
+        control.Increment = 1m;
+        control.ThousandsSeparator = false;
+        control.Width = 76;
+        control.Value = initialValue;
+    }
+
+    private static decimal ParseMediaArgument(string[] args, string name, decimal minimum, decimal maximum)
+    {
+        var raw = ArgumentValue(args, name);
+        if (!decimal.TryParse(raw, NumberStyles.Number, CultureInfo.InvariantCulture, out var value) ||
+            value < minimum || value > maximum || decimal.Truncate(value) != value)
+            throw new ArgumentOutOfRangeException(name, $"Value must be an integer from {minimum} to {maximum} mm.");
+        return value;
+    }
+
+    private void LoadSettings()
+    {
+        suppressSettingsEvents = true;
+        try
+        {
+            var values = ReadSettingsValues();
+            mirrorOutput.Checked = values.Mirror;
+            materialWidth.Value = Math.Clamp(values.Width, materialWidth.Minimum, materialWidth.Maximum);
+            materialLength.Value = Math.Clamp(values.Length, materialLength.Minimum, materialLength.Maximum);
+            var index = Array.FindIndex(MaterialKeys, k => string.Equals(k, values.Material, StringComparison.OrdinalIgnoreCase));
+            materialProfile.SelectedIndex = index < 0 ? 0 : index;
+        }
+        finally { suppressSettingsEvents = false; }
+    }
+
+    private static (bool Mirror, string Material, decimal Width, decimal Length, string FormName) ReadSettingsValues()
+    {
+        var mirror = true;
+        var material = "General";
+        decimal width = 610m, length = 1000m;
+        var form = "";
+        if (!File.Exists(SettingsFile)) return (mirror, material, width, length, form);
+        var section = "";
+        foreach (var raw in File.ReadAllLines(SettingsFile))
+        {
+            var line = raw.Trim();
+            if (line.Length == 0 || line.StartsWith(";") || line.StartsWith("#")) continue;
+            if (line.StartsWith("[") && line.EndsWith("]"))
+            {
+                section = line[1..^1];
+                continue;
+            }
+            var split = line.IndexOf('=');
+            if (split <= 0) continue;
+            var key = line[..split].Trim();
+            var value = line[(split + 1)..].Trim();
+            if (section.Equals("Print", StringComparison.OrdinalIgnoreCase) && key.Equals("MirrorWidth", StringComparison.OrdinalIgnoreCase))
+                mirror = value == "1" || value.Equals("true", StringComparison.OrdinalIgnoreCase);
+            else if (section.Equals("Media", StringComparison.OrdinalIgnoreCase))
+            {
+                if (key.Equals("Material", StringComparison.OrdinalIgnoreCase)) material = value;
+                else if (key.Equals("WidthMm", StringComparison.OrdinalIgnoreCase) &&
+                         decimal.TryParse(value, NumberStyles.Number, CultureInfo.InvariantCulture, out var w)) width = w;
+                else if (key.Equals("LengthMm", StringComparison.OrdinalIgnoreCase) &&
+                         decimal.TryParse(value, NumberStyles.Number, CultureInfo.InvariantCulture, out var h)) length = h;
+                else if (key.Equals("FormName", StringComparison.OrdinalIgnoreCase)) form = value;
+            }
+        }
+        if (!MaterialKeys.Contains(material, StringComparer.OrdinalIgnoreCase)) material = "General";
+        width = Math.Clamp(width, MinimumMediaMm, MaximumMediaWidthMm);
+        length = Math.Clamp(length, MinimumMediaMm, MaximumMediaLengthMm);
+        return (mirror, material, width, length, form);
+    }
+
+    private static void WriteSettingsFile(bool mirror, string material, decimal width, decimal length, string formName)
+    {
+        Directory.CreateDirectory(SettingsDirectory);
+        var data =
+            "[Print]" + Environment.NewLine +
+            "MirrorWidth=" + (mirror ? "1" : "0") + Environment.NewLine +
+            Environment.NewLine + "[Media]" + Environment.NewLine +
+            "Material=" + material + Environment.NewLine +
+            "WidthMm=" + width.ToString("0", CultureInfo.InvariantCulture) + Environment.NewLine +
+            "LengthMm=" + length.ToString("0", CultureInfo.InvariantCulture) + Environment.NewLine +
+            "FormName=" + formName + Environment.NewLine;
+        var temp = SettingsFile + ".tmp";
+        File.WriteAllText(temp, data, new UTF8Encoding(false));
+        File.Move(temp, SettingsFile, true);
+    }
+
+    private void SaveMirrorPreference()
+    {
+        try
+        {
+            if (!File.Exists(SettingsFile))
+                throw new InvalidOperationException(fa ? "ابتدا درایور را نصب کنید تا فایل تنظیمات ایجاد شود." : "Install the driver first so its shared settings file can be created.");
+            var values = ReadSettingsValues();
+            WriteSettingsFile(mirrorOutput.Checked, values.Material, values.Width, values.Length, values.FormName);
+            SetStatus(fa
+                ? (mirrorOutput.Checked ? "آینه‌سازی برای چاپ‌های بعدی روشن شد." : "آینه‌سازی برای چاپ‌های بعدی خاموش شد.")
+                : (mirrorOutput.Checked ? "Mirror is enabled for subsequent print jobs." : "Mirror is disabled for subsequent print jobs."));
+        }
+        catch (Exception ex)
+        {
+            suppressSettingsEvents = true;
+            mirrorOutput.Checked = true;
+            suppressSettingsEvents = false;
+            ShowError(ex);
+        }
+    }
+
+    private async Task EnsureSettingsAccessAsync()
+    {
+        Directory.CreateDirectory(SettingsDirectory);
+        var script = "$ErrorActionPreference='Stop'; & icacls.exe '" + PsQuote(SettingsDirectory) +
+            "' /grant '*S-1-5-32-545:(OI)(CI)M' /C; if ($LASTEXITCODE -ne 0) { throw ('icacls exit code: ' + $LASTEXITCODE) }";
+        var result = await RunPowerShell(script);
+        if (result.ExitCode != 0)
+            throw new InvalidOperationException("Could not grant standard users access to HOSACO settings: " + result.Output);
+    }
+
+    private async Task SaveMediaProfile()
+    {
+        if (busy) return;
+        var width = materialWidth.Value;
+        var length = materialLength.Value;
+        var material = MaterialKeys[Math.Max(0, materialProfile.SelectedIndex)];
+        if (!IsAdmin())
+        {
+            try
+            {
+                var start = new ProcessStartInfo(Environment.ProcessPath!)
+                {
+                    UseShellExecute = true,
+                    Verb = "runas"
+                };
+                foreach (var arg in new[]
+                {
+                    "--apply-media-settings", "--media-width", width.ToString("0", CultureInfo.InvariantCulture),
+                    "--media-length", length.ToString("0", CultureInfo.InvariantCulture),
+                    "--material", material, "--mirror", mirrorOutput.Checked ? "1" : "0"
+                }) start.ArgumentList.Add(arg);
+                Process.Start(start);
+                SetStatus(fa ? "برای ثبت اندازهٔ کاغذ، تأیید مدیر ویندوز درخواست شد." : "Windows administrator approval was requested to register the paper form.");
+            }
+            catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)
+            {
+                SetStatus(fa ? "ثبت اندازه لغو شد." : "Paper form registration was cancelled.");
+            }
+            catch (Exception ex) { ShowError(ex); }
+            return;
+        }
+        try
+        {
+            await EnsureSettingsAccessAsync();
+            var formName = WindowsMediaForm.Register(width, length);
+            WriteSettingsFile(mirrorOutput.Checked, material, width, length, formName);
+            SetStatus(fa ? "اندازهٔ سفارشی ثبت و ذخیره شد: " + formName : "Custom paper size registered and saved: " + formName);
+            MessageBox.Show(this,
+                (fa ? "اندازه در فهرست فرم‌های کاغذ ویندوز ثبت شد:" : "The size was added to the Windows paper forms list:") +
+                Environment.NewLine + formName + Environment.NewLine + Environment.NewLine +
+                (fa ? "در FreeHand، چاپگر HOSACO را انتخاب کنید و این نام را از فهرست Paper Size برگزینید." :
+                      "In FreeHand, select the HOSACO printer and choose this name from the Paper Size list."),
+                "HOSACO HC-630", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+        catch (Exception ex) { ShowError(ex); }
+    }
+
+    private void ShowFreeHandPreviewGuide()
+    {
+        var message = fa
+            ? "در FreeHand ویندوز: File > Print را باز کنید و چاپگر HOSACO HC-630 را برگزینید. برای چاپگر غیر PostScript روی Preview کلیک کنید و در پایین پنجره حالت Preview را (نه X-Box یا Keyline) انتخاب کنید. کادر خاکستری اندازهٔ ورق و مستطیل نقطه‌چین محدودهٔ قابل چاپ را نشان می‌دهد. با نشانگر دست، طرح را در همان جلسه روی ورق جابه‌جا کنید؛ برای بازگشت، روی فضای خاکستری بیرون محدوده کلیک کنید. اندازهٔ سفارشی ثبت‌شده با نام HC630_... از فهرست Paper Size انتخاب می‌شود. آینه‌سازی توسط درایور در خروجی اعمال می‌شود؛ پیش‌نمایش FreeHand محل و مقیاس طرح را نشان می‌دهد و ممکن است جهت آینه‌ای نهایی را بازتاب ندهد."
+            : "In FreeHand for Windows: open File > Print and select HOSACO HC-630. For a non-PostScript printer, click Preview and choose Preview (not X-Box or Keyline) at the bottom of the window. The gray outline is the paper and the dotted rectangle is the printable area. Drag the artwork with the Hand cursor to position it for that print session; click the gray pasteboard to reset. Select your registered HC630_... form from FreeHand's Paper Size list. The driver applies Mirror to final output; FreeHand preview shows page size and placement but may not reflect the final mirrored orientation.";
+        MessageBox.Show(this, message, fa ? "پیش‌نمایش FreeHand" : "FreeHand Print Preview",
+            MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
 
     private bool ExtractEmbeddedPackage()
@@ -632,9 +904,13 @@ internal sealed class MainForm : Form
             if (registered.ExitCode != 0)
                 throw new InvalidOperationException("Driver registration or queue creation failed: " + registered.Output);
 
+            await EnsureSettingsAccessAsync();
+            if (!File.Exists(SettingsFile))
+                WriteSettingsFile(true, "General", 610m, 1000m, "");
+            LoadSettings();
             SetStatus(fa
-                ? "درایور V3 ثبت شد و صف مستقل ایجاد شد؛ پورت: " + portName
-                : "V3 driver registered and separate queue created; port: " + portName);
+                ? "درایور V3 ثبت شد و صف مستقل ایجاد شد؛ Mirror پیش‌فرض روشن است؛ پورت: " + portName
+                : "V3 driver registered and separate queue created; Mirror is enabled by default; port: " + portName);
             if (!ciTest)
             {
                 var completion = fileCaptureTest

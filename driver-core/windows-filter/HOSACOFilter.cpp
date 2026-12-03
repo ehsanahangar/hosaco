@@ -396,6 +396,59 @@ HRESULT MakeMemoryStream(const std::string& bytes, ComPtr<IStream>& stream) {
 }
 
 
+bool ReadConfiguredDefaultMirror() noexcept {
+    // ProgramData\\HOSACO\\HC-630\\settings.ini is writable by standard users
+    // through the ACL created by the Add-only installer. Missing configuration
+    // deliberately defaults to mirrored output.
+    try {
+        wchar_t programData[MAX_PATH + 1]{};
+        const DWORD length = GetEnvironmentVariableW(L"ProgramData", programData, MAX_PATH);
+        if (!length || length >= MAX_PATH) return true;
+        std::wstring settingsPath(programData, length);
+        settingsPath += L"\\HOSACO\\HC-630\\settings.ini";
+        HANDLE file = CreateFileW(settingsPath.c_str(), GENERIC_READ,
+            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+            OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (file == INVALID_HANDLE_VALUE) return true;
+        LARGE_INTEGER size{};
+        if (!GetFileSizeEx(file, &size) || size.QuadPart <= 0 || size.QuadPart > 8192) {
+            CloseHandle(file);
+            return true;
+        }
+        std::vector<char> bytes(static_cast<size_t>(size.QuadPart) + 1, '\0');
+        DWORD read = 0;
+        const BOOL ok = ReadFile(file, bytes.data(), static_cast<DWORD>(size.QuadPart), &read, nullptr);
+        CloseHandle(file);
+        if (!ok) return true;
+        const std::string contents(bytes.data(), read);
+        const auto section = contents.find("[Print]");
+        if (section == std::string::npos) return true;
+        auto cursor = contents.find('\n', section);
+        if (cursor == std::string::npos) return true;
+        ++cursor;
+        while (cursor < contents.size()) {
+            const auto end = contents.find('\n', cursor);
+            std::string line = contents.substr(cursor, end == std::string::npos ? std::string::npos : end - cursor);
+            const auto first = line.find_first_not_of(" \t\r");
+            if (first != std::string::npos) {
+                line.erase(0, first);
+                const auto last = line.find_last_not_of(" \t\r");
+                line.erase(last + 1);
+                if (line.size() >= 12 && line.compare(0, 12, "MirrorWidth=") == 0) {
+                    const auto value = line.substr(12);
+                    return value != "0" && value != "false" && value != "FALSE";
+                }
+                if (!line.empty() && line.front() == '[') break;
+            }
+            if (end == std::string::npos) break;
+            cursor = end + 1;
+        }
+        return true;
+    } catch (...) {
+        return true;
+    }
+}
+
 HRESULT ReadPageMirrorSetting(IPartPrintTicket* ticket, bool& specified, bool& mirrorWidth) {
     specified = false;
     if (!ticket) return S_FALSE;
@@ -475,7 +528,7 @@ void ApplyPageMirrorSetting(IPartPrintTicket* ticket, bool& inheritedMirrorWidth
             inheritedMirrorWidth = mirrorWidth;
         } else if (FAILED(hr)) {
             // A missing or unreadable optional ticket must not abort an otherwise
-            // valid job. Keep the parent-scope value (Normal is the initial default).
+            // valid job. Keep the inherited setting from the HOSACO configuration file.
             Trace("Could not read PageMirrorImage PrintTicket; retaining inherited setting.");
         }
     } catch (...) {
@@ -1140,8 +1193,9 @@ public:
         HRESULT hr = (provider_ && writer_) ? S_OK : E_POINTER;
         std::string wholeJob;
         ULONG pages = 0;
-        bool sequenceMirrorWidth = false;
-        bool documentMirrorWidth = false;
+        const bool configuredDefaultMirror = ReadConfiguredDefaultMirror();
+        bool sequenceMirrorWidth = configuredDefaultMirror;
+        bool documentMirrorWidth = configuredDefaultMirror;
         while (!shutdown_.load()) {
             ComPtr<IUnknown> part;
             hr = provider_->GetXpsPart(part.GetAddressOf());
@@ -1150,7 +1204,7 @@ public:
 
             ComPtr<IFixedDocumentSequence> fixedSequence;
             if (SUCCEEDED(part.As(&fixedSequence))) {
-                sequenceMirrorWidth = false;
+                sequenceMirrorWidth = configuredDefaultMirror;
                 ComPtr<IPartPrintTicket> ticket;
                 if (SUCCEEDED(fixedSequence->GetPrintTicket(ticket.GetAddressOf())) && ticket)
                     ApplyPageMirrorSetting(ticket.Get(), sequenceMirrorWidth);

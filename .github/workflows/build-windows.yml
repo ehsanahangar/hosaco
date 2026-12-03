@@ -231,7 +231,7 @@ jobs:
           $report = @"
           HOSACO HC-630 — x64 driver source/test bundle (V4 template plus generated V3 package)
           Commit: $env:GITHUB_SHA
-          Primary standalone installer: HOSACO HC-630 Independent V1.1, .NET 8; Windows 10/11 x64 validation target.
+          Primary standalone installer: HOSACO HC-630 Independent V1.2, .NET 8; Windows 10/11 x64 validation target.
           Legacy V4 template files in this bundle are diagnostic/development inputs and are not embedded by Setup 1.0.0.
           Build host: Windows Server 2025 x64; toolchain: Visual Studio 2022 + WDK/SDK NuGet 10.0.26100.6584
           Native filter build baseline: Windows 8 API (_WIN32_WINNT=0x0602); this is not, by itself, OS installation validation.
@@ -551,7 +551,7 @@ jobs:
             throw "Inbox Unidrv GPD has no ModelName directive: $inboxGpdPath"
           }
           $v3Gpd = $v3Gpd -replace '(?im)^\s*\*GPDFileName\s*:[^\r\n]*', '*GPDFileName: "HOSACO-HC630-V3.gpd"'
-          $v3Gpd = $v3Gpd -replace '(?im)^\s*\*ModelName\s*:[^\r\n]*', '*ModelName: "HOSACO HC-630 Independent V1.1"'
+          $v3Gpd = $v3Gpd -replace '(?im)^\s*\*ModelName\s*:[^\r\n]*', '*ModelName: "HOSACO HC-630 Independent V1.2"'
           if ($v3Gpd -notmatch '(?im)^\s*\*PrinterType\s*:\s*TTY\s*$') {
             throw 'The inbox GPD is not a TTY Unidrv model.'
           }
@@ -623,6 +623,21 @@ jobs:
           # passes both default GDI StartDoc and explicit 300x400 custom-size GDI on NUL.
           # Reuse that composition: replace only the CUSTOMSIZE option with HC-630 relative geometry.
           $v3PaperAddBlock = $inboxPaperBlock.Replace($inboxCustomOption,$hc630CustomOption)
+          # The inbox TTY PaperSize geometry was authored for MasterUnits=600.
+          # The production GPD root is 1200; scale standard dimensions and
+          # printable areas so the Windows/FreeHand preview uses physical sizes.
+          $v3PaperAddBlock = [regex]::Replace(
+            $v3PaperAddBlock,
+            '(?im)^(\s*\*(?:PrintableArea|PrintableOrigin|PageDimensions|CursorOrigin)\s*:\s*PAIR\()\s*(\d+)\s*,\s*(\d+)(\)\s*)$',
+            [System.Text.RegularExpressions.MatchEvaluator]{
+              param($match)
+              $x = [int]$match.Groups[2].Value * 2
+              $y = [int]$match.Groups[3].Value * 2
+              return $match.Groups[1].Value + $x + ', ' + $y + $match.Groups[4].Value
+            })
+          if ($v3PaperAddBlock -notmatch '(?im)^\s*\*PrintableArea:\s*PAIR\(10200,\s*13200\)') {
+            throw 'V3 standard PaperSize geometry was not normalized for 1200 master units (LETTER printable area must be 10200 x 13200).'
+          }
           if (-not $v3PaperAddBlock.Contains('*DefaultOption: LETTER') -or
               -not $v3PaperAddBlock.Contains('*Option: LETTER') -or
               ([regex]::Matches($v3PaperAddBlock,'(?im)^\s*\*Option:\s*CUSTOMSIZE\s*$')).Count -ne 1) {
@@ -664,14 +679,14 @@ jobs:
           Class=Printer
           ClassGUID={4D36E979-E325-11CE-BFC1-08002BE10318}
           CatalogFile=HOSACO-HC630-V3.cat
-          DriverVer=12/03/2026,1.1.0.0
+          DriverVer=12/03/2026,1.2.0.0
           PnpLockdown=1
 
           [Manufacturer]
           "Ashk Ghalam Company"=HOSACOV3,NTamd64.6.2
 
           [HOSACOV3.NTamd64.6.2]
-          "HOSACO HC-630 Independent V1.1"=HOSACO_V3_INSTALL,ROOT\HOSACO_HC630_INDEPENDENT_V1_1
+          "HOSACO HC-630 Independent V1.2"=HOSACO_V3_INSTALL,ROOT\HOSACO_HC630_INDEPENDENT_V1_2
 
           [HOSACO_V3_INSTALL]
           CopyFiles=HOSACO_V3_FILES
@@ -1252,14 +1267,14 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "V3 installer embedded-package verification failed: $LASTEXITCODE" }
           Write-Host 'Standalone setup embeds and extracts the V3 INF, GPD, CAT, pipeline, certificate and filter DLL.' -ForegroundColor Green
           $deliveryInfo = @'
-          HOSACO HC-630 Independent V1.1 — Windows x64 installer
+          HOSACO HC-630 Independent V1.2 — Windows x64 installer
           Developer: Ehsan Ahangar
           Website: https://ashkghalam.ir
           Interface: English (Latin) by default; Persian language toggle available
           Build type: engineering validation package; self-signed test certificate
           CI-validated OS: Windows 10/11 x64. Windows 8/8.1 are not validated.
-          Driver identity: HOSACO HC-630 Independent V1.1
-          Queues: HOSACO HC-630 (Independent V1.1); HOSACO HC-630 (File Output Test V1.1)
+          Driver identity: HOSACO HC-630 Independent V1.2
+          Queues: HOSACO HC-630 (Independent V1.2); HOSACO HC-630 (File Output Test V1.2)
           Validated using temporary Local File Ports only (no COM port and no physical plotter):
           - GDI vector output: 76-byte HC-630 PDL
           - WPF/XPS vector output: 1310-byte HC-630 PDL
@@ -1289,7 +1304,7 @@ jobs:
 
           $gpdPath = Join-Path $clip 'HOSACO-HC630-V3.gpd'
           $infPath = Join-Path $clip 'HOSACO-HC630-V3.inf'
-          $oldDriverName = 'HOSACO HC-630 Independent V1.1'
+          $oldDriverName = 'HOSACO HC-630 Independent V1.2'
           $clipDriverName = 'HOSACO HC-630 Independent V1 PathClip Test'
           $gpd = [System.IO.File]::ReadAllText($gpdPath)
           $oldGpdIdentity = '*ModelName: "' + $oldDriverName + '"'
@@ -1301,7 +1316,7 @@ jobs:
           [System.IO.File]::WriteAllText($gpdPath,$gpd,[System.Text.Encoding]::ASCII)
 
           $inf = [System.IO.File]::ReadAllText($infPath)
-          $oldInfIdentity = '"' + $oldDriverName + '"=HOSACO_V3_INSTALL,ROOT\HOSACO_HC630_INDEPENDENT_V1_1'
+          $oldInfIdentity = '"' + $oldDriverName + '"=HOSACO_V3_INSTALL,ROOT\HOSACO_HC630_INDEPENDENT_V1_2'
           $newInfIdentity = '"' + $clipDriverName + '"=HOSACO_V3_INSTALL,ROOT\HOSACO_HC630_INDEPENDENT_V1_PATHCLIPTEST_SERIAL'
           if ([regex]::Matches($inf,[regex]::Escape($oldInfIdentity)).Count -ne 1) {
             throw 'The production INF model identity was not found exactly once.'
@@ -1365,7 +1380,7 @@ jobs:
           $inf = Join-Path $package 'HOSACO-HC630.inf'
           $cer = Join-Path $package 'HOSACO-HC630-TestSigning.cer'
           $driverName = 'HOSACO HC-630 Plotter'
-          $v3DriverName = 'HOSACO HC-630 Independent V1.1'
+          $v3DriverName = 'HOSACO HC-630 Independent V1.2'
           $v3PrinterName = 'HOSACO-CI-V3-XPSDRV'
           $v3Inf = Join-Path (Join-Path $PWD 'artifacts\HOSACO-V3-XPSDrv-Serial') 'HOSACO-HC630-V3.inf'
           $v3PublishedInf = $null
@@ -1632,7 +1647,7 @@ jobs:
               if ($inboxUnidrvDriverDetails) { Write-Host $inboxUnidrvDriverDetails }
             }
 
-            # Probe the real V1.1 XPSDrv queue before the long diagnostic matrix.
+            # Probe the real V1.2 XPSDrv queue before the long diagnostic matrix.
             # This separates driver installation/queue creation from later spooler churn.
             $v3EarlyQueueProbeAttempted = $true
             try {
@@ -1667,7 +1682,7 @@ jobs:
                 throw "Expected a V3 driver (MajorVersion=3), got MajorVersion=$($v3Driver.MajorVersion)."
               }
 
-              $v3Phase = 'Create primary V1.1 XPSDrv queue before diagnostic matrix'
+              $v3Phase = 'Create primary V1.2 XPSDrv queue before diagnostic matrix'
               Add-Printer -Name $v3PrinterName -DriverName $v3DriverName -PortName $portName -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop
               $v3Queue = Get-Printer -Name $v3PrinterName -ErrorAction Stop
               if ($v3Queue.DriverName -ne $v3DriverName -or $v3Queue.PortName -ne $portName) {
@@ -1676,7 +1691,7 @@ jobs:
               if ($v3Queue.PrintProcessor -ne 'WinPrint' -or $v3Queue.Datatype -ne 'RAW') {
                 throw "Early V3 queue processor mismatch: processor='$($v3Queue.PrintProcessor)', datatype='$($v3Queue.Datatype)'."
               }
-              $v3QueueStatus = 'PASS: primary V1.1 V3 XPSDrv queue created before diagnostic matrix. PrintProcessor=WinPrint; Datatype=RAW'
+              $v3QueueStatus = 'PASS: primary V1.2 V3 XPSDrv queue created before diagnostic matrix. PrintProcessor=WinPrint; Datatype=RAW'
               Write-Host $v3QueueStatus -ForegroundColor Green
             } catch {
               $earlyV3Exception = $_.Exception
@@ -1898,7 +1913,7 @@ jobs:
                 try {
                   $productionGpdText = [System.IO.File]::ReadAllText($productionGpdPath)
                   if (-not $productionGpdText.Contains('*GPDFileName: "HOSACO-HC630-V3.gpd"') -or
-                      -not $productionGpdText.Contains('*ModelName: "HOSACO HC-630 Independent V1.1"')) {
+                      -not $productionGpdText.Contains('*ModelName: "HOSACO HC-630 Independent V1.2"')) {
                     throw 'The production GPD identity markers were not found exactly as expected.'
                   }
 
@@ -1983,7 +1998,7 @@ jobs:
                       New-Item -ItemType Directory -Force -Path $compatDir | Out-Null
                       $compatGpdText = [string]$compat.Text
                       $compatGpdText = $compatGpdText.Replace('*GPDFileName: "HOSACO-HC630-V3.gpd"','*GPDFileName: "' + $compatFileName + '"')
-                      $compatGpdText = $compatGpdText.Replace('*ModelName: "HOSACO HC-630 Independent V1.1"','*ModelName: "' + $compatDriverName + '"')
+                      $compatGpdText = $compatGpdText.Replace('*ModelName: "HOSACO HC-630 Independent V1.2"','*ModelName: "' + $compatDriverName + '"')
                       if (-not $compatGpdText.Contains('*GPDFileName: "' + $compatFileName + '"') -or
                           -not $compatGpdText.Contains('*ModelName: "' + $compatDriverName + '"')) {
                         throw "Compatibility $compatKey GPD identity replacement failed."
@@ -3194,7 +3209,7 @@ jobs:
                 if ($v3QueueStatus -notlike 'PASS:*') {
                   throw "Early primary V3 queue probe did not pass: $v3QueueStatus"
                 }
-                $v3Phase = 'Verify primary V1.1 XPSDrv queue created before diagnostic matrix'
+                $v3Phase = 'Verify primary V1.2 XPSDrv queue created before diagnostic matrix'
                 $v3Driver = Get-PrinterDriver -Name $v3DriverName -ErrorAction Stop
                 $v3DriverDetails = $v3Driver | Format-List Name,PrinterEnvironment,MajorVersion,DriverPath,ConfigFile,DataFile,InfPath,IsPackageAware,DependentFiles | Out-String
                 if ($v3Driver.MajorVersion -ne 3) {
@@ -3207,7 +3222,7 @@ jobs:
                 if ($v3Queue.PrintProcessor -ne 'WinPrint' -or $v3Queue.Datatype -ne 'RAW') {
                   throw "Early-created V3 queue processor mismatch: processor='$($v3Queue.PrintProcessor)', datatype='$($v3Queue.Datatype)'."
                 }
-                Write-Host 'PASS: early-created primary V1.1 queue remains registered after diagnostic matrix.' -ForegroundColor Green
+                Write-Host 'PASS: early-created primary V1.2 queue remains registered after diagnostic matrix.' -ForegroundColor Green
               } else {
               $v3Phase = 'Stage V3 XPSDrv package in Driver Store'
               if (-not (Test-Path -LiteralPath $v3Inf)) { throw "V3 XPSDrv INF missing: $v3Inf" }
@@ -3590,8 +3605,8 @@ jobs:
           $exe = '.\artifacts\HOSACO-HC630-Standalone-Installer\HOSACO-HC630-Setup.exe'
           $inf = '.\artifacts\HOSACO-V3-XPSDrv-Serial\HOSACO-HC630-V3.inf'
           $smoke = '.\artifacts\HOSACO-XpsPipelineSmoke\HOSACO-XpsPipelineSmoke.exe'
-          $printer = 'HOSACO HC-630 (File Output Test V1.1)'
-          $driver = 'HOSACO HC-630 Independent V1.1'
+          $printer = 'HOSACO HC-630 (File Output Test V1.2)'
+          $driver = 'HOSACO HC-630 Independent V1.2'
           $captureFile = Join-Path $env:RUNNER_TEMP 'HOSACO-CI-Installer-FilePort.prn'
           $report = '.\artifacts\standalone-installer-smoke.txt'
           $evidenceDir = '.\artifacts\HOSACO-Installer-FilePort-PrintCapture'
@@ -3835,7 +3850,7 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Upload HOSACO HC-630 Independent V1.1 standalone installer
+      - name: Upload HOSACO HC-630 Independent V1.2 standalone installer
         if: always() && steps.queue-smoke.outputs.v3_xps_pipeline_passed == 'true'
         uses: actions/upload-artifact@v4
         with:
