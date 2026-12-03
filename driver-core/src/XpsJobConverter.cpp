@@ -27,7 +27,13 @@ std::string buildPageJob(const std::vector<Figure>& figures,
         pageHeightMm + 2.0 * options.marginMm > options.maxPageLengthMm)
         throw std::out_of_range("XPS page plus margins exceeds configured HC-630 media limits");
 
-    const auto clipped = clipFigures(figures, 0.0, 0.0, pageWidthDip, pageHeightDip);
+    auto clipped = clipFigures(figures, 0.0, 0.0, pageWidthDip, pageHeightDip);
+    if (options.mirrorWidth) {
+        // Print Schema MirrorImageWidth reflects the page about its vertical centerline.
+        for (auto& figure : clipped) {
+            for (auto& point : figure.points) point.x = pageWidthDip - point.x;
+        }
+    }
     hosaco::JobBuilder job(options.unitsPerMm);
     job.begin();
     size_t runCount = 0;
