@@ -191,6 +191,23 @@ bool ParseFiniteNumber(const std::wstring& text, double& value) {
     return true;
 }
 
+// Temporary, stage-specific HRESULTs for the embedded-Glyphs CI diagnostic.
+// These are Win32 HRESULTs in a reserved project range; normal failures retain
+// their original HRESULTs. Remove this mapping after the first failing stage is fixed.
+constexpr DWORD kGlyphDiagnosticBase = 0x6300;
+
+HRESULT GlyphDiagnosticFailure(unsigned stage, const char* message) noexcept {
+    Trace(message);
+    return HRESULT_FROM_WIN32(kGlyphDiagnosticBase + stage);
+}
+
+HRESULT MapGlyphNotSupported(HRESULT hr, unsigned stage,
+                             const char* message) noexcept {
+    if (hr == HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED))
+        return GlyphDiagnosticFailure(stage, message);
+    return hr;
+}
+
 bool IsSupportedGlyphFill(const std::wstring& fill) {
     // First subset accepts only opaque/translucent XPS #AARRGGBB solid colors.
     // Resource brushes, named brushes, gradients and transparent fills fail closed.
@@ -445,56 +462,47 @@ HRESULT RenderFixedPage(IFixedPage* fixedPage, const std::string& markup, std::s
                     return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
                 } else if (name == L"Glyphs") {
                     if (!empty) {
-                        Trace("Glyphs with child content/property elements are not supported in the first text subset.");
-                        return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+                        return GlyphDiagnosticFailure(1, "Glyphs diagnostic stage 0x6301: child content/property element.");
                     }
                     if (HasUnsupportedGlyphAttributes(reader.Get())) {
-                        Trace("Glyphs contains an attribute outside the explicitly supported LTR subset.");
-                        return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+                        return GlyphDiagnosticFailure(2, "Glyphs diagnostic stage 0x6302: unsupported Glyphs attribute.");
                     }
                     if (HasUnsupportedVisualEffects(reader.Get(), false)) {
-                        Trace("Unsupported Glyphs effect: opacity other than 1 or OpacityMask.");
-                        return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+                        return GlyphDiagnosticFailure(3, "Glyphs diagnostic stage 0x6303: unsupported visual effect.");
                     }
 
                     std::wstring clipValue;
                     if (GetAttribute(reader.Get(), L"Clip", clipValue)) {
-                        Trace("Glyphs.Clip is not yet supported; refusing to plot unclipped text.");
-                        return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+                        return GlyphDiagnosticFailure(4, "Glyphs diagnostic stage 0x6304: Glyphs Clip present.");
                     }
 
                     std::wstring deviceFontName;
                     if (GetAttribute(reader.Get(), L"DeviceFontName", deviceFontName) &&
                         !deviceFontName.empty()) {
-                        Trace("DeviceFontName is not supported; text must use its embedded FontUri resource.");
-                        return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+                        return GlyphDiagnosticFailure(5, "Glyphs diagnostic stage 0x6305: DeviceFontName present.");
                     }
 
                     std::wstring fill;
                     if (!GetAttribute(reader.Get(), L"Fill", fill) || !IsSupportedGlyphFill(fill)) {
-                        Trace("Glyphs requires an explicit non-transparent #AARRGGBB solid Fill.");
-                        return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+                        return GlyphDiagnosticFailure(6, "Glyphs diagnostic stage 0x6306: unsupported Fill.");
                     }
 
                     std::wstring bidiLevel;
                     if (GetAttribute(reader.Get(), L"BidiLevel", bidiLevel) && bidiLevel != L"0") {
-                        Trace("Only Glyphs BidiLevel=0 (left-to-right) is supported.");
-                        return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+                        return GlyphDiagnosticFailure(7, "Glyphs diagnostic stage 0x6307: non-zero BidiLevel.");
                     }
 
                     std::wstring sideways;
                     bool isSideways = false;
                     if (GetAttribute(reader.Get(), L"IsSideways", sideways) &&
                         (!ParseXpsBoolean(sideways, isSideways) || isSideways)) {
-                        Trace("Only non-sideways Glyphs runs are supported.");
-                        return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+                        return GlyphDiagnosticFailure(8, "Glyphs diagnostic stage 0x6308: IsSideways true or invalid.");
                     }
 
                     std::wstring simulations;
                     if (GetAttribute(reader.Get(), L"StyleSimulations", simulations) &&
                         _wcsicmp(simulations.c_str(), L"None") != 0) {
-                        Trace("Glyphs StyleSimulations (bold/italic) are not yet supported.");
-                        return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+                        return GlyphDiagnosticFailure(9, "Glyphs diagnostic stage 0x6309: StyleSimulations present.");
                     }
 
                     std::wstring fontUri;
@@ -532,8 +540,9 @@ HRESULT RenderFixedPage(IFixedPage* fixedPage, const std::string& markup, std::s
                         HRESULT fontHr = hosaco::xps::readXpsEmbeddedFontResource(
                             fixedPage, fontUri, cachedFont->resource);
                         if (FAILED(fontHr)) {
-                            Trace("Glyphs FontUri could not be resolved to an allowed embedded XPS font part.");
-                            return fontHr;
+                            return MapGlyphNotSupported(
+                                fontHr, 10,
+                                "Glyphs diagnostic stage 0x630A: Font Reader/GetPagePart returned ERROR_NOT_SUPPORTED.");
                         }
                         if (cachedFont->resource.bytes.size() >
                             kMaxPageEmbeddedFontBytes - pageEmbeddedFontBytes) {
@@ -545,8 +554,9 @@ HRESULT RenderFixedPage(IFixedPage* fixedPage, const std::string& markup, std::s
                             cachedFont->resource.bytes,
                             cachedFont->resource.collectionFaceIndex);
                         if (FAILED(fontHr)) {
-                            Trace("Embedded XPS font bytes could not be loaded by DirectWrite.");
-                            return fontHr;
+                            return MapGlyphNotSupported(
+                                fontHr, 11,
+                                "Glyphs diagnostic stage 0x630B: DirectWrite font Analyze/CreateFontFace returned ERROR_NOT_SUPPORTED.");
                         }
 
                         pageEmbeddedFontBytes += cachedFont->resource.bytes.size();
@@ -564,8 +574,9 @@ HRESULT RenderFixedPage(IFixedPage* fixedPage, const std::string& markup, std::s
                         static_cast<FLOAT>(emSize),
                         glyphRun);
                     if (FAILED(hr)) {
-                        Trace("Glyphs Indices/UnicodeString is outside the supported one-to-one BMP LTR subset.");
-                        return hr;
+                        return MapGlyphNotSupported(
+                            hr, 12,
+                            "Glyphs diagnostic stage 0x630C: Indices/UnicodeString mapping returned ERROR_NOT_SUPPORTED.");
                     }
 
                     std::vector<hosaco::xps::Figure> glyphFigures;
@@ -575,8 +586,9 @@ HRESULT RenderFixedPage(IFixedPage* fixedPage, const std::string& markup, std::s
                         static_cast<FLOAT>(emSize),
                         glyphFigures);
                     if (FAILED(hr)) {
-                        Trace("DirectWrite failed to return bounded closed glyph contours.");
-                        return hr;
+                        return MapGlyphNotSupported(
+                            hr, 13,
+                            "Glyphs diagnostic stage 0x630D: GetGlyphRunOutline/GeometrySink returned ERROR_NOT_SUPPORTED.");
                     }
 
                     if (glyphFigures.size() > kMaxPageFigures - allFigures.size()) {
@@ -597,8 +609,8 @@ HRESULT RenderFixedPage(IFixedPage* fixedPage, const std::string& markup, std::s
                     std::wstring localTransform;
                     if (GetAttribute(reader.Get(), L"RenderTransform", localTransform)) {
                         if (localTransform.find(L"{") != std::wstring::npos) {
-                            Trace("Glyphs RenderTransform resource references are not supported.");
-                            return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+                            return GlyphDiagnosticFailure(
+                                14, "Glyphs diagnostic stage 0x630E: RenderTransform resource reference.");
                         }
                         glyphTransform = Multiply(
                             glyphTransform,
