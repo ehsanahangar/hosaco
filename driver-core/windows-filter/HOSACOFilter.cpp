@@ -209,18 +209,25 @@ HRESULT MapGlyphNotSupported(HRESULT hr, unsigned stage,
 }
 
 bool IsSupportedGlyphFill(const std::wstring& fill) {
-    // First subset accepts only opaque/translucent XPS #AARRGGBB solid colors.
-    // Resource brushes, named brushes, gradients and transparent fills fail closed.
+    // First subset accepts only XPS #AARRGGBB solid-color brush shorthand.
+    // Parse ASCII hexadecimal explicitly so process locale cannot change the
+    // acceptance of valid serialized XPS color digits.
     if (fill.size() != 9 || fill[0] != L'#') return false;
-    for (std::size_t i = 1; i < fill.size(); ++i) {
-        if (!std::iswxdigit(fill[i])) return false;
-    }
-    const auto hex = [](wchar_t c) -> unsigned {
-        if (c >= L'0' && c <= L'9') return static_cast<unsigned>(c - L'0');
-        if (c >= L'a' && c <= L'f') return static_cast<unsigned>(c - L'a' + 10);
-        return static_cast<unsigned>(c - L'A' + 10);
+
+    const auto hex = [](wchar_t c) noexcept -> int {
+        if (c >= L'0' && c <= L'9') return static_cast<int>(c - L'0');
+        if (c >= L'a' && c <= L'f') return static_cast<int>(c - L'a' + 10);
+        if (c >= L'A' && c <= L'F') return static_cast<int>(c - L'A' + 10);
+        return -1;
     };
-    const unsigned alpha = hex(fill[1]) * 16u + hex(fill[2]);
+
+    int digits[8]{};
+    for (std::size_t i = 1; i < fill.size(); ++i) {
+        digits[i - 1] = hex(fill[i]);
+        if (digits[i - 1] < 0) return false;
+    }
+
+    const unsigned alpha = static_cast<unsigned>(digits[0] * 16 + digits[1]);
     return alpha != 0;
 }
 
