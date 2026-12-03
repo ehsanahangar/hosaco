@@ -46,6 +46,20 @@ int main(int argc, char** argv) {
         require(font.get() != nullptr, "DirectWrite did not return a font face.");
         require(font.glyphCount() > 0, "The loaded font face has no glyphs.");
 
+        using hosaco::xps::XpsGlyphFillValidation;
+        std::size_t invalidFillIndex = 0;
+        require(hosaco::xps::validateXpsGlyphFill(L"#FF000000", &invalidFillIndex) == XpsGlyphFillValidation::Valid,
+                "Opaque black XPS Glyphs Fill must be accepted.");
+        require(hosaco::xps::validateXpsGlyphFill(L"#ff000000", &invalidFillIndex) == XpsGlyphFillValidation::Valid,
+                "Lowercase ASCII hexadecimal XPS Glyphs Fill must be accepted.");
+        require(hosaco::xps::validateXpsGlyphFill(L"#00FFFFFF", &invalidFillIndex) == XpsGlyphFillValidation::FullyTransparent,
+                "A fully transparent XPS Glyphs Fill must fail closed.");
+        require(hosaco::xps::validateXpsGlyphFill(L"FF0000000", &invalidFillIndex) == XpsGlyphFillValidation::MissingHashPrefix,
+                "XPS Glyphs Fill without the required hash prefix must be rejected.");
+        require(hosaco::xps::validateXpsGlyphFill(L"#GG000000", &invalidFillIndex) == XpsGlyphFillValidation::InvalidHexDigit &&
+                invalidFillIndex == 1,
+                "A non-hexadecimal Glyphs Fill digit must be identified precisely.");
+
         hosaco::xps::XpsGlyphRun glyphRun;
         const HRESULT glyphBuildHr = hosaco::xps::buildXpsGlyphRun(
             font.get(), L"HOSACO", L"", 36.0f, glyphRun);

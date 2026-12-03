@@ -12,6 +12,38 @@
 #include <utility>
 
 namespace hosaco::xps {
+
+XpsGlyphFillValidation validateXpsGlyphFill(
+    const std::wstring& fill,
+    std::size_t* invalidDigitIndex) noexcept {
+    if (invalidDigitIndex) *invalidDigitIndex = 0;
+    if (fill.size() != 9) return XpsGlyphFillValidation::WrongLength;
+    if (fill[0] != L'#') return XpsGlyphFillValidation::MissingHashPrefix;
+
+    auto hex = [](wchar_t c) noexcept -> int {
+        if (c >= L'0' && c <= L'9') return static_cast<int>(c - L'0');
+        if (c >= L'a' && c <= L'f') return static_cast<int>(c - L'a' + 10);
+        if (c >= L'A' && c <= L'F') return static_cast<int>(c - L'A' + 10);
+        return -1;
+    };
+
+    unsigned alphaHigh = 0;
+    unsigned alphaLow = 0;
+    for (std::size_t i = 1; i < fill.size(); ++i) {
+        const int digit = hex(fill[i]);
+        if (digit < 0) {
+            if (invalidDigitIndex) *invalidDigitIndex = i;
+            return XpsGlyphFillValidation::InvalidHexDigit;
+        }
+        if (i == 1) alphaHigh = static_cast<unsigned>(digit);
+        if (i == 2) alphaLow = static_cast<unsigned>(digit);
+    }
+
+    return (alphaHigh * 16u + alphaLow) == 0u
+        ? XpsGlyphFillValidation::FullyTransparent
+        : XpsGlyphFillValidation::Valid;
+}
+
 namespace {
 
 using Microsoft::WRL::ComPtr;

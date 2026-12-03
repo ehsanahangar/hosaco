@@ -208,28 +208,7 @@ HRESULT MapGlyphNotSupported(HRESULT hr, unsigned stage,
     return hr;
 }
 
-bool IsSupportedGlyphFill(const std::wstring& fill) {
-    // First subset accepts only XPS #AARRGGBB solid-color brush shorthand.
-    // Parse ASCII hexadecimal explicitly so process locale cannot change the
-    // acceptance of valid serialized XPS color digits.
-    if (fill.size() != 9 || fill[0] != L'#') return false;
 
-    const auto hex = [](wchar_t c) noexcept -> int {
-        if (c >= L'0' && c <= L'9') return static_cast<int>(c - L'0');
-        if (c >= L'a' && c <= L'f') return static_cast<int>(c - L'a' + 10);
-        if (c >= L'A' && c <= L'F') return static_cast<int>(c - L'A' + 10);
-        return -1;
-    };
-
-    int digits[8]{};
-    for (std::size_t i = 1; i < fill.size(); ++i) {
-        digits[i - 1] = hex(fill[i]);
-        if (digits[i - 1] < 0) return false;
-    }
-
-    const unsigned alpha = static_cast<unsigned>(digits[0] * 16 + digits[1]);
-    return alpha != 0;
-}
 
 bool HasUnsupportedGlyphAttributes(IXmlReader* reader) {
     if (!reader) return true;
@@ -493,10 +472,35 @@ HRESULT RenderFixedPage(IFixedPage* fixedPage, const std::string& markup, std::s
                     if (!GetAttribute(reader.Get(), L"Fill", fill)) {
                         return GlyphDiagnosticFailure(15, "Glyphs diagnostic stage 0x630F: XmlLite could not find the unqualified Fill attribute.");
                     }
-                    if (!IsSupportedGlyphFill(fill)) {
-                        char fillDiagnostic[160]{};
-                        sprintf_s(fillDiagnostic, "Glyphs diagnostic stage 0x6310: Fill value rejected by solid-color parser; length=%zu.", fill.size());
-                        return GlyphDiagnosticFailure(16, fillDiagnostic);
+                    std::size_t invalidFillDigitIndex = 0;
+                    const auto fillValidation = hosaco::xps::validateXpsGlyphFill(
+                        fill, &invalidFillDigitIndex);
+                    if (fillValidation != hosaco::xps::XpsGlyphFillValidation::Valid) {
+                        char fillDiagnostic[192]{};
+                        unsigned diagnosticStage = 17;
+                        switch (fillValidation) {
+                        case hosaco::xps::XpsGlyphFillValidation::WrongLength:
+                            diagnosticStage = 17;
+                            sprintf_s(fillDiagnostic, "Glyphs Fill diagnostic: expected 9 characters, actual length=%zu.", fill.size());
+                            break;
+                        case hosaco::xps::XpsGlyphFillValidation::MissingHashPrefix:
+                            diagnosticStage = 18;
+                            sprintf_s(fillDiagnostic, "Glyphs Fill diagnostic: expected # prefix; first code unit=0x%04X.", static_cast<unsigned>(fill.empty() ? 0 : fill[0]));
+                            break;
+                        case hosaco::xps::XpsGlyphFillValidation::InvalidHexDigit:
+                            diagnosticStage = static_cast<unsigned>(18 + invalidFillDigitIndex);
+                            sprintf_s(fillDiagnostic, "Glyphs Fill diagnostic: invalid ASCII hex at string index %zu; code unit=0x%04X.", invalidFillDigitIndex, static_cast<unsigned>(fill[invalidFillDigitIndex]));
+                            break;
+                        case hosaco::xps::XpsGlyphFillValidation::FullyTransparent:
+                            diagnosticStage = 28;
+                            sprintf_s(fillDiagnostic, "Glyphs Fill diagnostic: alpha channel is zero.");
+                            break;
+                        default:
+                            diagnosticStage = 29;
+                            sprintf_s(fillDiagnostic, "Glyphs Fill diagnostic: unknown validator state.");
+                            break;
+                        }
+                        return GlyphDiagnosticFailure(diagnosticStage, fillDiagnostic);
                     }
 
                     std::wstring bidiLevel;

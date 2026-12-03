@@ -5,6 +5,7 @@
 
 #include "XpsGeometry.hpp"
 
+#include <cstddef>
 #include <string>
 #include <vector>
 
@@ -15,6 +16,21 @@ struct XpsGlyphRun {
     std::vector<FLOAT> advancesDip;
     std::vector<DWRITE_GLYPH_OFFSET> offsetsDip;
 };
+
+enum class XpsGlyphFillValidation : unsigned {
+    Valid = 0,
+    WrongLength,
+    MissingHashPrefix,
+    InvalidHexDigit,
+    FullyTransparent
+};
+
+// Validate only the strict XPS #AARRGGBB solid-color subset.
+// invalidDigitIndex receives the offending string index (1..8) for InvalidHexDigit.
+XpsGlyphFillValidation validateXpsGlyphFill(
+    const std::wstring& fill,
+    std::size_t* invalidDigitIndex = nullptr) noexcept;
+
 
 // Builds only a strict one-BMP-code-unit to one-glyph left-to-right run.
 // Complex clusters, surrogate pairs and shaping-dependent text are rejected.
