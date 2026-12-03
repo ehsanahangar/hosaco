@@ -23,8 +23,8 @@ int main(int argc, char** argv) {
         std::ifstream input(argv[1], std::ios::binary);
         if (!input) throw std::runtime_error("Could not open the Windows test font.");
         std::vector<std::uint8_t> fontBytes(
-            std::istreambuf_iterator<char>(input),
-            std::istreambuf_iterator<char>());
+            std::istreambuf_iterator<char>{input},
+            std::istreambuf_iterator<char>{});
         require(!fontBytes.empty(), "The test font file is empty.");
 
         hosaco::xps::XpsDirectWriteFont font;
