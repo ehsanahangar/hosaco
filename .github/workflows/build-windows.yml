@@ -231,15 +231,15 @@ jobs:
           $report = @"
           HOSACO HC-630 — x64 driver source/test bundle (V4 template plus generated V3 package)
           Commit: $env:GITHUB_SHA
-          Primary standalone installer: HOSACO HC-630 XPSDrv V3, .NET 8; Windows 10/11 x64 validation target.
-          Legacy V4 template files in this bundle are diagnostic/development inputs and are not embedded by Setup 0.6.0.
+          Primary standalone installer: HOSACO HC-630 Independent V1, .NET 8; Windows 10/11 x64 validation target.
+          Legacy V4 template files in this bundle are diagnostic/development inputs and are not embedded by Setup 1.0.0.
           Build host: Windows Server 2025 x64; toolchain: Visual Studio 2022 + WDK/SDK NuGet 10.0.26100.6584
           Native filter build baseline: Windows 8 API (_WIN32_WINNT=0x0602); this is not, by itself, OS installation validation.
-          V3 catalog: Inf2Cat checks Windows 10 and Windows 11 x64 targets listed in the workflow; Windows 8/8.1 are not a validated target for Setup 0.6.0.
+          V3 catalog: Inf2Cat checks Windows 10 and Windows 11 x64 targets listed in the workflow; Windows 8/8.1 are not validated targets for Setup 1.0.0.
           Signing: ephemeral self-signed CI test certificate; not WHQL / not commercial publisher trust.
-          Installer: Control Center 0.6.0 stages the V3 package and creates a separate Add-only queue; it does not alter existing queues and blocks COM9.
-          Filter: vector XPS Path content only; Glyphs, raster images, brush resources and resource Path.Data are not supported.
-          Physical HC-630 and CorelDRAW/Illustrator/AutoCAD acceptance testing remains required.
+          Installer: Control Center 1.0.0 stages a uniquely identified V3 package and creates a new Add-only queue; it does not alter existing queues and blocks COM9.
+          Filter: vector XPS Path/PathGeometry, PathFigure segments and tested rectangular clipping. The latest embedded-font XPS Glyphs test failed with an empty capture (0x8007000D); treat Glyphs as unsupported in this build. Raster images and brush-resource rendering are not validated; resource-based Path.Data is not validated.
+          Physical HC-630 and acceptance testing from vector design applications remain required.
           "@
           $report | Set-Content (Join-Path $package 'BUILD-REPORT-FA.txt') -Encoding UTF8
           $stage = '.\artifacts\HOSACO-HC630-Driver-x64-Test'
@@ -534,7 +534,7 @@ jobs:
             throw "Inbox Unidrv GPD has no ModelName directive: $inboxGpdPath"
           }
           $v3Gpd = $v3Gpd -replace '(?im)^\s*\*GPDFileName\s*:[^\r\n]*', '*GPDFileName: "HOSACO-HC630-V3.gpd"'
-          $v3Gpd = $v3Gpd -replace '(?im)^\s*\*ModelName\s*:[^\r\n]*', '*ModelName: "HOSACO HC-630 XPSDrv V3"'
+          $v3Gpd = $v3Gpd -replace '(?im)^\s*\*ModelName\s*:[^\r\n]*', '*ModelName: "HOSACO HC-630 Independent V1"'
           if ($v3Gpd -notmatch '(?im)^\s*\*PrinterType\s*:\s*TTY\s*$') {
             throw 'The inbox GPD is not a TTY Unidrv model.'
           }
@@ -646,7 +646,7 @@ jobs:
           "Ashk Ghalam Company"=HOSACOV3,NTamd64.6.2
 
           [HOSACOV3.NTamd64.6.2]
-          "HOSACO HC-630 XPSDrv V3"=HOSACO_V3_INSTALL,ROOT\HOSACO_HC630_V3_SERIAL
+          "HOSACO HC-630 Independent V1"=HOSACO_V3_INSTALL,ROOT\HOSACO_HC630_INDEPENDENT_V1
 
           [HOSACO_V3_INSTALL]
           CopyFiles=HOSACO_V3_FILES
@@ -1226,6 +1226,24 @@ jobs:
           & $exe --verify-package
           if ($LASTEXITCODE -ne 0) { throw "V3 installer embedded-package verification failed: $LASTEXITCODE" }
           Write-Host 'Standalone setup embeds and extracts the V3 INF, GPD, CAT, pipeline, certificate and filter DLL.' -ForegroundColor Green
+           $deliveryInfo = @'
+HOSACO HC-630 Independent V1 — Windows x64 installer
+Build type: engineering validation package; self-signed test certificate
+CI-validated OS: Windows 10/11 x64. Windows 8/8.1 are not validated.
+Driver identity: HOSACO HC-630 Independent V1
+Queues: HOSACO HC-630 (Independent V1); HOSACO HC-630 (File Output Test)
+Validated using temporary Local File Ports only (no COM port and no physical plotter):
+- GDI vector output: 76-byte HC-630 PDL
+- WPF/XPS vector output: 1310-byte HC-630 PDL
+- Direct Path.Data/PathGeometry: 1283-byte HC-630 PDL
+- PathFigure/segment collection: 706-byte HC-630 PDL
+Known limitation: embedded-font XPS Glyphs failed in the latest CI run; capture was empty and PrintService reported 0x8007000D. Do not rely on XPS Glyphs/text in this build.
+Raster image and brush/resource rendering are not validated. Resource-based Path.Data is not validated.
+The driver package is test-signed, not WHQL or commercially signed. Windows may require explicit trust of its self-signed certificate.
+Start with the File Output Test queue. COM9 is blocked. No physical-device test is implied by the CI results.
+'@
+           $deliveryInfo | Set-Content -LiteralPath '.\artifacts\HOSACO-HC630-Standalone-Installer\INSTALL-INFO.txt' -Encoding UTF8
+           Get-FileHash $exe -Algorithm SHA256 | Format-List | Out-String | Write-Host
 
       - name: Prepare isolated PathClip Test driver package and installer
         shell: pwsh
@@ -1243,8 +1261,8 @@ jobs:
 
           $gpdPath = Join-Path $clip 'HOSACO-HC630-V3.gpd'
           $infPath = Join-Path $clip 'HOSACO-HC630-V3.inf'
-          $oldDriverName = 'HOSACO HC-630 XPSDrv V3'
-          $clipDriverName = 'HOSACO HC-630 XPSDrv V3 PathClip Test'
+          $oldDriverName = 'HOSACO HC-630 Independent V1'
+          $clipDriverName = 'HOSACO HC-630 Independent V1 PathClip Test'
           $gpd = [System.IO.File]::ReadAllText($gpdPath)
           $oldGpdIdentity = '*ModelName: "' + $oldDriverName + '"'
           $newGpdIdentity = '*ModelName: "' + $clipDriverName + '"'
@@ -1319,7 +1337,7 @@ jobs:
           $inf = Join-Path $package 'HOSACO-HC630.inf'
           $cer = Join-Path $package 'HOSACO-HC630-TestSigning.cer'
           $driverName = 'HOSACO HC-630 Plotter'
-          $v3DriverName = 'HOSACO HC-630 XPSDrv V3'
+          $v3DriverName = 'HOSACO HC-630 Independent V1'
           $v3PrinterName = 'HOSACO-CI-V3-XPSDRV'
           $v3Inf = Join-Path (Join-Path $PWD 'artifacts\HOSACO-V3-XPSDrv-Serial') 'HOSACO-HC630-V3.inf'
           $v3PublishedInf = $null
@@ -3282,8 +3300,8 @@ jobs:
           $exe = '.\artifacts\HOSACO-HC630-Standalone-Installer\HOSACO-HC630-Setup.exe'
           $inf = '.\artifacts\HOSACO-V3-XPSDrv-Serial\HOSACO-HC630-V3.inf'
           $smoke = '.\artifacts\HOSACO-XpsPipelineSmoke\HOSACO-XpsPipelineSmoke.exe'
-          $printer = 'HOSACO HC-630 (LibreCAD File Test)'
-          $driver = 'HOSACO HC-630 XPSDrv V3'
+          $printer = 'HOSACO HC-630 (File Output Test)'
+          $driver = 'HOSACO HC-630 Independent V1'
           $captureFile = Join-Path $env:RUNNER_TEMP 'HOSACO-CI-Installer-FilePort.prn'
           $report = '.\artifacts\standalone-installer-smoke.txt'
           $evidenceDir = '.\artifacts\HOSACO-Installer-FilePort-PrintCapture'
@@ -3444,8 +3462,8 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $exe = '.\artifacts\HOSACO-HC630-PathClip-Test-Installer\HOSACO-HC630-PathClip-Test-Setup.exe'
           $smoke = '.\artifacts\HOSACO-XpsPipelineSmoke\HOSACO-XpsPipelineSmoke.exe'
-          $printer = 'HOSACO HC-630 (LibreCAD PathClip Test)'
-          $driver = 'HOSACO HC-630 XPSDrv V3 PathClip Test'
+          $printer = 'HOSACO HC-630 (PathClip File Test)'
+          $driver = 'HOSACO HC-630 Independent V1 PathClip Test'
           $captureFile = Join-Path $env:RUNNER_TEMP 'HOSACO-CI-PathClip-Test-FilePort.prn'
           $report = '.\artifacts\pathclip-test-installer-smoke.txt'
           $evidenceDir = '.\artifacts\HOSACO-PathClip-Test-FilePort-PrintCapture'
@@ -3526,12 +3544,14 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Upload standalone HOSACO HC-630 V3 installer
-        if: steps.queue-smoke.outputs.v3_xps_pipeline_passed == 'true'
+      - name: Upload HOSACO HC-630 Independent V1 standalone installer
+        if: always() && steps.queue-smoke.outputs.v3_xps_pipeline_passed == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: HOSACO-HC630-Setup-Windows-x64
-          path: artifacts\HOSACO-HC630-Standalone-Installer\HOSACO-HC630-Setup.exe
+          path: |
+            artifacts\HOSACO-HC630-Standalone-Installer\HOSACO-HC630-Setup.exe
+            artifacts\HOSACO-HC630-Standalone-Installer\INSTALL-INFO.txt
           if-no-files-found: error
           retention-days: 30
 

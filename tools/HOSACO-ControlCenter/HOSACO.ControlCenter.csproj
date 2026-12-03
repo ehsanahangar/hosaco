@@ -9,16 +9,16 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>HOSACO-HC630-Setup</AssemblyName>
     <RootNamespace>Hosaco.ControlCenter</RootNamespace>
-    <Version>0.6.1</Version>
-    <FileVersion>0.6.1.0</FileVersion>
-    <AssemblyVersion>0.6.1.0</AssemblyVersion>
+    <Version>1.0.0</Version>
+    <FileVersion>1.0.0.0</FileVersion>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
   </PropertyGroup>
   <PropertyGroup Condition="'$(HosacoPathClipTestBuild)' == 'true'">
     <DefineConstants>$(DefineConstants);HOSACO_PATHCLIP_TEST_BUILD</DefineConstants>
     <AssemblyName>HOSACO-HC630-PathClip-Test-Setup</AssemblyName>
-    <Version>0.6.1.260</Version>
-    <FileVersion>0.6.1.260</FileVersion>
-    <AssemblyVersion>0.6.1.260</AssemblyVersion>
+    <Version>1.0.0.1</Version>
+    <FileVersion>1.0.0.1</FileVersion>
+    <AssemblyVersion>1.0.0.1</AssemblyVersion>
   </PropertyGroup>
   <PropertyGroup>
     <HosacoPackageDir Condition="'$(HosacoPathClipTestBuild)' == 'true'">..\..\artifacts\HOSACO-V3-XPSDrv-PathClipTest</HosacoPackageDir>

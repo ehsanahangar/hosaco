@@ -20,16 +20,16 @@ internal sealed class MainForm : Form
 {
 #if HOSACO_PATHCLIP_TEST_BUILD
     private const bool IsClipTestBuild = true;
-    private const string PrinterName = "HOSACO HC-630 (PathClip Test Hardware Disabled)";
-    private const string FileTestPrinterName = "HOSACO HC-630 (LibreCAD PathClip Test)";
-    private const string DriverName = "HOSACO HC-630 XPSDrv V3 PathClip Test";
-    private const string PackageVersionDirectory = "0.6.1-pathcliptest";
+    private const string PrinterName = "HOSACO HC-630 (Independent V1 PathClip Test Hardware Disabled)";
+    private const string FileTestPrinterName = "HOSACO HC-630 (PathClip File Test)";
+    private const string DriverName = "HOSACO HC-630 Independent V1 PathClip Test";
+    private const string PackageVersionDirectory = "1.0.0-independent-v1-pathcliptest";
 #else
     private const bool IsClipTestBuild = false;
-    private const string PrinterName = "HOSACO HC-630 (Standalone)";
-    private const string FileTestPrinterName = "HOSACO HC-630 (LibreCAD File Test)";
-    private const string DriverName = "HOSACO HC-630 XPSDrv V3";
-    private const string PackageVersionDirectory = "0.6.1";
+    private const string PrinterName = "HOSACO HC-630 (Independent V1)";
+    private const string FileTestPrinterName = "HOSACO HC-630 (File Output Test)";
+    private const string DriverName = "HOSACO HC-630 Independent V1";
+    private const string PackageVersionDirectory = "1.0.0-independent-v1";
 #endif
     private const string PenCommand =
         "\r\n;IN;PA0,0;PU1000,1000;PD2600,1000;PD2600,2600;PD1000,2600;PD1000,1000;PU0,0;!PG;";
@@ -320,7 +320,7 @@ internal sealed class MainForm : Form
         language.Text = fa ? "English" : "فارسی";
         inspect.Text = fa ? "بررسی فایل‌های نصب" : "Inspect install package";
         install.Text = safeFileOutput.Checked
-            ? (fa ? "نصب صف آزمایشی امن برای LibreCAD (ذخیرهٔ خروجی در فایل)" : "Install safe LibreCAD test queue (save output to file)")
+            ? (fa ? "نصب صف آزمایشی امن (ذخیرهٔ خروجی در فایل)" : "Install safe file-output test queue (save output to file)")
             : (fa ? "نصب صف مستقل روی پورت COM انتخابی" : "Install standalone queue on selected COM port");
         trust.Text = fa
             ? "گواهی آزمایشی خودامضا را برای همین رایانه مورد اعتماد قرار بده (نسخهٔ انتشار عمومی نیست)"
@@ -487,8 +487,8 @@ internal sealed class MainForm : Form
         }
         var prompt = fileCaptureTest
             ? (fa
-                ? $"صف مستقل «{FileTestPrinterName}» برای تست LibreCAD ساخته می‌شود. خروجی چاپ فقط در این فایل ذخیره می‌شود:\n{selected}\nهیچ پورت COM یا دستگاه فیزیکی استفاده نمی‌شود. صف‌های قبلی تغییر نمی‌کنند. ادامه؟"
-                : $"A separate '{FileTestPrinterName}' queue will be created for LibreCAD testing. Print output will be saved only to:\n{selected}\nNo COM port or physical device will be used. Existing queues will not be changed. Continue?")
+                ? $"صف مستقل «{FileTestPrinterName}» برای آزمون خروجی فایل ساخته می‌شود. خروجی چاپ فقط در این فایل ذخیره می‌شود:\n{selected}\nهیچ پورت COM یا دستگاه فیزیکی استفاده نمی‌شود. صف‌های قبلی تغییر نمی‌کنند. ادامه؟"
+                : $"A separate '{FileTestPrinterName}' queue will be created for file-output testing. Print output will be saved only to:\n{selected}\nNo COM port or physical device will be used. Existing queues will not be changed. Continue?")
             : (fa
                 ? $"صف مستقل «{PrinterName}» روی {selected}: ساخته می‌شود. چاپ به این پورت COM می‌تواند باعث حرکت دستگاه واقعی شود. فقط با قلم نصب‌شده و پس از تأیید ایمنی ادامه دهید. صف‌های قبلی تغییر نمی‌کنند. ادامه؟"
                 : $"A separate queue '{PrinterName}' will be created on {selected}:. Printing to this COM port can move the physical plotter. Continue only with a pen installed and after confirming hardware safety. Existing queues will not be changed. Continue?");
@@ -603,8 +603,8 @@ internal sealed class MainForm : Form
             {
                 var completion = fileCaptureTest
                     ? (fa
-                        ? "صف آزمایشی ساخته شد. در LibreCAD چاپگر «" + queueName + "» را انتخاب کنید. خروجی در این فایل ذخیره می‌شود:\n" + portName
-                        : "The safe test queue is ready. In LibreCAD choose '" + queueName + "'. Print output will be saved to:\n" + portName)
+                        ? "صف آزمایشی ساخته شد. در نرم‌افزار طراحی، چاپگر «" + queueName + "» را انتخاب کنید. خروجی در این فایل ذخیره می‌شود:\n" + portName
+                        : "The safe test queue is ready. In your design application choose '" + queueName + "'. Print output will be saved to:\n" + portName)
                     : (fa
                         ? "درایور نصب شد. برای پیکربندی سریال، تنظیمات چاپگر را باز کنید و در زبانه Ports گزینه Configure Port را انتخاب کنید."
                         : "Driver installed. To configure serial communication, open Printer Properties and choose Configure Port on the Ports tab.");
@@ -768,7 +768,7 @@ internal sealed class MainForm : Form
         var folder = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
             "HOSACO HC-630 Test Output");
-        var prefix = IsClipTestBuild ? "HC630-LibreCAD-PathClipTest-" : "HC630-LibreCAD-";
+        var prefix = IsClipTestBuild ? "HC630-PathClipTest-" : "HC630-Independent-";
         return Path.Combine(folder, prefix + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff") + ".prn");
     }
 
