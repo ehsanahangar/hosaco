@@ -44,7 +44,8 @@ internal sealed class MainForm : Form
     private readonly CheckBox trust = new(), safeFileOutput = new(), blade = new(), paper = new(), online = new();
     private readonly Button language = new(), inspect = new(), install = new(), refresh = new();
     private readonly Button updatePort = new(), openProperties = new(), openPreferences = new(), portHelp = new(), send = new();
-    private readonly GroupBox packageGroup = new(), connectionGroup = new(), testGroup = new();
+    private readonly GroupBox packageGroup = new(), connectionGroup = new(), pageSetupGroup = new(), testGroup = new();
+    private readonly Label pageSetupInfo = new();
     private bool fa = true, busy, ciInstallTestMode;
     private string packageText = "";
     private bool packageReady;
@@ -125,10 +126,16 @@ internal sealed class MainForm : Form
         Add(connectionGroup, updatePort);
         openProperties.AutoSize = true; openProperties.Click += (_, _) => OpenPrinterProperties();
         Add(connectionGroup, openProperties);
-        openPreferences.AutoSize = true; openPreferences.Click += (_, _) => OpenPrintingPreferences();
-        Add(connectionGroup, openPreferences);
         portHelp.AutoSize = true; portHelp.Click += (_, _) => ShowPortHelp();
         Add(connectionGroup, portHelp);
+
+        SetupGroup(pageSetupGroup, "Print layout and preferences", 830, 135, root);
+        pageSetupInfo.AutoSize = true;
+        pageSetupInfo.MaximumSize = new Size(780, 0);
+        Add(pageSetupGroup, pageSetupInfo);
+        openPreferences.AutoSize = true;
+        openPreferences.Click += (_, _) => OpenPrintingPreferences();
+        Add(pageSetupGroup, openPreferences);
 
         SetupGroup(testGroup, "First hardware test — pen only", 830, 185, root);
         foreach (var check in new[] { blade, paper, online }) { check.AutoSize = true; Add(testGroup, check); }
@@ -316,6 +323,10 @@ internal sealed class MainForm : Form
         RightToLeftLayout = fa;
         packageGroup.Text = fa ? "نصب درایور چاپگر" : "Driver installation";
         connectionGroup.Text = fa ? "اتصال چاپگر" : "Printer connection";
+        pageSetupGroup.Text = fa ? "تنظیمات صفحه و چاپ" : "Page layout and print settings";
+        pageSetupInfo.Text = fa
+            ? "اندازه‌های استاندارد و رول سفارشی، جهت عمودی/افقی و حالت عادی/آینه‌ای از تنظیمات واقعی درایور ویندوز انتخاب می‌شوند. حالت عادی پیش‌فرض است. پیش‌نمایش طرح در نرم‌افزار طراحی مبدأ نمایش داده می‌شود."
+            : "Choose standard or custom roll size, portrait/landscape orientation, and Normal/Mirror in the real Windows driver preferences. Normal is the default. The design preview is shown by the originating design application.";
         testGroup.Text = fa ? "آزمون نخست سخت‌افزار — فقط قلم" : "First hardware test — pen only";
         language.Text = fa ? "English" : "فارسی";
         inspect.Text = fa ? "بررسی فایل‌های نصب" : "Inspect install package";
@@ -341,7 +352,7 @@ internal sealed class MainForm : Form
         send.Enabled = !safeFileOutput.Checked;
         updatePort.Text = fa ? "راهنمای تنظیم دستی پورت صف مستقل" : "Manual port setup guide for standalone queue";
         openProperties.Text = fa ? "ویژگی‌های چاپگر و تنظیمات سریال" : "Printer properties and serial settings";
-        openPreferences.Text = fa ? "تنظیمات صفحه: اندازه، جهت و حالت آینه‌ای (پیش‌فرض عادی)" : "Page setup: size, orientation and mirror (Normal by default)";
+        openPreferences.Text = fa ? "باز کردن تنظیمات صفحه و چاپ" : "Open page and print preferences";
         portHelp.Text = fa ? "راهنمای تغییر COM و تنظیمات سریال" : "COM change and serial settings guide";
         blade.Text = fa ? "تیغه خارج شده و قلم نصب است" : "Blade removed; pen installed";
         paper.Text = fa ? "کاغذ ثابت است و مسیر هد خالی است" : "Paper secured; head travel area is clear";
