@@ -45,3 +45,10 @@ Media profiles, cutting speed and blade pressure are intentionally not exposed a
 ## Hardware safety
 
 CI and setup verification use isolated file-output/NUL ports and must never send a hardware movement command. The Control Center retains safe file-output as its initial mode. Never run a physical test with a blade installed. A future physical validation requires a pen installed, blade removed, secured paper, a clear head travel area and explicit user approval.
+
+
+## User-reported FreeHand acceptance and final package requirements — 2026-12-03
+
+The user reports that the earlier driver printed accurately from FreeHand. The output was mirrored, which matches the expected workflow, but Mirror must become a selectable setting and be **ON by default**. The user also reports that paper/material size could not be selected/defined and there was no print preview. These are open product requirements, not reasons to repeat the accepted FreeHand accuracy test.
+
+The final standalone installer must expose usable standard/custom sheet sizing, width/length in millimetres, selectable Mirror with mirrored default, and a meaningful pre-print preview. Material profiles and Speed/Pressure may be exposed only where actual controller behavior and safe command ranges are documented. Do not add decorative or guessed controls. V1.1 is not yet the final package: it lacks Mirror UI and real document preview; the prior GPD PageMirrorImage feature broke queue creation. Keep Add-only installation, preserve existing queues/ports, and do not repeat broad/side tests. Only required packaging/build checks should be run; CI must never open COM or command physical movement.
