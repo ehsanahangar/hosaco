@@ -699,7 +699,7 @@ internal sealed class MainForm : Form
                 SetWizardPage(3);
                 break;
             case 3:
-                install.PerformClick();
+                await RequestInstall();
                 break;
             case 5:
                 Close();
