@@ -2963,35 +2963,61 @@ Loader و Reader هر دو build شده‌اند، اما هنوز هیچ‌کد
 
 ---
 
-## رابط مرحله‌ای نصب‌کننده — نسخهٔ 1.3.0 — در انتظار CI
+## انتشار رابط مرحله‌ای نصب‌کننده — نسخهٔ 1.3.0 — Run #345 — 2026-12-03
 
-### دامنهٔ اصلاح
-- نسخهٔ 1.2.1 یک صفحهٔ بلند Control Center با بخش نصب، اتصال و تنظیمات صفحه بود؛ این چیدمان به‌تنهایی یک رابط نصب‌کنندهٔ مرحله‌ای محسوب نمی‌شد.
-- درخواست کاربر دربارهٔ UI نصب‌کننده است؛ بنابراین هدف این تغییر، بازطراحی مسیر Setup به یک Wizard واقعی است، نه صرفاً تغییر ظاهر Control Center پس از نصب.
-- شناسه و بستهٔ درایور چاپ **Independent V1.2 / V3 XPSDrv** ثابت می‌ماند. نسخهٔ رابط نصب‌کننده/Control Center به **1.3.0** افزایش می‌یابد.
+### CI نهایی
+- Workflow: [HOSACO HC-630 Windows x64 validation — Run #345](https://github.com/ehsanahangar/hosaco/actions/runs/47195365941)
+- Commit اجراشده: `e255b7064dfa11f2862d2676549e5ffaec196ecd`
+- نتیجهٔ کل Workflow: **SUCCESS**؛ هر دو Job اصلی موفق شدند.
+- Job هسته و آزمون‌های Windows x64: **SUCCESS**؛ ProtocolTests، XpsGeometryTests و XpsDirectWriteFontTests برابر ۳ از ۳ PASS و صفر تست ناموفق.
+- Job ساخت/امضای V3 و Setup: **SUCCESS**؛ WDK/SDK restore، native filter build/sign، GPDCheck و build ابزار نصب انجام شد.
+- مرحلهٔ Build و verify نصب‌کننده موفق شد. دو فرمان `--verify-package` و `--verify-installer-ui` با ExitCode موفق به پایان رسیدند؛ UI دارای شش صفحه، چهار مرحلهٔ تصمیم‌گیری و زبان انگلیسی پیش‌فرض/تغییر زبان فارسی است.
+- Smoke تست ثبت native driver/queue موفق شد؛ نصب‌کنندهٔ اصلی و آزمون PathClip نیز Build و Artifact شدند.
+- هیچ COM باز نشد و هیچ فرمان حرکتی سخت‌افزاری ارسال نشد؛ تمام تست‌های چاپ CI فقط روی NUL/Local File Port اجرا شدند.
 
-### صفحات رابط نصب‌کننده
-1. خوش‌آمدگویی و بررسی کامل بودن بسته؛ اطلاع گواهی self-signed و رضایت صریح کاربر.
-2. اتصال چاپگر؛ نمایش صف موجود، انتخاب COM و حفظ سیاست مسدودبودن COM9.
-3. اندازهٔ کاغذ و تنظیمات چاپ؛ اندازهٔ سفارشی، Mirror و راهنمای Preview/جای‌گذاری FreeHand.
-4. مرور نهایی؛ خلاصهٔ درایور، صف، پورت و گواهی، همراه با توضیح دقیق تغییرات و حفاظت از صف‌های موجود.
-5. نصب؛ نمایش مرحلهٔ اجرا و Diagnostics در پنجرهٔ نصب‌کننده. حالت پیشرفت نامعین استفاده می‌شود و درصد ساختگی نمایش داده نمی‌شود.
-6. پایان؛ نمایش نتیجه و دسترسی مستقیم به Printer Properties.
+### ساختار واقعی Wizard نسخهٔ 1.3.0
+1. خوش‌آمدگویی، بررسی کامل بسته و تأیید آگاهانهٔ گواهی امضای محلی.
+2. اتصال چاپگر، شناسایی صف HOSACO و انتخاب پورت COM؛ COM9 مسدود است.
+3. اندازهٔ کاغذ، پروفایل متریال، Mirror و راهنمای پیش‌نمایش/جای‌گذاری FreeHand.
+4. مرور نهایی درایور، صف و پورت و نمایش سیاست حفاظت از صف‌های موجود.
+5. نصب با نمایش مرحلهٔ جاری، نوار پیشرفت و گزارش Diagnostics.
+6. پایان نصب با نتیجه و دسترسی به Printer Properties.
+- زبان پیش‌فرض English/Latin است؛ دکمهٔ فارسی RTL را فقط برای محتوای فارسی اعمال می‌کند و کل پنجره mirror نمی‌شود.
+- اجرای UAC نیز همان Wizard را در پنجرهٔ elevated باز می‌کند؛ پیشرفت دیگر در فرایند پنهان انجام نمی‌شود.
+- UI تولیدی File Output Test را نمایش نمی‌دهد؛ File Port فقط برای CI محفوظ است.
+- درایور چاپ همچنان **Independent V1.2 / V3 XPSDrv** است؛ 1.3.0 فقط نسخهٔ رابط Setup/Control Center است.
 
-### ایمنی و رفتار نصب
-- رابط انگلیسی به‌صورت پیش‌فرض است و گزینهٔ فارسی دارد؛ متن فارسی RTL است ولی کل فرم mirror نمی‌شود.
-- نصب هیچ فرمان حرکتی برای HC-630 ارسال نمی‌کند. هشدار روشن می‌کند که چاپ‌های بعدی به COM انتخابی می‌توانند دستگاه واقعی را حرکت دهند.
-- صف همسان HOSACO بدون تغییر reuse می‌شود؛ صف هم‌نام با Driver/Port/WinPrint/RAW ناسازگار موجب توقف می‌شود؛ صف‌ها و پورت‌های نامرتبط تغییر نمی‌کنند.
-- هنگام درخواست UAC، اجرای elevated نیز همان رابط مرحله‌ای را باز می‌کند و پیشرفت نصب را در پنجره نشان می‌دهد؛ نصب elevated دیگر به‌صورت پنهان و بدون UI اجرا نمی‌شود.
-- حالت File Output داخلی فقط برای CI محفوظ است و در UI انتشار عادی قابل مشاهده نیست.
-- یک سوییچ آزمون `--verify-installer-ui` به CI افزوده می‌شود تا وجود شش صفحه، صفحهٔ شروع و progress indicator را بررسی کند؛ این آزمون هیچ نصب یا دسترسی به COM انجام نمی‌دهد.
+### آزمون نصب مجدد و مسیر فایل‌محور
+- گزارش `standalone-installer-smoke.txt`:
+  - Standalone installer setup file-port install test: **PASS**
+  - Repeated installer pass against existing queue (preserved port, processor and datatype): **PASS**
+  - Direct Path.Data/PathGeometry property-element XPS test: **PASS**
+  - Direct PathGeometry.Figures/PathFigure segment-collection XPS test: **PASS**
+  - Embedded-font XPS Glyphs سادهٔ BMP/LTR: **PASS**
+- گزارش نصب مجدد: صف موجود HOSACO با پورت و تنظیمات قبلی reuse شد؛ خروجی لاگ `Existing HOSACO queue verified and reused without changes` و `ExitCode: 0`.
+- صف فایل‌محور CI: `HOSACO HC-630 (File Output Test V1.2)`؛ PrintProcessor=`winprint` و Datatype=`RAW`.
+- اندازهٔ PDLها: GDI برابر ۷۶ بایت؛ WPF/XPS برابر ۱۳۰۹ بایت؛ Path.Data/PathGeometry برابر ۱۲۸۴ بایت؛ PathFigure/segments برابر ۷۰۶ بایت؛ Glyphs ساده برابر ۲۶۴۸ بایت.
+- مسیر ترکیبی تولیدی V3 XPSDrv برای GDI و WPF/XPS: **PASS**.
 
-### فایل‌های تغییر‌یافته
-- `tools/HOSACO-ControlCenter/MainForm.cs`
-- `tools/HOSACO-ControlCenter/HOSACO.ControlCenter.csproj`
-- `.github/workflows/build-windows.yml`
-- `tools/HOSACO-ControlCenter/README.md`
+### محدودیت ماتریس تشخیصی
+- فایل `queue-smoke-test.txt` همچنان `HOSACO queue smoke test: FAIL` دارد؛ علت، شکست‌های ماتریس تشخیصی V4 و V3 Unidrv/custom-GPD و کنترل GDI روی Unidrv/CUSTOMSIZE است.
+- در همان گزارش، صف تولیدی V3 XPSDrv، مسیر GDI، مسیر WPF/XPS و مسیر ترکیبی تولیدی V3 **PASS** هستند. شکست کنترل‌های تشخیصی نباید پنهان یا به مسیر تولیدی V3 نسبت داده شود.
+- Embedded-font Glyphs فقط برای متن سادهٔ BMP/LTR با فونت OpenType تعبیه‌شده تأیید شده است؛ shaping پیچیده، cluster mapping و متن non-BMP هنوز تأیید نشده‌اند. Raster/Brush/Resource و resource-based Path.Data نیز در محدودهٔ پشتیبانی تأییدشده نیستند.
 
-### وضعیت
-- منبع رابط بازطراحی شده است؛ هنوز باید Build ویندوز، آزمون ساختار UI، آزمون نصب File-Port و اجرای دوبارهٔ Setup برای اثبات حفظ صف موجود در CI انجام شود.
-- هیچ بستهٔ جدیدی تا پایان Run جدید و بررسی Artifact برای دانلود اعلام نمی‌شود.
+### Artifact انتشار
+- Artifact: `HOSACO-HC630-Setup-Windows-x64`
+- Artifact ID: `15770368418`
+- Run #345: [Artifacts](https://github.com/ehsanahangar/hosaco/actions/runs/47195365941)
+- فایل ZIP: **67,795,142 bytes**
+- ZIP SHA-256: `04e6fb401f590d96f8b16ce0fec9ce4847029b5bbc0c4a04876f11dd60103b69`
+- فایل نصب داخل ZIP: `HOSACO-HC630-Setup.exe`
+- EXE: **162,572,058 bytes**
+- EXE SHA-256: `147f9922d3384dd9e3468bffc584313eafae083e4c25eceb75eb938db124ca15`
+- `INSTALL-INFO.txt` هویت درایور Independent V1.2، Setup Wizard / Control Center 1.3.0، توسعه‌دهنده، وب‌سایت و زبان‌ها را ثبت می‌کند.
+- گواهی self-signed محلی است و WHQL یا گواهی تجاری نیست؛ Windows 10/11 x64 هدف تأیید CI هستند و Windows 8/8.1 تأیید نشده‌اند.
+
+### وضعیت نهایی
+- Setup Wizard / Control Center 1.3.0 با CI موفق بسته‌بندی و Artifact انتشار تولید شده است.
+- هیچ تغییری در هویت یا بستهٔ چاپ Independent V1.2 ایجاد نشده؛ صف‌های چاپگر غیرمرتبط، پورت‌ها و COM9 دست‌نخورده/مسدود باقی می‌مانند.
+- پذیرش حرکت واقعی هد و ترسیم همچنان مبتنی بر تست سخت‌افزاری موفقی است که قبلاً خود کاربر گزارش کرده؛ CI هیچ تست حرکتی انجام نداده است.
+- نقطهٔ ادامه: بررسی ظاهری/عملی Wizard توسط کاربر و دریافت گزارش UI یا نصب احتمالی؛ اصلاحات بعدی باید با نسخهٔ جدید ثبت شوند.
