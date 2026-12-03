@@ -232,14 +232,14 @@ jobs:
           HOSACO HC-630 — x64 driver source/test bundle (V4 template plus generated V3 package)
           Commit: $env:GITHUB_SHA
           Primary standalone installer: HOSACO HC-630 Independent V1.2, .NET 8; Windows 10/11 x64 validation target.
-          Legacy V4 template files in this bundle are diagnostic/development inputs and are not embedded by Setup 1.0.0.
+          Legacy V4 template files in this bundle are diagnostic/development inputs and are not embedded by the V1.2 Setup.
           Build host: Windows Server 2025 x64; toolchain: Visual Studio 2022 + WDK/SDK NuGet 10.0.26100.6584
           Native filter build baseline: Windows 8 API (_WIN32_WINNT=0x0602); this is not, by itself, OS installation validation.
-          V3 catalog: Inf2Cat checks Windows 10 and Windows 11 x64 targets listed in the workflow; Windows 8/8.1 are not validated targets for Setup 1.0.0.
+          V3 catalog: Inf2Cat checks Windows 10 and Windows 11 x64 targets listed in the workflow; Windows 8/8.1 are not validated targets for Setup V1.2.
           Signing: ephemeral self-signed CI test certificate; not WHQL / not commercial publisher trust.
-          Installer: Control Center 1.0.0 stages a uniquely identified V3 package and creates a new Add-only queue; it does not alter existing queues and blocks COM9.
+          Installer: Control Center 1.2.0 stages the uniquely identified V3 package and creates a new Add-only queue; it does not alter existing queues and blocks COM9.
           Filter: vector XPS Path/PathGeometry, PathFigure segments, tested rectangular clipping, and embedded-font XPS Glyphs-to-vector contours. Run #329 passed a WPF Arial ODTTF fixture (UnicodeString=HOSACO) with a 2648-byte HC-630 PDL capture. Current validated Glyphs subset is a simple BMP/LTR run with an embedded OpenType font; complex shaping, cluster mappings, surrogate-pair/non-BMP text are not validated and fail closed. Raster images, brush-resource rendering and resource-based Path.Data are not validated.
-          Physical HC-630 and acceptance testing from vector design applications remain required.
+          The user-reported FreeHand vector-print acceptance applies to the earlier tested package only. V1.2 still requires a user-PC File Output installation check; new physical HC-630 movement has not been tested and requires explicit user approval.
           "@
           $report | Set-Content (Join-Path $package 'BUILD-REPORT-FA.txt') -Encoding UTF8
           $stage = '.\artifacts\HOSACO-HC630-Driver-x64-Test'

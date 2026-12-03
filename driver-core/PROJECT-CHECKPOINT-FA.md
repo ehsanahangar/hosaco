@@ -2678,3 +2678,75 @@ Loader و Reader هر دو build شده‌اند، اما هنوز هیچ‌کد
 - اگر صف فایل و صف سخت‌افزاری هر دو نصب باشند، اندازه روی هر دو ثبت می‌شود. اگر تنها یکی وجود داشته باشد، همان صف انتخاب می‌شود.
 - هنگام نصب صف جدید، ابعاد سفارشی ذخیره‌شده به همان صف نیز متصل می‌شود؛ بنابراین اگر کاربر ابتدا صف File Output نصب کند و بعد صف اصلی COM را بسازد، فرم سفارشی از دست نمی‌رود.
 - مسیر CI نصب File Output یک فرم ۱۰۰×۲۰۰ میلی‌متر روی صف موقت ثبت می‌کند تا API و دسترسی مدیریتی این قابلیت در همان آزمون نصب بررسی شود؛ این فقط یک فرم نرم‌افزاری است و هیچ فرمان حرکتی یا COM درگیر نیست.
+
+
+---
+
+## بازبینی واقعی شاخه و نتیجهٔ Run #337 — 2026-12-03
+
+### وضعیت زندهٔ شاخه در ابتدای این نوبت
+
+- شاخهٔ فعال: hc630-standalone-driver-v1
+- HEAD بررسی‌شده: a284cdee795bd94d98eeb5a3e95a2c1d022a3173
+- پیام Commit: fix: verify duplicate custom paper forms by exact dimensions
+- چک‌پوینت پیش از این ثبت، آخرین follow-up ثبت فرم سفارشی را داشت، اما Commit اصلاح خطای duplicate form و Run #337 را ثبت نکرده بود.
+
+### تغییر کد در Commit a284cdee
+
+- فایل: tools/HOSACO-ControlCenter/WindowsMediaForm.cs
+- خطای ERROR_FILE_EXISTS (80) که در نصب‌کنندهٔ Run #336 هنگام افزودن صف دوم ظاهر شد، اکنون همراه با ERROR_ALREADY_EXISTS (183) مدیریت می‌شود.
+- پس از برخورد با فرم هم‌نام، تابع GetFormW اطلاعات فرم موجود را می‌خواند و نام، اندازهٔ فیزیکی و چهار ضلع ImageableArea را با فرم درخواستی مقایسه می‌کند.
+- فرم فقط در صورت تطبیق دقیق دوباره استفاده می‌شود؛ اگر ابعاد یا حاشیهٔ چاپ متفاوت باشد، نصب‌کننده فرم موجود را overwrite نمی‌کند و با خطای روشن متوقف می‌شود.
+- Run #336: FAIL در PathClip Test installer file-port test با Win32Exception (80) هنگام ثبت فرم کاغذ صف PathClip.
+- این اصلاح مرحله‌ای بود و فقط WindowsMediaForm.cs را در Commit کد تغییر داد.
+
+### نتیجهٔ قطعی Run #337
+
+- Run: [#337 / 47148427352](https://github.com/ehsanahangar/hosaco/actions/runs/47148427352)
+- SHA اجراشده: a284cdee795bd94d98eeb5a3e95a2c1d022a3173
+- تاریخ: 2026-12-03؛ conclusion: **SUCCESS**
+- Job هسته و تست‌های Windows x64: **PASS**؛ سه تست ProtocolTests، XpsGeometryTests و XpsDirectWriteFontTests با نتیجهٔ ۳ از ۳ PASS.
+- Job ساخت درایور: Restore WDK/SDK، Build فیلتر XPS، ساخت و امضای CAT آزمایشی، GPDCheck، build و verify نصب‌کنندهٔ V1.2: **PASS**.
+- صف تولیدی V3 XPSDrv در آزمون CI ثبت شد: WinPrint/RAW؛ مسیر ترکیبی GDI و WPF/XPS روی Local File Port: **PASS**.
+- نصب‌کنندهٔ اصلی V1.2 در صف HOSACO HC-630 (File Output Test V1.2): **PASS**.
+- نصب‌کنندهٔ ایزولهٔ PathClip با صف و هویت INF مستقل: **PASS**. این نصب دوم مسیر reuse فرم موجود را طی کرد؛ بنابراین مسیر برخورد با فرم هم‌نام و تطبیق اندازه/Printable Area نیز در CI بدون بازنویسی فرم موفق شد.
+- PDLهای ثبت‌شده در آزمون نصب: Win32 GDI برابر ۷۶ بایت؛ WPF/XPS برابر ۱۳۰۹ بایت؛ Path.Data/PathGeometry برابر ۱۲۸۴ بایت؛ PathFigure/Segments برابر ۷۰۶ بایت؛ XPS Glyphs ساده BMP/LTR برابر ۲۶۴۸ بایت و شامل ۹ contour و ۲۵۰ جفت مختصات.
+- تمام این تست‌ها فقط از Local File Port استفاده کردند؛ هیچ COM باز نشد و هیچ حرکت فیزیکی به HC-630 ارسال نشد.
+
+### نتیجه‌ای که نباید با SUCCESS کلی پنهان شود
+
+- Artifact queue-smoke-test.txt هنوز HOSACO queue smoke test: FAIL را ثبت می‌کند.
+- در همان گزارش، صف V3 تولیدی و مسیر ترکیبی GDI/XPS **PASS** است. شکست‌های باقی‌مانده در ماتریس تشخیصی شامل صف HOSACO V4، صف‌های V3 Unidrv بدون Hardware ID/Generic/Minimal، و کنترل GDI روی Unidrv با CUSTOMSIZE است.
+- Workflow conclusion=SUCCESS را بر اساس Gate مسیر اصلی V3 XPSDrv صادر می‌کند. شکست V4/Unidrvها باید حفظ شود، اما نباید به‌جای نتیجهٔ مسیر تولیدی V3 گزارش شود.
+- V4 و Unidrv تشخیصی محصول انتشار V1.2 نیستند؛ در این مرحله بازگشت به آن ماتریس‌ها اولویت ندارد مگر شواهد جدید نشان دهد به مسیر V3 تولیدی لطمه می‌زنند.
+
+### Artifactهای Run #337
+
+- Setup: HOSACO-HC630-Setup-Windows-x64، ID 15748523543، ZIP SHA-256: 1473cc57bb92e19c997c311e3bad6486668074b08c3685fa93fb272355c38cf6.
+- گزارش و بستهٔ درایور: HOSACO-HC630-Driver-x64-Test، ID 15747278691، ZIP SHA-256: 0716e85aa1ff0263ca24575ca6b028cf108b7f7da7ae51df644dd6f9032f1a47.
+- نصب‌کنندهٔ PathClip: HOSACO-HC630-PathClip-Test-Setup-Windows-x64، ID 15746898955، ZIP SHA-256: 7b6d624ee236d1bea0a3172ff2bc47e3b986d4c8decee30b1de1517c212f156c.
+- تشخیص Glyphs: ID 15748258868.
+- ابزار تست قلم: HOSACO-HC630-Pen-Test-Windows-x64، ID 15746318224.
+- Setup V1.2 در Artifact، فایل HOSACO-HC630-Setup.exe به‌اندازهٔ ۱۶۲٬۵۵۱٬۵۷۸ بایت و فایل INSTALL-INFO.txt دارد.
+- گواهی بسته self-signed آزمایشی است؛ WHQL/تجاری نیست. Windows 10/11 x64 در CI هدف بوده‌اند؛ Windows 8/8.1 تأیید نشده‌اند.
+
+### تصحیح گزارش بسته
+
+در Artifact Run #337 دو متن قدیمی شناسایی شد: BUILD-REPORT-FA.txt هنوز Control Center/Setup 1.0.0 را نام می‌برد و BUILD-PACKAGE-FA.txt قالب V4 را به‌اشتباه در سطح بستهٔ کلی توضیح می‌دهد. این متن‌ها باید اصلاح شوند تا V4 فقط diagnostic template معرفی شود و Setup واقعی V1.2/V3 XPSDrv باشد. این نقص مستنداتی به معنی شکست باینری Setup نیست؛ INSTALL-INFO.txt در همان Artifact هویت V1.2 را درست ثبت کرده است.
+
+### کارهای باز و اولویت فعلی
+
+1. اصلاح گزارش‌ها و READMEها برای یکسان‌شدن هویت V1.2 و تفکیک روشن V3 تولیدی از V4/Unidrv تشخیصی.
+2. پس از ساخت Artifact اصلاح‌شده، ابتدا ساختار و مراحل نصب را برای مرور کاربر ارائه کن؛ نصب اولیهٔ موردنظر باید با صف File Output Test و بدون COM باشد.
+3. روی رایانهٔ کاربر، نمایش PaperSize سفارشی در FreeHand و چیدمان/Preview را فقط پس از نصب امن File Output بررسی کن. کاربر قبلاً دقت چاپ FreeHand نسخهٔ قبلی را تأیید کرده؛ تست دقت را برای اطمینان‌گیری تکرار نکن.
+4. نصب صف سخت‌افزاری و هر حرکت فیزیکی HC-630 فقط با تأیید صریح کاربر و در حالت قلم بدون تیغه انجام شود.
+5. EasySIGN Plotting مستقیم، WHQL/امضای تجاری، Windows 8/8.1 و پشتیبانی عمومی Raster/Brush/complex text همچنان تأییدنشده‌اند.
+
+### نقطهٔ ادامهٔ دقیق
+
+بعد از اصلاح مستندات، گام بعدی در سطح محصول **آزمون نصب V1.2 در حالت File Output روی PC کاربر** است؛ نه بازگشت به V4، نه تکرار ماتریس‌های Unidrv و نه تکرار تست دقت قبلی FreeHand. فایل‌های مرتبط برای بازبینی بعدی:
+
+- tools/HOSACO-ControlCenter/MainForm.cs — رابط، Mirror، رسانه و راهنمای Preview
+- tools/HOSACO-ControlCenter/WindowsMediaForm.cs — ثبت/تطبیق فرم سفارشی
+- driver-core/windows-filter/HOSACOFilter.cpp و driver-core/src/XpsGeometry.cpp — پردازش Job و هندسهٔ XPS
+

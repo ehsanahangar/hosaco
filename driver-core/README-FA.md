@@ -1,50 +1,61 @@
-# HOSACO HC-630 — درایور مستقل چاپگر ویندوز
+# HOSACO HC-630 — درایور مستقل چاپگر Windows x64
 
-این پوشه سورس درایور چاپگر مستقل HC-630 را دارد. هدف این است که برنامه‌های برداری از مسیر عادی Print ویندوز، چاپگر **HOSACO HC-630** را انتخاب کنند و فیلتر native درایور مسیرهای برداری را به فرمان‌های دستگاه تبدیل کند. Inkcut در زمان چاپ لازم نیست و افزونهٔ Inkcut جزو بستهٔ نصب نیست.
+وضعیت محصول جاری: **V1.2 بر پایهٔ V3 XPSDrv**. هدف این پروژه ساخت یک صف چاپگر مستقل ویندوز است تا برنامه‌های طراحی از مسیر عادی Print خروجی برداری ارسال کنند. اجرای Inkcut یا افزونهٔ آن در زمان چاپ لازم نیست و جزو محصول نهایی نیست.
 
-## معماری
+## معماری تولید
 
-- `src/HosacoProtocol.*`: ساخت فرمان‌های اختصاصی HC-630.
-- `src/XpsGeometry.*`: تجزیه و تخت‌سازی هندسه‌های مسیر XPS.
-- `src/XpsJobConverter.*`: تبدیل مسیرهای صفحه به PDL دستگاه و اعمال مرزهای رسانه.
-- `windows-filter/HOSACOFilter.cpp`: فیلتر رندر XPS بومی ویندوز؛ ورودی XPS و خروجی جریان PDL.
-- `package-template/`: INF، GPD، manifest، pipeline configuration و اسکریپت نصب صف.
-- `tests/XpsPipelineSmoke/`: آزمون چاپ برداری WPF/XPS و Win32 GDI از مسیر عادی ویندوز، با کپچر خروجی در پورت فایل محلی و بدون اتصال به COM.
+1. برنامهٔ طراحی از مسیر استاندارد Windows Print یک Job می‌فرستد.
+2. مسیر چاپ Windows، محتوای سند را به XPS می‌رساند.
+3. فیلتر بومی HOSACOFilter.dll در مسیر V3 XPSDrv هندسه‌های برداری پشتیبانی‌شده را به فرمان‌های PDL سازگار با HC-630 تبدیل می‌کند.
+4. صف Windows دادهٔ RAW را از طریق پورت انتخاب‌شده به مقصد می‌فرستد؛ فیلتر مستقیماً COM را باز نمی‌کند.
+
+قالب‌های موجود در package-template شامل فایل‌های قدیمی V4 برای آزمایش‌های تشخیصی‌اند؛ این‌ها بستهٔ نصب محصول V1.2 نیستند. فایل‌های V3 محصول در CI تولید و داخل Setup مستقل تعبیه می‌شوند.
+
+## اجزای سورس
+
+- src/HosacoProtocol.*: ساخت فرمان‌های دستگاه
+- src/XpsGeometry.* و src/XpsJobConverter.*: تبدیل هندسهٔ برداری XPS به PDL
+- windows-filter/: فیلتر رندر بومی XPS
+- tests/: تست‌های خودکار
+- tests/XpsPipelineSmoke/: آزمون عبور Win32 GDI و WPF/XPS به File Port
+- tools/HOSACO-ControlCenter/: نصب‌کننده و ابزار کنترل مستقل
+
+## آخرین اعتبارسنجی CI — Run #337
+
+- Commit کد: a284cdee795bd94d98eeb5a3e95a2c1d022a3173
+- نتیجهٔ Run #337 در 2026-12-03: **SUCCESS**
+- سه تست خودکار ProtocolTests، XpsGeometryTests و XpsDirectWriteFontTests: **3/3 PASS**
+- بستهٔ V3 تولید و امضا شد؛ GPDCheck و ایجاد صف اصلی V3 XPSDrv موفق بود.
+- مسیر چاپ V3 روی Local File Port: Win32 GDI و WPF/XPS هر دو PASS؛ به‌ترتیب 76 و 1309 بایت PDL.
+- مسیرهای مستقیم Path.Data/PathGeometry و PathFigure/Segments نیز PASS؛ به‌ترتیب 1284 و 706 بایت PDL.
+- Glyphs فقط برای متن سادهٔ BMP/LTR با فونت OpenType تعبیه‌شده PASS؛ PDL برابر 2648 بایت بود.
+- نصب‌کنندهٔ V1.2 در صف امن File Output و نصب‌کنندهٔ ایزولهٔ PathClip در صف مستقل File Port موفق شدند.
+
+**تفکیک مهم:** فایل queue-smoke-test.txt در همان Run هنوز HOSACO queue smoke test: FAIL را برای آزمون‌های تشخیصی قدیمی V4 و Unidrv ثبت می‌کند. در همان گزارش، صف تولیدی V3 و عبور GDI/XPS از آن PASS هستند؛ conclusion کلی Workflow به دلیل عبور دروازهٔ V3 برابر SUCCESS شده است. شکست‌های V4/Unidrv را نباید پنهان کرد و نباید با نتیجهٔ مسیر تولیدی V3 یکی دانست.
+
+## قابلیت‌های تأییدشده و محدودیت‌ها
+
+- مسیرهای صریح XPS Path/PathGeometry، PathFigure و segmentهای آزموده‌شده
+- Win32 GDI و WPF/XPS از مسیر صف V3
+- متن XPS از نوع Glyphs فقط در زیرمجموعهٔ سادهٔ BMP/LTR با OpenType embedded font
+
+پشتیبانی عمومی برای complex shaping، cluster mapping چندکدواحدی، surrogate pair و متن non-BMP، Raster image، Brush/Resource rendering و resource-based Path.Data تأیید نشده است. موارد ناشناخته باید fail-closed بمانند.
 
 ## پروتکل سخت‌افزاری ثبت‌شده
 
-- CH341 USB-Serial
+- CH341 USB-to-Serial
 - 9600 baud، 8 data bits، no parity، 1 stop bit، XON/XOFF
-- DTR و RTS غیرفعال
-- 40 واحد کنترلر به‌ازای هر میلی‌متر
-- یک مربع 40×40 میلی‌متر با قلم روی دستگاه واقعی رسم شده است.
+- DTR و RTS خاموش
+- مقیاس ثبت‌شده: 40 واحد/mm
+- تنها آزمون فیزیکی تأییدشدهٔ قبلی: مربع 40×40 میلی‌متر با قلم
 
-این آزمایش فقط همان توالی و مقیاس را تأیید می‌کند؛ تأیید همهٔ اندازه‌ها، سرعت‌ها، فشار ابزار یا تیغه نیست.
+این شواهد به معنی تأیید سرعت/فشار تیغه یا همهٔ فرمان‌های کنترلر نیست.
 
-## وضعیت ساخت و اعتبارسنجی
+## سیستم‌عامل، امضا و ایمنی
 
-- هستهٔ C++ و تست‌های پروتکل/هندسه در CI ساخته و اجرا می‌شوند.
-- DLL فیلتر XPS و بستهٔ V4 x64 با WDK ساخته و امضا می‌شوند.
-- GPDCheck و ثبت بسته در Driver Store در Windows Server CI اجرا می‌شوند.
-- آزمون ساخت صف و آزمون نهایی چاپ عادی GDI/XPS هنوز در حال تکمیل‌اند. موفقیت ساخت DLL یا ثبت Driver Store به‌تنهایی اثبات نمی‌کند که برنامهٔ طراحی می‌تواند خروجی نهایی را چاپ کند.
-- پشتیبانی متن XPS از نوع Glyphs، تصویر Raster، Brush/Resource و اسناد چندصفحه‌ای هنوز کامل نیست؛ فیلتر در این موارد fail-closed عمل می‌کند.
-
-## ساخت محلی
-
-در Windows x64 با Visual Studio 2022 و WDK/Windows SDK:
-
-```powershell
-.driver-coreBUILD-HOSACO-PACKAGE.ps1 -Configuration Release
-```
-
-برای آزمون هسته:
-
-```powershell
-cmake -S .driver-core -B .uild -A x64
-cmake --build .uild --config Release
-ctest --test-dir .uild -C Release --output-on-failure
-```
-
-برای نصب تمیز صف جدید، اسکریپت `package-template/Install-HOSACO-Queue.ps1` وجود دارد. این اسکریپت صف هم‌نام موجود را تغییر یا حذف نمی‌کند. برای ارتقای صف موجود تا زمانی که مسیر جداگانهٔ ارتقای امن اعتبارسنجی نشده است، از آن استفاده نکنید.
-
-هدف سازگاری بسته Windows 8، 8.1، 10 و 11 x64 است؛ اجرای CI فعلی به‌تنهایی جایگزین نصب واقعی روی هر نسخهٔ ویندوز و تست برنامه‌های CorelDRAW، Illustrator و AutoCAD نیست.
+- نصب‌کنندهٔ V1.2 برای Windows 10/11 x64 در CI ساخته و روی Runner آزمایش شده است.
+- Windows 8/8.1 نصب و اعتبارسنجی نشده‌اند.
+- امضای بسته با گواهی موقت self-signed CI است؛ WHQL یا امضای تجاری نیست.
+- Run #337 فقط از Local File Port استفاده کرد؛ COM باز نشد و هیچ فرمان حرکتی ارسال نشد.
+- نصب روی رایانهٔ اصلی کاربر هنوز تأیید نشده است. برای شروع از صف File Output Test استفاده شود.
+- آزمون فیزیکی بعدی فقط با تأیید صریح کاربر، قلم نصب‌شده، تیغهٔ خارج‌شده، کاغذ محکم و مسیر حرکت خالی انجام شود.

@@ -1,27 +1,20 @@
-HOSACO HC-630 - Windows 8 through Windows 11 x64 test package
+# راهنمای بستهٔ قالب قدیمی V4 — فقط برای تشخیص
 
-This package contains the V4 printer INF, GPD, manifest, XPS rendering-filter pipeline configuration,
-the native HOSACOFilter.dll, a signed catalog and a public CI test certificate.
+این فایل فقط دربارهٔ فایل‌های موجود در این پوشه است. INF/GPD/manifest و اسکریپت نصب این مسیر، قالب قدیمی V4 و ورودی آزمایش‌های تشخیصی هستند؛ این پوشه بستهٔ محصول قابل نصب فعلی نیست.
 
-The native filter is built with the Windows 8 API baseline (_WIN32_WINNT=0x0602) and the
-Visual C++ runtime is statically linked. The filter does not require a separately installed
-Visual C++ 2015-2022 redistributable. The INF model section is decorated with NTamd64.6.2
-so the driver is offered only from Windows 8 x64 onward. It includes a root-enumerated software HardwareID
-for a future virtual devnode and a separate PrinterDriverID model line; it does not bind the CH341
-USB-serial adapter as a printer.
+## محصول جاری
 
-Install-HOSACO-Queue.ps1 is an active, guarded queue installer. After explicit INSTALL consent,
-it trusts the local test certificate, stages the driver using the Windows 8 legacy PnPUtil
-syntax or the modern Windows 10+ syntax as appropriate, registers the V4 printer driver and
-attempts to create the Windows queue. It sends no plotter movement commands.
+محصول اصلی پروژه، درایور **V3 XPSDrv مستقل HOSACO HC-630** است. بستهٔ V3 در زمان CI از سورس فیلتر بومی و فایل‌های پیکربندی تولید می‌شود و در نصب‌کنندهٔ مستقل **HOSACO HC-630 Independent V1.2** تعبیه می‌گردد.
 
-A successful build is not proof that a queue can be created or that a job can be plotted.
-The workflow runs a queue-creation smoke test on its Windows build host; see queue-smoke-test.txt
-in the workflow artifacts. Physical HC-630 testing is still required after queue creation.
+- هدف نصب اعتبارسنجی‌شده: Windows 10/11 x64
+- صف محصول: HOSACO HC-630 (Independent V1.2)
+- مسیر چاپ: Windows Print → V3 XPSDrv → PDL اختصاصی HC-630 → پورت انتخاب‌شدهٔ صف
+- صف آزمایشی امن: HOSACO HC-630 (File Output Test V1.2)
+- آزمون CI فقط Local File Port بوده است؛ هیچ COM و هیچ دستگاه واقعی استفاده نشده است.
+- گواهی CI خودامضا و آزمایشی است؛ WHQL یا گواهی تجاری ناشر نیست.
 
-The certificate is self-signed and intended only for local test machines. It is not WHQL or
-a commercial publisher signature.
+## نکتهٔ سازگاری و ایمنی
 
-Current rendering scope: explicit vector XPS Path geometry. Glyphs/text, raster images,
-brush resources, resource-based Path.Data and application-specific XPS variations are not
-yet fully supported and must not be treated as validated.
+موفقیت Build یا ثبت بسته در Driver Store به‌تنهایی اثبات ایجاد صف، عبور Job، سازگاری تمام برنامه‌ها یا حرکت فیزیکی پلاتر نیست. نتیجهٔ V3 XPSDrv تولیدی را از آزمون‌های تشخیصی V4/Unidrv جداگانه تفسیر کنید.
+
+این فایل و اسکریپت نصب V4 را به‌عنوان راه نصب محصول V1.2 استفاده نکنید. برای نصب محصول از فایل اجرایی HOSACO-HC630-Setup.exe در Artifact نصب‌کنندهٔ Run موفق استفاده کنید. پیش از هر آزمون سخت‌افزاری، تیغه باید خارج و قلم نصب باشد و تأیید صریح کاربر اخذ شود.
