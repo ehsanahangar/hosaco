@@ -3348,6 +3348,22 @@ jobs:
             Copy-Item -LiteralPath $figurePdl -Destination (Join-Path $evidenceDir 'XPS-PathFigure-Segments.pdl') -Force
             Copy-Item -LiteralPath $figureFixture -Destination (Join-Path $evidenceDir 'XPS-PathFigure-Segments.fixture.xps') -Force
 
+            # Exercise a real WPF/XPS Glyphs element whose font is embedded in the OPC package.
+            # The smoke utility verifies FontUri, the Font Part, and the FixedPage required-resource
+            # relationship before submitting the ordinary XPS job to the same V3 Local File Port.
+            & $smoke --glyphs-embedded-font-smoke $printer $captureFile
+            if ($LASTEXITCODE -ne 0) { throw "Direct embedded-font XPS Glyphs test failed with exit code $LASTEXITCODE." }
+            $glyphFixture = $captureFile + '.glyphs-fixture.xps'
+            if (-not (Test-Path -LiteralPath $glyphFixture)) { throw "Embedded-font Glyphs XPS fixture is missing: $glyphFixture" }
+            $glyphPdl = $captureFile
+            if (-not (Test-Path -LiteralPath $glyphPdl) -or (Get-Item -LiteralPath $glyphPdl).Length -le 0) {
+              throw "Embedded-font Glyphs PDL capture is missing or empty: $glyphPdl"
+            }
+            $glyphPdlBytes = (Get-Item -LiteralPath $glyphPdl).Length
+            Copy-Item -LiteralPath $glyphPdl -Destination (Join-Path $evidenceDir 'XPS-Embedded-Glyphs.pdl') -Force
+            Copy-Item -LiteralPath $glyphFixture -Destination (Join-Path $evidenceDir 'XPS-Embedded-Glyphs.fixture.xps') -Force
+
+
             $gdiPdl = $captureFile + '.gdi.pdl'
             $wpfPdl = $captureFile + '.wpf.pdl'
             foreach ($pdl in @($gdiPdl, $wpfPdl)) {
@@ -3361,6 +3377,8 @@ jobs:
               'Standalone installer setup file-port install test: PASS'
               'Direct Path.Data/PathGeometry property-element XPS test: PASS'
               'Direct PathGeometry.Figures/PathFigure segment-collection XPS test: PASS'
+              'Embedded-font XPS Glyphs-to-vector-contour test: PASS'
+              "Embedded-font Glyphs PDL bytes: $glyphPdlBytes"
               "Direct property-element PDL bytes: $propertyPdlBytes"
               "Direct PathFigure segment PDL bytes: $((Get-Item -LiteralPath $figurePdl).Length)"
               "Queue: $($queue.Name)"

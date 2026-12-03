@@ -75,6 +75,24 @@ if (args.Length == 3 && args[0].Equals("--pathfigure-segments-smoke", StringComp
     }
 }
 
+if (args.Length == 3 && args[0].Equals("--glyphs-embedded-font-smoke", StringComparison.OrdinalIgnoreCase))
+{
+    try
+    {
+        RunSta(() => PrintEmbeddedGlyphsSmoke(args[1], args[2]));
+        VerifyGlyphsPdl(args[2]);
+        Console.WriteLine("PASS: embedded-font XPS Glyphs reached the native filter and produced multiple HP-GL vector contours.");
+        Console.WriteLine("Fixture: " + args[2] + ".glyphs-fixture.xps");
+        return 0;
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine("XPS embedded-font Glyphs smoke: FAIL");
+        Console.Error.WriteLine(ex);
+        return 1;
+    }
+}
+
 if (args.Length == 3 && args[0].Equals("--pathgeometry-property-smoke", StringComparison.OrdinalIgnoreCase))
 {
     try
@@ -321,6 +339,219 @@ static void PrintPathFigureSegmentsSmoke(string printerName, string outputPath)
 
     var job = queue.AddJob("HOSACO XPS PathFigure segment collection fixture", fixturePath, false);
     Console.WriteLine("Submitted direct PathFigure segment-collection XPS job. Job ID: " + job.JobIdentifier);
+}
+
+
+static void PrintEmbeddedGlyphsSmoke(string printerName, string outputPath)
+{
+    var capturePath = System.IO.Path.GetFullPath(outputPath);
+    PrepareCapturePath(capturePath);
+
+    var fixturePath = capturePath + ".glyphs-fixture.xps";
+    if (File.Exists(fixturePath))
+        File.Delete(fixturePath);
+
+    CreateEmbeddedGlyphsXpsPackage(fixturePath);
+    VerifyEmbeddedGlyphsPackage(fixturePath);
+
+    using var server = new LocalPrintServer();
+    using var queue = server.GetPrintQueue(printerName);
+    queue.Refresh();
+    if (!string.Equals(queue.Name, printerName, StringComparison.Ordinal))
+        throw new InvalidOperationException("The embedded Glyphs test queue could not be opened: " + printerName);
+
+    var queuePort = System.IO.Path.GetFullPath(queue.QueuePort.Name);
+    if (!string.Equals(queuePort, capturePath, StringComparison.OrdinalIgnoreCase))
+        throw new InvalidOperationException(
+            "The embedded Glyphs capture path must match the selected queue's existing File Port. Queue port: " +
+            queuePort + "; requested capture: " + capturePath);
+
+    var job = queue.AddJob("HOSACO embedded XPS font Glyphs fixture", fixturePath, false);
+    Console.WriteLine("Submitted embedded-font XPS Glyphs job. Job ID: " + job.JobIdentifier);
+}
+
+static void CreateEmbeddedGlyphsXpsPackage(string xpsPath)
+{
+    const double pageWidthDip = 816.0;
+    const double pageHeightDip = 1056.0;
+
+    var fontPath = System.IO.Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.Windows),
+        "Fonts",
+        "arial.ttf");
+    if (!File.Exists(fontPath))
+        throw new FileNotFoundException("The Windows Arial test font required for the embedded XPS fixture is missing.", fontPath);
+
+    var document = new FixedDocument();
+    document.DocumentPaginator.PageSize = new System.Windows.Size(pageWidthDip, pageHeightDip);
+    var page = new FixedPage { Width = pageWidthDip, Height = pageHeightDip };
+
+    var glyphs = new Glyphs
+    {
+        FontUri = new Uri(fontPath, UriKind.Absolute),
+        FontRenderingEmSize = 48.0,
+        OriginX = 96.0,
+        OriginY = 180.0,
+        UnicodeString = "HOSACO",
+        Fill = System.Windows.Media.Brushes.Black,
+        BidiLevel = 0,
+        IsSideways = false
+    };
+    page.Children.Add(glyphs);
+    document.Pages.Add(new PageContent { Child = page });
+
+    var xpsDocument = new XpsDocument(xpsPath, FileAccess.ReadWrite);
+    try
+    {
+        var writer = XpsDocument.CreateXpsDocumentWriter(xpsDocument);
+        writer.Write(document);
+    }
+    finally
+    {
+        xpsDocument.Close();
+    }
+
+    Console.WriteLine("Created normal WPF/XPS fixture with Glyphs UnicodeString=HOSACO and embedded Arial source.");
+}
+
+static void VerifyEmbeddedGlyphsPackage(string xpsPath)
+{
+    using var archive = ZipFile.OpenRead(xpsPath);
+    var pageEntries = archive.Entries
+        .Where(entry => entry.FullName.EndsWith(".fpage", StringComparison.OrdinalIgnoreCase))
+        .ToArray();
+    if (pageEntries.Length != 1)
+        throw new InvalidDataException("The embedded Glyphs fixture must contain exactly one FixedPage part.");
+
+    var pagePartName = pageEntries[0].FullName;
+    XDocument pageDocument;
+    using (var pageStream = pageEntries[0].Open())
+        pageDocument = XDocument.Load(pageStream);
+    var pageRoot = pageDocument.Root
+        ?? throw new InvalidDataException("The embedded Glyphs FixedPage has no XML root.");
+    var glyphElements = pageRoot.DescendantsAndSelf()
+        .Where(element => element.Name.LocalName == "Glyphs")
+        .ToArray();
+    if (glyphElements.Length != 1)
+        throw new InvalidDataException("The embedded Glyphs fixture must contain exactly one Glyphs element.");
+
+    var glyphElement = glyphElements[0];
+    var fontUriText = (string?)glyphElement.Attribute("FontUri");
+    if (string.IsNullOrWhiteSpace(fontUriText))
+        throw new InvalidDataException("The XPS Glyphs element did not retain its FontUri attribute.");
+    if ((string?)glyphElement.Attribute("UnicodeString") != "HOSACO")
+        throw new InvalidDataException("The XPS Glyphs fixture UnicodeString changed unexpectedly.");
+
+    var pageBaseUri = new Uri("http://xps.local/" + pagePartName.TrimStart('/'), UriKind.Absolute);
+    if (!Uri.TryCreate(pageBaseUri, fontUriText, out var fontPartUri) ||
+        !string.Equals(fontPartUri.Host, "xps.local", StringComparison.OrdinalIgnoreCase) ||
+        !string.Equals(fontPartUri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)) {
+        throw new InvalidDataException("The XPS Glyphs FontUri is not an internal package part URI: " + fontUriText);
+    }
+    var fontPartName = Uri.UnescapeDataString(fontPartUri.AbsolutePath.TrimStart('/'));
+    var fontEntry = archive.GetEntry(fontPartName);
+    if (fontEntry == null || fontEntry.Length == 0)
+        throw new InvalidDataException("The embedded XPS FontUri part is missing or empty: " + fontPartName);
+
+    var lastSlash = pagePartName.LastIndexOf('/');
+    var pageDirectory = lastSlash >= 0 ? pagePartName.Substring(0, lastSlash + 1) : string.Empty;
+    var pageFileName = lastSlash >= 0 ? pagePartName.Substring(lastSlash + 1) : pagePartName;
+    var relationshipsPart = pageDirectory + "_rels/" + pageFileName + ".rels";
+    var relationshipsEntry = archive.GetEntry(relationshipsPart)
+        ?? throw new InvalidDataException("The FixedPage relationships part is missing: " + relationshipsPart);
+
+    XDocument relationshipsDocument;
+    using (var relationshipsStream = relationshipsEntry.Open())
+        relationshipsDocument = XDocument.Load(relationshipsStream);
+    var relationshipRoot = relationshipsDocument.Root
+        ?? throw new InvalidDataException("The FixedPage relationships XML has no root.");
+
+    var hasRequiredFontRelationship = relationshipRoot.Elements()
+        .Where(element => element.Name.LocalName == "Relationship")
+        .Any(element =>
+        {
+            var type = (string?)element.Attribute("Type") ?? string.Empty;
+            var target = (string?)element.Attribute("Target") ?? string.Empty;
+            if (!type.Contains("required-resource", StringComparison.OrdinalIgnoreCase) ||
+                string.IsNullOrWhiteSpace(target))
+                return false;
+            if (!Uri.TryCreate(pageBaseUri, target, out var targetUri) ||
+                !string.Equals(targetUri.Host, "xps.local", StringComparison.OrdinalIgnoreCase))
+                return false;
+            var resolvedTarget = Uri.UnescapeDataString(targetUri.AbsolutePath.TrimStart('/'));
+            return string.Equals(resolvedTarget, fontPartName, StringComparison.OrdinalIgnoreCase);
+        });
+    if (!hasRequiredFontRelationship)
+        throw new InvalidDataException("The FixedPage does not contain a required-resource relationship to its embedded Glyphs FontUri.");
+
+    var contentTypesEntry = archive.GetEntry("[Content_Types].xml")
+        ?? throw new InvalidDataException("The XPS package has no [Content_Types].xml part.");
+    XDocument contentTypesDocument;
+    using (var contentTypesStream = contentTypesEntry.Open())
+        contentTypesDocument = XDocument.Load(contentTypesStream);
+    var contentTypesRoot = contentTypesDocument.Root
+        ?? throw new InvalidDataException("The XPS content-types XML has no root.");
+
+    var extension = System.IO.Path.GetExtension(fontPartName).TrimStart('.');
+    var partNameWithSlash = "/" + fontPartName;
+    var contentType = contentTypesRoot.Elements()
+        .Where(element => element.Name.LocalName == "Override")
+        .Where(element => string.Equals((string?)element.Attribute("PartName"), partNameWithSlash, StringComparison.OrdinalIgnoreCase))
+        .Select(element => (string?)element.Attribute("ContentType"))
+        .FirstOrDefault();
+    if (string.IsNullOrWhiteSpace(contentType))
+    {
+        contentType = contentTypesRoot.Elements()
+            .Where(element => element.Name.LocalName == "Default")
+            .Where(element => string.Equals((string?)element.Attribute("Extension"), extension, StringComparison.OrdinalIgnoreCase))
+            .Select(element => (string?)element.Attribute("ContentType"))
+            .FirstOrDefault();
+    }
+    if (contentType != "application/vnd.ms-package.obfuscated-opentype" &&
+        contentType != "application/vnd.ms-opentype")
+        throw new InvalidDataException("The embedded XPS font has an unsupported or missing OpenType Content Type: " + (contentType ?? "<missing>"));
+
+    Console.WriteLine("PASS: XPS package contains one Glyphs element, an internal embedded FontUri part, and its FixedPage required-resource relationship.");
+    Console.WriteLine("Embedded FontUri part: " + fontPartName);
+    Console.WriteLine("Embedded Font Content Type: " + contentType);
+    Console.WriteLine("Embedded Font bytes: " + fontEntry.Length);
+}
+
+static void VerifyGlyphsPdl(string path)
+{
+    VerifyPdl(path, "XPS embedded-font Glyphs");
+
+    var pdl = Encoding.ASCII.GetString(File.ReadAllBytes(System.IO.Path.GetFullPath(path)));
+    var contourCount = 0;
+    var coordinatePairCount = 0;
+    var cursor = 0;
+
+    while (true)
+    {
+        var command = pdl.IndexOf(";PD", cursor, StringComparison.Ordinal);
+        if (command < 0) break;
+        var end = pdl.IndexOf(';', command + 3);
+        if (end < 0)
+            throw new InvalidDataException("A Glyphs PDL pen-down contour is not terminated.");
+
+        var coordinateText = pdl.Substring(command + 3, end - command - 3);
+        var values = coordinateText.Split(',');
+        if (values.Length < 2 || values.Length % 2 != 0)
+            throw new InvalidDataException("A Glyphs PDL pen-down contour has malformed coordinate pairs.");
+
+        contourCount++;
+        coordinatePairCount += values.Length / 2;
+        cursor = end;
+    }
+
+    if (contourCount < 6 || coordinatePairCount < 60)
+        throw new InvalidDataException(
+            "The Glyphs PDL did not contain enough font-outline contours/points. Contours=" +
+            contourCount + "; coordinate pairs=" + coordinatePairCount + ".");
+
+    Console.WriteLine("PASS: Glyphs PDL contains " + contourCount +
+                      " pen-down contours and " + coordinatePairCount +
+                      " coordinate pairs (not merely a non-empty capture).");
 }
 
 static void CreatePathGeometryXpsPackage(string xpsPath)
