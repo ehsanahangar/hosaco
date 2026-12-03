@@ -2734,13 +2734,14 @@ Loader و Reader هر دو build شده‌اند، اما هنوز هیچ‌کد
 
 در Artifact Run #337 دو متن قدیمی شناسایی شد: BUILD-REPORT-FA.txt هنوز Control Center/Setup 1.0.0 را نام می‌برد و BUILD-PACKAGE-FA.txt قالب V4 را به‌اشتباه در سطح بستهٔ کلی توضیح می‌دهد. این متن‌ها باید اصلاح شوند تا V4 فقط diagnostic template معرفی شود و Setup واقعی V1.2/V3 XPSDrv باشد. این نقص مستنداتی به معنی شکست باینری Setup نیست؛ INSTALL-INFO.txt در همان Artifact هویت V1.2 را درست ثبت کرده است.
 
-### کارهای باز و اولویت فعلی
+### کارهای باز و اولویت فعلی — پس از ثبت مستندات
 
-1. اصلاح گزارش‌ها و READMEها برای یکسان‌شدن هویت V1.2 و تفکیک روشن V3 تولیدی از V4/Unidrv تشخیصی.
-2. پس از ساخت Artifact اصلاح‌شده، ابتدا ساختار و مراحل نصب را برای مرور کاربر ارائه کن؛ نصب اولیهٔ موردنظر باید با صف File Output Test و بدون COM باشد.
-3. روی رایانهٔ کاربر، نمایش PaperSize سفارشی در FreeHand و چیدمان/Preview را فقط پس از نصب امن File Output بررسی کن. کاربر قبلاً دقت چاپ FreeHand نسخهٔ قبلی را تأیید کرده؛ تست دقت را برای اطمینان‌گیری تکرار نکن.
-4. نصب صف سخت‌افزاری و هر حرکت فیزیکی HC-630 فقط با تأیید صریح کاربر و در حالت قلم بدون تیغه انجام شود.
-5. EasySIGN Plotting مستقیم، WHQL/امضای تجاری، Windows 8/8.1 و پشتیبانی عمومی Raster/Brush/complex text همچنان تأییدنشده‌اند.
+1. اصلاح READMEها، Roadmap و توضیحات Build برای یکسان‌شدن هویت V1.2 و تفکیک روشن V3 تولیدی از V4/Unidrv تشخیصی در Commit `2fd796e05988f287fdbc02917104b85a1314ff0c` انجام شد.
+2. GitHub Actions Run #338 روی همان Commit در زمان این ثبت **IN_PROGRESS** است؛ نتیجهٔ نهایی باید پیش از تحویل بستهٔ تازه بررسی شود.
+3. پس از تأیید Run #338، ساختار و مراحل نصب را برای مرور کاربر ارائه کن؛ نصب اولیه باید با صف File Output Test و بدون COM باشد.
+4. روی رایانهٔ کاربر، نمایش PaperSize سفارشی در FreeHand و چیدمان/Preview را فقط پس از نصب امن File Output بررسی کن. کاربر دقت چاپ FreeHand نسخهٔ قبلی را تأیید کرده؛ تست دقت برای اطمینان‌گیری تکرار نشود.
+5. نصب صف سخت‌افزاری و هر حرکت فیزیکی HC-630 فقط با تأیید صریح کاربر و در حالت قلم بدون تیغه انجام شود.
+6. EasySIGN Plotting مستقیم، WHQL/امضای تجاری، Windows 8/8.1 و پشتیبانی عمومی Raster/Brush/complex text همچنان تأییدنشده‌اند.
 
 ### نقطهٔ ادامهٔ دقیق
 
@@ -2750,3 +2751,13 @@ Loader و Reader هر دو build شده‌اند، اما هنوز هیچ‌کد
 - tools/HOSACO-ControlCenter/WindowsMediaForm.cs — ثبت/تطبیق فرم سفارشی
 - driver-core/windows-filter/HOSACOFilter.cpp و driver-core/src/XpsGeometry.cpp — پردازش Job و هندسهٔ XPS
 
+
+
+### ثبت Commit مستندات و وضعیت Run #338 — 2026-12-03
+
+- Commit مستندات: `2fd796e05988f287fdbc02917104b85a1314ff0c`، پیام: `docs: sync V1.2 release status and record Run 337`.
+- فایل‌های همگام‌شده: `.github/workflows/build-windows.yml`، `driver-core/package-template/BUILD-PACKAGE-FA.txt`، `driver-core/README-FA.md`، `driver-core/README-HOSACO-HC630-FA.md`، `tools/HOSACO-ControlCenter/README.md`، `driver-core/DRIVER-ROADMAP-FA.md` و همین چک‌پوینت.
+- هدف اصلاحات مستنداتی: قالب V4 فقط diagnostic معرفی شود و Setup/صف جاری V1.2 مبتنی بر V3 XPSDrv معرفی گردد؛ نتیجهٔ داخلی FAIL در ماتریس تشخیصی از PASS مسیر تولیدی V3 تفکیک شود؛ نسخهٔ Control Center و حدود پشتیبانی Windows نیز دقیق شوند.
+- Run #338: [47152950286](https://github.com/ehsanahangar/hosaco/actions/runs/47152950286)، SHA: `2fd796e05988f287fdbc02917104b85a1314ff0c`.
+- وضعیت در زمان این ثبت: **IN_PROGRESS**؛ Job هسته پس از checkout در مرحلهٔ Configure x64 build است؛ هنوز conclusion نهایی یا Artifact تازه وجود ندارد.
+- مسیر CI با تغییر فایل Workflow فعال شده است؛ تغییرات صرفاً مستنداتی/گزارشی هستند و تغییری در کد درایور ایجاد نکرده‌اند. نتیجهٔ Run #338 باید قبل از اعلام نهایی بسته ثبت شود.
