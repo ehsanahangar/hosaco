@@ -2467,3 +2467,36 @@ Loader و Reader هر دو build شده‌اند، اما هنوز هیچ‌کد
 - CI فقط NUL/File Port؛ هیچ COM و هیچ حرکت فیزیکی.
 - حالت عادی بدون آینه؛ گزینه‌های Speed/Force/MediaType تا داشتن فرمان‌های اثبات‌شده در پروتکل نمایش داده نشوند.
 - اگر تست فیزیکی در آینده لازم شد، فقط با اجازهٔ صریح و pen نصب‌شده و تیغه خارج‌شده.
+
+
+---
+
+## نتیجهٔ Run #323: اصلاح PageMirrorImage و عبور صف و چاپ برداری — 2026-12-03
+
+### موفقیت‌های قطعی Run #323 (47109267858)
+- GPD production بدون Feature ناسازگار PageMirrorImage ساخته شد؛ MSxpsinc و PaperSize اختصاصی حفظ شدند.
+- ثبت Driver و ایجاد صف مستقل V1.1 روی Local File Port موفق شد.
+- خود Setup از مسیر CI اجرا شد؛ لاگ نصب نشان داد درایور قبلی فقط وقتی hash همهٔ فایل‌های بسته byte-identical بود قابل استفادهٔ مجدد است؛ در تست نصب، صف جدید مستقل ساخته شد.
+- چاپ Win32 GDI به PDL مخصوص HC-630 تبدیل شد: 76 bytes.
+- چاپ WPF/XPS عادی به PDL تبدیل شد: 1310 bytes.
+- XPS مستقیم با Path.Data/PathGeometry به PDL تبدیل شد: 1283 bytes.
+- XPS مستقیم PathGeometry.Figures/PathFigure/Segments به PDL تبدیل شد: 706 bytes.
+- در تمام این تست‌ها فقط Local File Port موقت استفاده شد؛ هیچ COM باز نشد و هیچ فرمان حرکتی سخت‌افزاری ارسال نشد.
+- Artifact جداگانه Setup با نام HOSACO-HC630-Setup-Windows-x64 آپلود شد (Artifact ID 15722030322؛ فایل exe درون ZIP، 162,527,002 bytes). این فایل فقط engineering validation package است و با certificate موقت self-signed امضا شده؛ WHQL یا امضای تجاری نیست.
+- محدودیت متن: تست XPS Glyphs با فونت جاسازی‌شده شکست خورد. PrintService کد 0x8007630B ثبت کرد؛ در HOSACOFilter این کد به مرحلهٔ DirectWrite Analyze/CreateFontFace و ERROR_NOT_SUPPORTED نگاشت می‌شود. در نتیجه در این build نباید XPS Glyphs/embedded-font text را پشتیبانی‌شده اعلام کرد.
+- به دلیل شکست Glyphs، workflow اولیه Step 19 را fail کرد و تست جداگانه PathClip و artifact driver diagnostics را اجرا نکرد؛ با این حال Setup artifact از Step 23 آپلود شد.
+
+### تغییرات ثبت‌شده پس از Run #323
+- Workflow طوری تغییر کرد که Glyphs به‌صورت diagnostic-only گزارش شود و خطای شناخته‌شدهٔ آن مانع آزمایش مسیرهای برداری تأییدشده، PathClip installer و بستهٔ تشخیصی درایور نشود. گزارش نصب صریحاً Glyphs را unsupported نگه می‌دارد.
+- فایل XpsDirectWriteFont.cpp حالا امضای SFNT de-obfuscated و خروجی مراحل DirectWrite Analyze را با کدهای تشخیصی متمایز 0x80076310 تا 0x80076314 ثبت می‌کند. فقط کد و مرحله ثبت می‌شود، نه محتوای فونت.
+- Workflow مسیر فایل diagnostic را تصحیح کرد.
+
+### وضعیت اجراهای بعد از Run #323
+- Run #324 = 47110804198 (nonblocking Glyphs diagnostics)؛ نتیجه نیازمند بررسی.
+- Run #325 = 47110995638 (DirectWrite font-stage diagnostics)؛ نتیجه نیازمند بررسی.
+- Run #326 = 47111004449 (شامل تغییرات workflow و DirectWrite)؛ هنگام آخرین بررسی در مرحله Build core در حال اجرا بود.
+- در ادامه فقط جدیدترین Run #326 را برای نتیجهٔ نهایی بررسی کن؛ نتایج اجراهای قبلی ممکن است بر اساس commit قدیمی‌تر باشند.
+
+### شرط تحویل / اطلاع‌رسانی
+- Setup اکنون به‌عنوان Artifact مهندسی/آزمایشی موجود است، اما برای انتشار نهایی هنوز باید اجرای #326 تست PathClip/file-port را تکمیل کند و محدودیت Glyphs به‌شکل روشن در INSTALL-INFO باقی بماند.
+- تا وقتی مسیر Glyphs اصلاح نشده، ادعای پشتیبانی متن XPS ممنوع است. تست کاربر قبلی با FreeHand و HYCAD فقط برای آن برنامه‌ها و ورودی‌های آزمایش‌شده پذیرفته است و نباید تعمیم بی‌پشتوانه داده شود.
