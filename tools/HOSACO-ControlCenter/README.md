@@ -1,59 +1,67 @@
-# HOSACO HC-630 Control Center
+# HOSACO HC-630 — Control Center 1.2.1
 
+**Driver:** HOSACO HC-630 Independent V1.2  
 **Developer:** Ehsan Ahangar  
-**Website:** [https://ashkghalam.ir](https://ashkghalam.ir)
+**Website:** https://ashkghalam.ir
 
-The Control Center starts in English (Latin script). Use the **فارسی** button in the header to switch the interface to Persian.
+The released Windows x64 Control Center opens in English (Latin) and includes a Persian language toggle. It embeds the production V3 XPSDrv package. Legacy V4 template material is diagnostic/development input only. No LibreCAD, HYCAD, Inkcut or separate design application is required at runtime.
 
-Windows x64 self-contained installer and safety/control utility, version **1.2.0**. It embeds the generated **V3 XPSDrv** package. The legacy V4 template is diagnostic material only. The product does not depend on LibreCAD, HYCAD, Inkcut, or another design application at runtime.
+## Released interface and installation
 
-## Installation behavior
+- Responsive layout uses the full available window width in both English and Persian. Persian text is right-aligned without mirroring the complete form.
+- Startup checks the embedded INF, GPD, CAT, pipeline configuration, local signing certificate and x64 XPS filter.
+- The owner explicitly approves trust of the locally issued driver-signing certificate before driver installation. This certificate is self-signed; it is not Microsoft WHQL or a commercially trusted publisher signature.
+- The main interface is for the hardware queue **HOSACO HC-630 (Independent V1.2)**. The offline File Output queue is reserved for automated CI and is not the normal/default queue exposed by the released Control Center.
+- The Control Center reads the existing HOSACO queue and displays its driver and port. When the queue already matches the V1.2 driver, the selected port and WinPrint/RAW configuration, Setup reuses it without changing the queue or port.
+- When no matching HOSACO queue exists, Setup creates a separate Add-only queue. It never removes or rewrites unrelated printer queues, changes an existing printer port, or changes the existing WinPrint/RAW settings.
+- When an existing same-named queue uses a different driver, port, print processor or datatype, Setup stops and explains the conflict rather than silently modifying it.
+- Repeating Setup against an already matching queue is an expected supported operation. CI runs Setup twice against the same temporary queue and verifies the second pass reuses the queue unchanged.
+- COM9 is blocked by the application.
 
-- Extracts and validates the embedded V3 package (INF, GPD, CAT, pipeline configuration, test certificate and x64 XPS filter).
-- With explicit user consent, adds the CI self-signed test certificate to the local trust stores and stages the signed INF in the Windows Driver Store.
-- Creates a separate queue named **HOSACO HC-630 (Independent V1.2)** using **HOSACO HC-630 Independent V1.2** and **WinPrint/RAW**.
-- The safe file-output queue is named **HOSACO HC-630 (File Output Test V1.2)**.
-- Uses Add-only behavior: refuses to modify an existing queue, refuses to silently replace a registered driver with the same identity, and does not run Set-Printer.
-- Never changes the port of an existing queue. Port selection/configuration is explicit and applies only to the new independent queue.
-- The previous V1 queue/driver is not deleted or rewritten by this versioned installer.
-- COM9 is filtered from the UI and rejected by the port validator.
+## Errors and diagnostics
 
-## Page setup, custom media and mirror output
+PowerShell and Windows printer-management failures are shown as short, localized messages. Full technical details are recorded in:
 
-The V1.2 Control Center exposes a **Mirror output** setting, enabled by default. It writes the selection to the shared HOSACO settings file in ProgramData. The XPS filter reads this setting when each job starts; an explicit PrintTicket PageMirrorImage value, when supplied by a compatible application/driver path, takes precedence. The standard GPD PageMirrorImage feature is still not added because it prevented queue creation in the earlier isolation attempt.
+`%ProgramData%\HOSACO\HC-630\Logs\ControlCenter.log`
 
-Standard paper options remain available through the Windows printer driver. The Control Center can register a custom Windows paper form using the chosen width/length in millimetres (30–610 mm wide, 30–4980 mm long). Select the resulting HC630_widthxlength form in FreeHand's Paper Size list. Custom forms are registered against installed HOSACO V1.2 queues. A second queue may reuse a form only when Windows reports exactly matching physical dimensions and printable margins; a mismatched existing form is never overwritten.
+The application no longer renders a raw multi-line PowerShell command or stack dump in the main window.
 
-Material profiles are stored as named workflow labels. They do not send material-selection, speed, force or pressure commands to the HC-630. Those controls remain unavailable until the controller command set and safe ranges are documented.
+## Page setup, custom media and Mirror
 
-## FreeHand preview and placement
+Mirror output is enabled by default and can be switched on/off in Control Center. The setting is stored under ProgramData and read by the native XPS filter for each print job.
 
-**FreeHand remains the print preview and layout tool.** On Windows, select File > Print, choose HOSACO HC-630, and click Preview for this non-PostScript printer. Choose Preview (rather than X-Box or Keyline). The gray outline is the selected paper and the dotted rectangle is the printable area. Drag the artwork with FreeHand's Hand cursor to reposition it for that print session. The driver applies Mirror to final output; FreeHand preview is used for page size and placement and may not depict the driver's post-preview mirror transform. Do not enable a second mirror/emulsion transform unless it is intentionally required.
+The Control Center can register a custom Windows paper form using width and length in whole millimetres: width 30–610 mm and length 30–4980 mm. The resulting `HC630_widthxlength` form appears in the Windows Paper Size list for applications such as FreeHand. Matching existing forms are reused only when physical dimensions and printable margins match exactly; forms with differing values are not overwritten.
 
-## Hardware controls not exposed
+Material profiles are workflow labels only. They do not issue commands to change material, speed, force or pressure. Speed and blade pressure remain unavailable until the HC-630 controller commands, units and safe operating ranges are documented.
 
-Speed and blade pressure are intentionally not exposed. Inspection of the supplied protocol and legacy driver references has not established controller commands, units and safe ranges for those controls. Material names remain workflow labels, not device commands.
+## FreeHand preview and artwork placement
 
-## Validation — Run #337
+FreeHand remains the application that previews the actual design. In FreeHand for Windows, open **File > Print**, select HOSACO HC-630, and use **Preview** for this non-PostScript printer. Choose Preview (not X-Box or Keyline). The gray outline represents the paper; the dotted rectangle represents the printable area. Drag artwork with the Hand cursor to position it for that print session. Choose any registered `HC630_...` form from FreeHand's Paper Size list.
 
-- GitHub Actions Run **#337** completed with **SUCCESS** on 2026-12-03 for Windows x64: [Run #337](https://github.com/ehsanahangar/hosaco/actions/runs/47148427352).
-- Commit tested: a284cdee795bd94d98eeb5a3e95a2c1d022a3173.
-- Core CTest: ProtocolTests, XpsGeometryTests, and XpsDirectWriteFontTests passed (3/3).
-- Production V3 XPSDrv queue registration and Local File Port printing passed. Win32 GDI generated 76 bytes; WPF/XPS generated 1309 bytes. Path.Data/PathGeometry generated 1284 bytes; PathFigure/Segments generated 706 bytes; simple embedded BMP/LTR Glyphs generated 2648 bytes.
-- The standalone V1.2 File Output installer test passed. A second, isolated PathClip Test installer and its GDI/WPF File Port print test also passed (76 and 1309 bytes). This exercised reuse of an already registered custom Windows form after exact-dimension validation.
-- CI used Local File Ports only. No COM port was opened and no movement command was sent to a physical plotter.
+The driver applies Mirror to final output. FreeHand preview is used for page size and artwork placement and may not depict the driver's post-preview mirror transform. Do not apply a second mirror/emulsion transform unless intentionally required. Control Center provides the procedure; it does not pretend to display an actual FreeHand document preview.
 
-**Do not read the Workflow conclusion as “all diagnostics passed.”** The artifact's queue-smoke-test.txt still says HOSACO queue smoke test: FAIL because the legacy HOSACO V4 queue-creation attempt and several diagnostic V3 Unidrv/custom-GPD queue cases remain failed. In the same report, the production V3 XPSDrv queue and combined GDI/XPS print pipeline are explicitly **PASS**; the workflow's success gate uses that production V3 result. The failed diagnostics are retained and are not represented as a product-path pass.
+## User hardware acceptance
 
-## Remaining limits
+The owner has confirmed a real HC-630 print, including correct head movement and drawing, for the hardware setup and jobs personally tested. This is the project's practical hardware acceptance. The released Control Center therefore does not expose a repeat motion-test button.
 
-- CI validates Windows 10/11 x64; Windows 8/8.1 are not validated.
-- The signing certificate is self-signed for engineering validation; it is not WHQL or a commercially trusted publisher signature.
-- XPS Glyphs are validated only for simple BMP/LTR text with embedded OpenType fonts. Complex shaping, multi-code-unit clusters and non-BMP text are unvalidated.
-- Raster images, Brush/Resource rendering and resource-based Path.Data are unvalidated; unsupported XPS content must fail closed.
+## Software validation
+
+Production V3 XPSDrv GDI and WPF/XPS paths, the native installer and vector file-capture paths are validated in Windows 10/11 x64 CI. The CI itself uses Local File Ports only and never opens a COM port or moves a physical plotter.
+
+The latest completed driver/installer baseline before Control Center 1.2.1 work was Run #340:
+- ProtocolTests, XpsGeometryTests and XpsDirectWriteFontTests: 3/3 passed.
+- Production V3 XPSDrv GDI and WPF/XPS pipelines: passed.
+- GDI PDL: 76 bytes; WPF/XPS PDL: 1309 bytes.
+- XPS Path.Data/PathGeometry: 1284 bytes; PathFigure/Segments: 706 bytes.
+- Simple BMP/LTR embedded-font Glyphs: passed (2648-byte PDL).
+
+Some diagnostic V4 and V3 Unidrv/custom-GPD queue cases remain failed in the diagnostic smoke matrix. Those are not the production V3 XPSDrv path; the CI report retains the failures separately rather than representing all diagnostics as passed.
+
+## Supported scope and limits
+
+- Windows 10/11 x64 are validated targets. Windows 8/8.1 are not validated.
+- The driver certificate is locally trusted/self-signed and not WHQL or commercially signed.
+- XPS Glyphs are validated only for simple BMP/LTR text with embedded OpenType fonts. Complex shaping, multi-code-unit clusters and non-BMP text are not validated.
+- Raster images, Brush/Resource rendering and resource-based Path.Data are not validated; unsupported XPS content must fail closed.
 - EasySIGN's native Plotting workflow is separate from Windows Print and is not validated by these tests.
-- The user-reported FreeHand print acceptance applies to the previously tested package. The V1.2 installer has not yet been installed on the user's PC, and no new physical HC-630 movement has been tested.
-
-## Safe use
-
-Start with **HOSACO HC-630 (File Output Test V1.2)**. For hardware setup, create/use only the separate **HOSACO HC-630 (Independent V1.2)** queue, then configure the selected CH341 COM port with 9600 baud, 8 data bits, no parity, 1 stop bit and XON/XOFF. Keep DTR/RTS disabled where available. Never use COM9. Any physical motion test requires explicit user approval, a pen installed, blade removed, secured paper and a clear head-travel area.
+- COM9 remains blocked.

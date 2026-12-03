@@ -232,15 +232,16 @@ jobs:
           $report = @"
           HOSACO HC-630 — x64 driver source/test bundle (V4 template plus generated V3 package)
           Commit: $env:GITHUB_SHA
-          Primary standalone installer: HOSACO HC-630 Independent V1.2, .NET 8; Windows 10/11 x64 validation target.
-          Legacy V4 template files in this bundle are diagnostic/development inputs and are not embedded by the V1.2 Setup.
+          Primary standalone printer driver: HOSACO HC-630 Independent V1.2, .NET 8; Control Center: 1.2.1; Windows 10/11 x64 validation target.
+          Legacy V4 template files in this bundle are diagnostic/development inputs and are not embedded by the production V3 installer.
           Build host: Windows Server 2025 x64; toolchain: Visual Studio 2022 + WDK/SDK NuGet 10.0.26100.6584
           Native filter build baseline: Windows 8 API (_WIN32_WINNT=0x0602); this is not, by itself, OS installation validation.
           V3 catalog: Inf2Cat checks Windows 10 and Windows 11 x64 targets listed in the workflow; Windows 8/8.1 are not validated targets for Setup V1.2.
           Signing: ephemeral self-signed CI test certificate; not WHQL / not commercial publisher trust.
-          Installer: Control Center 1.2.0 stages the uniquely identified V3 package and creates a new Add-only queue; it does not alter existing queues and blocks COM9.
-          Filter: vector XPS Path/PathGeometry, PathFigure segments, tested rectangular clipping, and embedded-font XPS Glyphs-to-vector contours. Run #329 passed a WPF Arial ODTTF fixture (UnicodeString=HOSACO) with a 2648-byte HC-630 PDL capture. Current validated Glyphs subset is a simple BMP/LTR run with an embedded OpenType font; complex shaping, cluster mappings, surrogate-pair/non-BMP text are not validated and fail closed. Raster images, brush-resource rendering and resource-based Path.Data are not validated.
-          The user-reported FreeHand vector-print acceptance applies to the earlier tested package only. V1.2 still requires a user-PC File Output installation check; new physical HC-630 movement has not been tested and requires explicit user approval.
+          Installer: Control Center 1.2.1 uses a responsive English/Persian layout, detects and safely reuses a matching existing HOSACO V3 queue without changing its port or settings, and creates a separate Add-only queue only when one is absent. Existing non-HOSACO queues are never changed; COM9 is blocked.
+          Installer errors are displayed as concise localized messages; full technical details are written to the local Control Center log instead of being dumped into the UI.
+          Filter: vector XPS Path/PathGeometry, PathFigure segments, tested rectangular clipping, and embedded-font XPS Glyphs-to-vector contours. Run #340 passed a simple BMP/LTR fixture with an embedded OpenType font; complex shaping, cluster mappings, surrogate-pair/non-BMP text are not validated and fail closed. Raster images, brush-resource rendering and resource-based Path.Data are not validated.
+          The owner confirms successful real HC-630 printing, including correct head movement and drawing, for the configuration and jobs personally tested. The released UI does not repeat the hardware motion test.
           "@
           $report | Set-Content (Join-Path $package 'BUILD-REPORT-FA.txt') -Encoding UTF8
           $stage = '.\artifacts\HOSACO-HC630-Driver-x64-Test'
@@ -1268,24 +1269,25 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "V3 installer embedded-package verification failed: $LASTEXITCODE" }
           Write-Host 'Standalone setup embeds and extracts the V3 INF, GPD, CAT, pipeline, certificate and filter DLL.' -ForegroundColor Green
           $deliveryInfo = @'
-          HOSACO HC-630 Independent V1.2 — Windows x64 installer
+          HOSACO HC-630 Independent V1.2 — Windows x64 driver with Control Center 1.2.1
           Developer: Ehsan Ahangar
           Website: https://ashkghalam.ir
           Interface: English (Latin) by default; Persian language toggle available
-          Build type: final user-accepted V1.2 release package; self-signed test certificate (not WHQL or commercially signed)
-          User hardware acceptance: the user confirms a real HC-630 print completed successfully, including correct head movement and drawing. This applies to the hardware setup and jobs actually tested.
+          Release status: user-accepted hardware release; locally issued self-signed driver certificate, not WHQL or commercially signed
+          Hardware acceptance: the owner confirms a real HC-630 print with correct head movement and drawing for the tested setup and jobs.
           CI-validated OS: Windows 10/11 x64. Windows 8/8.1 are not validated.
           Driver identity: HOSACO HC-630 Independent V1.2
-          Queues: HOSACO HC-630 (Independent V1.2); HOSACO HC-630 (File Output Test V1.2)
-          CI validated using temporary Local File Ports only (no COM port and no physical plotter):
+          Primary queue: HOSACO HC-630 (Independent V1.2). The Control Center reuses an existing matching queue without changing its settings or port.
+          The separate File Output queue is created by CI only; it is not exposed as the default option in the released Control Center.
+          CI print validation uses temporary Local File Ports only (no COM port and no physical plotter):
           - GDI vector output: 76-byte HC-630 PDL
           - WPF/XPS vector output: 1309-byte HC-630 PDL
           - Direct Path.Data/PathGeometry: 1284-byte HC-630 PDL
           - PathFigure/segment collection: 706-byte HC-630 PDL
-          Embedded-font XPS Glyphs: PASS for a simple BMP/LTR HOSACO run with embedded Arial OpenType font (2648-byte PDL in Run #338). Complex shaping, cluster mappings and surrogate-pair/non-BMP text are not validated and fail closed.
+          Embedded-font XPS Glyphs: PASS for a simple BMP/LTR HOSACO run with embedded Arial OpenType font (2648-byte PDL in Run #340). Complex shaping, cluster mappings and surrogate-pair/non-BMP text are not validated and fail closed.
           Raster image and brush/resource rendering are not validated. Resource-based Path.Data is not validated.
-          The driver package is test-signed, not WHQL or commercially signed. Windows may require explicit trust of its self-signed certificate.
-          The CI tests do not operate physical hardware; the physical-device acceptance above is based on the user's own successful test. Start with the File Output Test queue for offline capture. COM9 remains blocked.
+          The driver package uses a locally trusted self-signed certificate; it is not Microsoft WHQL or a commercially trusted publisher signature.
+          CI validates software print pipelines only. Physical hardware acceptance above is based on the owner's successful real-device test. COM9 remains blocked.
           '@
           $deliveryInfo | Set-Content -LiteralPath '.\artifacts\HOSACO-HC630-Standalone-Installer\INSTALL-INFO.txt' -Encoding UTF8
           Get-FileHash $exe -Algorithm SHA256 | Format-List | Out-String | Write-Host
@@ -3617,7 +3619,7 @@ jobs:
           if (-not (Test-Path -LiteralPath $inf)) { throw "V3 INF is missing: $inf" }
           if (-not (Test-Path -LiteralPath $smoke)) { throw "XPS pipeline smoke utility is missing: $smoke" }
           if (Get-Printer -Name $printer -ErrorAction SilentlyContinue) { throw "Refusing CI test because the standalone queue already exists: $printer" }
-          # The installer verifies an existing driver's INF hash and reuses it only if identical.
+          # Regression: run Setup twice with the same queue and File Port. The second pass must reuse the queue without changing it.
           if (Test-Path -LiteralPath $captureFile) { Remove-Item -LiteralPath $captureFile -Force }
           try {
             $process = Start-Process -FilePath $exe -ArgumentList "--ci-file-install-test --capture-file $captureFile" -Wait -PassThru
@@ -3636,6 +3638,30 @@ jobs:
                 $queue.PrintProcessor -ne 'WinPrint' -or $queue.Datatype -ne 'RAW') {
               throw "Standalone installer created a queue with unexpected settings: $($queue | Format-List * | Out-String)"
             }
+
+            # Run the production Setup a second time against its existing queue.
+            # The installer must recognize and reuse this queue without changing its port or print settings.
+            $repeatProcess = Start-Process -FilePath $exe -ArgumentList "--ci-file-install-test --capture-file $captureFile" -Wait -PassThru
+            if ($repeatProcess.ExitCode -ne 0) {
+              throw "Repeated installer invocation failed with exit code $($repeatProcess.ExitCode)."
+            }
+            $installerLog = Join-Path (Split-Path -Parent $exe) 'ci-install-test.log'
+            if (-not (Test-Path -LiteralPath $installerLog)) {
+              throw 'The repeated installer did not produce its diagnostic log.'
+            }
+            $repeatLog = Get-Content -LiteralPath $installerLog -Raw
+            if ($repeatLog -notmatch 'Existing HOSACO queue verified and reused without changes') {
+              throw 'The repeated installer did not report safe reuse of the existing HOSACO queue.'
+            }
+            $queueAgain = Get-Printer -Name $printer -ErrorAction Stop
+            $actualPortAgain = [System.IO.Path]::GetFullPath([string]$queueAgain.PortName)
+            if ($queueAgain.DriverName -ne $driver -or $actualPortAgain -ine $expectedPort -or
+                $queueAgain.PrintProcessor -ne 'WinPrint' -or $queueAgain.Datatype -ne 'RAW') {
+              throw "Repeated installation changed the existing queue configuration: $($queueAgain | Format-List * | Out-String)"
+            }
+            $queue = $queueAgain
+            Copy-Item -LiteralPath $installerLog -Destination '.\artifacts\standalone-installer-ci.log' -Force
+            Write-Host 'Repeated installer pass against the existing HOSACO queue: PASS' -ForegroundColor Green
 
             # Send GDI and WPF/XPS vectors through the queue created by the Setup itself.
             # Its Local Port is a file path under RUNNER_TEMP, never a COM port.
@@ -3702,6 +3728,7 @@ jobs:
             Copy-Item -LiteralPath $wpfPdl -Destination (Join-Path $evidenceDir 'WPF-XPS.pdl') -Force
             @(
               'Standalone installer setup file-port install test: PASS'
+              'Repeated installer pass against existing queue (preserved port, processor and datatype): PASS'
               'Direct Path.Data/PathGeometry property-element XPS test: PASS'
               'Direct PathGeometry.Figures/PathFigure segment-collection XPS test: PASS'
               "Embedded-font XPS Glyphs (simple BMP/LTR): $glyphStatus"

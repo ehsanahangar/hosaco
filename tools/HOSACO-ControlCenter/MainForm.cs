@@ -998,13 +998,15 @@ internal sealed class MainForm : Form
                 "if (!(Test-Path -LiteralPath $sourceInf)) { throw ('Original package INF missing: ' + $sourceInf) }; " +
                 "if (!(Test-Path -LiteralPath $publishedInfPath)) { throw ('Published Driver Store INF missing: ' + $publishedInfPath) }; " +
                 "$existingQueue = Get-Printer -Name $printer -ErrorAction SilentlyContinue; " +
-                "$existingDriver = Get-PrinterDriver -Name $driver -ErrorAction SilentlyContinue; " +
-                "if ($existingDriver) { Write-Output ('Existing HOSACO V3 driver preserved: ' + $driver) } " +
-                "else { Add-PrinterDriver -Name $driver -InfPath $publishedInfPath -PrinterEnvironment 'Windows x64' -ErrorAction Stop }; " +
                 "if ($existingQueue) { " +
                 "  if ($existingQueue.DriverName -ne $driver) { throw ('A printer with the HOSACO queue name already exists but uses another driver: ' + $existingQueue.DriverName + '. No changes were made.') }; " +
                 "  if ($existingQueue.PortName -ne $port) { throw ('The existing HOSACO queue is already assigned to ' + $existingQueue.PortName + ', not ' + $port + '. Its port was not changed. Select the existing port or change it manually in Printer Properties.') }; " +
                 "  if ($existingQueue.PrintProcessor -ne 'WinPrint' -or $existingQueue.Datatype -ne 'RAW') { throw 'The existing HOSACO queue has a different print processor or datatype. It was left unchanged.' }; " +
+                "}; " +
+                "$existingDriver = Get-PrinterDriver -Name $driver -ErrorAction SilentlyContinue; " +
+                "if ($existingDriver) { Write-Output ('Existing HOSACO V3 driver preserved: ' + $driver) } " +
+                "else { Add-PrinterDriver -Name $driver -InfPath $publishedInfPath -PrinterEnvironment 'Windows x64' -ErrorAction Stop }; " +
+                "if ($existingQueue) { " +
                 "  $q = $existingQueue; " +
                 "  Write-Output ('Existing HOSACO queue reused without changes: ' + $printer + ' [' + $port + ']'); " +
                 "} else { " +
