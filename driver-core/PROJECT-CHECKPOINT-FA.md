@@ -2185,3 +2185,27 @@ Loader و Reader هر دو build شده‌اند، اما هنوز هیچ‌کد
 - Setup مستقل در مرحلهٔ 16 ساخته و با `--verify-package` تأیید شد؛ اما مرحلهٔ 17 (تبدیل بستهٔ جانبی PathClip) به دلیل باقی ماندن انتظار Hardware ID قدیمی `ROOT\\HOSACO_HC630_V3_SERIAL` در اسکریپت بازنام‌گذاری INF شکست خورد. Hardware ID واقعی تولیدشده برای محصول جدید `ROOT\\HOSACO_HC630_INDEPENDENT_V1` است.
 - در نتیجه Smoke نصب اصلی، آزمون Glyphs و آپلود Artifact در #293 اجرا نشدند؛ هیچ فایل Setup از این Run منتشر نشد.
 - اسکریپت PathClip اکنون از INF identity جدید `HOSACO_HC630_INDEPENDENT_V1` و شناسهٔ مستقل PathClip استفاده می‌کند؛ سپس CI جدید تمام مسیر اصلی Setup را اجرا می‌کند. این اصلاح فقط کنترل هویت بستهٔ جانبی را همسو می‌کند و به کد چاپ/درایور دست نمی‌زند.
+
+---
+
+## تحویل فایل نصب Independent V1 و نتیجهٔ Run #294 — 2026-12-03
+
+### وضعیت CI و نصب‌کننده
+- شاخهٔ hc630-standalone-driver-v1 در زمان ساخت و آزمون روی کد d39c2db3f9fdcefecb1c2cceb0c86e3c26bd4dbd بود؛ Run #294 شناسهٔ 47052371093 همان SHA را آزمایش کرد.
+- Core build و CTest موفق شدند. در Job درایور، WDK/SDK restore، ساخت و امضای Native XPS filter/CAT، ساخت XPS smoke utility، بستهٔ V3 XPSDrv، GPDCheck، ساخت Setup و --verify-package موفق شدند.
+- کنترل هویت PathClip با شناسهٔ مستقل جدید موفق شد. ثبت درایور و ایجاد صف درایور اصلی در محیط Windows CI نیز PASS شد.
+- نصب‌کنندهٔ اصلی در حالت Local File Port تست شد؛ خود Setup صف HOSACO HC-630 (File Output Test) را ایجاد کرد. مسیرهای برداری GDI و WPF/XPS، Path.Data/PathGeometry و PathFigure/Segments خروجی غیرخالی ایجاد کردند. شواهد همان مسیر: GDI 76 bytes، WPF/XPS 1310 bytes، Path.Data/PathGeometry 1283 bytes و PathFigure/Segments 706 bytes.
+- آزمون Embedded-font XPS Glyphs در مرحلهٔ 19 شکست خورد: PrintService Event 824 با کد 0x8007000D و PDL خالی. به همین علت نتیجهٔ کلی Run #294 برابر FAIL باقی می‌ماند؛ پشتیبانی متن/Glyphs در این Build تأیید نشده است. Raster، brush و resource-based Path.Data نیز تأیید نشده‌اند.
+- با وجود شکست Glyphs، مرحلهٔ 23 آپلود Artifact نصب‌کنندهٔ مستقل با موفقیت انجام شد؛ شناسهٔ Artifact 15694250238، نام HOSACO-HC630-Setup-Windows-x64، حجم 67,775,210 بایت، URL: https://github.com/ehsanahangar/hosaco/actions/runs/47052371093/artifacts/15694250238.
+
+### فایل محلی تحویل‌شده
+- ZIP بسته از Artifact دانلود و بررسی شد: /mnt/data/HOSACO-HC630-Independent-V1-Setup.zip؛ محتویات شامل HOSACO-HC630-Setup.exe و INSTALL-INFO.txt است.
+- EXE از ZIP استخراج شد: /mnt/data/HOSACO-HC630-Independent-V1-Setup.exe. فایل PE32+ x64 برای Windows است؛ اندازهٔ EXE برابر 162,518,810 بایت.
+- SHA-256 فایل EXE: 3e306f267326a2e7020ef84f46e41832dbbdbbe3bb4c927e299febb9767a6369.
+- SHA-256 بستهٔ ZIP: 66893510d6dbc6987ba8ba98f0c231d2cabaf6594e20571190edada0ec5577c6.
+- این بسته برای Windows 10/11 x64 هدف‌گذاری شده؛ گواهی آن self-signed تستی است و WHQL/امضای تجاری نیست. ممکن است Windows نیاز به اعتماد دستی به گواهی تستی داشته باشد.
+- اولین نصب/آزمون باید فقط با صف HOSACO HC-630 (File Output Test) و خروجی به فایل انجام شود. COM9 مسدود است. CI هیچ پورت COM یا سخت‌افزار واقعی را استفاده نکرده است.
+- نصب روی رایانهٔ کاربر انجام نشده و صف‌ها/Driver Store/RAW/WinPrint موجود دست‌نخورده‌اند.
+
+### وضعیت تحویل
+- فایل نصب Independent V1 به کاربر تحویل شده است؛ آن را نسخهٔ مهندسی x64 با پشتیبانی تأییدشدهٔ مسیرهای برداری بدانید، نه نسخهٔ تجاری/WHQL یا نسخهٔ دارای پشتیبانی متن XPS. محدودیت Glyphs باید پیش از توسعهٔ بعدی در نظر گرفته شود.
