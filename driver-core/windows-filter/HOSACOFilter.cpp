@@ -131,7 +131,7 @@ bool GetUnqualifiedAttributeByEnumeration(
 
             std::size_t terminatedLength = 0;
             while (terminatedLength <= kMaximumAttributeCharacters &&
-                   raw[terminatedLength] != L'\\0') {
+                   raw[terminatedLength] != L'\0') {
                 ++terminatedLength;
             }
             if (terminatedLength > kMaximumAttributeCharacters) {
