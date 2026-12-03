@@ -483,8 +483,13 @@ HRESULT RenderFixedPage(IFixedPage* fixedPage, const std::string& markup, std::s
                     }
 
                     std::wstring fill;
-                    if (!GetAttribute(reader.Get(), L"Fill", fill) || !IsSupportedGlyphFill(fill)) {
-                        return GlyphDiagnosticFailure(6, "Glyphs diagnostic stage 0x6306: unsupported Fill.");
+                    if (!GetAttribute(reader.Get(), L"Fill", fill)) {
+                        return GlyphDiagnosticFailure(15, "Glyphs diagnostic stage 0x630F: XmlLite could not find the unqualified Fill attribute.");
+                    }
+                    if (!IsSupportedGlyphFill(fill)) {
+                        char fillDiagnostic[160]{};
+                        sprintf_s(fillDiagnostic, "Glyphs diagnostic stage 0x6310: Fill value rejected by solid-color parser; length=%zu.", fill.size());
+                        return GlyphDiagnosticFailure(16, fillDiagnostic);
                     }
 
                     std::wstring bidiLevel;
