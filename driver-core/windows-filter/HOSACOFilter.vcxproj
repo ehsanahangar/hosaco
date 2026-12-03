@@ -23,7 +23,7 @@
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'"><OutDir>$(SolutionDir)bin\Release\</OutDir><IntDir>$(SolutionDir)obj\Release\</IntDir><TargetName>HOSACOFilter</TargetName></PropertyGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
     <ClCompile><WarningLevel>Level4</WarningLevel><SDLCheck>true</SDLCheck><PreprocessorDefinitions>WIN32;_WINDOWS;_USRDLL;HOSACOFILTER_EXPORTS;_WIN32_WINNT=0x0602;WINVER=0x0602;NTDDI_VERSION=0x06020000;%(PreprocessorDefinitions)</PreprocessorDefinitions><AdditionalIncludeDirectories>$(WindowsSdkDir)Include\$(WindowsTargetPlatformVersion)\um;$(WindowsSdkDir)Include\$(WindowsTargetPlatformVersion)\shared;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories><LanguageStandard>stdcpp17</LanguageStandard><ConformanceMode>true</ConformanceMode><RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary></ClCompile>
-    <Link><SubSystem>Windows</SubSystem><GenerateDebugInformation>true</GenerateDebugInformation><ModuleDefinitionFile>HOSACOFilter.def</ModuleDefinitionFile><AdditionalDependencies>ole32.lib;xmllite.lib;%(AdditionalDependencies)</AdditionalDependencies></Link>
+    <Link><SubSystem>Windows</SubSystem><GenerateDebugInformation>true</GenerateDebugInformation><ModuleDefinitionFile>HOSACOFilter.def</ModuleDefinitionFile><AdditionalDependencies>ole32.lib;oleaut32.lib;xmllite.lib;%(AdditionalDependencies)</AdditionalDependencies></Link>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
     <ClCompile><WarningLevel>Level4</WarningLevel><SDLCheck>true</SDLCheck><PreprocessorDefinitions>WIN32;_WINDOWS;_USRDLL;HOSACOFILTER_EXPORTS;NDEBUG;_WIN32_WINNT=0x0602;WINVER=0x0602;NTDDI_VERSION=0x06020000;%(PreprocessorDefinitions)</PreprocessorDefinitions><AdditionalIncludeDirectories>$(WindowsSdkDir)Include\$(WindowsTargetPlatformVersion)\um;$(WindowsSdkDir)Include\$(WindowsTargetPlatformVersion)\shared;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories><LanguageStandard>stdcpp17</LanguageStandard><ConformanceMode>true</ConformanceMode><RuntimeLibrary>MultiThreaded</RuntimeLibrary><Optimization>MaxSpeed</Optimization></ClCompile>
@@ -34,6 +34,7 @@
     <ClCompile Include="..\src\HosacoProtocol.cpp" />
     <ClCompile Include="..\src\XpsGeometry.cpp" />
     <ClCompile Include="..\src\XpsFontResources.cpp" />
+    <ClCompile Include="XpsFontResourceReader.cpp" />
     <ClCompile Include="..\src\XpsJobConverter.cpp" />
   </ItemGroup>
   <ItemGroup><None Include="HOSACO-HC630-pipelineconfig.xml" /><None Include="BUILD-WINDOWS-FA.txt" /></ItemGroup>
