@@ -2373,3 +2373,31 @@ Loader و Reader هر دو build شده‌اند، اما هنوز هیچ‌کد
 - فقط artifact جداگانهٔ `HOSACO HC-630 Independent V1.1 standalone installer` پس از موفقیت queue smoke، file-capture print path و مشاهده/بررسی Artifact list قابل تحویل است.
 - تست کاربر با FreeHand/HYCAD پذیرش نهایی برای همان برنامه‌های آزمایش‌شده باقی می‌ماند؛ تست مجدد عمومی درخواست نشود.
 - Normal پیش‌فرض و Mirror انتخابی باقی می‌ماند. Speed/Force/MediaType تا داشتن پروتکل معتبر فعال نشوند. CI فقط NUL/File Port داشته باشد و هیچ حرکت فیزیکی انجام ندهد.
+
+
+---
+
+## تصحیح نگاشت CoreDriverSections، هویت توسعه‌دهنده و زبان رابط — 2026-12-03
+
+### اصلاح فنی بر اساس مقایسهٔ نمونهٔ Microsoft
+- Run #315 (47092887620) نشان داد تغییر قبلی به نگاشت CoreDriverSections مشکل ایجاد صف را حل نکرد؛ ثبت درایور موفق بود، اما Create Queue با Win32 error 1003 شکست خورد. artifact آن در queue-smoke-test.txt موجود است و Setup آپلود نشده است.
+- بررسی مجدد نمونهٔ نصب XPSDrv در Microsoft Learn و نمونهٔ INF مرتبط در Windows-driver-samples روشن کرد که XPSGPD.OEM نباید زیر GUID مربوط به Unidrv (F0) قرار گیرد. جای آن در گروه GUID مربوط به XPSDrv (F5) در کنار XPSDRV.OEM است. در مقابل، UNIDRV_DATA باید با UNIDRV.OEM زیر GUID F0 قرار بگیرد.
+- نگاشت قبلی که در Run #315 آزموده شد، اشتباه بود؛ آن را به این نگاشت تصحیح کردم:
+  CoreDriverSections="{D20EA372-DD35-4950-9ED8-A6335AFE79F0},UNIDRV.OEM,UNIDRV_DATA", "{D20EA372-DD35-4950-9ED8-A6335AFE79F5},XPSDRV.OEM,XPSGPD.OEM"
+- منابع مبنا:
+  - Microsoft Learn — XPSDrv Installation: https://learn.microsoft.com/en-us/windows-hardware/drivers/print/xpsdrv-installation
+  - نمونهٔ INF با CoreDriverSections در Microsoft Windows-driver-samples discussion: https://github.com/microsoft/Windows-driver-samples/issues/539
+  - Microsoft Learn — Package-Aware Print Drivers that Share Files: https://learn.microsoft.com/en-us/windows-hardware/drivers/print/package-aware-print-drivers-that-share-files
+- همین تصحیح در workflow اعمال شد. Provider بستهٔ اصلی نیز به Ehsan Ahangar تغییر یافت تا نام توسعه‌دهنده در مشخصات درایور ویندوز دیده شود.
+
+### نام توسعه‌دهنده، وب‌سایت و زبان Control Center
+- در پنل پایین برنامه، Developer: Ehsan Ahangar و پیوند قابل کلیک https://ashkghalam.ir اضافه شد؛ در حالت فارسی معادل «توسعه‌دهنده: احسان آهنگر» نمایش داده می‌شود.
+- رابط برنامه اکنون به‌طور پیش‌فرض انگلیسی/لاتین است. دکمهٔ «فارسی» در سربرگ، رابط را به فارسی و چیدمان راست‌به‌چپ تبدیل می‌کند؛ از حالت فارسی نیز دکمهٔ English در دسترس است.
+- مشخصات فایل اجرایی شامل Company/Authors/Product/Description/PackageProjectUrl به‌روزرسانی شد. README و فایل INSTALL-INFO داخل بسته نیز نام توسعه‌دهنده، وب‌سایت و زبان پیش‌فرض را ثبت می‌کنند.
+- Commit رابط: c997e64ec2dcbe786f7f04d3ee5c5d299c8f07e2؛ commit مشخصات اجرایی: f5254a126019652644c1a93ce9ec5f69a9774014؛ commit README: 38a2222961574f539d06b04d7a866c2c252e3db0؛ commit اصلاح workflow: 6eedc99995e8b50d161b6728c5f1273417759cba.
+
+### ادامهٔ اعتبارسنجی
+- بعد از commit نهایی workflow، CI جدید را بررسی کن: core build و CTest، ساخت فیلتر و بسته، GPDCheck، Driver Store registration و سپس Create Queue.
+- اگر صف ساخته شد، آزمون‌های GDI و WPF/XPS و مسیر File Port را تا انتها بررسی کن؛ تنها artifact مستقل HOSACO HC-630 Independent V1.1 standalone installer پس از تکمیل همهٔ گیت‌ها قابل تحویل است.
+- اگر صف همچنان شکست خورد، گزارش و INF جدید را عیناً بررسی کن. ایجاد صف بدون processor/datatype صریح را فقط به‌عنوان آزمون تشخیصی کنترل‌شده مقایسه کن؛ نتیجهٔ مورد انتظار را حدس نزن.
+- قوانین ثابت باقی است: Add-only، بدون تغییر/حذف صف‌های قبلی، تست CI فقط NUL/File Port، بدون فرمان COM/حرکت فیزیکی، Normal پیش‌فرض و Mirror انتخابی؛ Speed/Force/MediaType تا تأیید پروتکل نمایش داده نشوند.
