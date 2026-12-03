@@ -9,9 +9,9 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>HOSACO-HC630-Setup</AssemblyName>
     <RootNamespace>Hosaco.ControlCenter</RootNamespace>
-    <Version>1.0.0</Version>
-    <FileVersion>1.0.0.0</FileVersion>
-    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <Version>1.1.0</Version>
+    <FileVersion>1.1.0.0</FileVersion>
+    <AssemblyVersion>1.1.0.0</AssemblyVersion>
   </PropertyGroup>
   <PropertyGroup Condition="'$(HosacoPathClipTestBuild)' == 'true'">
     <DefineConstants>$(DefineConstants);HOSACO_PATHCLIP_TEST_BUILD</DefineConstants>
