@@ -512,8 +512,7 @@ internal sealed class MainForm : Form
         {
             Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown,
             WrapContents = false, AutoScroll = false, Padding = new Padding(8),
-            BackColor = Color.White, Font = new Font("Segoe UI", 9F),
-            RightToLeft = fa ? RightToLeft.Yes : RightToLeft.No
+            BackColor = Color.White, Font = new Font("Segoe UI", 9F)
         });
         root.Controls.Add(group);
     }
