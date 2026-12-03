@@ -48,14 +48,16 @@ The owner has confirmed a real HC-630 print, including correct head movement and
 
 Production V3 XPSDrv GDI and WPF/XPS paths, the native installer and vector file-capture paths are validated in Windows 10/11 x64 CI. The CI itself uses Local File Ports only and never opens a COM port or moves a physical plotter.
 
-The latest completed driver/installer baseline before Control Center 1.2.1 work was Run #340:
+The Control Center 1.2.1 release build and reinstall regression completed in [GitHub Actions Run #343](https://github.com/ehsanahangar/hosaco/actions/runs/47171502551), with both required Windows x64 jobs successful:
 - ProtocolTests, XpsGeometryTests and XpsDirectWriteFontTests: 3/3 passed.
 - Production V3 XPSDrv GDI and WPF/XPS pipelines: passed.
+- Setup installed the CI file-capture queue and was then run again against the same queue and port. The second pass reused the existing queue without changing it: **PASS**.
+- The second-pass queue check confirmed DriverName, PortName, PrintProcessor=WinPrint and Datatype=RAW were preserved.
 - GDI PDL: 76 bytes; WPF/XPS PDL: 1309 bytes.
 - XPS Path.Data/PathGeometry: 1284 bytes; PathFigure/Segments: 706 bytes.
 - Simple BMP/LTR embedded-font Glyphs: passed (2648-byte PDL).
 
-Some diagnostic V4 and V3 Unidrv/custom-GPD queue cases remain failed in the diagnostic smoke matrix. Those are not the production V3 XPSDrv path; the CI report retains the failures separately rather than representing all diagnostics as passed.
+Some diagnostic V4 and V3 Unidrv/custom-GPD queue cases remain failed in the diagnostic smoke matrix. Those are not the production V3 XPSDrv path; the CI report retains the failures separately rather than representing all diagnostics as passed. The overall diagnostic queue-smoke file still reports FAIL even though the production V3 pipelines pass.
 
 ## Supported scope and limits
 

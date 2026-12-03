@@ -2907,3 +2907,55 @@ Loader و Reader هر دو build شده‌اند، اما هنوز هیچ‌کد
 - گردش ساخت باید INSTALL-INFO، BUILD-REPORT، README و CI را با Control Center 1.2.1 همسان کند.
 - معیار پذیرش بعدی: Windows x64 build/CTest موفق؛ ساخت و امضای بستهٔ V3؛ نصب‌کردن Setup در CI روی Local File Port؛ اجرای دوبارهٔ Setup روی همان صف بدون تغییر Port/PrintProcessor/Datatype؛ سپس GDI/XPS/PathGeometry/PathFigure/Glyphs مسیرهای قبلاً موفق.
 - تا پایان CI و بررسی هش/محتویات Artifact، فایل اجرایی جدید برای دانلود عرضه نشود. این بخش در انتظار Run بعدی است.
+
+
+---
+
+## انتشار Control Center 1.2.1 و آزمون پذیرش نصب مجدد — Run #343 — 2026-12-03
+
+### CI نهایی
+- Run: [#343 / 47171502551](https://github.com/ehsanahangar/hosaco/actions/runs/47171502551)
+- Commit اجراشده: `e7e072578262ce22a210c023fa8a1fa40f8c7dc7`
+- نتیجهٔ GitHub Actions: **SUCCESS**؛ هر دو Job اصلی موفق شدند.
+- Job هسته و تست‌های Windows x64، شناسهٔ `144485803891`: **SUCCESS**؛ ProtocolTests، XpsGeometryTests و XpsDirectWriteFontTests برابر ۳ از ۳ PASS و صفر تست ناموفق.
+- Job ساخت/امضای درایور و ساخت/آزمون Setup، شناسهٔ `144486756840`: **SUCCESS**؛ ساخت/امضای فیلتر V3، GPDCheck، build و verify نصب‌کننده، ثبت صف آزمایشی، آزمون نصب و مسیرهای چاپ فایل‌محور موفق شدند.
+
+### تأیید مستقیم رفع خطای نصب مجدد
+- Setup برای نخستین بار صف موقت CI را با File Port ساخت.
+- سپس همان فایل اجرایی، با همان نام صف و دقیقاً همان Local File Port، بار دوم اجرا شد.
+- گزارش دوم: `Existing HOSACO queue verified and reused without changes.`
+- تست صریح: **Repeated installer pass against the existing HOSACO queue: PASS**.
+- پس از بار دوم، CI دوباره DriverName، PortName، PrintProcessor و Datatype را خواند و آن‌ها را با مقادیر مورد انتظار مقایسه کرد؛ نتیجه PASS بود.
+- در نتیجه خطای قبلی `Refusing to modify an existing printer queue` برای صف همسان رفع شده است. اگر صف از درایور، پورت یا processor/datatype دیگری استفاده کند، نصب‌کننده باید به‌جای تغییر خودکار صف، متوقف شود و توضیح روشن بدهد.
+- هیچ COM باز نشد و هیچ فرمان حرکتی سخت‌افزاری ارسال نشد؛ این یک آزمون نرم‌افزاری روی Local File Port است.
+
+### مسیرهای چاپ فایل‌محور Run #343
+- Win32 GDI: PDL برابر ۷۶ بایت.
+- WPF/XPS: PDL برابر ۱۳۰۹ بایت.
+- XPS Path.Data/PathGeometry: PDL برابر ۱۲۸۴ بایت.
+- XPS PathFigure/Segments: PDL برابر ۷۰۶ بایت.
+- Embedded-font XPS Glyphs سادهٔ BMP/LTR: PASS و ۲۶۴۸ بایت.
+- مسیر ترکیبی تولیدی V3 XPSDrv برای GDI و WPF/XPS: **PASS**.
+
+### محدودیت ماتریس تشخیصی
+- `queue-smoke-test.txt` همچنان `HOSACO queue smoke test: FAIL` دارد؛ شکست‌های تشخیصی V4، Unidrv بدون Hardware ID، چند حالت Generic/Minimal Unidrv و کنترل GDI مخصوص CUSTOMSIZE/Unidrv هنوز باقی‌اند.
+- همان فایل، `V3 XPSDrv Win32 GDI pipeline: PASS`، `V3 XPSDrv WPF/XPS pipeline: PASS`، صف تولیدی V3 با `WinPrint/RAW` و مسیر ترکیبی تولیدی V3 را **PASS** ثبت می‌کند. این شکست‌های تشخیصی باید جدا بمانند و نباید با نتیجهٔ مسیر تولیدی V3 مخلوط شوند.
+
+### Artifact انتشار
+- نام Artifact: `HOSACO-HC630-Setup-Windows-x64`
+- Artifact ID: `15757833291`
+- ZIP size: **67,786,414 bytes**
+- ZIP SHA-256: `665688261d11735555b3dee1fc9408a6e358fbf8f38d8ee727c9de1ac2f00685`
+- فایل نصب داخل ZIP: `HOSACO-HC630-Setup.exe`
+- EXE size: **162,559,770 bytes**
+- EXE SHA-256: `57be598c210ad200409f8ddcc775adb4427b9709af10591ecf5e8adbfbdf41ff`
+- INSTALL-INFO هویت درایور V1.2، Control Center 1.2.1، توسعه‌دهنده، وب‌سایت، زبان پیش‌فرض انگلیسی و گزینهٔ فارسی، صف اصلی سخت‌افزاری و گواهی self-signed محلی را ثبت می‌کند.
+- گواهی همچنان محلی/self-signed است، WHQL یا امضای تجاری نیست؛ Windows 10/11 x64 هدف تأیید CI هستند و Windows 8/8.1 هنوز تأیید نشده‌اند.
+
+### وضعیت نهایی محصول
+- Control Center 1.2.1 با چیدمان واکنش‌گرا و RTL محدود به محتوا ساخته و بسته‌بندی شد.
+- رابط انتشار، صف File Output Test را به‌عنوان گزینهٔ اصلی نمایش نمی‌دهد؛ File Port فقط برای CI داخلی نگه داشته شده است.
+- رابط اصلی دکمهٔ تست حرکتی مجدد ندارد؛ پذیرش واقعی حرکت هد و ترسیم قبلاً توسط کاربر اعلام و در چک‌پوینت ثبت شده است.
+- نصب مجدد صف همسان بدون تغییر تنظیمات، پورت، PrintProcessor یا Datatype در CI اثبات شد.
+- فایل EXE و ZIP همین Run #343 به‌عنوان Artifact تحویل نسخهٔ Control Center 1.2.1 / Driver V1.2 ثبت شدند.
+- نقطهٔ ادامه: دریافت گزارش اشکال احتمالی کاربر؛ تغییرات بعدی باید با نسخهٔ تازه انجام شوند و Artifact این انتشار حفظ شود.
