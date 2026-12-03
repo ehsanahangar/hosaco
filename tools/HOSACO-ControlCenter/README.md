@@ -26,7 +26,7 @@ The driver's generated Unidrv GPD now exposes the standard Windows Print Schema 
 
 ## Hardware controls not exposed yet
 
-Media profiles, cutting speed and blade pressure must be connected to commands that are confirmed for the HC-630 controller before they are exposed as active settings. The current Inkcut diagnostic log shows generic `speed_enabled=False` and `force_enabled=False`; that is not evidence that the controller received either setting. The known protocol trace confirms the existing HP-GL movement sequence but does not establish a safe HC-630 speed/force command or range. The UI therefore must not show controls that appear to work while silently having no effect. This work remains gated on a verified legacy-driver/controller command reference.
+Media profiles, cutting speed and blade pressure are intentionally not exposed as active controls yet. Source inspection of the supplied HOSACO Inkcut 0.2.9 plugin confirms that `commands.py` emits only initialization (`IN;PA0,0`), absolute pen-up/pen-down coordinate moves (`PU`/`PD`) and job termination (`PU0,0;!PG`); it defines no speed, force, pressure or media-selection command. The supplied legacy GPDs (Test-Bundle 0.3.1 and Driver Run231) expose only Orientation, InputBin, Resolution and PaperSize, with no MediaType/speed/force feature. Generic Inkcut labels such as Speed and Force, or Material model values, do not prove that the HC-630 controller receives those settings. Therefore no decorative or guessed controls are shown. Re-enable this work only after a controller/legacy-driver command reference and safe ranges are verified.
 
 ## Validation and acceptance
 
