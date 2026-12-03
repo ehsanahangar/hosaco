@@ -1399,6 +1399,7 @@ jobs:
           $v3PublishedInf = $null
           $v3Phase = 'Not started'
           $v3QueueStatus = 'NOT RUN'
+          $v3EarlyQueueProbeAttempted = $false
           $v3DriverDetails = ''
           $v3UnidrvDriverName = 'HOSACO HC-630 Unidrv V3 Diagnostic'
           $v3UnidrvPrinterName = 'HOSACO-CI-V3-UNIDRV-BASELINE'
@@ -1657,6 +1658,65 @@ jobs:
               }
               Write-Host $inboxUnidrvQueueStatus -ForegroundColor Yellow
               if ($inboxUnidrvDriverDetails) { Write-Host $inboxUnidrvDriverDetails }
+            }
+
+            # Probe the real V1.1 XPSDrv queue before the long diagnostic matrix.
+            # This separates driver installation/queue creation from later spooler churn.
+            $v3EarlyQueueProbeAttempted = $true
+            try {
+              $v3Phase = 'Ensure inert local port for early V3 queue probe'
+              if (-not (Get-PrinterPort -Name $portName -ErrorAction SilentlyContinue)) {
+                Add-PrinterPort -Name $portName -ErrorAction Stop
+                $createdPort = $true
+              }
+
+              $v3Phase = 'Stage production V3 XPSDrv package before diagnostic matrix'
+              if (-not (Test-Path -LiteralPath $v3Inf)) { throw "V3 XPSDrv INF missing: $v3Inf" }
+              $earlyV3PnpOutput = @(& pnputil.exe /add-driver $v3Inf 2>&1)
+              $earlyV3PnpExit = $LASTEXITCODE
+              $earlyV3PnpOutput | ForEach-Object { Write-Host $_ }
+              if ($earlyV3PnpExit -ne 0) { throw "V3 XPSDrv staging failed: $earlyV3PnpExit" }
+
+              foreach ($line in $earlyV3PnpOutput) {
+                if ([string]$line -match 'Published Name:\s*(oem\d+\.inf)') {
+                  $v3PublishedInf = $Matches[1]
+                  break
+                }
+              }
+              if (-not $v3PublishedInf) { throw 'V3 XPSDrv staging did not report a published oemXX.inf.' }
+              $earlyV3StoreInf = Join-Path (Join-Path $env:windir 'INF') $v3PublishedInf
+              if (-not (Test-Path -LiteralPath $earlyV3StoreInf)) { throw "V3 XPSDrv Driver Store INF not found: $earlyV3StoreInf" }
+
+              $v3Phase = 'Register V3 XPSDrv printer driver before diagnostic matrix'
+              Add-PrinterDriver -Name $v3DriverName -InfPath $earlyV3StoreInf -PrinterEnvironment 'Windows x64' -ErrorAction Stop
+              $v3Driver = Get-PrinterDriver -Name $v3DriverName -ErrorAction Stop
+              $v3DriverDetails = $v3Driver | Format-List Name,PrinterEnvironment,MajorVersion,DriverPath,ConfigFile,DataFile,InfPath,IsPackageAware,DependentFiles | Out-String
+              if ($v3Driver.MajorVersion -ne 3) {
+                throw "Expected a V3 driver (MajorVersion=3), got MajorVersion=$($v3Driver.MajorVersion)."
+              }
+
+              $v3Phase = 'Create primary V1.1 XPSDrv queue before diagnostic matrix'
+              Add-Printer -Name $v3PrinterName -DriverName $v3DriverName -PortName $portName -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop
+              $v3Queue = Get-Printer -Name $v3PrinterName -ErrorAction Stop
+              if ($v3Queue.DriverName -ne $v3DriverName -or $v3Queue.PortName -ne $portName) {
+                throw "Early V3 queue verification mismatch: driver='$($v3Queue.DriverName)', port='$($v3Queue.PortName)'."
+              }
+              if ($v3Queue.PrintProcessor -ne 'WinPrint' -or $v3Queue.Datatype -ne 'RAW') {
+                throw "Early V3 queue processor mismatch: processor='$($v3Queue.PrintProcessor)', datatype='$($v3Queue.Datatype)'."
+              }
+              $v3QueueStatus = 'PASS: primary V1.1 V3 XPSDrv queue created before diagnostic matrix. PrintProcessor=WinPrint; Datatype=RAW'
+              Write-Host $v3QueueStatus -ForegroundColor Green
+            } catch {
+              $earlyV3Exception = $_.Exception
+              $v3QueueStatus = @(
+                'EARLY V3 XPSDrv queue probe failed before diagnostic matrix.'
+                "Phase: $v3Phase"
+                "Message: $($earlyV3Exception.Message)"
+                ('HResult: 0x{0:X8}' -f ($earlyV3Exception.HResult -band 0xffffffffL))
+                "Exception: $($earlyV3Exception.ToString())"
+              ) -join [Environment]::NewLine
+              Write-Host $v3QueueStatus -ForegroundColor Yellow
+              if ($v3DriverDetails) { Write-Host $v3DriverDetails }
             }
 
             # Preserve the known-good inbox Unidrv reference package before cleanup.
@@ -2977,6 +3037,25 @@ jobs:
             # V3 XPSDrv diagnostic: same GPD, same custom XPS filter, conventional V3 Unidrv setup.
             # This is the compatibility path intended for local COM/LPT printer queues.
             try {
+              if ($v3EarlyQueueProbeAttempted) {
+                if ($v3QueueStatus -notlike 'PASS:*') {
+                  throw "Early primary V3 queue probe did not pass: $v3QueueStatus"
+                }
+                $v3Phase = 'Verify primary V1.1 XPSDrv queue created before diagnostic matrix'
+                $v3Driver = Get-PrinterDriver -Name $v3DriverName -ErrorAction Stop
+                $v3DriverDetails = $v3Driver | Format-List Name,PrinterEnvironment,MajorVersion,DriverPath,ConfigFile,DataFile,InfPath,IsPackageAware,DependentFiles | Out-String
+                if ($v3Driver.MajorVersion -ne 3) {
+                  throw "Expected a V3 driver (MajorVersion=3), got MajorVersion=$($v3Driver.MajorVersion)."
+                }
+                $v3Queue = Get-Printer -Name $v3PrinterName -ErrorAction Stop
+                if ($v3Queue.DriverName -ne $v3DriverName -or $v3Queue.PortName -ne $portName) {
+                  throw "Early-created V3 queue verification mismatch: driver='$($v3Queue.DriverName)', port='$($v3Queue.PortName)'."
+                }
+                if ($v3Queue.PrintProcessor -ne 'WinPrint' -or $v3Queue.Datatype -ne 'RAW') {
+                  throw "Early-created V3 queue processor mismatch: processor='$($v3Queue.PrintProcessor)', datatype='$($v3Queue.Datatype)'."
+                }
+                Write-Host 'PASS: early-created primary V1.1 queue remains registered after diagnostic matrix.' -ForegroundColor Green
+              } else {
               $v3Phase = 'Stage V3 XPSDrv package in Driver Store'
               if (-not (Test-Path -LiteralPath $v3Inf)) { throw "V3 XPSDrv INF missing: $v3Inf" }
               $v3PnpOutput = @(& pnputil.exe /add-driver $v3Inf 2>&1)
@@ -3018,6 +3097,7 @@ jobs:
                 throw "V3 XPSDrv queue processor mismatch: processor='$($v3Queue.PrintProcessor)', datatype='$($v3Queue.Datatype)'."
               }
               $v3QueueStatus = 'PASS: V3 XPSDrv queue created with explicit processor settings. PrintProcessor=' + $v3Queue.PrintProcessor + '; Datatype=' + $v3Queue.Datatype
+              }
 
               # Exercise the actual V3 XPSDrv render path independently of V4 queue creation.
               # This capture queue uses a temporary local File Port; it never opens a COM port.
