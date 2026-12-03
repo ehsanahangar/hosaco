@@ -707,7 +707,7 @@ jobs:
           ConfigFile=unidrvui.dll
           HelpFile=unidrv.HLP
           DataFile=HOSACO-HC630-V3.gpd
-          CoreDriverSections="{D20EA372-DD35-4950-9ED8-A6335AFE79F0},UNIDRV.OEM,UNIDRV_DATA", "{D20EA372-DD35-4950-9ED8-A6335AFE79F5},XPSDRV.OEM,XPSGPD.OEM"
+          CoreDriverSections="{D20EA372-DD35-4950-9ED8-A6335AFE79F0},UNIDRV.OEM", "{D20EA372-DD35-4950-9ED8-A6335AFE79F5},XPSDRV.OEM,XPSGPD.OEM"
 
           [HOSACO_V3_FILES]
           HOSACO-HC630-V3.gpd
@@ -1915,6 +1915,161 @@ jobs:
               ) -join [Environment]::NewLine
               Write-Host $inboxMirrorQueueStatus -ForegroundColor Yellow
               if ($inboxMirrorDriverDetails) { Write-Host $inboxMirrorDriverDetails }
+            }
+
+            # Compare the exact production GPD under the known-good inbox TTY INF layout.
+            # FULL keeps MSxpsinc/PageMirrorImage; NO_XPS_MIRROR removes only those XPS-specific additions.
+            $gpdCompatibilityStatuses = [System.Collections.Generic.List[string]]::new()
+            if ($inboxMirrorQueueStatus -like 'PASS:*' -and $inboxMirrorInfText -and $inboxMirrorSourceDir) {
+              $productionGpdPath = Join-Path (Split-Path -Parent $v3Inf) 'HOSACO-HC630-V3.gpd'
+              if (Test-Path -LiteralPath $productionGpdPath) {
+                try {
+                  $productionGpdText = [System.IO.File]::ReadAllText($productionGpdPath)
+                  if (-not $productionGpdText.Contains('*GPDFileName: "HOSACO-HC630-V3.gpd"') -or
+                      -not $productionGpdText.Contains('*ModelName: "HOSACO HC-630 Independent V1.1"')) {
+                    throw 'The production GPD identity markers were not found exactly as expected.'
+                  }
+
+                  function Remove-GpdFeatureForCompatibilityTest {
+                    param([Parameter(Mandatory)][string]$Text,[Parameter(Mandatory)][string]$FeatureName)
+                    $featureMarker = '*Feature: ' + $FeatureName
+                    $featureStart = $Text.IndexOf($featureMarker,[System.StringComparison]::OrdinalIgnoreCase)
+                    if ($featureStart -lt 0) { throw "Compatibility GPD feature '$FeatureName' was not found." }
+                    $openBrace = $Text.IndexOf('{',$featureStart)
+                    if ($openBrace -lt 0) { throw "Compatibility GPD feature '$FeatureName' has no opening brace." }
+                    $depth = 0
+                    for ($i = $openBrace; $i -lt $Text.Length; $i++) {
+                      if ($Text[$i] -eq '{') { $depth++ }
+                      elseif ($Text[$i] -eq '}') {
+                        $depth--
+                        if ($depth -eq 0) {
+                          $end = $i + 1
+                          if ($end -lt $Text.Length -and $Text[$end] -eq [char]13) { $end++ }
+                          if ($end -lt $Text.Length -and $Text[$end] -eq [char]10) { $end++ }
+                          return $Text.Substring(0,$featureStart) + $Text.Substring($end)
+                        }
+                      }
+                    }
+                    throw "Compatibility GPD feature '$FeatureName' has unbalanced braces."
+                  }
+
+                  $noXpsMirrorGpdText = $productionGpdText
+                  $noXpsMirrorGpdText = [regex]::Replace(
+                    $noXpsMirrorGpdText,
+                    '(?im)^[ \t]*\*Include:[ \t]*"MSxpsinc\.gpd"[ \t]*\r?\n',
+                    ''
+                  )
+                  $noXpsMirrorGpdText = Remove-GpdFeatureForCompatibilityTest -Text $noXpsMirrorGpdText -FeatureName 'PageMirrorImage'
+                  if ($noXpsMirrorGpdText.Contains('MSxpsinc.gpd') -or $noXpsMirrorGpdText.Contains('*Feature: PageMirrorImage')) {
+                    throw 'NO_XPS_MIRROR variant still contains an XPS include or PageMirrorImage feature.'
+                  }
+
+                  $compatVariants = @(
+                    @{ Key='FULL'; Description='Production GPD unchanged, including MSxpsinc and PageMirrorImage'; Text=$productionGpdText }
+                    @{ Key='NO_XPS_MIRROR'; Description='Same production GPD with only MSxpsinc and PageMirrorImage removed'; Text=$noXpsMirrorGpdText }
+                  )
+                  $compatIndex = 0
+                  foreach ($compat in $compatVariants) {
+                    $compatIndex++
+                    $compatKey = [string]$compat.Key
+                    $compatDriverName = "HOSACO TTY-INF GPD Compatibility $compatKey"
+                    $compatPrinterName = "HOSACO-CI-TTY-INF-GPD-" + $compatKey
+                    $compatFileName = "HOSACO-TTY-PRODUCTION-$compatKey.GPD"
+                    $compatDir = Join-Path $PWD ("artifacts\HOSACO-TTY-INF-GPD-Compatibility\" + $compatKey)
+                    $compatInfName = 'HOSACO-TTY-INF-GPD-' + $compatKey + '.inf'
+                    $compatCatName = 'HOSACO-TTY-INF-GPD-' + $compatKey + '.cat'
+                    $compatId = 'HOSACO_TTY_INF_GPD_' + $compatKey
+                    $compatPublishedInf = $null
+                    $compatPhase = 'Prepare production GPD with the known-good TTY INF'
+                    try {
+                      New-Item -ItemType Directory -Force -Path $compatDir | Out-Null
+                      $compatGpdText = [string]$compat.Text
+                      $compatGpdText = $compatGpdText.Replace('*GPDFileName: "HOSACO-HC630-V3.gpd"','*GPDFileName: "' + $compatFileName + '"')
+                      $compatGpdText = $compatGpdText.Replace('*ModelName: "HOSACO HC-630 Independent V1.1"','*ModelName: "' + $compatDriverName + '"')
+                      if (-not $compatGpdText.Contains('*GPDFileName: "' + $compatFileName + '"') -or
+                          -not $compatGpdText.Contains('*ModelName: "' + $compatDriverName + '"')) {
+                        throw "Compatibility $compatKey GPD identity replacement failed."
+                      }
+                      [System.IO.File]::WriteAllText((Join-Path $compatDir $compatFileName),$compatGpdText,[System.Text.Encoding]::ASCII)
+                      foreach ($fileName in @('TTYRES.DLL','TTY.INI','TTY.DLL','TTYUI.DLL','TTYUI.HLP')) {
+                        $sourceFile = Join-Path $inboxMirrorSourceDir $fileName
+                        if (-not (Test-Path -LiteralPath $sourceFile)) { throw "Missing inbox TTY support file: $sourceFile" }
+                        Copy-Item -LiteralPath $sourceFile -Destination (Join-Path $compatDir $fileName) -Force
+                      }
+
+                      $compatInfText = $inboxMirrorInfText
+                      $compatInfText = $compatInfText.Replace('HOSACO-Inbox-TTY-GPD-Mirror.cat',$compatCatName)
+                      $compatInfText = $compatInfText.Replace('HOSACO-TTY-REFERENCE.GPD',$compatFileName)
+                      $compatInfText = $compatInfText.Replace('HOSACO Inbox TTY GPD Reference',$compatDriverName)
+                      $compatInfText = $compatInfText.Replace('HOSACO_INBOX_TTY_REFERENCE_COMPAT',$compatId + '_COMPAT')
+                      $compatInfText = $compatInfText.Replace('HOSACO_INBOX_TTY_REFERENCE',$compatId)
+                      $compatInfText = $compatInfText.Replace('0.4.7.0',("1.1.1." + $compatIndex))
+                      Set-Content -LiteralPath (Join-Path $compatDir $compatInfName) -Value $compatInfText -Encoding ASCII
+
+                      $compatPhase = 'Validate production GPD with WDK GPDCheck'
+                      if (-not $gpdcheck) {
+                        $gpdcheck = Get-ChildItem -LiteralPath '.\packages' -Filter 'gpdcheck.exe' -File -Recurse |
+                          Sort-Object FullName -Descending | Select-Object -First 1
+                      }
+                      if ($gpdcheck) {
+                        Push-Location $compatDir
+                        try {
+                          & $gpdcheck.FullName '-x' $compatFileName
+                          if ($LASTEXITCODE -ne 0) { throw "Compatibility GPDCheck failed for $compatKey with exit code $LASTEXITCODE." }
+                        } finally { Pop-Location }
+                      }
+
+                      $compatPhase = 'Create and sign compatibility package'
+                      & $inboxMirrorInf2Cat.FullName "/driver:$compatDir" '/os:10_25H2_X64'
+                      if ($LASTEXITCODE -ne 0) { throw "Compatibility Inf2Cat failed for $compatKey with exit code $LASTEXITCODE." }
+                      & $inboxMirrorSignTool.FullName sign /fd SHA256 /sha1 $env:CERT_THUMBPRINT (Join-Path $compatDir $compatCatName)
+                      if ($LASTEXITCODE -ne 0) { throw "Compatibility catalog signing failed for $compatKey with exit code $LASTEXITCODE." }
+
+                      $compatPhase = 'Stage production GPD compatibility package'
+                      $compatPnpOutput = @(& pnputil.exe /add-driver (Join-Path $compatDir $compatInfName) 2>&1)
+                      $compatPnpExit = $LASTEXITCODE
+                      $compatPnpOutput | ForEach-Object { Write-Host $_ }
+                      if ($compatPnpExit -ne 0) { throw "Compatibility Driver Store staging failed for $compatKey." }
+                      foreach ($line in $compatPnpOutput) {
+                        if ([string]$line -match 'Published Name:\s*(oem\d+\.inf)') { $compatPublishedInf = $Matches[1]; break }
+                      }
+                      if (-not $compatPublishedInf) { throw "Compatibility staging did not report a published INF for $compatKey." }
+                      $compatStoreInf = Join-Path (Join-Path $env:windir 'INF') $compatPublishedInf
+                      if (-not (Test-Path -LiteralPath $compatStoreInf)) { throw "Compatibility Driver Store INF missing for $compatKey." }
+
+                      $compatPhase = 'Register compatibility Unidrv driver using TTY INF layout'
+                      Add-PrinterDriver -Name $compatDriverName -InfPath $compatStoreInf -PrinterEnvironment 'Windows x64' -ErrorAction Stop
+                      $compatDriver = Get-PrinterDriver -Name $compatDriverName -ErrorAction Stop
+                      if ($compatDriver.MajorVersion -ne 3) { throw "Compatibility driver $compatKey is not Version 3." }
+
+                      $compatPhase = 'Create queue using production GPD and known-good TTY INF layout'
+                      Add-Printer -Name $compatPrinterName -DriverName $compatDriverName -PortName $portName -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop
+                      $compatQueue = Get-Printer -Name $compatPrinterName -ErrorAction Stop
+                      if ($compatQueue.DriverName -ne $compatDriverName -or $compatQueue.PortName -ne $portName) {
+                        throw "Compatibility queue verification mismatch for $compatKey."
+                      }
+                      $compatStatus = "PASS: $($compat.Description); queue created through known-good TTY INF layout."
+                      Write-Host $compatStatus -ForegroundColor Green
+                      $gpdCompatibilityStatuses.Add($compatStatus)
+                    } catch {
+                      $compatStatus = "FAIL: $compatKey at $compatPhase; $($_.Exception.Message)"
+                      Write-Host $compatStatus -ForegroundColor Yellow
+                      $gpdCompatibilityStatuses.Add($compatStatus)
+                    } finally {
+                      try { Remove-Printer -Name $compatPrinterName -ErrorAction SilentlyContinue } catch {}
+                      try { Remove-PrinterDriver -Name $compatDriverName -PrinterEnvironment 'Windows x64' -ErrorAction SilentlyContinue } catch {}
+                      if ($compatPublishedInf) { try { pnputil.exe /delete-driver $compatPublishedInf /uninstall | Out-Null } catch {} }
+                    }
+                  }
+                } catch {
+                  $gpdCompatibilityStatuses.Add("GPD compatibility matrix setup failed: $($_.Exception.Message)")
+                  Write-Host ("GPD compatibility matrix setup failed: " + $_.Exception.ToString()) -ForegroundColor Yellow
+                }
+              } else {
+                $gpdCompatibilityStatuses.Add("SKIPPED: production V3 GPD missing: $productionGpdPath")
+              }
+            } else {
+              $gpdCompatibilityStatuses.Add('SKIPPED: known-good TTY INF or support files are unavailable.')
             }
 
             # Controlled GPD isolation: retain the known-good inbox TTY GPD and replace
@@ -3402,6 +3557,7 @@ jobs:
             'V4 control queue: ' + $v4ControlStatus
             'Existing V3 control queue: ' + $v3ControlStatus
             'HC-630 CUSTOMSIZE PaperSize isolation queue: ' + $gpdCompareQueueStatus
+            'Production GPD on known-good TTY INF compatibility matrix:' + [Environment]::NewLine + ($gpdCompatibilityStatuses -join [Environment]::NewLine)
             'HC-630 CUSTOMSIZE PaperSize isolation driver details:' + [Environment]::NewLine + $gpdCompareDriverDetails
             'HC-630 root-attribute isolation matrix:' + [Environment]::NewLine + ($rootVariantStatuses -join [Environment]::NewLine)
             'Inbox TTY GPD mirror V3 queue: ' + $inboxMirrorQueueStatus
