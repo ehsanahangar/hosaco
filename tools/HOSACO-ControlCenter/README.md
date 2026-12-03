@@ -1,5 +1,10 @@
 # HOSACO HC-630 Control Center
 
+**Developer:** Ehsan Ahangar  
+**Website:** [https://ashkghalam.ir](https://ashkghalam.ir)
+
+The Control Center starts in English (Latin script). Use the **فارسی** button in the header to switch the interface to Persian; the language toggle is available in both languages.
+
 Windows x64 self-contained installer and safety/control utility, version **1.1.0**. The installer embeds the generated **V3 XPSDrv** package produced by the Windows CI workflow; it does not depend on LibreCAD, HYCAD, Inkcut, or another design application.
 
 ## Installation behavior
