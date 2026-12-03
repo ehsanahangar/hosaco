@@ -595,10 +595,36 @@ HRESULT RenderFixedPage(IFixedPage* fixedPage, const std::string& markup, std::s
                         char fillDiagnostic[192]{};
                         unsigned diagnosticStage = 17;
                         switch (fillValidation) {
-                        case hosaco::xps::XpsGlyphFillValidation::WrongLength:
-                            diagnosticStage = 17;
-                            sprintf_s(fillDiagnostic, "Glyphs Fill diagnostic: expected 9 characters, actual length=%zu.", fill.size());
-                            break;
+                        case hosaco::xps::XpsGlyphFillValidation::WrongLength: {
+                            // Encode three independent reader lengths into the
+                            // PrintService Win32 error so CI can recover them from
+                            // Event 824 without relying on OutputDebugString.
+                            // Error code 0x6DRT: D=MoveToAttributeByName length
+                            // (0xF means not found), R=IXmlReader::GetValue count,
+                            // T=NUL-terminated length from explicit enumeration.
+                            const unsigned directLengthNibble = directFillFound
+                                ? static_cast<unsigned>((std::min)(directFill.size(), std::size_t{15}))
+                                : 15u;
+                            const unsigned reportedLengthNibble =
+                                (std::min)(reportedFillLength, 15u);
+                            const unsigned terminatedLengthNibble =
+                                static_cast<unsigned>((std::min)(terminatedFillLength, std::size_t{15}));
+                            const DWORD diagnosticCode =
+                                0x6000u |
+                                (directLengthNibble << 8) |
+                                (reportedLengthNibble << 4) |
+                                terminatedLengthNibble;
+                            sprintf_s(
+                                fillDiagnostic,
+                                "Glyphs Fill diagnostic: expected 9 characters; actual=%zu; direct=%s/%u; GetValueCount=%u; NULLength=%zu; HRESULT low code encodes D/R/T nibbles.",
+                                fill.size(),
+                                directFillFound ? "found" : "missing",
+                                directLengthNibble,
+                                reportedFillLength,
+                                terminatedFillLength);
+                            Trace(fillDiagnostic);
+                            return HRESULT_FROM_WIN32(diagnosticCode);
+                        }
                         case hosaco::xps::XpsGlyphFillValidation::MissingHashPrefix:
                             diagnosticStage = 18;
                             sprintf_s(fillDiagnostic, "Glyphs Fill diagnostic: expected # prefix; first code unit=0x%04X.", static_cast<unsigned>(fill.empty() ? 0 : fill[0]));

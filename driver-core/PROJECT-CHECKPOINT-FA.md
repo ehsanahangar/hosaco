@@ -2091,3 +2091,20 @@ Loader و Reader هر دو build شده‌اند، اما هنوز هیچ‌کد
 - آخرین کد helper در `driver-core/windows-filter/HOSACOFilter.cpp` literal صحیح `L'\\0'` دارد؛ تغییر فقط خواندن Attribute و مقایسهٔ تشخیصی را هدف می‌گیرد و validator سخت‌گیرانهٔ Fill را تغییر نداده است.
 - ادامه از Run #288 و step 18/19 باشد. پس از پایان، لاگ و Artifact همان Run را بخوان و مقدار HRESULT، non-empty بودن PDL و موفقیت واقعی contour را جداگانه ثبت کن. Build/Sign یا ایجاد صف به‌تنهایی PASS نهایی Glyphs محسوب نمی‌شود.
 - در تمام این آزمون‌ها از Local File Port موقت GitHub Runner استفاده شده؛ COM و صف‌های چاپ رایانهٔ کاربر تغییر نکرده‌اند و هیچ فرمانی به HC-630 ارسال نشده است.
+
+
+---
+
+## نتیجهٔ Run #288 و تشخیص طول Attribute — 2026-12-03
+
+- Run: [#288](https://github.com/ehsanahangar/hosaco/actions/runs/47047318475)، شناسهٔ `47047318475`، SHA آزمایش‌شده: `141124c65b764b8915c9570d4d2e9936aa1c6160`.
+- Core job `144050211598`: **PASS** (Configure/Build/CTest و ابزار تست).
+- Filter/package job `144050546759`: **FAIL** در step 19، `Exercise the standalone installer and file-capture print path`. ساخت و امضای فیلتر، بسته‌سازی، ساخت Installer، GPDCheck و ثبت صف آزمایشی PASS شدند.
+- GDI (76 بایت)، WPF/XPS (1310 بایت)، Path.Data/PathGeometry (1283 بایت) و PathFigure/Segments (706 بایت) همچنان PDL معتبر تولید کردند.
+- Glyphs fixture در Artifact شمارهٔ `15692165100` همان مقدار `Fill="#FF000000"`، فونت تعبیه‌شدهٔ obfuscated OpenType با اندازهٔ 315524 بایت، FontUri داخلی و required-resource relationship را دارد.
+- PrintService Event ID 824 مقدار `0x80076311` (Win32 `0x6311`) ثبت کرد؛ در کد این stage دقیقاً به `XpsGlyphFillValidation::WrongLength` نگاشت شده است. پس در این نسخه، helper صفت بدون namespace را یافته و از stage 0x630F عبور کرده، اما مقدار نهایی به validator طول 9 نویسه را نداشته است. PDL مربوط به Glyphs همچنان خالی است. این هنوز **FAIL** است، نه تأیید پشتیبانی متن.
+- Artifact: `HOSACO-HC630-XPS-Glyphs-Diagnostics`، ID `15692165100`، حجم 3286 بایت؛ شامل XML fixture، روابط/manifest و PrintService-Operational. Event 824 و لاگ runner شاهد شکست هستند.
+- تغییر بعدی در همین فایل، فقط برای تشخیص طول سه خوانش است: Win32 error code اختصاصی `0x6DRT`، که رقم‌های hex به ترتیب طول `MoveToAttributeByName` (D؛ `F` یعنی پیدا نشد)، شمارش `GetValue` (R) و طول NUL-terminated (T) را encode می‌کنند. این کد تشخیصی موقت است و مقدار نامعتبر را قبول نمی‌کند.
+- پس از این commit، Run جدید را فقط برای استخراج سه طول و تعیین علت واقعی دنبال کن؛ تا تولید PDL غیرخالی با contourهای متن، Glyphs **NOT PASS** باقی می‌ماند.
+
+**نقطهٔ ادامه:** Build/Sign/CTest و مسیرهای برداری ثبت‌شده PASS؛ شکست محدود به مقدار Fill خوانده‌شده در مسیر Glyphs. فایل اصلی برای ادامه `driver-core/windows-filter/HOSACOFilter.cpp` و سپس چک‌پوینت حاضر است. هیچ تغییر یا فرمانی به صف چاپ/COM کاربر یا سخت‌افزار واقعی اعمال نشده است.
