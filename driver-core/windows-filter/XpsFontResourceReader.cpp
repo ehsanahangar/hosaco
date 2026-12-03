@@ -179,14 +179,10 @@ HRESULT readXpsEmbeddedFontResource(
             }
         }
 
+        // 0x6315 identifies a font stream that remained non-SFNT after
+        // applying the content-type-selected handling exactly once.
         if (!HasOpenTypeSignature(loaded.bytes)) {
-            Trace(streamAlreadyDeobfuscated
-                ? "Embedded XPS font stream signature check failed unexpectedly."
-                : "Embedded XPS font stream remained non-SFNT after one GUID de-obfuscation pass.");
             return HRESULT_FROM_WIN32(0x6315);
-        }
-        if (obfuscated && streamAlreadyDeobfuscated) {
-            Trace("Filter-pipeline font stream was already de-obfuscated; skipped a second GUID XOR pass.");
         }
 
         resource = std::move(loaded);
