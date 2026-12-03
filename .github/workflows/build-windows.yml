@@ -634,41 +634,13 @@ jobs:
               -not $v3Gpd.Contains('*Option: CUSTOMSIZE')) {
             throw 'Failed to insert HC-630 CUSTOMSIZE while preserving standard TTY PaperSize options.'
           }
-          # Expose standard Print Schema page mirroring through the real Unidrv Preferences UI.
-          # Normal/None is the required default; mirroring is opt-in and consumed by HOSACOFilter.
-          $mirrorFeatureBlock = @(
-            '*Feature: PageMirrorImage'
-            '{'
-            '  *PrintSchemaKeywordMap: "PageMirrorImage"'
-            '  *DefaultOption: None'
-            '  *Option: None'
-            '  {'
-            '    *Name: "Normal (not mirrored)"'
-            '    *PrintSchemaKeywordMap: "None"'
-            '  }'
-            '  *Option: MirrorImageWidth'
-            '  {'
-            '    *Name: "Mirror"'
-            '    *PrintSchemaKeywordMap: "MirrorImageWidth"'
-            '  }'
-            '}'
-          ) -join [Environment]::NewLine
+          # Run #322 isolated the queue-registration regression to this GPD feature:
+          # retaining MSxpsinc while removing only PageMirrorImage makes the queue creatable.
+          # Keep the production GPD on the known-good Unidrv feature set for now.
+          # HOSACOFilter retains PageMirrorImage ticket parsing for a future supported UI path;
+          # do not expose an unverified Unidrv option that prevents installation.
           if ($v3Gpd.Contains('*Feature: PageMirrorImage')) {
-            $mirrorGpdFeature = Get-GpdFeatureBlock -Text $v3Gpd -FeatureName 'PageMirrorImage'
-          } else {
-            $v3Gpd = $v3Gpd.Replace(
-              $v3PaperAddBlock,
-              $v3PaperAddBlock + [Environment]::NewLine + $mirrorFeatureBlock
-            )
-            $mirrorGpdFeature = Get-GpdFeatureBlock -Text $v3Gpd -FeatureName 'PageMirrorImage'
-          }
-          if (-not $mirrorGpdFeature.Contains('*PrintSchemaKeywordMap: "PageMirrorImage"') -or
-              -not $mirrorGpdFeature.Contains('*DefaultOption: None') -or
-              -not $mirrorGpdFeature.Contains('*Option: None') -or
-              -not $mirrorGpdFeature.Contains('*Option: MirrorImageWidth') -or
-              ([regex]::Matches($mirrorGpdFeature,'(?im)^\s*\*Option:\s*None\s*$')).Count -ne 1 -or
-              ([regex]::Matches($mirrorGpdFeature,'(?im)^\s*\*Option:\s*MirrorImageWidth\s*$')).Count -ne 1) {
-            throw 'PageMirrorImage GPD feature must expose exactly Normal/None as default and MirrorImageWidth as opt-in.'
+            throw 'Unexpected PageMirrorImage feature in the known-good inbox TTY GPD; refusing to build an unvalidated production package.'
           }
           if (-not $v3Gpd.Contains('*PrinterType: TTY') -or $v3Gpd.Contains('*PrinterType: PAGE')) {
             throw 'The V3 XPSDrv GPD must retain the known-good PrinterType TTY.'
@@ -1953,30 +1925,46 @@ jobs:
                     throw "Compatibility GPD feature '$FeatureName' has unbalanced braces."
                   }
 
+                  if ($productionGpdText.Contains('*Feature: PageMirrorImage')) {
+                    throw 'Production GPD must not expose the unverified PageMirrorImage Unidrv option.'
+                  }
+
                   $noMsxpsincGpdText = [regex]::Replace(
                     $productionGpdText,
                     '(?im)^[ \t]*\*Include:[ \t]*"MSxpsinc\.gpd"[ \t]*\r?\n',
                     ''
                   )
-                  if ($noMsxpsincGpdText.Contains('MSxpsinc.gpd') -or -not $noMsxpsincGpdText.Contains('*Feature: PageMirrorImage')) {
-                    throw 'NO_MSXPSINC variant did not isolate the MSxpsinc include.'
+                  if ($noMsxpsincGpdText.Contains('MSxpsinc.gpd') -or $noMsxpsincGpdText.Contains('*Feature: PageMirrorImage')) {
+                    throw 'NO_MSXPSINC variant did not remove only the MSxpsinc include.'
                   }
 
-                  $noPageMirrorGpdText = Remove-GpdFeatureForCompatibilityTest -Text $productionGpdText -FeatureName 'PageMirrorImage'
-                  if (-not $noPageMirrorGpdText.Contains('MSxpsinc.gpd') -or $noPageMirrorGpdText.Contains('*Feature: PageMirrorImage')) {
-                    throw 'NO_PAGEMIRROR variant did not isolate the PageMirrorImage feature.'
-                  }
-
-                  $noXpsMirrorGpdText = Remove-GpdFeatureForCompatibilityTest -Text $noMsxpsincGpdText -FeatureName 'PageMirrorImage'
-                  if ($noXpsMirrorGpdText.Contains('MSxpsinc.gpd') -or $noXpsMirrorGpdText.Contains('*Feature: PageMirrorImage')) {
-                    throw 'NO_XPS_MIRROR control still contains an XPS include or PageMirrorImage feature.'
+                  $diagnosticPageMirrorFeature = @(
+                    '*Feature: PageMirrorImage'
+                    '{'
+                    '  *PrintSchemaKeywordMap: "PageMirrorImage"'
+                    '  *DefaultOption: None'
+                    '  *Option: None'
+                    '  {'
+                    '    *Name: "Normal (not mirrored)"'
+                    '    *PrintSchemaKeywordMap: "None"'
+                    '  }'
+                    '  *Option: MirrorImageWidth'
+                    '  {'
+                    '    *Name: "Mirror"'
+                    '    *PrintSchemaKeywordMap: "MirrorImageWidth"'
+                    '  }'
+                    '}'
+                  ) -join [Environment]::NewLine
+                  $withPageMirrorGpdText = $productionGpdText + [Environment]::NewLine + $diagnosticPageMirrorFeature
+                  if (-not $withPageMirrorGpdText.Contains('MSxpsinc.gpd') -or
+                      -not $withPageMirrorGpdText.Contains('*Feature: PageMirrorImage')) {
+                    throw 'WITH_PAGEMIRROR diagnostic did not add only the PageMirrorImage feature to production GPD.'
                   }
 
                   $compatVariants = @(
-                    @{ Key='FULL'; Description='Production GPD unchanged, including MSxpsinc and PageMirrorImage'; Text=$productionGpdText }
-                    @{ Key='NO_MSXPSINC'; Description='Production GPD with only the MSxpsinc include removed; PageMirrorImage retained'; Text=$noMsxpsincGpdText }
-                    @{ Key='NO_PAGEMIRROR'; Description='Production GPD with only the PageMirrorImage feature removed; MSxpsinc retained'; Text=$noPageMirrorGpdText }
-                    @{ Key='NO_XPS_MIRROR'; Description='Production GPD with both MSxpsinc and PageMirrorImage removed (combined control)'; Text=$noXpsMirrorGpdText }
+                    @{ Key='FULL'; Description='Production GPD: MSxpsinc retained, incompatible PageMirrorImage feature omitted'; Text=$productionGpdText }
+                    @{ Key='NO_MSXPSINC'; Description='Production GPD with only the MSxpsinc include removed'; Text=$noMsxpsincGpdText }
+                    @{ Key='WITH_PAGEMIRROR'; Description='Diagnostic-only: production GPD plus the isolated PageMirrorImage feature'; Text=$withPageMirrorGpdText }
                   )
                   $compatIndex = 0
                   foreach ($compat in $compatVariants) {
