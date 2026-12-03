@@ -232,13 +232,13 @@ jobs:
           $report = @"
           HOSACO HC-630 — x64 driver source/test bundle (V4 template plus generated V3 package)
           Commit: $env:GITHUB_SHA
-          Primary standalone printer driver: HOSACO HC-630 Independent V1.2, .NET 8; Control Center: 1.2.1; Windows 10/11 x64 validation target.
+          Primary standalone printer driver: HOSACO HC-630 Independent V1.2, .NET 8; Setup Wizard / Control Center: 1.3.0; Windows 10/11 x64 validation target.
           Legacy V4 template files in this bundle are diagnostic/development inputs and are not embedded by the production V3 installer.
           Build host: Windows Server 2025 x64; toolchain: Visual Studio 2022 + WDK/SDK NuGet 10.0.26100.6584
           Native filter build baseline: Windows 8 API (_WIN32_WINNT=0x0602); this is not, by itself, OS installation validation.
           V3 catalog: Inf2Cat checks Windows 10 and Windows 11 x64 targets listed in the workflow; Windows 8/8.1 are not validated targets for Setup V1.2.
           Signing: ephemeral self-signed CI test certificate; not WHQL / not commercial publisher trust.
-          Installer: Control Center 1.2.1 uses a responsive English/Persian layout, detects and safely reuses a matching existing HOSACO V3 queue without changing its port or settings, and creates a separate Add-only queue only when one is absent. Existing non-HOSACO queues are never changed; COM9 is blocked.
+          Installer: Setup Wizard / Control Center 1.3.0 uses a six-screen English/Persian setup wizard with package, connection, media, review, progress and completion screens, detects and safely reuses a matching existing HOSACO V3 queue without changing its port or settings, and creates a separate Add-only queue only when one is absent. Existing non-HOSACO queues are never changed; COM9 is blocked.
           Installer errors are displayed as concise localized messages; full technical details are written to the local Control Center log instead of being dumped into the UI.
           Filter: vector XPS Path/PathGeometry, PathFigure segments, tested rectangular clipping, and embedded-font XPS Glyphs-to-vector contours. Run #340 passed a simple BMP/LTR fixture with an embedded OpenType font; complex shaping, cluster mappings, surrogate-pair/non-BMP text are not validated and fail closed. Raster images, brush-resource rendering and resource-based Path.Data are not validated.
           The owner confirms successful real HC-630 printing, including correct head movement and drawing, for the configuration and jobs personally tested. The released UI does not repeat the hardware motion test.
@@ -1267,9 +1267,11 @@ jobs:
           Get-FileHash $exe -Algorithm SHA256 | Format-List | Out-String | Write-Host
           & $exe --verify-package
           if ($LASTEXITCODE -ne 0) { throw "V3 installer embedded-package verification failed: $LASTEXITCODE" }
-          Write-Host 'Standalone setup embeds and extracts the V3 INF, GPD, CAT, pipeline, certificate and filter DLL.' -ForegroundColor Green
+          & $exe --verify-installer-ui
+          if ($LASTEXITCODE -ne 0) { throw "Installer wizard UI verification failed: $LASTEXITCODE" }
+          Write-Host 'Standalone setup embeds the production V3 package and its six-page installer wizard UI.' -ForegroundColor Green
           $deliveryInfo = @'
-          HOSACO HC-630 Independent V1.2 — Windows x64 driver with Control Center 1.2.1
+          HOSACO HC-630 Independent V1.2 — Windows x64 driver with Setup Wizard / Control Center 1.3.0
           Developer: Ehsan Ahangar
           Website: https://ashkghalam.ir
           Interface: English (Latin) by default; Persian language toggle available
