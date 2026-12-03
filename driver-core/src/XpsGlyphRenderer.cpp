@@ -32,7 +32,7 @@ bool parseUnsigned(std::wstring_view text, UINT32& value) noexcept {
     for (wchar_t ch : text) {
         if (!isAsciiDigit(ch)) return false;
         const UINT32 digit = static_cast<UINT32>(ch - L'0');
-        if (parsed > (std::numeric_limits<UINT32>::max() - digit) / 10u)
+        if (parsed > ((std::numeric_limits<UINT32>::max)() - digit) / 10u)
             return false;
         parsed = parsed * 10u + digit;
     }
@@ -113,7 +113,7 @@ bool parseGlyphMapping(std::wstring_view entry,
     if (position > glyphStart) {
         UINT32 parsedGlyph = 0;
         if (!parseUnsigned(entry.substr(glyphStart, position - glyphStart), parsedGlyph) ||
-            parsedGlyph > std::numeric_limits<UINT16>::max()) {
+            parsedGlyph > (std::numeric_limits<UINT16>::max)()) {
             return false;
         }
         glyphIndex = static_cast<UINT16>(parsedGlyph);
@@ -349,9 +349,11 @@ private:
     bool flattenBezier(Point p0, Point p1, Point p2, Point p3,
                        unsigned depth) noexcept {
         if (FAILED(status_)) return false;
-        const double flatness = std::max(
-            distanceFromLine(p1, p0, p3),
-            distanceFromLine(p2, p0, p3));
+        const double firstControlDistance = distanceFromLine(p1, p0, p3);
+        const double secondControlDistance = distanceFromLine(p2, p0, p3);
+        const double flatness = firstControlDistance > secondControlDistance
+            ? firstControlDistance
+            : secondControlDistance;
         if (flatness <= kOutlineToleranceDip)
             return appendPoint(p3);
         if (depth >= kMaxBezierDepth) {
