@@ -1789,3 +1789,116 @@ Artifact شواهد: `HOSACO-HC630-Driver-x64-Test`، شناسه `15618913552`،
 - تست حرکت فیزیکی هنوز **NOT RUN** است و فقط با تأیید صریح جداگانه، با قلم و بدون تیغه مجاز خواهد بود.
 
 **نقطهٔ ادامه:** پس از نهایی شدن Run #273، کار از `driver-core/windows-filter/XpsFontResourceReader.cpp` و ساخت custom DirectWrite loader/stream ادامه یابد. فایل `driver-core/windows-filter/HOSACOFilter.cpp` فعلاً Glyphs را fail-closed نگه می‌دارد؛ تا زمان پیاده‌سازی outline و fixture واقعی، پشتیبانی متن اعلام نشود.
+
+
+---
+
+## اصلاح وضعیت Run #273 و تکمیل DirectWrite Memory Font Loader — 2026-12-03
+
+### اصلاح نتیجهٔ نهایی Run #273
+
+یادداشت قبلی این Run را در حال اجرا ثبت کرده بود؛ وضعیت نهایی GitHub بررسی شد:
+
+- Run #273 (`47031112074`) روی کد Reader با نتیجهٔ **SUCCESS** بسته شد.
+- هر دو Job موفق شدند؛ Build/Sign فیلتر XPS و مراحل نصب/چاپ File-Port تکمیل شدند.
+- Artifact درایور: ID `15684306528`، نام `HOSACO-HC630-Driver-x64-Test`، SHA-256: `d8a55aca32e9b2af149ecb9dd8c6e1057ab20eee76b808ccdda5414d9b8129e0`.
+- لینک Run: https://github.com/ehsanahangar/hosaco/actions/runs/47031112074
+
+### پیاده‌سازی DirectWrite Loader/Stream سفارشی
+
+تغییرات روی شاخهٔ فعال و در Commitهای متوالی زیر ثبت شدند:
+
+- `a7ef67266915415d0f5568746be5374c5f84fe4b` — `feat: add Windows 8-compatible DirectWrite memory font loader`
+- `4abd0d4081395cde7ef0498f62c39b0cb78899c4` — `build: link DirectWrite and Automation for Release filter`
+- `48b599ab4c6c77ab31a65bbc27400ceee7136468` — `test: fix DirectWrite font byte iterator construction`
+- `660356c6100a62a313e7cae2cfbf183da0de05c4` — `fix: define DirectWrite PIMPL constructor out of line`
+
+فایل‌های ایجاد/تغییر داده‌شده:
+
+- افزوده شد: `driver-core/src/XpsDirectWriteFont.hpp`
+- افزوده شد: `driver-core/src/XpsDirectWriteFont.cpp`
+- افزوده شد: `driver-core/tests/XpsDirectWriteFontTests.cpp`
+- تغییر: `driver-core/CMakeLists.txt` برای build ویندوزی و CTest جدید.
+- تغییر: `driver-core/windows-filter/HOSACOFilter.vcxproj` برای کامپایل کلاس و لینک `dwrite.lib` و `oleaut32.lib` در هر دو پیکربندی Debug و Release.
+
+رفتار پیاده‌سازی:
+
+- از `IDWriteFontFileLoader` و `IDWriteFontFileStream` سفارشی با `DWRITE_FACTORY_TYPE_ISOLATED` استفاده می‌شود؛ به `IDWriteInMemoryFontFileLoader` جدیدتر متکی نیست.
+- دادهٔ فونت در `shared_ptr` به بردار immutable نگهداری می‌شود و هیچ فایل موقت یا نصب فونت در Windows انجام نمی‌شود.
+- `ReadFileFragment` محدودهٔ offset/size را پیش از دسترسی به حافظه بررسی می‌کند.
+- Loader فقط کلید ثابت متعلق به نمونهٔ خودش را می‌پذیرد و Stream مستقلِ دارای عمر حافظهٔ مشترک برمی‌گرداند.
+- DirectWrite فایل را با `IDWriteFontFile::Analyze` بررسی می‌کند؛ فایل نامعتبر، نوع ناشناخته، تعداد face صفر و TTC face index خارج از محدوده رد می‌شوند.
+- عمر منابع صریح است: ابتدا FontFace و FontFile آزاد می‌شوند، سپس Loader از Factory unregister می‌شود.
+- محدودیت حجم ورودی در این کلاس نیز 64 MiB است.
+- سازگاری API انتخاب‌شده برای Windows 8/8.1 با استفاده از Custom Loader پایه حفظ می‌شود.
+
+### سابقهٔ شکست‌ها و اصلاح‌ها (حذف نشوند)
+
+- Run #274 (`47032012281`) روی Commit `a7ef6726...`: **FAIL** در Build هسته؛ MSVC به‌علت most-vexing-parse در ساخت `fontBytes`، خطاهای C2228 و C2664 داد. فایل Loader اصلی بدون خطای کامپایل بود.
+- Run #275 (`47032096836`) روی Commit `4abd0d40...`: **FAIL** با همان خطا، زیرا Commit لینک Release پیش از اصلاح فایل تست ساخته شد. در این Commit، وابستگی‌های `oleaut32.lib` و `dwrite.lib` در Release فیلتر نیز تصحیح شدند.
+- Run #276 (`47032136567`) روی Commit `48b599ab...`: **FAIL** در Build تست؛ خطاهای C2027 و C2338 به‌دلیل تعریف inline سازندهٔ پیش‌فرض کلاس دارای `unique_ptr<Impl>` و ناقص بودن نوع PIMPL.
+- اصلاح نهایی در Commit `660356c6100a62a313e7cae2cfbf183da0de05c4` انجام شد: تعریف سازنده نیز مانند destructor به فایل CPP منتقل شد.
+- تمام شکست‌های بالا در CI ثبت شده‌اند و نباید PASS تلقی یا از تاریخچه حذف شوند.
+
+### نتیجهٔ نهایی Run #277
+
+- Run #277، شناسهٔ `47032268851`، روی Commit `660356c6100a62a313e7cae2cfbf183da0de05c4`: **SUCCESS**؛ هر دو Job موفق‌اند.
+- Job هسته:
+  - Configure و Build ویندوز x64: **PASS**.
+  - `ProtocolTests`: **PASS**.
+  - `XpsGeometryTests`: **PASS**.
+  - `XpsDirectWriteFontTests`: **PASS**.
+  - CTest: `100% tests passed, 0 tests failed out of 3`.
+- `XpsDirectWriteFontTests` روی Windows 2022 فایل فونت Windows (`Arial.ttf`) را از حافظه به DirectWrite تحویل داد، FontFace و glyph count معتبر گرفت، دادهٔ ناقص را رد کرد و پس از Reset، ثبت دوبارهٔ Loader را با موفقیت انجام داد. این آزمون به معنی آزمایش فونت واقعی Embedded در XPS نیست.
+- Job فیلتر:
+  - Restore WDK/SDK، Build ابزار WPF/XPS و بسته‌های native: **PASS**.
+  - Build فیلتر XPS، ساخت CAT و امضای آزمایشی: **PASS**.
+  - ساخت بستهٔ تولیدی V3/XPSDrv، Setup مستقل، GPDCheck و بستهٔ PathClip: **PASS**.
+  - ثبت Driver/Queue در Runner و Smoke نصب/چاپ File-Port: **PASS**.
+  - آزمون مسیر V3/V4 تشخیصی در فایل `queue-smoke-test.txt` همچنان **FAIL** کلی دارد؛ نباید با PASS مسیر تولیدی اشتباه شود.
+- گزارش `standalone-installer-smoke.txt`:
+  - Standalone installer setup file-port: **PASS**.
+  - GDI به PDL: **76 bytes**.
+  - WPF/XPS به PDL: **1310 bytes**.
+  - Direct PathGeometry property fixture: **1283 bytes**.
+  - Direct PathFigure segment fixture: **706 bytes**.
+  - Queue: `HOSACO HC-630 (LibreCAD File Test)`؛ Driver: `HOSACO HC-630 XPSDrv V3`.
+  - Port فقط Local File Port در `RUNNER_TEMP`؛ هیچ COM یا سخت‌افزاری استفاده نشد.
+- گزارش `pathclip-test-installer-smoke.txt`:
+  - Isolated PathClip Test installer file-port: **PASS**.
+  - GDI به PDL: **76 bytes**؛ WPF/XPS به PDL: **1310 bytes**.
+  - Queue و DriverName مجزا و Local File Port مستقل؛ هیچ COM باز نشد و هیچ حرکت سخت‌افزاری انجام نشد.
+- تفکیک نتیجهٔ `queue-smoke-test.txt`:
+  - `V3 XPSDrv local queue`: **PASS** با `PrintProcessor=winprint` و `Datatype=RAW`.
+  - شاخه‌های تشخیصی Generic-style V3 Unidrv، Minimal V3 Unidrv و plain V3 Unidrv در ایجاد صف شکست خوردند.
+  - دو شاخهٔ Minimal/Basic V4 و variant مربوط به `PRINTERTYPE` نیز شکست خوردند.
+  - مسیر WPF/XPS از V4 در این ماتریس **SKIPPED** شد، چون ثبت صف V4 موفق نبود.
+  - این موارد در کنار موفقیت نصب‌کنندهٔ V3/XPSDrv و File-Port باید جداگانه نگهداری شوند.
+- SHA-256 فایل Native در Artifact: `amd64/HOSACOFilter.dll` برابر `A5FBFA7C9D79404362AEAC977007E75FD3333F5F3D909179A75A8136611FB8D7`.
+- Artifactهای Run #277:
+  - `HOSACO-HC630-Driver-x64-Test`، ID `15684103912`، SHA-256: `a900e21b3eb061333adf0046ae8f1b7e9560bb58785e92cfe1ebdfd9e9f4a471`.
+  - `HOSACO-HC630-Setup-Windows-x64`، ID `15684218465`، SHA-256: `c7432ad4641c0878f6ddf6201463b0be17a7e8833cb6d08af582df0fe8fb905c`.
+  - `HOSACO-HC630-PathClip-Test-Setup-Windows-x64`، ID `15683189833`، SHA-256: `6d9e13677f234e52238cf136a580370b502d3c386fea78d41954c80d5a7a8c09`.
+  - `HOSACO-HC630-Pen-Test-Windows-x64`، ID `15684425837`، SHA-256: `a5de3b345e9c0977044708c7831e38048860c6e1c30eb17648614b696805095e`.
+- لینک Run: https://github.com/ehsanahangar/hosaco/actions/runs/47032268851
+
+### گام بعدی قطعی — اتصال Glyphs به مسیر چاپ
+
+Loader و Reader هر دو build شده‌اند، اما هنوز هیچ‌کدام در `RenderFixedPage` برای رندر XPS `Glyphs` فراخوانی نمی‌شوند. `HOSACOFilter.cpp` همچنان برای `Glyphs` با `ERROR_NOT_SUPPORTED` fail-closed می‌کند؛ بنابراین هیچ پشتیبانی متن اعلام نشود.
+
+ترتیب ادامه:
+
+1. امضای `RenderFixedPage` را به‌گونه‌ای تغییر بده که `IFixedPage*` جاری نیز دریافت کند؛ در `StartOperation` همان `fixedPage` را پس از خواندن Markup عبور بده.
+2. در شاخهٔ `Glyphs`، `FontUri` را با Reader همین FixedPage resolve کن، سپس از `XpsDirectWriteFont` با bytes و TTC face index استفاده کن. عمر FontFace/Loader باید تا پایان همان FixedPage حفظ شود و بعد آزاد شود.
+3. در ابتدا فقط زیرمجموعهٔ دقیق و fail-closed را پشتیبانی کن: متن LTR ساده، `BidiLevel=0`، `IsSideways=false`، بدون cluster mapping/shaping پشتیبانی‌نشده و بدون resource reference یا اثر opacity/clip ناشناخته.
+4. `IDWriteFontFace::GetGlyphRunOutline` را به یک `IDWriteGeometrySink` محدودشده وصل کن؛ contourها را با بودجهٔ point/figure و کنترل مختصات به فرمت geometry داخلی تبدیل و سپس از همان مسیر PDL فعلی عبور بده. origin، FontRenderingEmSize، advance، offset و Canvas transform باید با ترتیب درست اعمال شوند.
+5. یک XPS fixture واقعی با Font Part تعبیه‌شده و Relationship به FixedPage اضافه کن؛ اجرای آن باید از صف مستقل V3/XPSDrv به Local File Port عبور کند و آزمون contour/PDL آن با خروجی خالی یا صرفاً non-zero byte count اشتباه نشود.
+6. فقط پس از این تست، subset متن ساده را مرحله‌ای گسترش بده؛ Indices پیچیده، bidi، شکل‌دهی متن و اثرات پشتیبانی‌نشده تا زمان آزمون اختصاصی رد شوند.
+
+### وضعیت PC کاربر و ایمنی
+
+- آزمون مجدد LibreCAD روی PC اصلی کاربر پس از این Commitها انجام نشده است؛ خروجی PRN صفر بایتی و Not Supported قبلی همچنان آخرین نتیجهٔ واقعی کاربر است. پذیرش واقعی PC **NOT VERIFIED** است.
+- هیچ Setup جدیدی روی ویندوز اصلی کاربر نصب نشد. صف موجود، پورت‌ها، `RAW`/`winprint` و COM9 تغییر نکردند.
+- هیچ فرمانی به دستگاه HC-630 ارسال نشد؛ آزمون حرکت قلم/تیغه **NOT RUN** است و همچنان نیازمند تأیید صریح کاربر و اجرای بدون تیغه است.
+
+**نقطهٔ ادامهٔ فعلی:** شاخهٔ `hc630-standalone-driver-v1`، کد تأییدشده تا SHA `660356c6100a62a313e7cae2cfbf183da0de05c4`؛ فایل آغاز اتصال: `driver-core/windows-filter/HOSACOFilter.cpp`، توابع `StartOperation` و `RenderFixedPage`. فایل‌های آماده برای استفاده: `driver-core/windows-filter/XpsFontResourceReader.cpp` و `driver-core/src/XpsDirectWriteFont.cpp`.
