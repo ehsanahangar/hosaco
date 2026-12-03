@@ -2530,3 +2530,50 @@ Loader و Reader هر دو build شده‌اند، اما هنوز هیچ‌کد
 - Run #328 شناسهٔ 47114871247 روی commit 7e82d28daf84c8c568350291fc6184066b389ca2 شروع شده است.
 - در آخرین بررسی، Job هسته و CTest در مرحلهٔ Build بود؛ نتیجهٔ native driver / Glyphs هنوز موجود نیست.
 - شرط تحویل و محدودیت‌ها بدون تغییر باقی می‌مانند: V1.1 Setup engineering validation/self-signed است، Glyphs تا موفقیت آزمون واقعی پشتیبانی‌شده اعلام نشود؛ تست CI فقط Local File Port؛ بدون COM و حرکت سخت‌افزاری.
+
+
+---
+
+## نتیجهٔ کامل Run #330 و تأیید مسیر اصلی نصب و چاپ — 2026-12-03
+
+### اجرای موفق Run #330
+- Run #330 شناسهٔ `47116939204` روی commit `5d235e30570fd129b15d58ad08261389a699cc1e` با conclusion=success تمام شد. هر دو Job اصلی موفق بودند.
+- Build هسته و CTest، ساخت XPS Filter، امضای CAT آزمایشی، WDK GPDCheck، build و verify نصاب مستقل V1.1 و ثبت V3 Driver موفق شدند.
+- گزارش `queue-smoke-test.txt` نشان می‌دهد **صف اصلی V1.1 از نوع V3 XPSDrv ساخته شده** و مسیر ترکیبی GDI و WPF/XPS آن PASS است. توجه: همان گزارش برخی queueهای V4 و کنترل‌های تشخیصی فرعی را FAIL می‌زند؛ این کنترل‌ها مسیر اصلی محصول نیستند و به‌تنهایی نباید به‌عنوان شکست صف V1.1 تفسیر شوند.
+- تست نصب‌کننده از طریق CI file-port با موفقیت انجام شد؛ همان Setup صف مستقل با DriverName و Port مشخص ایجاد کرد.
+- خروجی‌های PDL تأییدشده روی Local File Port:
+  - Win32 GDI: 76 bytes
+  - WPF/XPS عادی: 1310 bytes
+  - Path.Data/PathGeometry property-element: 1283 bytes
+  - PathGeometry.Figures/PathFigure/Segments: 706 bytes
+  - XPS Glyphs ساده BMP/LTR با فونت Arial embedded: 2648 bytes
+- آزمون PathClip مستقل نیز PASS شد و هر دو مسیر GDI و WPF/XPS در فایل خروجی تولید شدند.
+- PrintService/فایل Capture نشان می‌دهد سند عادی و Glyphs هر دو از مسیر `MS_XPS_PROC` عبور کرده و PDL دریافت کرده‌اند؛ در آزمون Glyphs دیگر خطای پیشین 0x8007630B وجود نداشت.
+- CI فقط Local File Port موقت داشت؛ هیچ COM باز نشد و هیچ فرمان فیزیکی به HC-630 ارسال نشد.
+
+### محدودیت‌های قطعی این Build
+- XPS Glyphs فقط برای متن سادهٔ BMP/LTR با فونت OpenType embedded آزموده شده است. Complex shaping، cluster mapping، surrogate pair و متن non-BMP هنوز پشتیبانی/اعتبارسنجی نشده‌اند و باید fail-closed بمانند.
+- Raster image، Brush/Resource rendering و resource-based Path.Data هنوز اعتبارسنجی نشده‌اند.
+- Windows 10/11 x64 هدف‌های CI هستند؛ Windows 8/8.1 هنوز تأیید نشده‌اند.
+- گواهی امضای بسته self-signed موقت CI است؛ WHQL یا امضای تجاری نیست و ممکن است Windows اعتماد صریح به گواهی را لازم بداند.
+- تست فیزیکی دستگاه هنوز انجام نشده است. هیچ‌یک از نتایج File Port اثبات‌کنندهٔ حرکت/برش دستگاه واقعی نیست.
+
+### Artifact نصب‌کننده Run #330
+- Artifact مستقل: `HOSACO-HC630-Setup-Windows-x64`, ID `15725282832`.
+- ZIP artifact حدود 67.8 MB؛ داخل آن `HOSACO-HC630-Setup.exe` به‌اندازهٔ 162,527,002 bytes و `INSTALL-INFO.txt` قرار دارد.
+- SHA-256 فایل EXE: `a3f5d95f25235a2243b4056553553beb2f8c6d276a377f7a11b36caddb3c4776`.
+- Artifactهای driver diagnostics و PathClip Test نیز به‌ترتیب ID `15725027997` و `15727236766` بارگذاری شدند.
+- این Build را می‌توان engineering validation package دانست؛ به‌خاطر گواهی آزمایشی و نداشتن تست فیزیکی، نباید WHQL/commercial/physical-hardware certified معرفی شود.
+
+### Run #331 — فقط تشخیص دقیق‌تر DirectWrite
+- برای مشخص‌کردن زیرمرحلهٔ DirectWrite در خطای قبلی Glyphs، کد `XpsDirectWriteFont.cpp` در commit `9aff588f9da6004593d05c7090e0a0ce268ed3ca` تغییر تشخیصی گرفت؛ در صورت ERROR_NOT_SUPPORTED، کد HRESULT جداگانه برای DWrite factory, loader registration, custom font file reference, Analyze و CreateFontFace برمی‌گرداند. این تغییر نباید منطق موفق را عوض کند.
+- Run #331 شناسهٔ `47118154189` روی همین commit شروع شد. در زمان این ثبت، core build/CTest موفق بود و Job ویندوز در مرحلهٔ Build XPS Filter/CAT signing اجرا می‌شد؛ باید نتیجهٔ نهایی آن بررسی شود تا رگرسیون احتمالی رد شود.
+- Build معتبر و قابل‌استفاده تا این نقطه، artifact Run #330 است؛ تغییر تشخیصی Run #331 هنوز جایگزین آن نشده است.
+
+### قوانین ثابت
+- درایور مستقل HOSACO HC-630 بر اساس درایورهای قدیمی و EasySIGN؛ LibreCAD حذف‌شده از مسیر پروژه است.
+- نصب Add-only؛ هیچ Queue یا Driver قدیمی کاربر تغییر یا حذف نشود.
+- CI فقط NUL/File Port؛ هیچ COM و هیچ حرکت فیزیکی.
+- حالت عادی بدون Mirror پیش‌فرض؛ گزینهٔ Mirror فعلاً از UI GPD حذف است تا مسیر سازگار آن جداگانه تأیید شود. parser PrintTicket در Filter حفظ شده است.
+- Speed/Force/Pressure/MediaType تا وقتی فرمان‌ها و بازه‌های پروتکل معتبر ندارند به UI اضافه نشوند.
+- زبان پیش‌فرض English/Latin با کلید فارسی؛ Developer: Ehsan Ahangar؛ Website: https://ashkghalam.ir.
