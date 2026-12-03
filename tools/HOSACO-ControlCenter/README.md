@@ -11,6 +11,7 @@ The released Windows x64 installer opens in English (Latin) and includes a Persi
 - The installer is a step-by-step wizard, not a single long Control Center page. Its four user decision steps are Welcome, Printer Connection, Paper and Print Settings, and Review and Install; installation progress and completion each have their own screen.
 - The wizard shows the selected COM port, detected HOSACO queue, driver identity, local certificate notice, and a final summary before installation.
 - The progress screen displays the Windows driver-staging/queue-creation status and diagnostic log. The completion screen confirms the outcome and provides a shortcut to Printer Properties.
+- The Review page invokes the same production install routine directly; the hidden legacy button is not required for navigation.
 - Responsive layout uses the full available window width in both English and Persian. Persian text is right-aligned without mirroring the complete form.
 - Startup checks the embedded INF, GPD, CAT, pipeline configuration, local signing certificate and x64 XPS filter.
 - The owner explicitly approves trust of the locally issued driver-signing certificate on the Welcome screen before driver installation. This certificate is self-signed; it is not Microsoft WHQL or a commercially trusted publisher signature.
