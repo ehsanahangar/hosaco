@@ -1918,7 +1918,7 @@ jobs:
             }
 
             # Compare the exact production GPD under the known-good inbox TTY INF layout.
-            # FULL keeps MSxpsinc/PageMirrorImage; NO_XPS_MIRROR removes only those XPS-specific additions.
+            # Each variant removes one XPS-specific component independently; NO_XPS_MIRROR is the combined control.
             $gpdCompatibilityStatuses = [System.Collections.Generic.List[string]]::new()
             if ($inboxMirrorQueueStatus -like 'PASS:*' -and $inboxMirrorInfText -and $inboxMirrorSourceDir) {
               $productionGpdPath = Join-Path (Split-Path -Parent $v3Inf) 'HOSACO-HC630-V3.gpd'
@@ -1953,20 +1953,30 @@ jobs:
                     throw "Compatibility GPD feature '$FeatureName' has unbalanced braces."
                   }
 
-                  $noXpsMirrorGpdText = $productionGpdText
-                  $noXpsMirrorGpdText = [regex]::Replace(
-                    $noXpsMirrorGpdText,
+                  $noMsxpsincGpdText = [regex]::Replace(
+                    $productionGpdText,
                     '(?im)^[ \t]*\*Include:[ \t]*"MSxpsinc\.gpd"[ \t]*\r?\n',
                     ''
                   )
-                  $noXpsMirrorGpdText = Remove-GpdFeatureForCompatibilityTest -Text $noXpsMirrorGpdText -FeatureName 'PageMirrorImage'
+                  if ($noMsxpsincGpdText.Contains('MSxpsinc.gpd') -or -not $noMsxpsincGpdText.Contains('*Feature: PageMirrorImage')) {
+                    throw 'NO_MSXPSINC variant did not isolate the MSxpsinc include.'
+                  }
+
+                  $noPageMirrorGpdText = Remove-GpdFeatureForCompatibilityTest -Text $productionGpdText -FeatureName 'PageMirrorImage'
+                  if (-not $noPageMirrorGpdText.Contains('MSxpsinc.gpd') -or $noPageMirrorGpdText.Contains('*Feature: PageMirrorImage')) {
+                    throw 'NO_PAGEMIRROR variant did not isolate the PageMirrorImage feature.'
+                  }
+
+                  $noXpsMirrorGpdText = Remove-GpdFeatureForCompatibilityTest -Text $noMsxpsincGpdText -FeatureName 'PageMirrorImage'
                   if ($noXpsMirrorGpdText.Contains('MSxpsinc.gpd') -or $noXpsMirrorGpdText.Contains('*Feature: PageMirrorImage')) {
-                    throw 'NO_XPS_MIRROR variant still contains an XPS include or PageMirrorImage feature.'
+                    throw 'NO_XPS_MIRROR control still contains an XPS include or PageMirrorImage feature.'
                   }
 
                   $compatVariants = @(
                     @{ Key='FULL'; Description='Production GPD unchanged, including MSxpsinc and PageMirrorImage'; Text=$productionGpdText }
-                    @{ Key='NO_XPS_MIRROR'; Description='Same production GPD with only MSxpsinc and PageMirrorImage removed'; Text=$noXpsMirrorGpdText }
+                    @{ Key='NO_MSXPSINC'; Description='Production GPD with only the MSxpsinc include removed; PageMirrorImage retained'; Text=$noMsxpsincGpdText }
+                    @{ Key='NO_PAGEMIRROR'; Description='Production GPD with only the PageMirrorImage feature removed; MSxpsinc retained'; Text=$noPageMirrorGpdText }
+                    @{ Key='NO_XPS_MIRROR'; Description='Production GPD with both MSxpsinc and PageMirrorImage removed (combined control)'; Text=$noXpsMirrorGpdText }
                   )
                   $compatIndex = 0
                   foreach ($compat in $compatVariants) {
