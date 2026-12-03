@@ -467,15 +467,19 @@ HRESULT ReadPageMirrorSetting(IPartPrintTicket* ticket, bool& specified, bool& m
 }
 
 void ApplyPageMirrorSetting(IPartPrintTicket* ticket, bool& inheritedMirrorWidth) noexcept {
-    bool specified = false;
-    bool mirrorWidth = inheritedMirrorWidth;
-    const HRESULT hr = ReadPageMirrorSetting(ticket, specified, mirrorWidth);
-    if (hr == S_OK && specified) {
-        inheritedMirrorWidth = mirrorWidth;
-    } else if (FAILED(hr)) {
-        // A missing or unreadable optional ticket must not abort an otherwise
-        // valid job. Keep the parent-scope value (Normal is the initial default).
-        Trace("Could not read PageMirrorImage PrintTicket; retaining inherited setting.");
+    try {
+        bool specified = false;
+        bool mirrorWidth = inheritedMirrorWidth;
+        const HRESULT hr = ReadPageMirrorSetting(ticket, specified, mirrorWidth);
+        if (hr == S_OK && specified) {
+            inheritedMirrorWidth = mirrorWidth;
+        } else if (FAILED(hr)) {
+            // A missing or unreadable optional ticket must not abort an otherwise
+            // valid job. Keep the parent-scope value (Normal is the initial default).
+            Trace("Could not read PageMirrorImage PrintTicket; retaining inherited setting.");
+        }
+    } catch (...) {
+        Trace("Unexpected exception while reading PageMirrorImage PrintTicket; retaining inherited setting.");
     }
 }
 
