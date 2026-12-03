@@ -636,7 +636,24 @@ jobs:
             '  }'
             '}'
           ) -join [Environment]::NewLine
-          if ($v3Gpd -match '(?im)^\s*\*Feature:\s*PageMirrorImage\s*          if (-not $v3Gpd.Contains('*PrinterType: TTY') -or $v3Gpd.Contains('*PrinterType: PAGE')) {
+          if ($v3Gpd.Contains('*Feature: PageMirrorImage')) {
+            $mirrorGpdFeature = Get-GpdFeatureBlock -Text $v3Gpd -FeatureName 'PageMirrorImage'
+          } else {
+            $v3Gpd = $v3Gpd.Replace(
+              $v3PaperAddBlock,
+              $v3PaperAddBlock + [Environment]::NewLine + $mirrorFeatureBlock
+            )
+            $mirrorGpdFeature = Get-GpdFeatureBlock -Text $v3Gpd -FeatureName 'PageMirrorImage'
+          }
+          if (-not $mirrorGpdFeature.Contains('*PrintSchemaKeywordMap: "PageMirrorImage"') -or
+              -not $mirrorGpdFeature.Contains('*DefaultOption: None') -or
+              -not $mirrorGpdFeature.Contains('*Option: None') -or
+              -not $mirrorGpdFeature.Contains('*Option: MirrorImageWidth') -or
+              ([regex]::Matches($mirrorGpdFeature,'(?im)^\s*\*Option:\s*None\s*$')).Count -ne 1 -or
+              ([regex]::Matches($mirrorGpdFeature,'(?im)^\s*\*Option:\s*MirrorImageWidth\s*$')).Count -ne 1) {
+            throw 'PageMirrorImage GPD feature must expose exactly Normal/None as default and MirrorImageWidth as opt-in.'
+          }
+          if (-not $v3Gpd.Contains('*PrinterType: TTY') -or $v3Gpd.Contains('*PrinterType: PAGE')) {
             throw 'The V3 XPSDrv GPD must retain the known-good PrinterType TTY.'
           }
 
