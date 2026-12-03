@@ -1,16 +1,19 @@
-# HOSACO HC-630 — Control Center 1.2.1
+# HOSACO HC-630 — Setup Wizard / Control Center 1.3.0
 
 **Driver:** HOSACO HC-630 Independent V1.2  
 **Developer:** Ehsan Ahangar  
 **Website:** https://ashkghalam.ir
 
-The released Windows x64 Control Center opens in English (Latin) and includes a Persian language toggle. It embeds the production V3 XPSDrv package. Legacy V4 template material is diagnostic/development input only. No LibreCAD, HYCAD, Inkcut or separate design application is required at runtime.
+The released Windows x64 installer opens in English (Latin) and includes a Persian language toggle. It uses a guided six-screen wizard: welcome and package check, printer connection, paper/print settings, final review, live installation progress, and completion. The V1.2 production driver package remains embedded in the installer. Legacy V4 template material is diagnostic/development input only. No LibreCAD, HYCAD, Inkcut or separate design application is required at runtime.
 
 ## Released interface and installation
 
+- The installer is a step-by-step wizard, not a single long Control Center page. Its four user decision steps are Welcome, Printer Connection, Paper and Print Settings, and Review and Install; installation progress and completion each have their own screen.
+- The wizard shows the selected COM port, detected HOSACO queue, driver identity, local certificate notice, and a final summary before installation.
+- The progress screen displays the Windows driver-staging/queue-creation status and diagnostic log. The completion screen confirms the outcome and provides a shortcut to Printer Properties.
 - Responsive layout uses the full available window width in both English and Persian. Persian text is right-aligned without mirroring the complete form.
 - Startup checks the embedded INF, GPD, CAT, pipeline configuration, local signing certificate and x64 XPS filter.
-- The owner explicitly approves trust of the locally issued driver-signing certificate before driver installation. This certificate is self-signed; it is not Microsoft WHQL or a commercially trusted publisher signature.
+- The owner explicitly approves trust of the locally issued driver-signing certificate on the Welcome screen before driver installation. This certificate is self-signed; it is not Microsoft WHQL or a commercially trusted publisher signature.
 - The main interface is for the hardware queue **HOSACO HC-630 (Independent V1.2)**. The offline File Output queue is reserved for automated CI and is not the normal/default queue exposed by the released Control Center.
 - The Control Center reads the existing HOSACO queue and displays its driver and port. When the queue already matches the V1.2 driver, the selected port and WinPrint/RAW configuration, Setup reuses it without changing the queue or port.
 - When no matching HOSACO queue exists, Setup creates a separate Add-only queue. It never removes or rewrites unrelated printer queues, changes an existing printer port, or changes the existing WinPrint/RAW settings.
@@ -48,7 +51,7 @@ The owner has confirmed a real HC-630 print, including correct head movement and
 
 Production V3 XPSDrv GDI and WPF/XPS paths, the native installer and vector file-capture paths are validated in Windows 10/11 x64 CI. The CI itself uses Local File Ports only and never opens a COM port or moves a physical plotter.
 
-The Control Center 1.2.1 release build and reinstall regression completed in [GitHub Actions Run #343](https://github.com/ehsanahangar/hosaco/actions/runs/47171502551), with both required Windows x64 jobs successful:
+The Setup Wizard / Control Center 1.3.0 release build and reinstall regression completed in [GitHub Actions Run #343](https://github.com/ehsanahangar/hosaco/actions/runs/47171502551), with both required Windows x64 jobs successful:
 - ProtocolTests, XpsGeometryTests and XpsDirectWriteFontTests: 3/3 passed.
 - Production V3 XPSDrv GDI and WPF/XPS pipelines: passed.
 - Setup installed the CI file-capture queue and was then run again against the same queue and port. The second pass reused the existing queue without changing it: **PASS**.
@@ -67,3 +70,10 @@ Some diagnostic V4 and V3 Unidrv/custom-GPD queue cases remain failed in the dia
 - Raster images, Brush/Resource rendering and resource-based Path.Data are not validated; unsupported XPS content must fail closed.
 - EasySIGN's native Plotting workflow is separate from Windows Print and is not validated by these tests.
 - COM9 remains blocked.
+
+
+## Installer UI validation — 1.3.0
+
+- Windows CI launches the built executable with `--verify-installer-ui` and verifies the six wizard screens, the initial Welcome page, the four-step progress indicator, and that the internal File Output option is not visible in the production UI.
+- The UI verification does not install a driver, open a COM port, or send a command to the plotter.
+- The installation operation remains the same production V3 XPSDrv installer flow; the UI change does not alter the V1.2 driver package identity or the existing-queue preservation rules.
