@@ -238,7 +238,7 @@ jobs:
           V3 catalog: Inf2Cat checks Windows 10 and Windows 11 x64 targets listed in the workflow; Windows 8/8.1 are not validated targets for Setup 1.0.0.
           Signing: ephemeral self-signed CI test certificate; not WHQL / not commercial publisher trust.
           Installer: Control Center 1.0.0 stages a uniquely identified V3 package and creates a new Add-only queue; it does not alter existing queues and blocks COM9.
-          Filter: vector XPS Path/PathGeometry, PathFigure segments and tested rectangular clipping. Embedded-font XPS Glyphs remains unsupported: the latest run reached DirectWrite font Analyze/CreateFontFace and returned ERROR_NOT_SUPPORTED (PrintService 0x8007630B). This is recorded as a limitation, not treated as a supported text path. Raster images and brush-resource rendering are not validated; resource-based Path.Data is not validated.
+          Filter: vector XPS Path/PathGeometry, PathFigure segments, tested rectangular clipping, and embedded-font XPS Glyphs-to-vector contours. Run #329 passed a WPF Arial ODTTF fixture (UnicodeString=HOSACO) with a 2648-byte HC-630 PDL capture. Current validated Glyphs subset is a simple BMP/LTR run with an embedded OpenType font; complex shaping, cluster mappings, surrogate-pair/non-BMP text are not validated and fail closed. Raster images, brush-resource rendering and resource-based Path.Data are not validated.
           Physical HC-630 and acceptance testing from vector design applications remain required.
           "@
           $report | Set-Content (Join-Path $package 'BUILD-REPORT-FA.txt') -Encoding UTF8
@@ -1265,7 +1265,7 @@ jobs:
           - WPF/XPS vector output: 1310-byte HC-630 PDL
           - Direct Path.Data/PathGeometry: 1283-byte HC-630 PDL
           - PathFigure/segment collection: 706-byte HC-630 PDL
-          Known limitation: embedded-font XPS Glyphs failed in the latest CI run at DirectWrite Analyze/CreateFontFace with ERROR_NOT_SUPPORTED (PrintService 0x8007630B). Do not rely on embedded-font XPS Glyphs/text in this build.
+          Embedded-font XPS Glyphs: PASS for a simple BMP/LTR HOSACO run with embedded Arial OpenType font (2648-byte PDL in Run #329). Complex shaping, cluster mappings and surrogate-pair/non-BMP text are not validated and fail closed.
           Raster image and brush/resource rendering are not validated. Resource-based Path.Data is not validated.
           The driver package is test-signed, not WHQL or commercially signed. Windows may require explicit trust of its self-signed certificate.
           Start with the File Output Test queue. COM9 is blocked. No physical-device test is implied by the CI results.
@@ -3654,52 +3654,25 @@ jobs:
             if (-not (Test-Path -LiteralPath $figurePdl) -or (Get-Item -LiteralPath $figurePdl).Length -le 0) {
               throw "PathFigure segment PDL capture is missing or empty: $figurePdl"
             }
+            $figurePdlBytes = (Get-Item -LiteralPath $figurePdl).Length
             Copy-Item -LiteralPath $figurePdl -Destination (Join-Path $evidenceDir 'XPS-PathFigure-Segments.pdl') -Force
             Copy-Item -LiteralPath $figureFixture -Destination (Join-Path $evidenceDir 'XPS-PathFigure-Segments.fixture.xps') -Force
 
-            # Embedded-font XPS Glyphs is a separate capability probe. The latest
-            # result fails at DirectWrite Analyze/CreateFontFace (0x8007630B), while
-            # GDI, ordinary WPF/XPS paths and both PathGeometry probes pass. Preserve
-            # the diagnostic but do not let this known limitation suppress the installer
-            # and PathClip file-port tests. It remains explicitly unsupported in reports.
+            # Required regression: Run #329 restored the simple embedded-font
+            # Glyphs path. Keep this BMP/LTR fixture blocking so a future font
+            # de-obfuscation regression cannot silently ship.
             $glyphTestStartedAt = Get-Date
-            $glyphStatus = 'NOT RUN'
-            $glyphPdlBytes = 0
-            $glyphError = ''
-            try {
-              & $smoke --glyphs-embedded-font-smoke $printer $captureFile
-              if ($LASTEXITCODE -ne 0) { throw "Direct embedded-font XPS Glyphs test exited with code $LASTEXITCODE." }
-              $glyphFixture = $captureFile + '.glyphs-fixture.xps'
-              if (-not (Test-Path -LiteralPath $glyphFixture)) { throw "Embedded-font Glyphs XPS fixture is missing: $glyphFixture" }
-              $glyphPdl = $captureFile
-              if (-not (Test-Path -LiteralPath $glyphPdl) -or (Get-Item -LiteralPath $glyphPdl).Length -le 0) {
-                throw "Embedded-font Glyphs PDL capture is missing or empty: $glyphPdl"
-              }
-              $glyphPdlBytes = (Get-Item -LiteralPath $glyphPdl).Length
-              Copy-Item -LiteralPath $glyphPdl -Destination (Join-Path $evidenceDir 'XPS-Embedded-Glyphs.pdl') -Force
-              $glyphStatus = 'PASS'
-            } catch {
-              $glyphStatus = 'UNSUPPORTED / FAIL: ' + $_.Exception.Message
-              $glyphError = $_.Exception.ToString()
-              Write-Warning ("Embedded-font XPS Glyphs limitation recorded; continuing supported vector validation. " + $glyphError)
-              $glyphDiagnosticDir = '.\artifacts\HOSACO-XPS-Glyphs-Diagnostics'
-              New-Item -ItemType Directory -Force -Path $glyphDiagnosticDir | Out-Null
-              $glyphError | Set-Content -LiteralPath (Join-Path $glyphDiagnosticDir 'Glyphs-Smoke-Error.txt') -Encoding UTF8
-              try {
-                $glyphEvents = Get-WinEvent -FilterHashtable @{
-                  LogName = 'Microsoft-Windows-PrintService/Operational'
-                  StartTime = $glyphTestStartedAt
-                } -ErrorAction SilentlyContinue |
-                  Sort-Object TimeCreated |
-                  Select-Object TimeCreated, Id, LevelDisplayName, Message
-                $glyphEvents | Format-List * | Out-String |
-                  Set-Content -LiteralPath (Join-Path $glyphDiagnosticDir 'PrintService-Operational.txt') -Encoding UTF8
-                Get-Content -LiteralPath (Join-Path $glyphDiagnosticDir 'PrintService-Operational.txt') | Write-Host
-              } catch {
-                Write-Warning ("Could not collect Glyphs PrintService diagnostics: " + $_.Exception.Message)
-              }
+            & $smoke --glyphs-embedded-font-smoke $printer $captureFile
+            if ($LASTEXITCODE -ne 0) { throw "Direct embedded-font XPS Glyphs test failed with exit code $LASTEXITCODE." }
+            $glyphFixture = $captureFile + '.glyphs-fixture.xps'
+            if (-not (Test-Path -LiteralPath $glyphFixture)) { throw "Embedded-font Glyphs XPS fixture is missing: $glyphFixture" }
+            $glyphPdl = $captureFile
+            if (-not (Test-Path -LiteralPath $glyphPdl) -or (Get-Item -LiteralPath $glyphPdl).Length -le 0) {
+              throw "Embedded-font Glyphs PDL capture is missing or empty: $glyphPdl"
             }
-
+            $glyphPdlBytes = (Get-Item -LiteralPath $glyphPdl).Length
+            Copy-Item -LiteralPath $glyphPdl -Destination (Join-Path $evidenceDir 'XPS-Embedded-Glyphs.pdl') -Force
+            $glyphStatus = 'PASS'
 
             $gdiPdl = $captureFile + '.gdi.pdl'
             $wpfPdl = $captureFile + '.wpf.pdl'
@@ -3714,11 +3687,11 @@ jobs:
               'Standalone installer setup file-port install test: PASS'
               'Direct Path.Data/PathGeometry property-element XPS test: PASS'
               'Direct PathGeometry.Figures/PathFigure segment-collection XPS test: PASS'
-              "Embedded-font XPS Glyphs capability: $glyphStatus"
+              "Embedded-font XPS Glyphs (simple BMP/LTR): $glyphStatus"
               "Embedded-font Glyphs PDL bytes: $glyphPdlBytes"
-              'Glyphs status is diagnostic-only; a failure does not certify Glyphs/text support.'
+              'Scope: simple BMP/LTR Glyphs with embedded OpenType font; complex shaping and non-BMP remain unvalidated.'
               "Direct property-element PDL bytes: $propertyPdlBytes"
-              "Direct PathFigure segment PDL bytes: $((Get-Item -LiteralPath $figurePdl).Length)"
+              "Direct PathFigure segment PDL bytes: $figurePdlBytes"
               "Queue: $($queue.Name)"
               "Driver: $($queue.DriverName)"
               "Port: $($queue.PortName)"
