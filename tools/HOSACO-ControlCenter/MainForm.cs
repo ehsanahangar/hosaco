@@ -52,8 +52,15 @@ internal sealed class MainForm : Form
     private readonly NumericUpDown materialWidth = new(), materialLength = new();
     private readonly CheckBox mirrorOutput = new();
     private readonly Button saveMediaProfile = new(), previewGuide = new();
-    private bool fa = false, busy, ciInstallTestMode, suppressSettingsEvents;
-    private string packageText = "";
+    private readonly TabControl wizardTabs = new();
+    private readonly ProgressBar wizardProgress = new(), installProgress = new();
+    private readonly Label wizardStepInfo = new(), reviewSummary = new(), reviewSafety = new(), completionInfo = new();
+    private readonly FlowLayoutPanel wizardNavigation = new();
+    private readonly Button backStep = new(), nextStep = new(), cancelStep = new(), doneProperties = new();
+    private readonly GroupBox reviewGroup = new();
+    private bool fa = false, busy, ciInstallTestMode, suppressSettingsEvents, installFailed;
+    private int wizardPageIndex;
+    private string packageText = "", completionMessage = "";
     private bool packageReady;
     private const decimal MinimumMediaMm = 30m;
     private const decimal MaximumMediaWidthMm = 610m;
@@ -75,7 +82,7 @@ internal sealed class MainForm : Form
 
     public MainForm(string[] args)
     {
-        Text = "HOSACO HC-630 Printer Driver | Control Center 1.2.1";
+        Text = "HOSACO HC-630 Printer Driver | Setup Wizard 1.3.0";
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(980, 740);
         Size = new Size(1180, 900);
@@ -103,7 +110,7 @@ internal sealed class MainForm : Form
         });
         header.Controls.Add(new Label
         {
-            Text = "Independent Plotter Driver  |  Control Center 1.2.1",
+            Text = "Independent Driver Setup Wizard  |  Version 1.3.0",
             AutoSize = true, ForeColor = Color.FromArgb(92, 105, 121),
             Margin = new Padding(0, 18, 20, 0)
         });
@@ -246,8 +253,7 @@ internal sealed class MainForm : Form
 #if HOSACO_PATHCLIP_TEST_BUILD
         openPreferences.Enabled = false;
 #endif
-        root.SizeChanged += (_, _) => ResizeMainLayout(root, header, logGroup, logPanel);
-        ResizeMainLayout(root, header, logGroup, logPanel);
+        BuildInstallerWizard(root, header, logGroup, logPanel, attribution);
         Translate();
         packageReady = ExtractEmbeddedPackage();
         LoadSettings();
@@ -263,6 +269,19 @@ internal sealed class MainForm : Form
             if (args.Contains("--verify-package", StringComparer.OrdinalIgnoreCase))
             {
                 Environment.ExitCode = CheckPackage(true) ? 0 : 1;
+                Close();
+            }
+            else if (args.Contains("--verify-installer-ui", StringComparer.OrdinalIgnoreCase))
+            {
+                var valid = wizardTabs.TabPages.Count == 6 &&
+                            wizardTabs.SelectedIndex == 0 &&
+                            wizardProgress.Maximum == 4 &&
+                            wizardProgress.Value == 1 &&
+                            !safeFileOutput.Visible;
+                WriteLog(valid
+                    ? "Installer wizard UI structure: PASS (welcome, connection, media, review, progress, completion)."
+                    : "Installer wizard UI structure: FAIL.");
+                Environment.ExitCode = valid ? 0 : 1;
                 Close();
             }
             else if (args.Contains("--ci-install-test", StringComparer.OrdinalIgnoreCase))
@@ -351,13 +370,13 @@ internal sealed class MainForm : Form
                 if (!args.Contains("--trust-test-certificate", StringComparer.OrdinalIgnoreCase))
                 {
                     MessageBox.Show(this, fa
-                        ? "نصب از خط فرمان بدون تأیید صریح گواهی آزمایشی مجاز نیست. از دکمهٔ نصب در برنامه استفاده کنید."
-                        : "Command-line installation requires explicit test-certificate consent. Use the Install button in the application.",
+                        ? "نصب بدون تأیید صریح گواهی امضای محلی مجاز نیست."
+                        : "Installation requires explicit local signing-certificate consent.",
                         "HOSACO HC-630", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     Close();
                     return;
                 }
-                var port = ArgumentValue(args, "--port") ?? ports.SelectedItem?.ToString() ?? "";
+                var port = ArgumentValue(args, "--port") ?? "";
                 if (!IsValidPort(port))
                 {
                     MessageBox.Show(this,
@@ -367,17 +386,11 @@ internal sealed class MainForm : Form
                     Close();
                     return;
                 }
-                if (MessageBox.Show(this,
-                    fa
-                        ? $"تأیید نهایی سخت‌افزار: نصب صف روی {port}: انجام می‌شود. هر چاپ ارسالی به این صف ممکن است پلاتر واقعی را حرکت دهد. فقط با قلم نصب‌شده، تیغه خارج‌شده و پس از بررسی دستگاه ادامه دهید. نصب و ادامه؟"
-                        : $"Final hardware confirmation: the queue will use {port}:. Any print sent to it may move the physical plotter. Continue only with a pen installed, blade removed and the machine checked. Install and continue?",
-                    "HOSACO HC-630 — Hardware warning",
-                    MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
-                {
-                    Close();
-                    return;
-                }
-                await InstallPackage(port);
+                if (ports.Items.Contains(port)) ports.SelectedItem = port;
+                trust.Checked = true;
+                UpdateReviewSummary();
+                SetWizardPage(3);
+                await RequestInstall(args.Contains("--confirmed-hardware", StringComparer.OrdinalIgnoreCase));
             }
             else if (args.Contains("--apply-media-settings", StringComparer.OrdinalIgnoreCase))
             {
@@ -412,6 +425,306 @@ internal sealed class MainForm : Form
                 ShowPortHelp();
             }
         };
+    }
+
+
+    private void BuildInstallerWizard(
+        FlowLayoutPanel root, FlowLayoutPanel header, GroupBox logGroup,
+        FlowLayoutPanel logPanel, LinkLabel attribution)
+    {
+        if (packageGroup.Controls.Count == 0 ||
+            packageGroup.Controls[0] is not FlowLayoutPanel packageContent)
+            throw new InvalidOperationException("The installer package panel was not initialized.");
+        packageContent.Controls.Remove(install);
+
+        root.SuspendLayout();
+        root.Controls.Clear();
+
+        wizardTabs.Appearance = TabAppearance.FlatButtons;
+        wizardTabs.SizeMode = TabSizeMode.Fixed;
+        wizardTabs.ItemSize = new Size(0, 1);
+        wizardTabs.Multiline = false;
+        wizardTabs.Margin = new Padding(0);
+        wizardTabs.Padding = new Point(0, 0);
+        wizardTabs.Height = 540;
+
+        var welcomePage = new TabPage("Welcome") { BackColor = Color.White, Padding = new Padding(8) };
+        var connectionPage = new TabPage("Connection") { BackColor = Color.White, Padding = new Padding(8) };
+        var mediaPage = new TabPage("Paper and print") { BackColor = Color.White, Padding = new Padding(8) };
+        var reviewPage = new TabPage("Review") { BackColor = Color.White, Padding = new Padding(8) };
+        var progressPage = new TabPage("Installing") { BackColor = Color.White, Padding = new Padding(8) };
+        var completePage = new TabPage("Complete") { BackColor = Color.White, Padding = new Padding(8) };
+        wizardTabs.TabPages.AddRange(new[] { welcomePage, connectionPage, mediaPage, reviewPage, progressPage, completePage });
+
+        foreach (var group in new[] { packageGroup, connectionGroup, pageSetupGroup })
+        {
+            group.Dock = DockStyle.Fill;
+            group.Margin = new Padding(0);
+            if (group.Controls.Count > 0 && group.Controls[0] is FlowLayoutPanel content)
+                content.AutoScroll = true;
+        }
+        welcomePage.Controls.Add(packageGroup);
+        connectionPage.Controls.Add(connectionGroup);
+        mediaPage.Controls.Add(pageSetupGroup);
+
+        reviewGroup.Text = "Review and install";
+        reviewGroup.Dock = DockStyle.Fill;
+        reviewGroup.Padding = new Padding(16);
+        reviewGroup.BackColor = Color.White;
+        reviewGroup.ForeColor = Color.FromArgb(32, 56, 80);
+        reviewGroup.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
+        var reviewPanel = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown,
+            WrapContents = false, AutoScroll = true, Padding = new Padding(14),
+            BackColor = Color.White, Font = new Font("Segoe UI", 9.5F)
+        };
+        reviewSummary.AutoSize = true;
+        reviewSummary.MaximumSize = new Size(900, 0);
+        reviewSummary.Padding = new Padding(14);
+        reviewSummary.BackColor = Color.FromArgb(244, 247, 250);
+        reviewSummary.ForeColor = Color.FromArgb(36, 54, 72);
+        reviewSummary.Font = new Font("Segoe UI", 10F);
+        reviewSafety.AutoSize = true;
+        reviewSafety.MaximumSize = new Size(900, 0);
+        reviewSafety.Padding = new Padding(14);
+        reviewSafety.BackColor = Color.FromArgb(255, 246, 225);
+        reviewSafety.ForeColor = Color.FromArgb(112, 75, 20);
+        reviewSafety.Font = new Font("Segoe UI", 9.5F);
+        reviewPanel.Controls.Add(reviewSummary);
+        reviewPanel.Controls.Add(reviewSafety);
+        reviewGroup.Controls.Add(reviewPanel);
+        reviewPage.Controls.Add(reviewGroup);
+
+        status.AutoSize = false;
+        status.Dock = DockStyle.Top;
+        status.Height = 54;
+        status.Padding = new Padding(14);
+        installProgress.Dock = DockStyle.Top;
+        installProgress.Height = 14;
+        installProgress.Style = ProgressBarStyle.Blocks;
+        installProgress.Margin = new Padding(8, 8, 8, 14);
+        logGroup.Dock = DockStyle.Fill;
+        logGroup.Margin = new Padding(6);
+        logPanel.Dock = DockStyle.Fill;
+        progressPage.Controls.Add(logGroup);
+        progressPage.Controls.Add(installProgress);
+        progressPage.Controls.Add(status);
+
+        var completionPanel = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown,
+            WrapContents = false, AutoScroll = true, Padding = new Padding(28),
+            BackColor = Color.White
+        };
+        completionInfo.AutoSize = true;
+        completionInfo.MaximumSize = new Size(880, 0);
+        completionInfo.Font = new Font("Segoe UI", 13F, FontStyle.Bold);
+        completionInfo.ForeColor = Color.FromArgb(32, 112, 78);
+        completionInfo.Padding = new Padding(8, 12, 8, 18);
+        doneProperties.AutoSize = true;
+        doneProperties.Click += (_, _) => OpenPrinterProperties();
+        completionPanel.Controls.Add(completionInfo);
+        completionPanel.Controls.Add(doneProperties);
+        completePage.Controls.Add(completionPanel);
+
+        wizardStepInfo.AutoSize = false;
+        wizardStepInfo.Height = 28;
+        wizardStepInfo.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
+        wizardStepInfo.ForeColor = Color.FromArgb(32, 56, 80);
+        wizardStepInfo.TextAlign = ContentAlignment.MiddleLeft;
+        wizardProgress.Minimum = 1;
+        wizardProgress.Maximum = 4;
+        wizardProgress.Value = 1;
+        wizardProgress.Style = ProgressBarStyle.Continuous;
+        wizardProgress.Height = 9;
+        wizardProgress.Margin = new Padding(0, 0, 0, 6);
+
+        wizardNavigation.Width = 1080;
+        wizardNavigation.Height = 48;
+        wizardNavigation.WrapContents = false;
+        wizardNavigation.FlowDirection = FlowDirection.LeftToRight;
+        wizardNavigation.Margin = new Padding(0, 8, 0, 0);
+        backStep.AutoSize = false;
+        backStep.Width = 112;
+        backStep.Height = 34;
+        nextStep.AutoSize = false;
+        nextStep.Width = 148;
+        nextStep.Height = 34;
+        cancelStep.AutoSize = false;
+        cancelStep.Width = 112;
+        cancelStep.Height = 34;
+        backStep.Click += (_, _) => GoBackWizard();
+        nextStep.Click += async (_, _) => await AdvanceWizard();
+        cancelStep.Click += (_, _) => Close();
+        wizardNavigation.Controls.Add(backStep);
+        wizardNavigation.Controls.Add(nextStep);
+        wizardNavigation.Controls.Add(cancelStep);
+
+        root.Controls.Add(header);
+        root.Controls.Add(wizardStepInfo);
+        root.Controls.Add(wizardProgress);
+        root.Controls.Add(wizardTabs);
+        root.Controls.Add(wizardNavigation);
+        root.Controls.Add(attribution);
+        root.ResumeLayout(true);
+
+        root.SizeChanged += (_, _) => ResizeWizardLayout(root, header, logGroup, logPanel);
+        ResizeWizardLayout(root, header, logGroup, logPanel);
+        SetWizardPage(0);
+    }
+
+    private void ResizeWizardLayout(
+        FlowLayoutPanel root, FlowLayoutPanel header, GroupBox logGroup, FlowLayoutPanel logPanel)
+    {
+        var availableWidth = Math.Max(760,
+            root.ClientSize.Width - root.Padding.Horizontal - SystemInformation.VerticalScrollBarWidth - 12);
+        header.Width = availableWidth;
+        wizardStepInfo.Width = availableWidth;
+        wizardProgress.Width = availableWidth;
+        wizardTabs.Width = availableWidth;
+        wizardTabs.Height = Math.Max(420, Math.Min(580, root.ClientSize.Height - 250));
+        wizardNavigation.Width = availableWidth;
+        reviewGroup.Width = Math.Max(700, availableWidth - 20);
+        reviewGroup.Height = Math.Max(380, wizardTabs.Height - 32);
+
+        foreach (TabPage page in wizardTabs.TabPages)
+        {
+            foreach (var group in page.Controls.OfType<GroupBox>())
+            {
+                group.Width = Math.Max(700, availableWidth - 28);
+                group.Height = Math.Max(380, wizardTabs.Height - 30);
+                if (group.Controls.Count > 0 && group.Controls[0] is FlowLayoutPanel content)
+                {
+                    content.Width = Math.Max(660, group.ClientSize.Width - 24);
+                    foreach (Control child in content.Controls)
+                    {
+                        if (child is FlowLayoutPanel row)
+                            row.Width = Math.Max(620, content.ClientSize.Width - 18);
+                        else if (child is Label label && label.AutoSize)
+                            label.MaximumSize = new Size(Math.Max(580, content.ClientSize.Width - 34), 0);
+                    }
+                }
+            }
+        }
+
+        logGroup.Width = Math.Max(700, availableWidth - 28);
+        logPanel.Width = Math.Max(660, logGroup.ClientSize.Width - 24);
+        foreach (Control child in logPanel.Controls)
+            if (child is TextBox textBox)
+                textBox.Width = Math.Max(620, logPanel.ClientSize.Width - 20);
+
+        reviewSummary.MaximumSize = new Size(Math.Max(580, availableWidth - 100), 0);
+        reviewSafety.MaximumSize = new Size(Math.Max(580, availableWidth - 100), 0);
+        completionInfo.MaximumSize = new Size(Math.Max(580, availableWidth - 100), 0);
+    }
+
+    private void SetWizardPage(int page)
+    {
+        if (wizardTabs.TabPages.Count != 6) return;
+        wizardPageIndex = Math.Clamp(page, 0, 5);
+        wizardTabs.SelectedIndex = wizardPageIndex;
+        wizardProgress.Value = Math.Clamp(Math.Min(wizardPageIndex + 1, 4), 1, 4);
+        wizardNavigation.FlowDirection = fa ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+        wizardStepInfo.Text = wizardPageIndex switch
+        {
+            0 => fa ? "مرحلهٔ ۱ از ۴ — خوش‌آمدگویی و بررسی بسته" : "Step 1 of 4 — Welcome and package check",
+            1 => fa ? "مرحلهٔ ۲ از ۴ — اتصال چاپگر" : "Step 2 of 4 — Printer connection",
+            2 => fa ? "مرحلهٔ ۳ از ۴ — اندازهٔ کاغذ و تنظیمات چاپ" : "Step 3 of 4 — Paper and print settings",
+            3 => fa ? "مرحلهٔ ۴ از ۴ — مرور نهایی و نصب" : "Step 4 of 4 — Review and install",
+            4 => fa ? "در حال نصب درایور و آماده‌سازی صف چاپ..." : "Installing the driver and preparing the printer queue...",
+            _ => fa ? "نصب با موفقیت پایان یافت" : "Installation completed successfully"
+        };
+        backStep.Text = fa ? "بازگشت" : "Back";
+        cancelStep.Text = fa ? (wizardPageIndex == 4 ? "بستن" : "لغو") : "Cancel";
+        nextStep.Text = wizardPageIndex switch
+        {
+            0 or 1 => fa ? "مرحلهٔ بعد" : "Next",
+            2 => fa ? "مرور نهایی" : "Review",
+            3 => fa ? "نصب درایور" : "Install driver",
+            _ => fa ? "پایان" : "Finish"
+        };
+        backStep.Visible = (wizardPageIndex > 0 && wizardPageIndex < 4) ||
+                           (wizardPageIndex == 4 && installFailed && !busy);
+        nextStep.Visible = wizardPageIndex <= 3 || wizardPageIndex == 5;
+        cancelStep.Visible = wizardPageIndex <= 3 ||
+                             (wizardPageIndex == 4 && installFailed && !busy);
+        backStep.Enabled = !busy;
+        nextStep.Enabled = !busy;
+        cancelStep.Enabled = !busy;
+        if (wizardPageIndex == 4 && !installFailed)
+        {
+            backStep.Visible = false;
+            nextStep.Visible = false;
+            cancelStep.Visible = false;
+        }
+        if (wizardPageIndex == 5)
+        {
+            backStep.Visible = false;
+            cancelStep.Visible = false;
+            nextStep.Visible = true;
+            nextStep.Text = fa ? "پایان" : "Finish";
+        }
+    }
+
+    private async Task AdvanceWizard()
+    {
+        switch (wizardPageIndex)
+        {
+            case 0:
+                if (!CheckPackage(true)) return;
+                if (!trust.Checked)
+                {
+                    MessageBox.Show(this, fa
+                        ? "برای ادامه، تأیید کنید که به گواهی امضای محلی در همین ویندوز اعتماد دارید."
+                        : "To continue, explicitly approve trusting the local driver-signing certificate on this Windows PC.",
+                        "HOSACO HC-630", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+                SetWizardPage(1);
+                break;
+            case 1:
+                if (!IsValidPort(ports.SelectedItem?.ToString()))
+                {
+                    MessageBox.Show(this, fa
+                        ? "پورت COM متصل به HC-630 را انتخاب کنید. COM9 در این برنامه مسدود است."
+                        : "Select the COM port connected to the HC-630. COM9 is blocked.",
+                        "HOSACO HC-630", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+                SetWizardPage(2);
+                break;
+            case 2:
+                UpdateReviewSummary();
+                SetWizardPage(3);
+                break;
+            case 3:
+                install.PerformClick();
+                break;
+            case 5:
+                Close();
+                break;
+        }
+        await Task.CompletedTask;
+    }
+
+    private void GoBackWizard()
+    {
+        if (busy) return;
+        if (wizardPageIndex == 4 && installFailed) SetWizardPage(3);
+        else if (wizardPageIndex > 0 && wizardPageIndex < 4) SetWizardPage(wizardPageIndex - 1);
+    }
+
+    private void UpdateReviewSummary()
+    {
+        if (wizardTabs.TabPages.Count != 6) return;
+        var selectedPort = ports.SelectedItem?.ToString() ?? (fa ? "انتخاب نشده" : "Not selected");
+        reviewSummary.Text = fa
+            ? $"درایور: HOSACO HC-630 Independent V1.2\nصف چاپ: {PrinterName}\nپورت انتخابی: {selectedPort}\n\nوضعیت صف فعلی:\n{queueInfo.Text}\n\nاقدام نصب: ثبت بستهٔ V3 در Driver Store و ایجاد صف مستقل فقط در صورت نبود صف سازگار."
+            : $"Driver: HOSACO HC-630 Independent V1.2\nPrinter queue: {PrinterName}\nSelected port: {selectedPort}\n\nCurrent queue status:\n{queueInfo.Text}\n\nInstallation action: stage the V3 package in the Driver Store and create a separate queue only when no matching queue exists.";
+        reviewSafety.Text = fa
+            ? "ایمنی و حفظ تنظیمات: هنگام نصب هیچ فرمان حرکتی به پلاتر ارسال نمی‌شود. اگر صف HOSACO با همین درایور، پورت و WinPrint/RAW موجود باشد، بدون تغییر استفاده می‌شود؛ اگر مشخصات صف هم‌نام متفاوت باشد، نصب متوقف می‌شود. صف‌ها و پورت‌های دیگر دست‌نخورده می‌مانند. چاپی که بعداً به پورت COM انتخابی ارسال شود ممکن است دستگاه واقعی را حرکت دهد."
+            : "Safety and preservation: installation sends no motion command to the plotter. A matching HOSACO queue using this driver, the same port and WinPrint/RAW is reused unchanged; a same-name queue with conflicting settings stops the install. Other queues and ports remain untouched. A print job later sent to the selected COM port may move the physical machine.";
     }
 
     private static string? ArgumentValue(string[] args, string name)
@@ -467,6 +780,7 @@ internal sealed class MainForm : Form
                 : "Windows printer status could not be queried. No printer setting was changed.";
             WriteLog(ex.Message);
         }
+        UpdateReviewSummary();
     }
 
     private static void ResizeMainLayout(FlowLayoutPanel root, FlowLayoutPanel header, GroupBox logGroup, FlowLayoutPanel logPanel)
@@ -511,7 +825,7 @@ internal sealed class MainForm : Form
         group.Controls.Add(new FlowLayoutPanel
         {
             Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown,
-            WrapContents = false, AutoScroll = false, Padding = new Padding(8),
+            WrapContents = false, AutoScroll = true, Padding = new Padding(8),
             BackColor = Color.White, Font = new Font("Segoe UI", 9F)
         });
         root.Controls.Add(group);
@@ -540,6 +854,11 @@ internal sealed class MainForm : Form
         packageGroup.Text = fa ? "نصب درایور" : "Driver installation";
         connectionGroup.Text = fa ? "اتصال چاپگر" : "Printer connection";
         pageSetupGroup.Text = fa ? "تنظیمات صفحه و چاپ" : "Page layout and print settings";
+        reviewGroup.Text = fa ? "مرور نهایی نصب" : "Review and install";
+        doneProperties.Text = fa ? "ویژگی‌های چاپگر و پورت سریال" : "Printer properties and serial port";
+        completionInfo.Text = fa
+            ? "نصب کامل شد. صف HOSACO آماده است؛ برای دیدن پورت و تنظیمات ارتباطی می‌توانید ویژگی‌های چاپگر را باز کنید."
+            : "Setup is complete. The HOSACO queue is ready. Open Printer Properties to review its port and serial communication settings.";
         pageSetupInfo.Text = fa
             ? "اندازه‌های استاندارد در FreeHand قابل انتخاب‌اند. برای اندازهٔ دلخواه، عرض و طول را اینجا ثبت کنید تا به فرم کاغذ ویندوز اضافه شود؛ سپس همان نام را در Paper Size نرم‌افزار انتخاب کنید. پیش‌نمایش و جابه‌جایی طرح در خود FreeHand انجام می‌شود."
             : "Standard sizes are available to FreeHand. Register a custom width and length here as a Windows paper form, then select that form by name in FreeHand Paper Size. Preview and artwork placement stay in FreeHand.";
@@ -600,9 +919,15 @@ internal sealed class MainForm : Form
         paper.Text = fa ? "کاغذ ثابت است و مسیر هد خالی است" : "Paper secured; head travel area is clear";
         online.Text = fa ? "دستگاه روشن و ONLINE است" : "Plotter is powered on and ONLINE";
         send.Text = fa ? "ارسال مربع ۴۰×۴۰ میلی‌متر با قلم" : "Send 40 x 40 mm pen test";
-        status.Text = fa ? "آماده — وضعیت درایور و صف چاپ در ادامه نمایش داده می‌شود." : "Ready — driver and printer queue status are shown below.";
+        status.Text = fa ? "آماده — مراحل نصب در این بخش نمایش داده می‌شود." : "Ready — installation stages will be shown here.";
         status.TextAlign = fa ? ContentAlignment.MiddleRight : ContentAlignment.MiddleLeft;
+        wizardStepInfo.TextAlign = fa ? ContentAlignment.MiddleRight : ContentAlignment.MiddleLeft;
+        reviewSummary.TextAlign = fa ? ContentAlignment.MiddleRight : ContentAlignment.MiddleLeft;
+        reviewSafety.TextAlign = fa ? ContentAlignment.MiddleRight : ContentAlignment.MiddleLeft;
+        completionInfo.TextAlign = fa ? ContentAlignment.MiddleRight : ContentAlignment.MiddleLeft;
+        wizardNavigation.FlowDirection = fa ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
         packageInfo.Text = packageText;
+        SetWizardPage(wizardPageIndex);
         RefreshPrinterQueueStatus();
     }
 
@@ -898,7 +1223,7 @@ internal sealed class MainForm : Form
         return found.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     }
 
-    private async Task RequestInstall()
+    private async Task RequestInstall(bool skipHardwareConfirmation = false)
     {
         if (busy || !CheckPackage(true)) return;
         if (IsClipTestBuild && !safeFileOutput.Checked)
@@ -922,18 +1247,35 @@ internal sealed class MainForm : Form
                 ? $"صف مستقل «{FileTestPrinterName}» برای آزمون خروجی فایل ساخته می‌شود. خروجی چاپ فقط در این فایل ذخیره می‌شود:\n{selected}\nهیچ پورت COM یا دستگاه فیزیکی استفاده نمی‌شود. صف‌های قبلی تغییر نمی‌کنند. ادامه؟"
                 : $"A separate '{FileTestPrinterName}' queue will be created for file-output testing. Print output will be saved only to:\n{selected}\nNo COM port or physical device will be used. Existing queues will not be changed. Continue?")
             : (fa
-                ? $"صف مستقل «{PrinterName}» روی {selected}: ساخته می‌شود. چاپ به این پورت COM می‌تواند باعث حرکت دستگاه واقعی شود. فقط با قلم نصب‌شده و پس از تأیید ایمنی ادامه دهید. صف‌های قبلی تغییر نمی‌کنند. ادامه؟"
-                : $"A separate queue '{PrinterName}' will be created on {selected}:. Printing to this COM port can move the physical plotter. Continue only with a pen installed and after confirming hardware safety. Existing queues will not be changed. Continue?");
-        if (MessageBox.Show(this, prompt, "HOSACO HC-630", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+                ? $"صف هدف «{PrinterName}» با پورت {selected} بررسی و آماده می‌شود. اگر صف سازگار وجود نداشته باشد، یک صف مستقل ایجاد خواهد شد؛ صف هم‌نام با مشخصات متفاوت بدون تغییر باقی می‌ماند و باعث توقف نصب می‌شود. هنگام نصب هیچ فرمان حرکتی ارسال نمی‌شود، اما چاپ بعدی از این پورت ممکن است دستگاه واقعی را حرکت دهد. فقط با قلم نصب‌شده و تیغهٔ خارج‌شده ادامه دهید. صف‌های دیگر دست‌نخورده می‌مانند. ادامه؟"
+                : $"The '{PrinterName}' queue will be checked and prepared for {selected}. A separate queue is created only if no matching queue exists; a same-name queue with conflicting settings is left untouched and stops installation. Setup sends no motion command, but a later print to this port may move the physical plotter. Continue only with a pen installed and the blade removed. Other queues remain untouched. Continue?");
+        if (!skipHardwareConfirmation &&
+            MessageBox.Show(this, prompt, "HOSACO HC-630", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
             return;
 
         if (!IsAdmin())
         {
-            LaunchElevated(fileCaptureTest ? "--install-file-test" : "--install",
-                selected!, trustConsentConfirmed: true, captureFile: fileCaptureTest);
+            if (LaunchElevated(fileCaptureTest ? "--install-file-test" : "--install",
+                selected!, trustConsentConfirmed: true, captureFile: fileCaptureTest))
+                Close();
             return;
         }
-        await InstallPackage(selected!, fileCaptureTest: fileCaptureTest);
+
+        installFailed = false;
+        SetWizardPage(4);
+        var installed = await InstallPackage(selected!, fileCaptureTest: fileCaptureTest);
+        if (installed)
+        {
+            completionInfo.Text = (fa
+                ? "نصب با موفقیت کامل شد.\n\n"
+                : "Installation completed successfully.\n\n") + completionMessage;
+            SetWizardPage(5);
+        }
+        else
+        {
+            installFailed = true;
+            SetWizardPage(4);
+        }
     }
 
     private async Task<bool> InstallPackage(string selected, bool ciTest = false, bool fileCaptureTest = false)
@@ -960,6 +1302,12 @@ internal sealed class MainForm : Form
         if (!IsAdmin()) throw new InvalidOperationException("Administrator rights are required.");
 
         busy = true; install.Enabled = false;
+        if (!ciTest)
+        {
+            installProgress.Style = ProgressBarStyle.Marquee;
+            installProgress.MarqueeAnimationSpeed = 24;
+            SetWizardPage(4);
+        }
         try
         {
             var certPath = Path.Combine(PackageRoot, "HOSACO-HC630-TestSigning.cer");
@@ -1050,7 +1398,7 @@ internal sealed class MainForm : Form
                         : (fa
                             ? "درایور نصب و صف مستقل ایجاد شد. برای بررسی تنظیمات سریال، ویژگی‌های همین صف را باز کنید."
                             : "The driver was installed and a separate queue was created. Open this queue's Printer Properties to review serial settings.");
-                MessageBox.Show(this, completion, "HOSACO HC-630", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                completionMessage = completion;
             }
             return true;
         }
@@ -1067,7 +1415,16 @@ internal sealed class MainForm : Form
             }
             return false;
         }
-        finally { busy = false; install.Enabled = packageReady; }
+        finally
+        {
+            busy = false;
+            install.Enabled = packageReady;
+            if (!ciTest)
+            {
+                installProgress.Style = ProgressBarStyle.Blocks;
+                installProgress.Value = 0;
+            }
+        }
     }
 
     private Task RequestPortUpdate()
@@ -1270,7 +1627,7 @@ internal sealed class MainForm : Form
             store.Add(cert);
     }
 
-    private void LaunchElevated(string mode, string port, bool trustConsentConfirmed = false, bool captureFile = false)
+    private bool LaunchElevated(string mode, string port, bool trustConsentConfirmed = false, bool captureFile = false)
     {
         try
         {
@@ -1282,15 +1639,25 @@ internal sealed class MainForm : Form
             start.ArgumentList.Add(captureFile ? "--capture-file" : "--port");
             start.ArgumentList.Add(port);
             if (trustConsentConfirmed)
+            {
                 start.ArgumentList.Add("--trust-test-certificate");
-            Process.Start(start);
-            SetStatus(fa ? "نسخهٔ دارای دسترسی مدیر اجرا شد." : "Started an elevated instance.");
+                start.ArgumentList.Add("--confirmed-hardware");
+            }
+            var process = Process.Start(start);
+            if (process == null) throw new InvalidOperationException("Windows did not start the elevated installer.");
+            SetStatus(fa ? "پنجرهٔ نصب با دسترسی مدیر باز شد." : "The elevated installer window was opened.");
+            return true;
         }
         catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)
         {
             SetStatus(fa ? "درخواست دسترسی مدیر لغو شد." : "Administrator approval was cancelled.");
+            return false;
         }
-        catch (Exception ex) { ShowError(ex); }
+        catch (Exception ex)
+        {
+            ShowError(ex);
+            return false;
+        }
     }
 
     private static bool IsAdmin()
