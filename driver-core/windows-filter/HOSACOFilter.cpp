@@ -395,7 +395,91 @@ HRESULT MakeMemoryStream(const std::string& bytes, ComPtr<IStream>& stream) {
     return stream->Seek(zero, STREAM_SEEK_SET, nullptr);
 }
 
-HRESULT RenderFixedPage(IFixedPage* fixedPage, const std::string& markup, std::string& pdl) {
+
+HRESULT ReadPageMirrorSetting(IPartPrintTicket* ticket, bool& specified, bool& mirrorWidth) {
+    specified = false;
+    if (!ticket) return S_FALSE;
+
+    ComPtr<IPrintReadStream> input;
+    HRESULT hr = ticket->GetStream(input.GetAddressOf());
+    if (FAILED(hr) || !input) return FAILED(hr) ? hr : E_NOINTERFACE;
+
+    std::string markup;
+    hr = ReadMarkup(input.Get(), markup);
+    if (FAILED(hr)) return hr;
+
+    ComPtr<IStream> memory;
+    hr = MakeMemoryStream(markup, memory);
+    if (FAILED(hr)) return hr;
+
+    ComPtr<IXmlReader> reader;
+    hr = CreateXmlReader(__uuidof(IXmlReader),
+                         reinterpret_cast<void**>(reader.GetAddressOf()), nullptr);
+    if (FAILED(hr)) return hr;
+    hr = reader->SetProperty(XmlReaderProperty_DtdProcessing, DtdProcessing_Prohibit);
+    if (FAILED(hr)) return hr;
+    hr = reader->SetInput(memory.Get());
+    if (FAILED(hr)) return hr;
+
+    bool inMirrorFeature = false;
+    XmlNodeType nodeType{};
+    while ((hr = reader->Read(&nodeType)) == S_OK) {
+        if (nodeType == XmlNodeType_Element) {
+            const wchar_t* local = nullptr;
+            UINT localLength = 0;
+            hr = reader->GetLocalName(&local, &localLength);
+            if (FAILED(hr) || !local) return FAILED(hr) ? hr : E_INVALID_DATA;
+            const std::wstring elementName(local, localLength);
+
+            if (elementName == L"Feature") {
+                std::wstring featureName;
+                inMirrorFeature =
+                    GetAttribute(reader.Get(), L"name", featureName) &&
+                    (featureName == L"psk:PageMirrorImage" ||
+                     featureName == L"PageMirrorImage");
+            } else if (inMirrorFeature && elementName == L"Option") {
+                std::wstring optionName;
+                if (GetAttribute(reader.Get(), L"name", optionName)) {
+                    const auto separator = optionName.find_last_of(L':');
+                    const std::wstring keyword = separator == std::wstring::npos
+                        ? optionName : optionName.substr(separator + 1);
+                    if (keyword == L"MirrorImageWidth") {
+                        specified = true;
+                        mirrorWidth = true;
+                    } else if (keyword == L"None") {
+                        specified = true;
+                        mirrorWidth = false;
+                    }
+                }
+            }
+        } else if (nodeType == XmlNodeType_EndElement && inMirrorFeature) {
+            const wchar_t* local = nullptr;
+            UINT localLength = 0;
+            hr = reader->GetLocalName(&local, &localLength);
+            if (FAILED(hr) || !local) return FAILED(hr) ? hr : E_INVALID_DATA;
+            if (std::wstring(local, localLength) == L"Feature")
+                inMirrorFeature = false;
+        }
+    }
+
+    if (FAILED(hr)) return hr;
+    return specified ? S_OK : S_FALSE;
+}
+
+void ApplyPageMirrorSetting(IPartPrintTicket* ticket, bool& inheritedMirrorWidth) noexcept {
+    bool specified = false;
+    bool mirrorWidth = inheritedMirrorWidth;
+    const HRESULT hr = ReadPageMirrorSetting(ticket, specified, mirrorWidth);
+    if (hr == S_OK && specified) {
+        inheritedMirrorWidth = mirrorWidth;
+    } else if (FAILED(hr)) {
+        // A missing or unreadable optional ticket must not abort an otherwise
+        // valid job. Keep the parent-scope value (Normal is the initial default).
+        Trace("Could not read PageMirrorImage PrintTicket; retaining inherited setting.");
+    }
+}
+
+HRESULT RenderFixedPage(IFixedPage* fixedPage, const std::string& markup, std::string& pdl, bool mirrorWidth) {
     if (!fixedPage) return E_POINTER;
     ComPtr<IStream> memory;
     HRESULT hr = MakeMemoryStream(markup, memory);
@@ -984,6 +1068,7 @@ HRESULT RenderFixedPage(IFixedPage* fixedPage, const std::string& markup, std::s
         options.marginMm = 10.0;
         options.maxDeviceWidthMm = 630.0;
         options.maxPageLengthMm = 5000.0;
+        options.mirrorWidth = mirrorWidth;
         pdl = hosaco::xps::buildPageJob(allFigures, pageWidthDip, pageHeightDip, options);
         return S_OK;
     } catch (const std::out_of_range&) {
@@ -1051,13 +1136,40 @@ public:
         HRESULT hr = (provider_ && writer_) ? S_OK : E_POINTER;
         std::string wholeJob;
         ULONG pages = 0;
+        bool sequenceMirrorWidth = false;
+        bool documentMirrorWidth = false;
         while (!shutdown_.load()) {
             ComPtr<IUnknown> part;
             hr = provider_->GetXpsPart(part.GetAddressOf());
             if (FAILED(hr)) break;
             if (!part) break;
+
+            ComPtr<IFixedDocumentSequence> fixedSequence;
+            if (SUCCEEDED(part.As(&fixedSequence))) {
+                sequenceMirrorWidth = false;
+                ComPtr<IPartPrintTicket> ticket;
+                if (SUCCEEDED(fixedSequence->GetPrintTicket(ticket.GetAddressOf())) && ticket)
+                    ApplyPageMirrorSetting(ticket.Get(), sequenceMirrorWidth);
+                documentMirrorWidth = sequenceMirrorWidth;
+                continue;
+            }
+
+            ComPtr<IFixedDocument> fixedDocument;
+            if (SUCCEEDED(part.As(&fixedDocument))) {
+                documentMirrorWidth = sequenceMirrorWidth;
+                ComPtr<IPartPrintTicket> ticket;
+                if (SUCCEEDED(fixedDocument->GetPrintTicket(ticket.GetAddressOf())) && ticket)
+                    ApplyPageMirrorSetting(ticket.Get(), documentMirrorWidth);
+                continue;
+            }
+
             ComPtr<IFixedPage> fixedPage;
             if (SUCCEEDED(part.As(&fixedPage))) {
+                bool pageMirrorWidth = documentMirrorWidth;
+                ComPtr<IPartPrintTicket> ticket;
+                if (SUCCEEDED(fixedPage->GetPrintTicket(ticket.GetAddressOf())) && ticket)
+                    ApplyPageMirrorSetting(ticket.Get(), pageMirrorWidth);
+
                 ComPtr<IPrintReadStream> input;
                 hr = fixedPage->GetStream(input.GetAddressOf());
                 if (FAILED(hr)) break;
@@ -1065,7 +1177,7 @@ public:
                 hr = ReadMarkup(input.Get(), markup);
                 if (FAILED(hr)) break;
                 std::string pdl;
-                hr = RenderFixedPage(fixedPage.Get(), markup, pdl);
+                hr = RenderFixedPage(fixedPage.Get(), markup, pdl, pageMirrorWidth);
                 if (FAILED(hr)) break;
                 if (wholeJob.size() + pdl.size() > kMaxJobBytes) { hr = HRESULT_FROM_WIN32(ERROR_FILE_TOO_LARGE); break; }
                 wholeJob += pdl;
