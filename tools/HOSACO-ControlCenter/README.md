@@ -78,3 +78,14 @@ Some diagnostic V4 and V3 Unidrv/custom-GPD queue cases remain failed in the dia
 - Windows CI launches the built executable with `--verify-installer-ui` and verifies the six wizard screens, the initial Welcome page, the four-step progress indicator, and that the internal File Output option is not visible in the production UI.
 - The UI verification does not install a driver, open a COM port, or send a command to the plotter.
 - The installation operation remains the same production V3 XPSDrv installer flow; the UI change does not alter the V1.2 driver package identity or the existing-queue preservation rules.
+
+
+## Release build and installer validation — Run #345
+
+- Windows x64 CI: [Run #345](https://github.com/ehsanahangar/hosaco/actions/runs/47195365941) completed successfully, both required jobs passed.
+- Native core automated tests: 3/3 passed.
+- The production setup executable passed embedded-package verification and the new six-screen installer UI structure check.
+- The installer file-port install smoke test passed. Repeating Setup against the same temporary HOSACO queue passed and preserved port, PrintProcessor and Datatype.
+- Production V3 XPSDrv combined GDI and WPF/XPS pipeline passed. GDI produced 76-byte PDL; WPF/XPS produced 1309 bytes. Path.Data/PathGeometry (1284 bytes), PathFigure segments (706 bytes) and simple BMP/LTR embedded-font Glyphs (2648 bytes) passed.
+- The diagnostic queue-smoke report still includes failed V4 / Unidrv / custom-GPD diagnostic cases; the production V3 XPSDrv pipelines passed independently and are not conflated with those diagnostics.
+- Release artifact: `HOSACO-HC630-Setup-Windows-x64`, artifact ID `15770368418`, ZIP SHA-256 `04e6fb401f590d96f8b16ce0fec9ce4847029b5bbc0c4a04876f11dd60103b69`. Setup EXE SHA-256 `147f9922d3384dd9e3468bffc584313eafae083e4c25eceb75eb938db124ca15`.
