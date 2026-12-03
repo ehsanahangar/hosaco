@@ -1902,3 +1902,67 @@ Loader و Reader هر دو build شده‌اند، اما هنوز هیچ‌کد
 - هیچ فرمانی به دستگاه HC-630 ارسال نشد؛ آزمون حرکت قلم/تیغه **NOT RUN** است و همچنان نیازمند تأیید صریح کاربر و اجرای بدون تیغه است.
 
 **نقطهٔ ادامهٔ فعلی:** شاخهٔ `hc630-standalone-driver-v1`، کد تأییدشده تا SHA `660356c6100a62a313e7cae2cfbf183da0de05c4`؛ فایل آغاز اتصال: `driver-core/windows-filter/HOSACOFilter.cpp`، توابع `StartOperation` و `RenderFixedPage`. فایل‌های آماده برای استفاده: `driver-core/windows-filter/XpsFontResourceReader.cpp` و `driver-core/src/XpsDirectWriteFont.cpp`.
+
+
+---
+
+## ادامهٔ XPS Glyphs و تشخیص مستقیم خطای Fill — 2026-12-03
+
+### Renderer جدید Glyph به outline
+
+- Commit: 3447e0e56d3f9aa8d1102567cab89b806f70ee2b — افزودن XpsGlyphRenderer و تست‌های DirectWrite outline.
+- فایل‌های جدید: driver-core/src/XpsGlyphRenderer.hpp و driver-core/src/XpsGlyphRenderer.cpp.
+- Renderer از IDWriteFontFace::GetGlyphRunOutline و GeometrySink حافظه‌ای استفاده می‌کند؛ منحنی‌ها با tolerance محدود flatten می‌شوند، contourهای باز رد می‌شوند و خروجی به Figure مشترک هندسهٔ XPS تبدیل می‌شود.
+- زیرمجموعهٔ فعلی فقط متن افقی LTR با نگاشت یک UTF-16 BMP code unit به یک Glyph را می‌پذیرد. Cluster چندبه‌چند، surrogate pair و shaping پیچیده fail-closed رد می‌شوند.
+- Indices اختیاری شامل glyph index، advance و offset محدود پردازش می‌شود؛ تعداد نگاشت باید با تعداد نویسه‌های پذیرفته‌شده یکسان باشد.
+- تست واحد برای outline کلمهٔ HOSACO، contourهای بسته و نقاط واقعی، advance/offset، glyph index نامعتبر و cluster خارج از subset افزوده شد.
+
+### سابقهٔ Build و اتصال به فیلتر
+
+- Run #278، شناسهٔ 47035091856، روی Commit 3447e0e56d3f9aa8d1102567cab89b806f70ee2b: FAIL در Core Build؛ macro ویندوز max با std::max و numeric_limits::max تداخل داشت.
+- Commit اصلاح: 4c1ccbe8125b469ca2dbe1742e3a52e4828d37bf. Run #279، شناسهٔ 47035222703: SUCCESS؛ سه تست Core شامل XpsDirectWriteFontTests همگی PASS، Build/Sign فیلتر و نصب و File-Port مسیر V3 نیز PASS.
+- Commit اتصال: 6ac6665d24ea4282fd11ae4002c7da1a0f6e3c06. RenderFixedPage اکنون IFixedPage صفحهٔ جاری را می‌گیرد، FontUri را از Relationship همان صفحه می‌خواند، FontFace حافظه‌ای را با Reader و custom DirectWrite loader می‌سازد و contour را با Origin، RenderTransform و Canvas Clip به مسیر PDL اضافه می‌کند.
+- Run #280، شناسهٔ 47035596393: SUCCESS؛ Build/Sign فیلتر و تست‌های قبلی V3/File-Port موفق شدند. در آن Run هنوز fixture اختصاصی Glyphs اجرا نمی‌شد؛ بنابراین Glyphs هنوز از دید Print Pipeline تأیید نشده بود.
+
+### Fixture واقعی XPS با فونت Embedded
+
+- Commit fixture: da47a8d8896a35129e55b674aec8884d58d117c6.
+- ابزار XpsPipelineSmoke حالت Glyphs Embedded Font اضافه کرد: سند عادی WPF/XPS با یک Glyphs و متن HOSACO ساخته می‌شود؛ WPF فونت Arial را داخل OPC package embed/obfuscate می‌کند.
+- پیش از Submit، ابزار تعداد FixedPageها، Glyphs، FontUri داخلی، وجود Font Part غیرخالی، Content Type استاندارد OpenType و required-resource relationship از همان FixedPage را بررسی می‌کند.
+- همان سند از صف V3/XPSDrv نصب‌شده در Runner و Local File Port موقت عبور می‌کند. کنترل خروجی علاوه بر non-empty PDL، تعداد contourهای PD و جفت مختصات را نیز می‌سنجد.
+- محتوای فونت به‌صورت فایل جداگانه در Artifact صادر نمی‌شود؛ فقط metadata و SHA-256 ثبت می‌شود.
+
+### شکست‌های تشخیصی ثبت‌شده
+
+- Run #281، شناسهٔ 47035962056: fixture XPS ساخته شد، اما Print Pipeline با ERROR_NOT_SUPPORTED و HRESULT برابر 0x80070032 متوقف شد؛ PDL خالی ماند.
+- Commit 20e596ba8b078f182e9c9e4ce438123b21d0deeb تشخیص PrintService و ذخیرهٔ XML/Relationship/Content Types را اضافه کرد. Run #282، شناسهٔ 47037003896: همان 0x80070032؛ این بار شواهد تشخیصی به Artifact افزوده شد.
+- Commit 65a4acac11c6715f2c41c111083e8400d0ba8802 شناسه‌های موقت HRESULT مرحله‌ای را برای تشخیص نقطهٔ رد شدن اضافه کرد.
+- Run #283، شناسهٔ 47038039924: خطای 0x80076306 نشان داد شرط Fill در subset پذیرفته نشده است.
+- Commit d07c2bd3029a6be37916385ef281d4d149fcc60d تشخیص نبودن Fill را از مقدار Fill نامعتبر جدا کرد.
+- Run #284، شناسهٔ 47038825960: Build/Sign فیلتر، ابزار Smoke و ساخت صف موفق بودند؛ fixture دارای Glyphs با Fill برابر #FF000000، Font Part با Content Type برابر application/vnd.ms-package.obfuscated-opentype و Relationship معتبر بود. با این حال Print Pipeline خطای تشخیصی 0x80076310 داد؛ یعنی Attribute خوانده شده بود اما تابع IsSupportedGlyphFill رنگ را رد کرد. هیچ PDL تولید نشد. این Run FAIL است و PASS تلقی نمی‌شود.
+
+### اصلاح Fill و وضعیت Run #285
+
+- Commit فعلی کد: 2d7611d972771a7e12b8da173246e0c76687f2fd — اصلاح parser رنگ Glyphs برای مستقل شدن از locale.
+- تابع IsSupportedGlyphFill اکنون دقیقاً ۸ رقم ASCII hex بعد از # را با بررسی صریح 0-9 و a-f و A-F می‌خواند؛ دیگر از std::iswxdigit یا locale پردازش استفاده نمی‌کند. Alpha صفر همچنان رد می‌شود.
+- Run #285، شناسهٔ 47039471652، روی همین SHA در آخرین بررسی IN_PROGRESS است.
+- Core Build و CTest موفق‌اند: ProtocolTests، XpsGeometryTests و XpsDirectWriteFontTests هر سه PASS؛ نتیجهٔ CTest برابر 100% tests passed, 0 tests failed out of 3 است.
+- Job فیلتر WDK/SDK را Restore کرده، Visual Studio را یافته، گواهی تستی را ساخته، Build/Sign فیلتر و Build ابزار WPF/XPS را با SUCCESS گذرانده است. در آخرین مشاهده، مرحلهٔ Assemble signed x64 driver test package در حال اجرا بود؛ ثبت صف و Glyphs File-Port هنوز PENDING هستند.
+- تا پایان Run #285، پشتیبانی عملی Glyphs اعلام نشود. اگر Job Glyphs دوباره شکست خورد، HRESULT و PrintService log مرحلهٔ دقیق بعدی استخراج شود؛ Fill به‌صورت حدسی نادیده گرفته نشود.
+
+### کارهای بعدی قطعی
+
+1. Run #285 را تا پایان دنبال کن؛ نتیجهٔ Build/Sign، ثبت صف V3 و سپس Embedded Glyphs File-Port را جداگانه ثبت کن.
+2. در صورت PASS، Artifact شواهد را بررسی کن؛ PDL باید contourهای مستقل و نقاط معنادار داشته باشد، نه فقط byte count غیرصفر.
+3. پس از PASS مسیر Glyphs، instrumentation موقت HRESULTهای 0x6300 و پیام‌های تشخیصی مرحله‌ای از نسخهٔ production حذف شود؛ سپس یک CI تمیز Build/Sign/CTest/File-Port اجرا شود تا PDL با کد production بدون instrumentation تأیید گردد.
+4. تا قبل از آن، متن خارج از subset شامل RTL، shaping، فارسی/عربی، sideways، StyleSimulation، Glyphs Clip، resource brush و effect ناشناخته fail-closed باقی بماند.
+5. بعد از تثبیت Glyphs، ورودی واقعی OXPS/LibreCAD قبلی در اولویت پذیرش کاربر قرار گیرد؛ آزمون LibreCAD روی PC هنوز NOT VERIFIED است.
+
+### وضعیت ایمنی و رایانهٔ کاربر
+
+- تمام Runهای #278 تا #285 روی GitHub Windows Runner انجام شده‌اند؛ برای Jobهای چاپ از Local File Port موقت استفاده شده است.
+- هیچ صف، پورت، Driver Store، Print Processor یا تنظیمی روی رایانهٔ اصلی کاربر تغییر نکرده است.
+- پورت فیزیکی HC-630 طبق تصریح کاربر COM8 است؛ هیچ COM باز نشده و هیچ فرمان حرکتی به دستگاه فرستاده نشده است.
+- نصب روی Windows اصلی کاربر، آزمون مجدد LibreCAD و تست فیزیکی قلم/تیغه در این مرحله NOT RUN هستند.
+
+**نقطهٔ ادامه:** شاخهٔ hc630-standalone-driver-v1؛ کد جاری 2d7611d972771a7e12b8da173246e0c76687f2fd؛ Run #285 در حال اعتبارسنجی. مسیر اصلی کد: HOSACOFilter.cpp، XpsFontResourceReader.cpp، XpsDirectWriteFont.cpp و XpsGlyphRenderer.cpp؛ ابزار آزمون: XpsPipelineSmoke/Program.cs؛ Workflow: .github/workflows/build-windows.yml.
