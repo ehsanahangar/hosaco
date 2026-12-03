@@ -10,6 +10,8 @@ struct PageOptions {
     double marginMm{10.0};
     double maxDeviceWidthMm{630.0};
     double maxPageLengthMm{5000.0};
+    // Print Schema PageMirrorImage=MirrorImageWidth. Disabled by default.
+    bool mirrorWidth{false};
 };
 
 // Converts flattened FixedPage coordinates (96-DPI DIPs) to one HC-630 page job.
