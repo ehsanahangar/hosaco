@@ -688,7 +688,7 @@ jobs:
           @'
           [Version]
           Signature="$Windows NT$"
-          Provider="Ashk Ghalam Company"
+          Provider="Ehsan Ahangar"
           Class=Printer
           ClassGUID={4D36E979-E325-11CE-BFC1-08002BE10318}
           CatalogFile=HOSACO-HC630-V3.cat
@@ -707,7 +707,7 @@ jobs:
           ConfigFile=unidrvui.dll
           HelpFile=unidrv.HLP
           DataFile=HOSACO-HC630-V3.gpd
-          CoreDriverSections="{D20EA372-DD35-4950-9ED8-A6335AFE79F0},UNIDRV.OEM,UNIDRV_DATA,XPSGPD.OEM", "{D20EA372-DD35-4950-9ED8-A6335AFE79F5},XPSDRV.OEM"
+          CoreDriverSections="{D20EA372-DD35-4950-9ED8-A6335AFE79F0},UNIDRV.OEM,UNIDRV_DATA", "{D20EA372-DD35-4950-9ED8-A6335AFE79F5},XPSDRV.OEM,XPSGPD.OEM"
 
           [HOSACO_V3_FILES]
           HOSACO-HC630-V3.gpd
@@ -1281,6 +1281,9 @@ jobs:
           Write-Host 'Standalone setup embeds and extracts the V3 INF, GPD, CAT, pipeline, certificate and filter DLL.' -ForegroundColor Green
           $deliveryInfo = @'
           HOSACO HC-630 Independent V1.1 — Windows x64 installer
+          Developer: Ehsan Ahangar
+          Website: https://ashkghalam.ir
+          Interface: English (Latin) by default; Persian language toggle available
           Build type: engineering validation package; self-signed test certificate
           CI-validated OS: Windows 10/11 x64. Windows 8/8.1 are not validated.
           Driver identity: HOSACO HC-630 Independent V1.1
