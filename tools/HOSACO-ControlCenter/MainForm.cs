@@ -908,6 +908,11 @@ internal sealed class MainForm : Form
             if (!File.Exists(SettingsFile))
                 WriteSettingsFile(true, "General", 610m, 1000m, "");
             LoadSettings();
+            var savedMedia = ReadSettingsValues();
+            if (!string.IsNullOrWhiteSpace(savedMedia.FormName))
+                WindowsMediaForm.Register(savedMedia.Width, savedMedia.Length, queueName);
+            if (ciTest && fileCaptureTest)
+                WindowsMediaForm.Register(100m, 200m, queueName);
             SetStatus(fa
                 ? "درایور V3 ثبت شد و صف مستقل ایجاد شد؛ Mirror پیش‌فرض روشن است؛ پورت: " + portName
                 : "V3 driver registered and separate queue created; Mirror is enabled by default; port: " + portName);
