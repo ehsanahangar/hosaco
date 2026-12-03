@@ -2347,3 +2347,29 @@ Loader و Reader هر دو build شده‌اند، اما هنوز هیچ‌کد
 - Job ساخت/امضای درایور در وضعیت In Progress است؛ در آخرین بررسی، محیط WDK/SDK در حال Restore بود. نتیجهٔ تولید GPD و GPDCheck و آزمون صف هنوز معلوم نیست.
 - ادامه: پس از پایان Restore، مرحلهٔ فیلتر، WPF smoke، تولید GPD، GPDCheck، build installer، queue smoke و file-port print path را به ترتیب بررسی کن. اگر Include count باز هم ناموفق شد، محتوای واقعی رشتهٔ تولیدشده و خروجی Pattern را در log ثبت کن؛ حدس نزن.
 - فقط پس از موفقیت queue smoke و file-capture print path و مشاهدهٔ artifact جداگانهٔ Setup V1.1 آن را به کاربر ارائه کن.
+
+---
+
+## اصلاح INF برای CoreDriverSections و اجرای CI شمارهٔ 315 — 2026-12-03
+
+### بررسی کامل نتیجهٔ CI شمارهٔ 314
+- Run #314 (`47071466004`) کامل شد؛ Job هسته و CTest موفق بود. Native filter compile، CAT signing، production V3 GPD build، WDK GPDCheck و standalone installer build همگی موفق شدند.
+- با وجود موفقیت مراحل بالا، `queue-smoke-test.txt` نشان داد ثبت درایور انجام می‌شود (`MajorVersion=3` و `DataFile=HOSACO-HC630-V3.gpd` دیده می‌شوند)، اما مرحلهٔ `Create V3 XPSDrv local-port queue with explicit WinPrint/RAW` با `CimException 0x80131500` شکست می‌خورد. به همین علت Smoke مسیر چاپ و آزمون فایل نصب‌کننده SKIP شده‌اند؛ artifact Setup V1.1 تولید/آپلود نشده است.
+- صف‌های Microsoft Print To PDF، Microsoft IPP Class Driver، Generic/Text Only و آزمون‌های TTY isolation با INF اصلی Unidrv ساخته شدند. ماتریس Root نشان می‌دهد PAPERADD_EMPTY و PAPERADD_IN صف و GDI را می‌گذرانند. این شواهد مشکل را به تعریف بسته/INF یا GPD نهایی V3 محدود می‌کند، نه spooler عمومی ویندوز.
+- بستهٔ artifact شمارهٔ 314 با نام `HOSACO-HC630-Driver-x64-Test` بررسی شد. GPD نهایی شامل `StdNames.gpd` و `MSxpsinc.gpd` است و گزینهٔ PageMirrorImage را با None پیش‌فرض دارد. GPDCheck موفق بوده است.
+
+### تفاوت INF که اصلاح شد
+- INF تولیدی قبلی `CoreDriverSections` را این‌گونه تعریف می‌کرد: GUID مربوط به Unidrv فقط `UNIDRV.OEM` را داشت؛ GUID مربوط به XPSDrv هم `XPSDRV.OEM,XPSGPD.OEM` را داشت.
+- INF موفق TTY isolation نشان می‌دهد CoreDriverSections مربوط به Unidrv حداقل باید `UNIDRV.OEM,UNIDRV_DATA` را داشته باشد. راهنمای Microsoft برای XPSDrv نیز نیاز به `UNIDRV.OEM`, `XPSGPD.OEM` و `XPSDRV.OEM` را توضیح می‌دهد.
+- در نتیجه Workflow اصلاح شد تا `XPSGPD.OEM` به CoreDriverSections مربوط به Unidrv (GUID F0) منتقل شود و `UNIDRV_DATA` نیز اضافه گردد؛ بخش XPSDrv (GUID F5) فقط `XPSDRV.OEM` را دارد. `CoreDriverDependencies` هر دو GUID را نگه می‌دارد.
+- Commit اصلاح INF: `5d4ed3ed0ab9eeecd0b2480687b91b13d8af4a75`؛ blob Workflow `06dd340dfdc27b45f9c27fe240a3b6e8621455da`.
+
+### وضعیت اجرای شمارهٔ 315
+- Run #315، شناسهٔ `47092887620`، روی commit اصلاح INF شروع شده است.
+- Job اول Windows core و CTest در حال اجرا هنگام ثبت این چک‌پوینت است. نتیجهٔ Job دوم، GPDCheck و ایجاد صف هنوز مشخص نیست.
+- ادامهٔ اجباری: پایان Run #315 را بررسی کن. اگر صف V3 ساخته شد، آزمون WPF/XPS و GDI و سپس installer file-capture باید کامل اجرا شوند. اگر هنوز شکست داشت، از queue-smoke report و INF بسته artifact جدید استفاده کن؛ از روی CimException عمومی حدس نزن.
+
+### شرط تحویل بدون تغییر
+- فقط artifact جداگانهٔ `HOSACO HC-630 Independent V1.1 standalone installer` پس از موفقیت queue smoke، file-capture print path و مشاهده/بررسی Artifact list قابل تحویل است.
+- تست کاربر با FreeHand/HYCAD پذیرش نهایی برای همان برنامه‌های آزمایش‌شده باقی می‌ماند؛ تست مجدد عمومی درخواست نشود.
+- Normal پیش‌فرض و Mirror انتخابی باقی می‌ماند. Speed/Force/MediaType تا داشتن پروتکل معتبر فعال نشوند. CI فقط NUL/File Port داشته باشد و هیچ حرکت فیزیکی انجام ندهد.
