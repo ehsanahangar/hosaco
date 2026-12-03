@@ -293,6 +293,24 @@ int main() {
             "\r\n;IN;PA0,0;PU400,400;PD2000,400,2000,2000,400,2000,400,400;PU0,0;!PG;";
         require(pagePdl == expectedPagePdl, "FixedPage DIP-to-plotter conversion");
 
+
+        // PageMirrorImage defaults to None; MirrorImageWidth is an explicit opt-in.
+        const auto mirrorProbe = hosaco::xps::parsePathData(
+            "M0,0 L75.5905511811,0"); // 20mm line on a 40mm-wide page.
+        hosaco::xps::PageOptions normalOptions;
+        const std::string normalProbePdl = hosaco::xps::buildPageJob(
+            mirrorProbe, dip40, dip40, normalOptions);
+        require(normalProbePdl ==
+                "\r\n;IN;PA0,0;PU400,400;PD1200,400;PU0,0;!PG;",
+                "PageMirrorImage None is the default and preserves normal geometry");
+        hosaco::xps::PageOptions mirrorOptions;
+        mirrorOptions.mirrorWidth = true;
+        const std::string mirrorProbePdl = hosaco::xps::buildPageJob(
+            mirrorProbe, dip40, dip40, mirrorOptions);
+        require(mirrorProbePdl ==
+                "\r\n;IN;PA0,0;PU2000,400;PD1200,400;PU0,0;!PG;",
+                "MirrorImageWidth reflects X coordinates around the page center");
+
         // Oversized vector paths must fail closed instead of exhausting the print-filter process.
         std::string oversizedPath = "M0,0";
         for (size_t i = 1; i <= 250000; ++i) {
