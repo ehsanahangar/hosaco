@@ -536,7 +536,7 @@ jobs:
           if (-not $stdNamesInclude.Success) {
             throw 'The inbox TTY root GPD is missing its StdNames.gpd include.'
           }
-          $msxpsIncludePattern = '(?im)^[ \t]*\*Include[ \t]*:[ \t]*"?MSxpsinc\.gpd"?[ \t]*$'
+          $msxpsIncludePattern = '(?im)^[ \t]*\*Include[ \t]*:[ \t]*"?MSxpsinc\.gpd"?[ \t]*\r?$'
           $msxpsIncludeCount = ([regex]::Matches($v3Gpd,$msxpsIncludePattern)).Count
           if ($msxpsIncludeCount -eq 0) {
             $insertAt = $stdNamesInclude.Index + $stdNamesInclude.Length
