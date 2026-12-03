@@ -1271,19 +1271,20 @@ jobs:
           Developer: Ehsan Ahangar
           Website: https://ashkghalam.ir
           Interface: English (Latin) by default; Persian language toggle available
-          Build type: engineering validation package; self-signed test certificate
+          Build type: final user-accepted V1.2 release package; self-signed test certificate (not WHQL or commercially signed)
+          User hardware acceptance: the user confirms a real HC-630 print completed successfully, including correct head movement and drawing. This applies to the hardware setup and jobs actually tested.
           CI-validated OS: Windows 10/11 x64. Windows 8/8.1 are not validated.
           Driver identity: HOSACO HC-630 Independent V1.2
           Queues: HOSACO HC-630 (Independent V1.2); HOSACO HC-630 (File Output Test V1.2)
-          Validated using temporary Local File Ports only (no COM port and no physical plotter):
+          CI validated using temporary Local File Ports only (no COM port and no physical plotter):
           - GDI vector output: 76-byte HC-630 PDL
-          - WPF/XPS vector output: 1310-byte HC-630 PDL
-          - Direct Path.Data/PathGeometry: 1283-byte HC-630 PDL
+          - WPF/XPS vector output: 1309-byte HC-630 PDL
+          - Direct Path.Data/PathGeometry: 1284-byte HC-630 PDL
           - PathFigure/segment collection: 706-byte HC-630 PDL
-          Embedded-font XPS Glyphs: PASS for a simple BMP/LTR HOSACO run with embedded Arial OpenType font (2648-byte PDL in Run #329). Complex shaping, cluster mappings and surrogate-pair/non-BMP text are not validated and fail closed.
+          Embedded-font XPS Glyphs: PASS for a simple BMP/LTR HOSACO run with embedded Arial OpenType font (2648-byte PDL in Run #338). Complex shaping, cluster mappings and surrogate-pair/non-BMP text are not validated and fail closed.
           Raster image and brush/resource rendering are not validated. Resource-based Path.Data is not validated.
           The driver package is test-signed, not WHQL or commercially signed. Windows may require explicit trust of its self-signed certificate.
-          Start with the File Output Test queue. COM9 is blocked. No physical-device test is implied by the CI results.
+          The CI tests do not operate physical hardware; the physical-device acceptance above is based on the user's own successful test. Start with the File Output Test queue for offline capture. COM9 remains blocked.
           '@
           $deliveryInfo | Set-Content -LiteralPath '.\artifacts\HOSACO-HC630-Standalone-Installer\INSTALL-INFO.txt' -Encoding UTF8
           Get-FileHash $exe -Algorithm SHA256 | Format-List | Out-String | Write-Host
