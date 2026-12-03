@@ -1597,3 +1597,54 @@ Artifact شواهد: `HOSACO-HC630-Driver-x64-Test`، شناسه `15618913552`،
 5. هیچ Queue، Port، COM8 یا سخت‌افزار کاربر تغییر یا لمس نشده است.
 
 **وضعیت این مرحله:** Runهای #270 و #271 هر دو **SUCCESS**؛ parser Arc flag و تست‌های واحد مثبت/منفی **PASS**؛ بسته و چاپ آزمایشی V3/XPSDrv در CI **PASS**؛ کنترل تشخیصی Unidrv همچنان **FAIL**؛ پذیرش نهایی LibreCAD و تست فیزیکی **NOT VERIFIED / NOT RUN**.
+
+
+---
+
+## بررسی فنی پشتیبانی XPS Glyphs/Text — 2026-12-03
+
+### تطبیق وضعیت زنده پیش از ادامه
+
+- شاخهٔ فعال: `hc630-standalone-driver-v1`.
+- HEAD زنده در GitHub: `760d69f29c297f5015bf850839cebd5a9c7461fb`؛ با HEAD ثبت‌شده در نوبت قبل برابر است.
+- Blob فعلی این چک‌پوینت پیش از این ثبت: `c9349e1316119dc66c8d717129b7487a5c93aa3b`.
+- آخرین اجرای Workflow، Run #271 با شناسهٔ `46921038668` روی commit تست `fbbc845a9df352f84f2e1845a5d59a817ffc10db`: **SUCCESS**؛ هر دو Job و تمام مراحل اصلی Build/Sign، CTest، ثبت صف V3، چاپ به Local File Port و Artifact **PASS** هستند.
+- آخرین Runهای فهرست‌شده #271، #270 و #269 هستند؛ Run جدیدتری پس از ثبت HEAD مستنداتی #271 وجود ندارد.
+- CI روی HEAD مستنداتی `760d69f2` به علت تغییر صرفاً مستندات اجرا نشده است؛ نتیجهٔ #271 مربوط به commit کد/تست والد است، نه به‌معنی اجرای CI روی commit مستندات.
+
+### یافته‌های مستقیم از کد فعلی
+
+- در `driver-core/windows-filter/HOSACOFilter.cpp`، تابع `RenderFixedPage` عناصر `Glyphs` را همراه Image/Brush در شاخهٔ Unsupported می‌گیرد و با `ERROR_NOT_SUPPORTED` متوقف می‌کند؛ متن فعلاً پشتیبانی نمی‌شود و حذف بی‌صدای متن رخ نمی‌دهد.
+- فیلتر در حال حاضر XML صفحه را از `IFixedPage::GetStream` می‌خواند و فقط هندسهٔ Path را به `hosaco::xps::Figure` تبدیل می‌کند.
+- API رسمی Pipeline مسیر مستقیم دریافت Resource را فراهم می‌کند: پس از خواندن مقدار `FontUri` از markup، `IFixedPage::GetPagePart(uri, IUnknown**)` فونت وابسته به همان صفحه را می‌دهد؛ خروجی باید با `QueryInterface` به `IPartBase` تبدیل و سپس `IPartBase::GetStream(IPrintReadStream**)` خوانده شود. بنابراین نیازی به استخراج دستی ZIP، نصب فونت یا جست‌وجوی فونت در Windows Fonts نیست.
+- XPS Font obfuscation باید پشتیبانی شود: نام استاندارد part شامل GUID است و فقط ۳۲ بایت نخست محتوای فونت با کلید ۱۶‌بایتی برگرفته از GUID XOR می‌شود. این de-obfuscation باید در حافظه و فقط در طول پردازش Job انجام شود؛ فایل موقتِ حاوی فونت رمزگشایی‌شده ساخته نشود.
+- DirectWrite در Windows 7 و بالاتر موجود است و `IDWriteFontFace::GetGlyphRunOutline` می‌تواند outline برداری glyphهای مشخص را به یک Geometry Sink تحویل دهد. API در `dwrite.h` و `Dwrite.lib` تعریف شده است؛ این راه، تبدیل متن به مسیر برداری را ممکن می‌کند، بی‌آنکه به نصب فونت یا runtime نرم‌افزار طراحی وابسته باشیم.
+- `Glyphs.Indices` فقط رشتهٔ سادهٔ کاراکترها نیست: syntax آن می‌تواند glyph index، cluster mapping، advance width و u/v offset داشته باشد. Advance و offset در واحد hundredths of em تعریف می‌شوند. پشتیبانی ناقص این فیلدها می‌تواند فاصله‌گذاری یا ترکیب حروف را خراب کند؛ پس مورد نامعتبر/خارج از subset باید fail-closed بماند.
+
+### تصمیم معماری برای شروع Glyphs
+
+1. Font resource فقط از `IFixedPage::GetPagePart` و `IPartBase::GetStream` گرفته شود؛ هیچ font نصب‌شدهٔ سیستم fallback خاموش نباشد.
+2. فونت در حافظه خوانده شود، اندازه/نوع/حداکثر بایت آن کنترل شود و obfuscation استاندارد XPS در حافظه برداشته شود.
+3. از DirectWrite با custom in-memory font-file loader/stream استفاده شود تا فونت موقتاً نصب یا روی دیسک نوشته نشود. در صورت ناممکن‌بودن بارگذاری معتبر فونت، Job با خطای روشن رد شود.
+4. Glyph outlineها با `GetGlyphRunOutline` به contourهای برداری تبدیل، منحنی‌ها با tolerance و point budget محدود flatten، سپس Origin، advance/offset و ماتریس Canvas به آن‌ها اعمال شوند. Clip فقط در subset مستندشدهٔ فعلی پذیرفته شود؛ Clip/Opacity/Brushهای پشتیبانی‌نشده نباید نادیده گرفته شوند.
+5. مرحلهٔ اول عمداً subset محدود و صریح داشته باشد: فونت‌های embedded قابل‌خواندن، متن افقی LTR، بدون sideways/bidi و style simulation، نگاشت‌های one-to-one و فیلدهای Indices قابل‌اعتبارسنجی. Clusterهای چندبه‌چند، فونت/فرمت ناشناخته، URI نامعتبر و syntax خارج از subset تا زمان پیاده‌سازی کامل با خطای مشخص رد شوند. این مرحله ادعای پشتیبانی کامل متن فارسی/عربی یا shaping پیچیده ندارد.
+6. توسعهٔ بعدی باید cluster mapping، RTL، sideways و style simulation را با قواعد XPS جداگانه اضافه کند؛ تا آن زمان نباید متن پیچیده را به خروجی ظاهراً موفق ولی غلط تبدیل کرد.
+
+### برنامهٔ اعتبارسنجی مستقیم
+
+- تست واحد برای تجزیهٔ GUID و de-obfuscation، شامل ورودی کوتاه‌تر از ۳۲ بایت، نام فونت با GUID نامعتبر و بایت‌های آزمون شناخته‌شده.
+- Fixture مستقیم XPS که FixedPage آن یک `Glyphs` با فونت embedded واقعی دارد؛ خروجی باید از مسیر V3 Filter و Local File Port گرفته شود.
+- Fixture مثبت برای نگاشت one-to-one، advance و offset؛ Fixtureهای منفی برای FontUri گم‌شده/ناشناخته، فونت مخدوش، Indices ناقص/نامعتبر، cluster خارج از subset و effectهای بصری پشتیبانی‌نشده.
+- بررسی PDL برای وجود contourهای غیرصفر، بسته‌شدن contourهای glyph و قرارگیری نسبت به Origin؛ مقایسهٔ صرفاً byte-count معیار صحت متن نیست.
+- هیچ نصب یا آزمونی روی رایانهٔ کاربر، صف موجود، Port موجود، COM8 یا سخت‌افزار HC-630 در این مرحله انجام نشود.
+
+### منابع فنی بررسی‌شده
+
+- XPS specification — بخش Glyphs و Indices: https://www.ecma-international.org/wp-content/uploads/XPS-Standard.pdf
+- XPS font part obfuscation rules: همان سند، بخش Font Parts / embedded font obfuscation.
+- `IFixedPage::GetPagePart`: https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/filterpipeline/nf-filterpipeline-ifixedpage-getpagepart
+- `IPartBase::GetStream`: https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/filterpipeline/nf-filterpipeline-ipartbase-getstream
+- `IDWriteFontFace::GetGlyphRunOutline`: https://learn.microsoft.com/en-us/windows/win32/api/dwrite/nf-dwrite-idwritefontface-getglyphrunoutline
+- `IXpsOMFontResource` resource model: https://learn.microsoft.com/en-us/windows/win32/api/xpsobjectmodel/nn-xpsobjectmodel-ixpsomfontresource
+
+**وضعیت این مرحله:** تطبیق زنده مخزن و CI انجام شد؛ مسیر Resource و چارچوب فنی Glyphs مستند شد. هنوز هیچ کد Glyphs یا Font Loader پیاده‌سازی/Build نشده است. گام کدنویسی بعدی: پیاده‌سازی و تست مستقل XPS font URI parser/de-obfuscation و سپس custom in-memory DirectWrite font loader؛ بعد از آن اتصال به FixedPage و fixture مستقیم.
