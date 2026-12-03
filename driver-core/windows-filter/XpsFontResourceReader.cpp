@@ -59,6 +59,16 @@ bool IsContentType(const std::wstring& actual, const wchar_t* expected) noexcept
     return _wcsicmp(actual.c_str(), expected) == 0;
 }
 
+bool HasOpenTypeSignature(const std::vector<std::uint8_t>& bytes) noexcept {
+    if (bytes.size() < 4) return false;
+    const auto* p = bytes.data();
+    return (p[0] == 0x00 && p[1] == 0x01 && p[2] == 0x00 && p[3] == 0x00) ||
+           (p[0] == 'O' && p[1] == 'T' && p[2] == 'T' && p[3] == 'O') ||
+           (p[0] == 't' && p[1] == 'r' && p[2] == 'u' && p[3] == 'e') ||
+           (p[0] == 't' && p[1] == 'y' && p[2] == 'p' && p[3] == '1') ||
+           (p[0] == 't' && p[1] == 't' && p[2] == 'c' && p[3] == 'f');
+}
+
 } // namespace
 
 HRESULT readXpsEmbeddedFontResource(
@@ -155,12 +165,28 @@ HRESULT readXpsEmbeddedFontResource(
         if (FAILED(hr)) return hr;
 
         // The OPC content type, not the file extension, is authoritative.
-        if (obfuscated) {
+        // Some filter-pipeline providers may expose the font part already
+        // de-obfuscated even while retaining the original obfuscated content
+        // type. Detect a valid SFNT header first so that the XPS GUID XOR is
+        // never applied twice. Otherwise perform the ECMA-388 first-32-byte
+        // XOR exactly once and verify that it restores a recognized SFNT header.
+        const bool streamAlreadyDeobfuscated = HasOpenTypeSignature(loaded.bytes);
+        if (obfuscated && !streamAlreadyDeobfuscated) {
             std::array<std::uint8_t, 16> key{};
             if (!getXpsFontObfuscationKey(reference, key) ||
                 !deobfuscateXpsFontData(loaded.bytes, key)) {
                 return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
             }
+        }
+
+        if (!HasOpenTypeSignature(loaded.bytes)) {
+            Trace(streamAlreadyDeobfuscated
+                ? "Embedded XPS font stream signature check failed unexpectedly."
+                : "Embedded XPS font stream remained non-SFNT after one GUID de-obfuscation pass.");
+            return HRESULT_FROM_WIN32(0x6315);
+        }
+        if (obfuscated && streamAlreadyDeobfuscated) {
+            Trace("Filter-pipeline font stream was already de-obfuscated; skipped a second GUID XOR pass.");
         }
 
         resource = std::move(loaded);

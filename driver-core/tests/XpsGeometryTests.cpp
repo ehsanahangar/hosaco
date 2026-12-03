@@ -48,6 +48,23 @@ void testXpsFontResourceHelpers() {
     };
     require(key == expectedKey, "GUID text is converted to the ECMA-388 XOR byte order");
 
+    // Regression vector copied from an independently inspected WPF XPS font
+    // package. WPF's DeobfuscatingStream starts at GUID byte 15 and walks
+    // backwards, so the 16-byte XOR sequence is the reverse of canonical GUID
+    // hex byte pairs.
+    XpsFontPartReference wpfFixtureReference;
+    require(parseXpsFontPartReference(
+        L"/Resources/98832966-28eb-437e-9042-ecbaa0cb06a2.ODTTF",
+        wpfFixtureReference), "parse real WPF XPS ODTTF FontUri");
+    std::array<std::uint8_t, 16> wpfFixtureKey{};
+    const std::array<std::uint8_t, 16> expectedWpfFixtureKey = {
+        0xa2, 0x06, 0xcb, 0xa0, 0xba, 0xec, 0x42, 0x90,
+        0x7e, 0x43, 0xeb, 0x28, 0x66, 0x29, 0x83, 0x98
+    };
+    require(getXpsFontObfuscationKey(wpfFixtureReference, wpfFixtureKey) &&
+            wpfFixtureKey == expectedWpfFixtureKey,
+            "WPF XPS ODTTF FontUri must match the canonical reverse-GUID XOR sequence");
+
     XpsFontPartReference collectionReference;
     require(parseXpsFontPartReference(
         L"/Documents/1/Resources/Fonts/00112233-4455-6677-8899-aabbccddeeff.odttc#3",
