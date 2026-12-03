@@ -36,6 +36,20 @@ int main(int argc, char** argv) {
         require(font.get() == nullptr,
                 "A rejected font must not leave a partially created font face.");
 
+        // XPS font resources shorter than the four-byte SFNT signature must
+        // be rejected before the implementation reads signature bytes.
+        const std::vector<std::vector<std::uint8_t>> undersizedFonts{
+            {0x00},
+            {0x00, 0x01},
+            {0x00, 0x01, 0x02}
+        };
+        for (const auto& undersized : undersizedFonts) {
+            require(FAILED(font.create(undersized, 0)),
+                    "Font buffers shorter than an SFNT signature must be rejected.");
+            require(font.get() == nullptr,
+                    "Rejecting an undersized font buffer must not leave a font face.");
+        }
+
         const HRESULT hr = font.create(fontBytes, 0);
         if (FAILED(hr)) {
             std::cerr << "DirectWrite memory-font load failed: 0x"

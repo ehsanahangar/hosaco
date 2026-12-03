@@ -177,7 +177,7 @@ HRESULT XpsDirectWriteFont::create(
     const std::vector<std::uint8_t>& fontBytes,
     std::uint32_t collectionFaceIndex) noexcept {
     reset();
-    if (fontBytes.empty() || fontBytes.size() > kMaxDirectWriteFontBytes)
+    if (fontBytes.size() < 4 || fontBytes.size() > kMaxDirectWriteFontBytes)
         return E_INVALIDARG;
 
     try {
