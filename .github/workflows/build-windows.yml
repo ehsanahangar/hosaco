@@ -3682,7 +3682,7 @@ jobs:
               $glyphStatus = 'UNSUPPORTED / FAIL: ' + $_.Exception.Message
               $glyphError = $_.Exception.ToString()
               Write-Warning ("Embedded-font XPS Glyphs limitation recorded; continuing supported vector validation. " + $glyphError)
-              $glyphDiagnosticDir = '.\\artifacts\\HOSACO-XPS-Glyphs-Diagnostics'
+              $glyphDiagnosticDir = '.\artifacts\HOSACO-XPS-Glyphs-Diagnostics'
               New-Item -ItemType Directory -Force -Path $glyphDiagnosticDir | Out-Null
               $glyphError | Set-Content -LiteralPath (Join-Path $glyphDiagnosticDir 'Glyphs-Smoke-Error.txt') -Encoding UTF8
               try {
