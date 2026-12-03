@@ -2278,3 +2278,30 @@ Loader و Reader هر دو build شده‌اند، اما هنوز هیچ‌کد
 3. تکمیل UX انتخاب اندازه، رول و جهت در چارچوب قابلیت‌های معتبر GPD/Windows؛ پیش‌نمایش طراحی در برنامهٔ مبدأ.
 4. ردیابی فایل/فرمان مرجع HOSACO برای media/speed/force؛ تنها پس از اثبات، کنترل‌های واقعی به پنل اضافه شوند.
 5. تکمیل نصب‌کننده و Release V1.1 پس از موفقیت CI، با حفظ V1 و صف‌های قدیمی.
+
+---
+
+## رفع خطای کامپایل و شواهد مرجع تنظیمات HC-630 — 2026-12-03
+
+### نتیجهٔ بازبینی فایل‌های مرجع موجود
+- بستهٔ `HOSACO-HC630-Test-Bundle-0.3.1.zip` و بستهٔ `HOSACO-HC630-Driver-0.5.3.0-Test-Package.zip` بازبینی شدند. GPDهای آن‌ها و نسخهٔ Run231 فقط Featureهای Orientation، InputBin (Roll)، Resolution و PaperSize را دارند؛ Feature نوع Media، سرعت، Force/Pressure یا Mirror در آن‌ها تعریف نشده است.
+- سورس افزونهٔ ارسالی `HOSACO-HC630-Plugin-Update-0.2.9-FIX1.zip` (فایل `hosaco_inkcut/commands.py`) فقط فرمان شروع `IN;PA0,0`، حرکت مطلق `PU/PD` و پایان `PU0,0;!PG` را تولید می‌کند. در پروتکل/فرمان‌های HC-630 تعریف speed/force/pressure/media select وجود ندارد. ترجمهٔ واژه‌های Speed/Force در UI عمومی Inkcut یا مقدارهای مدل Material به معنی پیاده‌سازی این فرمان‌ها در پروتکل HC-630 نیست.
+- بر همین مبنا README Control Center اصلاح شد: کنترل متریال/سرعت/فشار تا دریافت فرمان معتبر و دامنهٔ ایمن کنترلر در UI فعال نشود؛ کنترل ظاهری یا فرمان حدسی ممنوع است.
+
+### اصلاح کامپایل Native Filter
+- اجرای قبلی #307 در مرحلهٔ Build XPS filter با دو خطای `E_INVALID_DATA` در `HOSACOFilter.cpp` متوقف شد. این دو مورد به `HRESULT_FROM_WIN32(ERROR_INVALID_DATA)` اصلاح شد.
+- همان Build یک هشدار C4066 در مقایسهٔ wide NUL نشان داد؛ literal اشتباه `L'\\0'` به `L'\0'` اصلاح شد تا ParseFiniteNumber واقعاً پایان رشته را بررسی کند.
+- commit اصلاح HRESULT: `bf49397596a25afc0e30cf3c3eb4051b296b3e2c`؛ commit اصلاح wide NUL: `7737e3de99fe95bc2ac8221d15e461613325fae3`.
+
+### اجرای تازهٔ CI
+- اجرای تازهٔ شاخه پس از اصلاح کامپایل: run #309، شناسهٔ `47068630418`، checkout روی commit `7737e3de99fe95bc2ac8221d15e461613325fae3`.
+- Job هستهٔ Windows x64 و CTest موفق است.
+- در Job ساخت/امضای درایور: کامپایل `HOSACOFilter`, ساخت CAT و امضای بسته موفق؛ آماده‌سازی .NET و ابزار WPF/XPS smoke موفق؛ تولید بستهٔ V3 اصلی و بسته‌های baseline موفق؛ WDK GPDCheck موفق؛ ساخت و بررسی نصب‌کنندهٔ مستقل V1.1 موفق؛ ساخت بستهٔ جانبی PathClip Test موفق.
+- هنگام ثبت این چک‌پوینت، مرحلهٔ `Smoke-test native driver registration and queue creation` هنوز در حال اجرا بود؛ آزمون file-port نصب‌کننده، بررسی نهایی مسیر چاپ، و Upload artifact V1.1 هنوز تأیید نشده‌اند. تا تکمیل run، EXE را Release نهایی اعلام نکن.
+- اجرای قبلی #307 (`47068074650`) به‌دلیل E_INVALID_DATA شکست خورد و دیگر مرجع وضعیت جاری نیست؛ مرجع جاری run #309 است.
+
+### ادامهٔ دقیق
+1. اتمام run #309 و بررسی نتیجهٔ Smoke-test صف، آزمون نصب‌کنندهٔ file-port، پکیج PathClip و نتیجهٔ نهایی Job.
+2. اگر آزمون embedded Glyphs شکست خورد ولی GDI/WPF vector و برنامه‌های مورد پذیرش کاربر موفق هستند، نتیجه را به‌عنوان محدودیت مستقل XPS Glyphs ثبت کن؛ آن را با آزمون موفق کاربر یکی نکن و دربارهٔ دامنهٔ پشتیبانی متن شفاف باش.
+3. فقط artifact نسخهٔ مستقل V1.1 را پس از مشاهده در artifact list و بررسی نام/سایز/محتوا ارائه کن. از artifactهای V1 یا Pen-Test به‌عنوان Setup نهایی استفاده نکن.
+4. سپس به UX جزئیات نصب، راهنمای تنظیم COM، و تکمیل UX اندازه/جهت بپرداز؛ هیچ فرمان speed/force یا media اختراعی اضافه نکن.
