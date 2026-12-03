@@ -8,6 +8,8 @@ namespace Hosaco.ControlCenter;
 internal static class WindowsMediaForm
 {
     private const int ErrorAlreadyExists = 183;
+    private const int ErrorFileExists = 80;
+    private const int ErrorInsufficientBuffer = 122;
     private const int ErrorInvalidPrinterName = 1801;
     private const uint PrinterAccessAdminister = 0x00000004;
     private const int MarginMicrometres = 10000;
@@ -49,6 +51,10 @@ internal static class WindowsMediaForm
     [DllImport("winspool.drv", EntryPoint = "AddFormW", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern bool AddForm(IntPtr printer, uint level, ref FormInfo1 form);
 
+    [DllImport("winspool.drv", EntryPoint = "GetFormW", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool GetForm(IntPtr printer, string formName, uint level,
+        IntPtr formBuffer, uint bufferSize, out uint bytesNeeded);
+
     public static string Register(decimal widthMm, decimal lengthMm)
     {
         var name = BuildForm(widthMm, lengthMm).Name;
@@ -86,10 +92,48 @@ internal static class WindowsMediaForm
         {
             if (AddForm(printer, 1, ref form)) return form.Name;
             var error = Marshal.GetLastWin32Error();
-            if (error == ErrorAlreadyExists) return form.Name;
+            if (error == ErrorAlreadyExists || error == ErrorFileExists)
+            {
+                if (ExistingFormMatches(printer, form))
+                    return form.Name; // Reuse only an existing form with identical physical dimensions and imageable area.
+
+                throw new InvalidOperationException(
+                    "A Windows paper form named " + form.Name +
+                    " already exists with different dimensions or printable margins. It was not overwritten.");
+            }
             throw new Win32Exception(error, "Windows could not register the custom paper form for " + printerName + ".");
         }
         finally { ClosePrinter(printer); }
+    }
+
+
+    private static bool ExistingFormMatches(IntPtr printer, FormInfo1 requested)
+    {
+        _ = GetForm(printer, requested.Name, 1, IntPtr.Zero, 0, out var requiredBytes);
+        var queryError = Marshal.GetLastWin32Error();
+        if (requiredBytes < Marshal.SizeOf<FormInfo1>() ||
+            (queryError != ErrorInsufficientBuffer && requiredBytes == 0))
+            return false;
+
+        var buffer = Marshal.AllocHGlobal(checked((int)requiredBytes));
+        try
+        {
+            if (!GetForm(printer, requested.Name, 1, buffer, requiredBytes, out _))
+                return false;
+
+            var existing = Marshal.PtrToStructure<FormInfo1>(buffer);
+            return string.Equals(existing.Name, requested.Name, StringComparison.OrdinalIgnoreCase) &&
+                   existing.Size.Width == requested.Size.Width &&
+                   existing.Size.Height == requested.Size.Height &&
+                   existing.ImageableArea.Left == requested.ImageableArea.Left &&
+                   existing.ImageableArea.Top == requested.ImageableArea.Top &&
+                   existing.ImageableArea.Right == requested.ImageableArea.Right &&
+                   existing.ImageableArea.Bottom == requested.ImageableArea.Bottom;
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(buffer);
+        }
     }
 
     private static FormInfo1 BuildForm(decimal widthMm, decimal lengthMm)
