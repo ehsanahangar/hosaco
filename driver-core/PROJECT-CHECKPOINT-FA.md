@@ -2108,3 +2108,14 @@ Loader و Reader هر دو build شده‌اند، اما هنوز هیچ‌کد
 - پس از این commit، Run جدید را فقط برای استخراج سه طول و تعیین علت واقعی دنبال کن؛ تا تولید PDL غیرخالی با contourهای متن، Glyphs **NOT PASS** باقی می‌ماند.
 
 **نقطهٔ ادامه:** Build/Sign/CTest و مسیرهای برداری ثبت‌شده PASS؛ شکست محدود به مقدار Fill خوانده‌شده در مسیر Glyphs. فایل اصلی برای ادامه `driver-core/windows-filter/HOSACOFilter.cpp` و سپس چک‌پوینت حاضر است. هیچ تغییر یا فرمانی به صف چاپ/COM کاربر یا سخت‌افزار واقعی اعمال نشده است.
+
+
+---
+
+## وضعیت Run #289 پس از افزودن کدگشایی طول‌ها — 2026-12-03
+
+- Run: [#289](https://github.com/ehsanahangar/hosaco/actions/runs/47048189879)، شناسهٔ `47048189879`، SHA کد `456dd96b45f15dd954e73fb61811d8babfb32d98`.
+- Core job `144053113044`: **PASS**؛ Configure، Build، CTest و بسته‌بندی ابزار تست موفق شدند.
+- Filter/package job `144053434761`: در آخرین بررسی **IN_PROGRESS**؛ در step 3، `Restore official WDK and Windows SDK NuGet packages` قرار داشت. تا این نقطه شکست ثبت نشده؛ Build/Sign فیلتر، بسته‌سازی V3 و آزمون File-Port هنوز تأیید نشده‌اند.
+- کد تشخیصی فعلی در شاخه، هنگام WrongLength، خطای Win32 در قالب `0x6DRT` می‌سازد: `D` طول روش مستقیم/یا F برای not found، `R` شمارش GetValue و `T` طول NUL-terminated. این صرفاً ابزار تشخیص است؛ رنگ نامعتبر را نمی‌پذیرد.
+- ادامهٔ کار از همین Run و step 3 باشد؛ پس از تکمیل Build/Sign، Event 824 را بخوان و D/R/T را از HRESULT رمزگشایی کن. اگر این Run قبل از File-Port متوقف یا لغو شد، نتیجه را **NOT RUN** ثبت کن و اجرای تازه را فقط پس از بررسی علت انجام بده.
