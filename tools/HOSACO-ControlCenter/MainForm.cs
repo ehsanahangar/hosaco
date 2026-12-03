@@ -39,7 +39,7 @@ internal sealed class MainForm : Form
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "HOSACO", "HC-630", "DriverPackage", PackageVersionDirectory);
 
-    private readonly Label packageInfo = new(), status = new(), portLabel = new();
+    private readonly Label packageInfo = new(), status = new(), portLabel = new(), queueInfo = new(), certificateInfo = new();
     private readonly LinkLabel attribution = new();
     private readonly TextBox log = new();
     private readonly ComboBox ports = new();
@@ -75,65 +75,87 @@ internal sealed class MainForm : Form
 
     public MainForm(string[] args)
     {
-        Text = "HOSACO HC-630 Printer Driver";
+        Text = "HOSACO HC-630 Printer Driver | Control Center 1.2.1";
         StartPosition = FormStartPosition.CenterScreen;
-        MinimumSize = new Size(760, 680);
-        Size = new Size(900, 790);
+        MinimumSize = new Size(980, 740);
+        Size = new Size(1180, 900);
         Font = new Font("Segoe UI", 9F);
+        BackColor = Color.FromArgb(245, 247, 250);
         var root = new FlowLayoutPanel
         {
             Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown,
-            WrapContents = false, AutoScroll = true, Padding = new Padding(16)
+            WrapContents = false, AutoScroll = true, Padding = new Padding(18),
+            BackColor = Color.FromArgb(245, 247, 250)
         };
         Controls.Add(root);
 
-        var header = new FlowLayoutPanel { Width = 830, Height = 55, WrapContents = false };
+        var header = new FlowLayoutPanel
+        {
+            Width = 1080, Height = 66, WrapContents = false,
+            FlowDirection = FlowDirection.LeftToRight, Padding = new Padding(4, 2, 4, 2),
+            BackColor = Color.FromArgb(245, 247, 250)
+        };
         header.Controls.Add(new Label
         {
-            Text = "HOSACO HC-630", Font = new Font("Segoe UI", 19, FontStyle.Bold),
+            Text = "HOSACO HC-630", Font = new Font("Segoe UI", 21, FontStyle.Bold),
             AutoSize = true, ForeColor = Color.FromArgb(24, 53, 82),
-            Margin = new Padding(0, 5, 28, 0)
+            Margin = new Padding(0, 7, 18, 0)
+        });
+        header.Controls.Add(new Label
+        {
+            Text = "Independent Plotter Driver  |  Control Center 1.2.1",
+            AutoSize = true, ForeColor = Color.FromArgb(92, 105, 121),
+            Margin = new Padding(0, 18, 20, 0)
         });
         language.AutoSize = true;
-        language.Click += (_, _) => { fa = !fa; Translate(); };
+        language.Click += (_, _) =>
+        {
+            fa = !fa;
+            header.FlowDirection = fa ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+            root.RightToLeft = fa ? RightToLeft.Yes : RightToLeft.No;
+            Translate();
+        };
         header.Controls.Add(language);
         root.Controls.Add(header);
 
-        status.AutoSize = true; status.Width = 820; status.Padding = new Padding(10);
-        status.BackColor = Color.FromArgb(231, 240, 248);
+        status.AutoSize = false; status.Width = 1060; status.Height = 54;
+        status.Padding = new Padding(14);
+        status.TextAlign = ContentAlignment.MiddleLeft;
+        status.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
+        status.ForeColor = Color.FromArgb(31, 65, 98);
+        status.BackColor = Color.FromArgb(228, 239, 249);
+        status.Margin = new Padding(0, 2, 0, 4);
         root.Controls.Add(status);
 
-        SetupGroup(packageGroup, "Driver installation", 830, 150, root);
-        packageInfo.AutoSize = true; packageInfo.Width = 790;
+        SetupGroup(packageGroup, "Driver installation", 1080, 190, root);
+        packageInfo.AutoSize = true; packageInfo.Width = 1020;
+        packageInfo.ForeColor = Color.FromArgb(32, 112, 78);
         Add(packageGroup, packageInfo);
+        certificateInfo.AutoSize = true;
+        certificateInfo.MaximumSize = new Size(1020, 0);
+        certificateInfo.ForeColor = Color.FromArgb(92, 105, 121);
+        Add(packageGroup, certificateInfo);
         trust.AutoSize = true; Add(packageGroup, trust);
         inspect.AutoSize = true; inspect.Click += (_, _) => CheckPackage(true);
         Add(packageGroup, inspect);
         install.AutoSize = true; install.Click += async (_, _) => await RequestInstall();
         Add(packageGroup, install);
 
-        SetupGroup(connectionGroup, "Printer connection", 830, 205, root);
+        SetupGroup(connectionGroup, "Printer connection", 1080, 285, root);
         safeFileOutput.AutoSize = true;
-        safeFileOutput.Checked = true;
+        safeFileOutput.Checked = false;
         safeFileOutput.Enabled = !IsClipTestBuild;
-        safeFileOutput.CheckedChanged += (_, _) =>
-        {
-            if (!safeFileOutput.Checked &&
-                MessageBox.Show(this,
-                    fa
-                        ? "هشدار: با خروج از حالت امن، نصب روی پورت COM انتخابی فعال می‌شود و چاپ می‌تواند پلاتر واقعی را حرکت دهد. فقط با قلم نصب‌شده و پس از بررسی اتصال ادامه دهید. آیا حالت سخت‌افزاری را فعال می‌کنید؟"
-                        : "Warning: leaving safe mode enables installation on the selected COM port; printing may move the physical plotter. Continue only with a pen installed and after checking the connection. Enable hardware mode?",
-                    "HOSACO HC-630", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
-            {
-                safeFileOutput.Checked = true;
-            }
-            Translate();
-        };
-        Add(connectionGroup, safeFileOutput);
+        safeFileOutput.Visible = false;
+        safeFileOutput.CheckedChanged += (_, _) => Translate();
         portLabel.AutoSize = true; Add(connectionGroup, portLabel);
-        ports.DropDownStyle = ComboBoxStyle.DropDownList; ports.Width = 180;
+        queueInfo.AutoSize = true;
+        queueInfo.MaximumSize = new Size(1020, 0);
+        queueInfo.Padding = new Padding(8);
+        queueInfo.BackColor = Color.FromArgb(236, 241, 247);
+        Add(connectionGroup, queueInfo);
+        ports.DropDownStyle = ComboBoxStyle.DropDownList; ports.Width = 210;
         Add(connectionGroup, ports);
-        refresh.AutoSize = true; refresh.Click += (_, _) => RefreshPorts();
+        refresh.AutoSize = true; refresh.Click += (_, _) => { RefreshPorts(); RefreshPrinterQueueStatus(); };
         Add(connectionGroup, refresh);
         updatePort.AutoSize = true; updatePort.Click += async (_, _) => await RequestPortUpdate();
         Add(connectionGroup, updatePort);
@@ -142,7 +164,7 @@ internal sealed class MainForm : Form
         portHelp.AutoSize = true; portHelp.Click += (_, _) => ShowPortHelp();
         Add(connectionGroup, portHelp);
 
-        SetupGroup(pageSetupGroup, "Material, page size and print preferences", 830, 285, root);
+        SetupGroup(pageSetupGroup, "Page layout and print settings", 1080, 365, root);
         pageSetupInfo.AutoSize = true;
         pageSetupInfo.MaximumSize = new Size(780, 0);
         Add(pageSetupGroup, pageSetupInfo);
@@ -152,7 +174,7 @@ internal sealed class MainForm : Form
         Add(pageSetupGroup, mirrorOutput);
         var materialRow = new FlowLayoutPanel
         {
-            Width = 790, Height = 38, WrapContents = false, FlowDirection = FlowDirection.LeftToRight,
+            Width = 1020, Height = 38, WrapContents = false, FlowDirection = FlowDirection.LeftToRight,
             Margin = new Padding(0, 3, 0, 0)
         };
         materialLabel.AutoSize = true; materialLabel.Margin = new Padding(3, 8, 8, 0);
@@ -164,7 +186,7 @@ internal sealed class MainForm : Form
         Add(pageSetupGroup, materialRow);
         var sizeRow = new FlowLayoutPanel
         {
-            Width = 790, Height = 38, WrapContents = false, FlowDirection = FlowDirection.LeftToRight,
+            Width = 1020, Height = 38, WrapContents = false, FlowDirection = FlowDirection.LeftToRight,
             Margin = new Padding(0, 2, 0, 0)
         };
         widthLabel.AutoSize = true; widthLabel.Margin = new Padding(3, 8, 5, 0);
@@ -188,14 +210,12 @@ internal sealed class MainForm : Form
         openPreferences.Click += (_, _) => OpenPrintingPreferences();
         Add(pageSetupGroup, openPreferences);
 
-        SetupGroup(testGroup, "First hardware test — pen only", 830, 185, root);
-        foreach (var check in new[] { blade, paper, online }) { check.AutoSize = true; Add(testGroup, check); }
-        send.AutoSize = true; send.Click += async (_, _) => await SendTest();
-        Add(testGroup, send);
+        // Hardware acceptance was already confirmed by the owner.
+        // The released Control Center intentionally has no repeat motion-test button.
 
         var logGroup = new GroupBox
         {
-            Text = "Activity log", Width = 830, Height = 180,
+            Text = "Diagnostics", Width = 1080, Height = 150,
             Padding = new Padding(10), Margin = new Padding(0, 10, 0, 0)
         };
         var logPanel = new FlowLayoutPanel
@@ -203,7 +223,7 @@ internal sealed class MainForm : Form
             Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown,
             WrapContents = false, Padding = new Padding(5)
         };
-        log.Size = new Size(790, 135); log.Multiline = true; log.ReadOnly = true;
+        log.Size = new Size(1020, 105); log.Multiline = true; log.ReadOnly = true;
         log.ScrollBars = ScrollBars.Vertical; log.Font = new Font("Consolas", 9F);
         logPanel.Controls.Add(log); logGroup.Controls.Add(logPanel); root.Controls.Add(logGroup);
 
@@ -224,13 +244,18 @@ internal sealed class MainForm : Form
         root.Controls.Add(attribution);
 
 #if HOSACO_PATHCLIP_TEST_BUILD
-        testGroup.Enabled = false;
         openPreferences.Enabled = false;
 #endif
+        root.SizeChanged += (_, _) => ResizeMainLayout(root, header, logGroup, logPanel);
+        ResizeMainLayout(root, header, logGroup, logPanel);
         Translate();
         packageReady = ExtractEmbeddedPackage();
         LoadSettings();
-        if (!IsClipTestBuild) RefreshPorts();
+        if (!IsClipTestBuild)
+        {
+            RefreshPorts();
+            RefreshPrinterQueueStatus();
+        }
         CheckPackage(false);
 
         Shown += async (_, _) =>
@@ -397,15 +422,98 @@ internal sealed class MainForm : Form
         return null;
     }
 
+
+    private void RefreshPrinterQueueStatus()
+    {
+        try
+        {
+            string? foundPort = null;
+            string? foundDriver = null;
+            using var searcher = new ManagementObjectSearcher(
+                "SELECT Name, DriverName, PortName FROM Win32_Printer");
+            foreach (ManagementObject printer in searcher.Get())
+            {
+                try
+                {
+                    if (!string.Equals(printer["Name"]?.ToString(), PrinterName, StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    foundPort = printer["PortName"]?.ToString();
+                    foundDriver = printer["DriverName"]?.ToString();
+                    break;
+                }
+                finally { printer.Dispose(); }
+            }
+
+            var matches = string.Equals(foundDriver, DriverName, StringComparison.OrdinalIgnoreCase);
+            var configuredPort = foundPort?.TrimEnd(':');
+            if (IsValidPort(configuredPort) && ports.Items.Contains(configuredPort))
+                ports.SelectedItem = configuredPort;
+            queueInfo.ForeColor = foundPort == null
+                ? Color.FromArgb(92, 105, 121)
+                : matches ? Color.FromArgb(32, 112, 78) : Color.FromArgb(160, 92, 35);
+            queueInfo.Text = foundPort == null
+                ? (fa
+                    ? "صف HOSACO هنوز نصب نشده است. هنگام نصب، یک صف مستقل ایجاد می‌شود؛ چاپگرها و پورت‌های دیگر دست‌نخورده می‌مانند."
+                    : "No HOSACO queue is installed yet. Installation will create a separate queue; other printers and ports will remain untouched.")
+                : (fa
+                    ? $"صف موجود: {PrinterName}   |   پورت: {foundPort}   |   درایور: {(matches ? "HOSACO V1.2" : foundDriver ?? "نامشخص")}. تنظیمات موجود حفظ می‌شود."
+                    : $"Existing queue: {PrinterName}   |   Port: {foundPort}   |   Driver: {(matches ? "HOSACO V1.2" : foundDriver ?? "Unknown")}. Existing settings will be preserved.");
+        }
+        catch (Exception ex)
+        {
+            queueInfo.ForeColor = Color.FromArgb(145, 95, 35);
+            queueInfo.Text = fa
+                ? "وضعیت صف از Windows خوانده نشد؛ هیچ تنظیمی تغییر داده نشده است."
+                : "Windows printer status could not be queried. No printer setting was changed.";
+            WriteLog(ex.Message);
+        }
+    }
+
+    private static void ResizeMainLayout(FlowLayoutPanel root, FlowLayoutPanel header, GroupBox logGroup, FlowLayoutPanel logPanel)
+    {
+        var availableWidth = Math.Max(760,
+            root.ClientSize.Width - root.Padding.Horizontal -
+            SystemInformation.VerticalScrollBarWidth - 12);
+        header.Width = availableWidth;
+        var statusControl = root.Controls.OfType<Label>().FirstOrDefault();
+        if (statusControl != null) statusControl.Width = Math.Max(700, availableWidth - 12);
+
+        foreach (var group in root.Controls.OfType<GroupBox>())
+        {
+            group.Width = availableWidth;
+            if (group.Controls.Count == 0 || group.Controls[0] is not FlowLayoutPanel content)
+                continue;
+            content.Width = Math.Max(700, availableWidth - 26);
+            foreach (Control child in content.Controls)
+            {
+                if (child is FlowLayoutPanel row)
+                    row.Width = Math.Max(650, content.ClientSize.Width - 18);
+                else if (child is Label label && label.AutoSize)
+                    label.MaximumSize = new Size(Math.Max(600, content.ClientSize.Width - 34), 0);
+            }
+        }
+
+        logGroup.Width = availableWidth;
+        logPanel.Width = Math.Max(700, availableWidth - 28);
+        foreach (Control child in logPanel.Controls)
+            if (child is TextBox textBox)
+                textBox.Width = Math.Max(650, logPanel.ClientSize.Width - 20);
+    }
+
     private static void SetupGroup(GroupBox group, string title, int width, int height, FlowLayoutPanel root)
     {
         group.Text = title; group.Width = width; group.Height = height;
-        group.Padding = new Padding(10); group.Margin = new Padding(0, 10, 0, 0);
+        group.Padding = new Padding(12); group.Margin = new Padding(0, 12, 0, 0);
+        group.BackColor = Color.White;
+        group.ForeColor = Color.FromArgb(32, 56, 80);
+        group.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
         group.Controls.Clear();
         group.Controls.Add(new FlowLayoutPanel
         {
             Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown,
-            WrapContents = false, AutoScroll = true, Padding = new Padding(5)
+            WrapContents = false, AutoScroll = false, Padding = new Padding(8),
+            BackColor = Color.White, Font = new Font("Segoe UI", 9F),
+            RightToLeft = fa ? RightToLeft.Yes : RightToLeft.No
         });
         root.Controls.Add(group);
     }
@@ -416,14 +524,26 @@ internal sealed class MainForm : Form
     private void Translate()
     {
         RightToLeft = fa ? RightToLeft.Yes : RightToLeft.No;
-        RightToLeftLayout = fa;
-        packageGroup.Text = fa ? "نصب درایور چاپگر" : "Driver installation";
+        RightToLeftLayout = false;
+        packageGroup.RightToLeft = fa ? RightToLeft.Yes : RightToLeft.No;
+        connectionGroup.RightToLeft = fa ? RightToLeft.Yes : RightToLeft.No;
+        pageSetupGroup.RightToLeft = fa ? RightToLeft.Yes : RightToLeft.No;
+        foreach (var group in new[] { packageGroup, connectionGroup, pageSetupGroup })
+            if (group.Controls.Count > 0 && group.Controls[0] is FlowLayoutPanel panel)
+            {
+                panel.RightToLeft = fa ? RightToLeft.Yes : RightToLeft.No;
+                foreach (var row in panel.Controls.OfType<FlowLayoutPanel>())
+                {
+                    row.RightToLeft = fa ? RightToLeft.Yes : RightToLeft.No;
+                    row.FlowDirection = fa ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+                }
+            }
+        packageGroup.Text = fa ? "نصب درایور" : "Driver installation";
         connectionGroup.Text = fa ? "اتصال چاپگر" : "Printer connection";
         pageSetupGroup.Text = fa ? "تنظیمات صفحه و چاپ" : "Page layout and print settings";
         pageSetupInfo.Text = fa
             ? "اندازه‌های استاندارد در FreeHand قابل انتخاب‌اند. برای اندازهٔ دلخواه، عرض و طول را اینجا ثبت کنید تا به فرم کاغذ ویندوز اضافه شود؛ سپس همان نام را در Paper Size نرم‌افزار انتخاب کنید. پیش‌نمایش و جابه‌جایی طرح در خود FreeHand انجام می‌شود."
             : "Standard sizes are available to FreeHand. Register a custom width and length here as a Windows paper form, then select that form by name in FreeHand Paper Size. Preview and artwork placement stay in FreeHand.";
-        testGroup.Text = fa ? "آزمون نخست سخت‌افزار — فقط قلم" : "First hardware test — pen only";
         mirrorOutput.Text = fa ? "چاپ آینه‌ای (پیش‌فرض روشن)" : "Mirror output (enabled by default)";
         materialLabel.Text = fa ? "نوع متریال:" : "Material profile:";
         widthLabel.Text = fa ? "عرض (میلی‌متر):" : "Width (mm):";
@@ -451,14 +571,17 @@ internal sealed class MainForm : Form
             attribution.Links.Add(websiteStart, website.Length, website);
         inspect.Text = fa ? "بررسی فایل‌های نصب" : "Inspect install package";
         install.Text = safeFileOutput.Checked
-            ? (fa ? "نصب صف آزمایشی امن (ذخیرهٔ خروجی در فایل)" : "Install safe file-output test queue (save output to file)")
-            : (fa ? "نصب صف مستقل روی پورت COM انتخابی" : "Install standalone queue on selected COM port");
+            ? (fa ? "ایجاد صف خروجی فایل" : "Create offline file-output queue")
+            : (fa ? "نصب / استفاده از صف HOSACO" : "Install / use existing HOSACO queue");
         trust.Text = fa
-            ? "گواهی آزمایشی خودامضا را برای همین رایانه مورد اعتماد قرار بده (نسخهٔ انتشار عمومی نیست)"
-            : "Trust the self-signed test certificate on this PC (not a public-release signature)";
+            ? "اعتماد به گواهی امضای محلی برای نصب در این ویندوز"
+            : "Trust the local driver-signing certificate on this Windows PC";
+        certificateInfo.Text = fa
+            ? "بسته با گواهی امضای محلی صادر شده است. Windows برای نصب درایور نیازمند اعتماد به این گواهی در همین رایانه است؛ این گواهی WHQL مایکروسافت نیست."
+            : "This package uses a locally issued self-signed driver certificate. Windows must trust it on this PC; it is not a Microsoft WHQL signature.";
         safeFileOutput.Text = fa
-            ? "حالت ایمن تست: خروجی چاپ در فایل ذخیره شود؛ هیچ COM یا پلاتری متصل نشود"
-            : "Safe test mode: save print output to a file; do not connect to any COM port or plotter";
+            ? "ذخیرهٔ خروجی چاپ در فایل (بدون اتصال دستگاه)"
+            : "Save print output to a file (no physical device connection)";
         portLabel.Text = fa ? "پورت CH341 متصل به HC-630 (فقط در حالت سخت‌افزاری):" : "CH341 COM port connected to HC-630 (hardware mode only):";
         portLabel.Enabled = !safeFileOutput.Checked;
         ports.Enabled = !safeFileOutput.Checked;
@@ -478,8 +601,10 @@ internal sealed class MainForm : Form
         paper.Text = fa ? "کاغذ ثابت است و مسیر هد خالی است" : "Paper secured; head travel area is clear";
         online.Text = fa ? "دستگاه روشن و ONLINE است" : "Plotter is powered on and ONLINE";
         send.Text = fa ? "ارسال مربع ۴۰×۴۰ میلی‌متر با قلم" : "Send 40 x 40 mm pen test";
-        status.Text = fa ? "آماده — هنوز فرمان حرکتی ارسال نشده است." : "Ready — no movement command has been sent.";
+        status.Text = fa ? "آماده — وضعیت درایور و صف چاپ در ادامه نمایش داده می‌شود." : "Ready — driver and printer queue status are shown below.";
+        status.TextAlign = fa ? ContentAlignment.MiddleRight : ContentAlignment.MiddleLeft;
         packageInfo.Text = packageText;
+        RefreshPrinterQueueStatus();
     }
 
     private static void ConfigureMillimetres(NumericUpDown control, decimal initialValue, decimal maximum)
@@ -779,7 +904,7 @@ internal sealed class MainForm : Form
         if (busy || !CheckPackage(true)) return;
         if (IsClipTestBuild && !safeFileOutput.Checked)
             throw new InvalidOperationException("The PathClip Test installer is restricted to file capture.");
-        var fileCaptureTest = safeFileOutput.Checked;
+        var fileCaptureTest = safeFileOutput.Checked && IsClipTestBuild;
         var selected = fileCaptureTest ? CreateUserCaptureFilePath() : ports.SelectedItem?.ToString();
         if (!fileCaptureTest && !IsValidPort(selected))
         {
@@ -789,8 +914,8 @@ internal sealed class MainForm : Form
         if (!trust.Checked)
         {
             MessageBox.Show(this, fa
-                ? "برای نسخهٔ آزمایشی باید رضایت صریح خود را برای اعتماد به گواهی خودامضا اعلام کنید."
-                : "For this test build, explicitly consent to trusting its self-signed certificate.");
+                ? "برای نصب، ابتدا گزینهٔ اعتماد به گواهی امضای محلی را تأیید کنید."
+                : "Approve the local driver-signing certificate before installation.");
             return;
         }
         var prompt = fileCaptureTest
@@ -854,8 +979,9 @@ internal sealed class MainForm : Form
                 "if ($help -match '(?i)/add-driver') { & pnputil.exe /add-driver '" + PsQuote(inf) + "' } " +
                 "else { & pnputil.exe -a '" + PsQuote(inf) + "' }; " +
                 "if ($LASTEXITCODE -ne 0) { throw ('pnputil exit code: ' + $LASTEXITCODE) }");
-            WriteLog(stage.Output);
-            if (stage.ExitCode != 0) throw new InvalidOperationException("pnputil failed: " + stage.Output);
+            if (stage.ExitCode != 0)
+                throw new InvalidOperationException("Windows could not stage the signed driver package. " + CleanCommandOutput(stage.Output, fa));
+            WriteLog(fa ? "بستهٔ امضاشدهٔ درایور در Driver Store ثبت شد." : "Signed driver package staged in the Windows Driver Store.");
 
             var publishedInf = FindPublishedInf(inf);
             if (publishedInf == null)
@@ -871,38 +997,31 @@ internal sealed class MainForm : Form
                 "$sourceInf='" + PsQuote(inf) + "'; $publishedInfPath=Join-Path $env:windir ('INF\\' + '" + PsQuote(publishedInf) + "'); " +
                 "if (!(Test-Path -LiteralPath $sourceInf)) { throw ('Original package INF missing: ' + $sourceInf) }; " +
                 "if (!(Test-Path -LiteralPath $publishedInfPath)) { throw ('Published Driver Store INF missing: ' + $publishedInfPath) }; " +
-                "if (Get-Printer -Name $printer -ErrorAction SilentlyContinue) { throw ('Refusing to modify an existing printer queue: ' + $printer) }; " +
+                "$existingQueue = Get-Printer -Name $printer -ErrorAction SilentlyContinue; " +
                 "$existingDriver = Get-PrinterDriver -Name $driver -ErrorAction SilentlyContinue; " +
-                "if ($existingDriver) { " +
-                "  $existingInf = [string]$existingDriver.InfPath; " +
-                "  if (!(Test-Path -LiteralPath $existingInf)) { throw ('Existing driver INF is unavailable: ' + $existingInf) }; " +
-                "  $existingPackageRoot = Split-Path -Parent $existingInf; " +
-                "  $sourcePackageRoot = Split-Path -Parent $sourceInf; " +
-                "  function Get-HosacoFileSha256([string]$path) { " +
-                "    $sha = [System.Security.Cryptography.SHA256]::Create(); " +
-                "    try { $bytes = [System.IO.File]::ReadAllBytes($path); [System.BitConverter]::ToString($sha.ComputeHash($bytes)).Replace('-', '') } " +
-                "    finally { $sha.Dispose() } " +
-                "  }; " +
-                "  $relativeFiles = @('HOSACO-HC630-V3.inf','HOSACO-HC630-V3.cat','HOSACO-HC630-V3.gpd','HOSACO-HC630-pipelineconfig.xml','amd64\\HOSACOFilter.dll'); " +
-                "  foreach ($relativeFile in $relativeFiles) { " +
-                "    $sourceFile = Join-Path $sourcePackageRoot $relativeFile; " +
-                "    $existingFile = Join-Path $existingPackageRoot $relativeFile; " +
-                "    if (!(Test-Path -LiteralPath $sourceFile) -or !(Test-Path -LiteralPath $existingFile)) { throw ('Existing driver package is incomplete: ' + $relativeFile) }; " +
-                "    $sourceHash = Get-HosacoFileSha256 $sourceFile; " +
-                "    $existingHash = Get-HosacoFileSha256 $existingFile; " +
-                "    if ($existingHash -ne $sourceHash) { throw ('Refusing to use a different registered driver package file: ' + $relativeFile) }; " +
-                "  }; " +
-                "  Write-Output ('Reusing the byte-identical registered V3 driver package: ' + $driver); " +
-                "} else { Add-PrinterDriver -Name $driver -InfPath $publishedInfPath -PrinterEnvironment 'Windows x64' -ErrorAction Stop }; " +
-                "if (!(Get-PrinterPort -Name $port -ErrorAction SilentlyContinue)) { Add-PrinterPort -Name $port -ErrorAction Stop }; " +
-                "Add-Printer -Name $printer -DriverName $driver -PortName $port -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop; " +
-                "$q=Get-Printer -Name $printer -ErrorAction Stop; " +
+                "if ($existingDriver) { Write-Output ('Existing HOSACO V3 driver preserved: ' + $driver) } " +
+                "else { Add-PrinterDriver -Name $driver -InfPath $publishedInfPath -PrinterEnvironment 'Windows x64' -ErrorAction Stop }; " +
+                "if ($existingQueue) { " +
+                "  if ($existingQueue.DriverName -ne $driver) { throw ('A printer with the HOSACO queue name already exists but uses another driver: ' + $existingQueue.DriverName + '. No changes were made.') }; " +
+                "  if ($existingQueue.PortName -ne $port) { throw ('The existing HOSACO queue is already assigned to ' + $existingQueue.PortName + ', not ' + $port + '. Its port was not changed. Select the existing port or change it manually in Printer Properties.') }; " +
+                "  if ($existingQueue.PrintProcessor -ne 'WinPrint' -or $existingQueue.Datatype -ne 'RAW') { throw 'The existing HOSACO queue has a different print processor or datatype. It was left unchanged.' }; " +
+                "  $q = $existingQueue; " +
+                "  Write-Output ('Existing HOSACO queue reused without changes: ' + $printer + ' [' + $port + ']'); " +
+                "} else { " +
+                "  if (!(Get-PrinterPort -Name $port -ErrorAction SilentlyContinue)) { Add-PrinterPort -Name $port -ErrorAction Stop }; " +
+                "  Add-Printer -Name $printer -DriverName $driver -PortName $port -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop; " +
+                "  $q=Get-Printer -Name $printer -ErrorAction Stop; " +
+                "  Write-Output ('New independent HOSACO queue created: ' + $printer + ' [' + $port + ']'); " +
+                "}; " +
                 "if ($q.DriverName -ne $driver -or $q.PortName -ne $port -or $q.PrintProcessor -ne 'WinPrint' -or $q.Datatype -ne 'RAW') { throw 'Queue verification failed.' }; " +
                 "$q | Format-List Name,DriverName,PortName,PrintProcessor,Datatype | Out-String | Write-Output";
             var registered = await RunPowerShell(script);
-            WriteLog(registered.Output);
             if (registered.ExitCode != 0)
-                throw new InvalidOperationException("Driver registration or queue creation failed: " + registered.Output);
+                throw new InvalidOperationException(CleanCommandOutput(registered.Output, fa));
+            var reusedQueue = registered.Output.Contains("Existing HOSACO queue reused", StringComparison.OrdinalIgnoreCase);
+            WriteLog(reusedQueue
+                ? (fa ? "صف موجود HOSACO با تنظیمات فعلی و بدون تغییر دوباره استفاده شد." : "Existing HOSACO queue verified and reused without changes.")
+                : (fa ? "صف مستقل HOSACO ایجاد شد." : "Independent HOSACO queue created."));
 
             await EnsureSettingsAccessAsync();
             if (!File.Exists(SettingsFile))
@@ -913,18 +1032,23 @@ internal sealed class MainForm : Form
                 WindowsMediaForm.Register(savedMedia.Width, savedMedia.Length, queueName);
             if (ciTest && fileCaptureTest)
                 WindowsMediaForm.Register(100m, 200m, queueName);
-            SetStatus(fa
-                ? "درایور V3 ثبت شد و صف مستقل ایجاد شد؛ Mirror پیش‌فرض روشن است؛ پورت: " + portName
-                : "V3 driver registered and separate queue created; Mirror is enabled by default; port: " + portName);
+            RefreshPrinterQueueStatus();
+            SetStatus(reusedQueue
+                ? (fa ? "صف موجود HOSACO آماده است؛ تنظیمات و پورت قبلی دست‌نخورده باقی ماند." : "Existing HOSACO queue is ready; its port and settings were preserved.")
+                : (fa ? "صف مستقل HOSACO نصب شد؛ چاپ آینه‌ای پیش‌فرض روشن است." : "Independent HOSACO queue installed; Mirror output is enabled by default."));
             if (!ciTest)
             {
                 var completion = fileCaptureTest
                     ? (fa
-                        ? "صف آزمایشی ساخته شد. در نرم‌افزار طراحی، چاپگر «" + queueName + "» را انتخاب کنید. خروجی در این فایل ذخیره می‌شود:\n" + portName
-                        : "The safe test queue is ready. In your design application choose '" + queueName + "'. Print output will be saved to:\n" + portName)
-                    : (fa
-                        ? "درایور نصب شد. برای پیکربندی سریال، تنظیمات چاپگر را باز کنید و در زبانه Ports گزینه Configure Port را انتخاب کنید."
-                        : "Driver installed. To configure serial communication, open Printer Properties and choose Configure Port on the Ports tab.");
+                        ? "صف خروجی فایل آماده است. خروجی چاپ در این مسیر ذخیره می‌شود:\n" + portName
+                        : "The offline file-output queue is ready. Print output will be saved to:\n" + portName)
+                    : reusedQueue
+                        ? (fa
+                            ? "صف موجود HOSACO با موفقیت شناسایی و استفاده شد. هیچ تنظیم، پورت یا صف موجودی تغییر نکرد."
+                            : "The existing HOSACO queue was verified and is ready to use. No queue, port or existing setting was changed.")
+                        : (fa
+                            ? "درایور نصب و صف مستقل ایجاد شد. برای بررسی تنظیمات سریال، ویژگی‌های همین صف را باز کنید."
+                            : "The driver was installed and a separate queue was created. Open this queue's Printer Properties to review serial settings.");
                 MessageBox.Show(this, completion, "HOSACO HC-630", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
             return true;
@@ -1042,7 +1166,10 @@ internal sealed class MainForm : Form
 
     private static async Task<(int ExitCode, string Output)> RunPowerShell(string script)
     {
-        var encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
+        var guardedScript =
+            "$ErrorActionPreference='Stop'; try { " + script +
+            " } catch { $message = $_.Exception.Message; if ([string]::IsNullOrWhiteSpace($message)) { $message = 'Windows returned an unspecified PowerShell error.' }; [Console]::Error.WriteLine($message); exit 1 }";
+        var encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(guardedScript));
         using var process = new Process();
         process.StartInfo = new ProcessStartInfo("powershell.exe")
         {
@@ -1055,7 +1182,24 @@ internal sealed class MainForm : Form
         var stdout = process.StandardOutput.ReadToEndAsync();
         var stderr = process.StandardError.ReadToEndAsync();
         await process.WaitForExitAsync();
-        return (process.ExitCode, (await stdout) + Environment.NewLine + (await stderr));
+        var output = (await stdout) + Environment.NewLine + (await stderr);
+        return (process.ExitCode, process.ExitCode == 0 ? output.Trim() : CleanCommandOutput(output));
+    }
+
+    private static string CleanCommandOutput(string? output, bool persian = false)
+    {
+        if (string.IsNullOrWhiteSpace(output))
+            return persian ? "Windows یک خطای نامشخص گزارش کرد." : "Windows returned an unspecified error.";
+        var lines = output.Replace("\r", "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var useful = lines.Where(line =>
+            !line.StartsWith("At line:", StringComparison.OrdinalIgnoreCase) &&
+            !line.StartsWith("+", StringComparison.Ordinal) &&
+            !line.StartsWith("CategoryInfo", StringComparison.OrdinalIgnoreCase) &&
+            !line.StartsWith("FullyQualifiedErrorId", StringComparison.OrdinalIgnoreCase) &&
+            !line.StartsWith("PSComputerName", StringComparison.OrdinalIgnoreCase)).ToArray();
+        var result = useful.FirstOrDefault(line => !line.StartsWith("The term", StringComparison.OrdinalIgnoreCase)) ?? lines.FirstOrDefault() ?? "";
+        if (result.Length > 420) result = result[..420] + "…";
+        return result;
     }
 
     private static string? FindPublishedInf(string sourceInf)
@@ -1177,8 +1321,57 @@ internal sealed class MainForm : Form
 
     private void ShowError(Exception ex)
     {
-        SetStatus((fa ? "خطا: " : "Error: ") + ex.Message);
-        WriteLog(ex.ToString());
-        MessageBox.Show(this, ex.Message, "HOSACO HC-630", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        var message = ex.Message;
+        string friendly;
+        if (message.Contains("already assigned to", StringComparison.OrdinalIgnoreCase))
+        {
+            friendly = fa
+                ? "صف HOSACO از قبل روی پورت دیگری تنظیم شده است. برای محافظت از تنظیمات قبلی، پورت تغییر نکرد. همان پورت موجود را انتخاب کنید یا آن را به‌صورت دستی از ویژگی‌های چاپگر تغییر دهید."
+                : "The existing HOSACO queue is assigned to another port. Its port was not changed. Select its current port or change it manually in Printer Properties.";
+        }
+        else if (message.Contains("already exists but uses another driver", StringComparison.OrdinalIgnoreCase) ||
+                 message.Contains("different print processor", StringComparison.OrdinalIgnoreCase))
+        {
+            friendly = fa
+                ? "یک صف با همین نام وجود دارد اما مشخصات آن با این درایور مطابقت ندارد. هیچ صف یا تنظیمی تغییر نکرد. برای جلوگیری از آسیب، نصب متوقف شد."
+                : "A queue with this name exists but does not match the HOSACO driver configuration. Nothing was changed; installation was stopped to protect the existing queue.";
+        }
+        else if (message.Contains("Access is denied", StringComparison.OrdinalIgnoreCase) ||
+                 message.Contains("Administrator", StringComparison.OrdinalIgnoreCase))
+        {
+            friendly = fa
+                ? "Windows اجازهٔ لازم را نداد. برنامه را با دسترسی مدیر اجرا کنید و دوباره تلاش کنید."
+                : "Windows denied the required permission. Run the application as administrator and try again.";
+        }
+        else
+        {
+            friendly = message.Length > 420 ? message[..420] + "…" : message;
+        }
+
+        var diagnosticPath = SaveDiagnostic(ex);
+        SetStatus((fa ? "عملیات کامل نشد: " : "Operation could not be completed: ") + friendly);
+        WriteLog(friendly);
+        if (!string.IsNullOrWhiteSpace(diagnosticPath))
+            WriteLog((fa ? "گزارش فنی ذخیره شد: " : "Technical log saved: ") + diagnosticPath);
+        MessageBox.Show(this,
+            friendly + (string.IsNullOrWhiteSpace(diagnosticPath) ? "" :
+                Environment.NewLine + Environment.NewLine +
+                (fa ? "گزارش فنی: " : "Technical details: ") + diagnosticPath),
+            "HOSACO HC-630", MessageBoxButtons.OK, MessageBoxIcon.Error);
+    }
+
+    private static string SaveDiagnostic(Exception ex)
+    {
+        try
+        {
+            var directory = Path.Combine(SettingsDirectory, "Logs");
+            Directory.CreateDirectory(directory);
+            var path = Path.Combine(directory, "ControlCenter.log");
+            File.AppendAllText(path,
+                $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {ex}{Environment.NewLine}{new string('-', 72)}{Environment.NewLine}",
+                Encoding.UTF8);
+            return path;
+        }
+        catch { return ""; }
     }
 }
