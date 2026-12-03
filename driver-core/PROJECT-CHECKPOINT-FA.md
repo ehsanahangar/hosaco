@@ -2305,3 +2305,29 @@ Loader و Reader هر دو build شده‌اند، اما هنوز هیچ‌کد
 2. اگر آزمون embedded Glyphs شکست خورد ولی GDI/WPF vector و برنامه‌های مورد پذیرش کاربر موفق هستند، نتیجه را به‌عنوان محدودیت مستقل XPS Glyphs ثبت کن؛ آن را با آزمون موفق کاربر یکی نکن و دربارهٔ دامنهٔ پشتیبانی متن شفاف باش.
 3. فقط artifact نسخهٔ مستقل V1.1 را پس از مشاهده در artifact list و بررسی نام/سایز/محتوا ارائه کن. از artifactهای V1 یا Pen-Test به‌عنوان Setup نهایی استفاده نکن.
 4. سپس به UX جزئیات نصب، راهنمای تنظیم COM، و تکمیل UX اندازه/جهت بپرداز؛ هیچ فرمان speed/force یا media اختراعی اضافه نکن.
+
+---
+
+## بازسازی نهایی GPD و اجرای CI شمارهٔ 313 — 2026-12-03
+
+### نتیجهٔ اجرای شمارهٔ 312
+- Run #312، شناسهٔ `47070329186`، روی commit `0cda9e2ce0fdaef6ebcfe5fe761abdda283ecee4` به دلیل ParserError در اسکریپت PowerShell تولید GPD متوقف شد. لاگ نشان داد یک قطعهٔ ناقص duplicate وارد build script شده بود؛ بنابراین Run #312 هیچ نتیجهٔ معتبری دربارهٔ اثر MSxpsinc بر ایجاد صف نمی‌دهد و Setup V1.1 در آن ساخته/آپلود نشد.
+- Workflow شاخه از یک نسخهٔ immutable پاک با commit `dc9e3148fff1244032f344bb94175381cfbbbca9` بازسازی شد. مراقبت شد فقط یک job، یک مرحلهٔ تولید GPD، یک GPDCheck و یک final guard باقی بماند.
+
+### پیاده‌سازی Include با ترتیب منطبق بر فایل مرجع قدیمی
+- فایل `HOSACO-HC630-Driver-x64-Test-Run231.zip` باز شد. ابتدای GPD قدیمی کاربر دقیقاً این ترتیب را دارد: `*GPDFileName`، `*Include: StdNames.gpd`، سپس `*Include: MSxpsinc.gpd` و بعد ModelName/root.
+- Workflow جدید اکنون وجود `StdNames.gpd` را اعتبارسنجی می‌کند و `MSxpsinc.gpd` را دقیقاً بلافاصله بعد از StdNames و پیش از ModelName درج می‌کند؛ شمارش وجود دقیقاً یک Include را هم کنترل می‌کند. این تغییر نسبت به تلاش قبلی که Include را در ابتدای فایل می‌گذاشت، با فایل قدیمی موفق کاربر منطبق‌تر است.
+- Commit اصلاح نهایی Workflow: `adcdfe24bc4b1539df1757f2bf93d6a25c8b30b0`؛ blob `5a420ccb096d856952d6c76ed6938e583b684b95`. فایل 3,644 خط است و کنترل ساختاری نشان داد workflow name، production GPD build، WDK GPDCheck و final guard هرکدام دقیقاً یک بار وجود دارند.
+
+### اجرای جاری CI
+- Run #313: شناسهٔ `47070910043`، روی commit `adcdfe24bc4b1539df1757f2bf93d6a25c8b30b0`.
+- Job اول `Build and test Windows core; package hardware test utility` با موفقیت کامل شد؛ CMake build و CTest موفق‌اند.
+- Job دوم `Build and sign XPS printer-driver test package` در حال اجراست. WDK/Windows SDK restore، Visual Studio locate و test-certificate setup موفق شده‌اند؛ مرحلهٔ `Build XPS filter, create CAT and sign package` در حال اجرا هنگام ثبت این چک‌پوینت است.
+- پس از تکمیل، GPDCheck و سپس Smoke-test ثبت درایور/ایجاد صف V3 را بررسی کن. اگر صف ساخته نشد، از `queue-smoke-test.txt` مرحله و HRESULT دقیق را بخوان؛ بر اساس حدس تغییر دیگری انجام نده.
+- اگر queue smoke و file-port print path موفق شدند، artifact list را بررسی و فقط artifact `HOSACO HC-630 Independent V1.1 standalone installer` را دانلود و محتوای آن را تأیید کن. Artifact درایور x64 یا Pen-Test package به‌تنهایی Setup نهایی نیست.
+
+### نکات پذیرش و ایمنی (بدون تغییر)
+- تست واقعی کاربر با FreeHand، HYCAD و برنامه‌های مشابه، پذیرش نهایی برای همان برنامه‌ها/کاربردهای آزمایش‌شده باقی می‌ماند؛ آزمون عمومی مجدد درخواست نشود.
+- حالت Normal باید پیش‌فرض باشد و Mirror فقط با انتخاب کاربر. آزمون هندسهٔ خودکار Normal/Mirror در CI باید پاس باشد.
+- تست CI فقط با NUL یا File Port باشد؛ به پورت COM و سخت‌افزار فرمان حرکتی ارسال نشود.
+- MediaType، Speed و Force/Pressure تا پیدا شدن فرمان واقعی و دامنهٔ ایمن HC-630 به UI فعال اضافه نشوند. Preview سند واقعی در برنامهٔ طراحی مبدأ باقی می‌ماند؛ پنل نصب در حال حاضر فقط راه‌انداز تنظیمات واقعی ویندوز است.
