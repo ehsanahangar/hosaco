@@ -2737,8 +2737,8 @@ Loader و Reader هر دو build شده‌اند، اما هنوز هیچ‌کد
 ### کارهای باز و اولویت فعلی — پس از ثبت مستندات
 
 1. اصلاح READMEها، Roadmap و توضیحات Build برای یکسان‌شدن هویت V1.2 و تفکیک روشن V3 تولیدی از V4/Unidrv تشخیصی در Commit `2fd796e05988f287fdbc02917104b85a1314ff0c` انجام شد.
-2. GitHub Actions Run #338 روی همان Commit در زمان این ثبت **IN_PROGRESS** است؛ نتیجهٔ نهایی باید پیش از تحویل بستهٔ تازه بررسی شود.
-3. پس از تأیید Run #338، ساختار و مراحل نصب را برای مرور کاربر ارائه کن؛ نصب اولیه باید با صف File Output Test و بدون COM باشد.
+2. GitHub Actions Run #338 روی Commit مستندات با نتیجهٔ نهایی **SUCCESS** تکمیل شد؛ فایل نصب جدید از Artifact آن دریافت و SHA-256 آن از روی باینری واقعی محاسبه شد.
+3. بستهٔ V1.2 برای تحویل در حالت اولیهٔ **File Output Test** آماده است؛ نصب اولیه باید بدون انتخاب یا باز کردن COM انجام شود.
 4. روی رایانهٔ کاربر، نمایش PaperSize سفارشی در FreeHand و چیدمان/Preview را فقط پس از نصب امن File Output بررسی کن. کاربر دقت چاپ FreeHand نسخهٔ قبلی را تأیید کرده؛ تست دقت برای اطمینان‌گیری تکرار نشود.
 5. نصب صف سخت‌افزاری و هر حرکت فیزیکی HC-630 فقط با تأیید صریح کاربر و در حالت قلم بدون تیغه انجام شود.
 6. EasySIGN Plotting مستقیم، WHQL/امضای تجاری، Windows 8/8.1 و پشتیبانی عمومی Raster/Brush/complex text همچنان تأییدنشده‌اند.
@@ -2761,3 +2761,46 @@ Loader و Reader هر دو build شده‌اند، اما هنوز هیچ‌کد
 - Run #338: [47152950286](https://github.com/ehsanahangar/hosaco/actions/runs/47152950286)، SHA: `2fd796e05988f287fdbc02917104b85a1314ff0c`.
 - وضعیت در زمان این ثبت: **IN_PROGRESS**؛ Job هسته پس از checkout در مرحلهٔ Configure x64 build است؛ هنوز conclusion نهایی یا Artifact تازه وجود ندارد.
 - مسیر CI با تغییر فایل Workflow فعال شده است؛ تغییرات صرفاً مستنداتی/گزارشی هستند و تغییری در کد درایور ایجاد نکرده‌اند. نتیجهٔ Run #338 باید قبل از اعلام نهایی بسته ثبت شود.
+
+
+### تکمیل نهایی Run #338 و تأیید بستهٔ V1.2 — 2026-12-03
+
+- Run: [#338 / 47152950286](https://github.com/ehsanahangar/hosaco/actions/runs/47152950286)
+- SHA اجراشده: `2fd796e05988f287fdbc02917104b85a1314ff0c`
+- وضعیت نهایی: **SUCCESS**؛ هر دو Job با conclusion=success پایان یافتند.
+- Job هسته: سه تست `ProtocolTests`، `XpsGeometryTests` و `XpsDirectWriteFontTests`، نتیجه **3/3 PASS**؛ total CTest: 0.22 sec.
+- Job درایور: Restore رسمی WDK/SDK، ساخت و امضای فیلتر XPS، ساخت ابزار WPF/XPS، تولید بسته V3 XPSDrv، GPDCheck، build و verify نصب‌کننده، ثبت صف و آزمون File Output، آزمون PathClip و upload Artifactها: **PASS**.
+- مرحلهٔ شرطی Fail Workflow در پایان **SKIPPED** بود، چون شرط fail فقط در صورت ناموفق‌بودن هر دو مسیر V4 و V3 فعال می‌شود؛ نتیجهٔ نهایی Run همچنان SUCCESS است.
+
+#### Artifactهای قابل دریافت Run #338
+
+- نصب‌کننده: `HOSACO-HC630-Setup-Windows-x64`، Artifact ID `15749994057`، ZIP size: 67,771,895 bytes، [دانلود از GitHub Actions](https://github.com/ehsanahangar/hosaco/actions/runs/47152950286/artifacts/15749994057).
+- بستهٔ شواهد درایور: `HOSACO-HC630-Driver-x64-Test`، Artifact ID `15749554360`، ZIP size: 2,331,344 bytes، [دانلود از GitHub Actions](https://github.com/ehsanahangar/hosaco/actions/runs/47152950286/artifacts/15749554360).
+- نصب‌کنندهٔ تشخیصی PathClip: `HOSACO-HC630-PathClip-Test-Setup-Windows-x64`، Artifact ID `15749572305`، ZIP size: 67,949,185 bytes.
+- بستهٔ Pen Test: Artifact ID `15751340840`، فقط ابزار/بستهٔ آزمایشی است و به معنی تأیید حرکت سخت‌افزاری نیست.
+
+#### راستی‌آزمایی باینری نصب‌کننده
+
+- ZIP نصب‌کننده از GitHub دریافت و باز شد؛ درون آن `HOSACO-HC630-Setup.exe` و `INSTALL-INFO.txt` موجود بود.
+- اندازهٔ EXE: **162,551,578 bytes**.
+- SHA-256 واقعی EXE در Artifact Run #338: `5009fbef994ede1a2c107526aab3ac821652f69c783552ec7363af289750445f`.
+- SHA-256 فایل EXE در Artifact قبلی Run #337: `9f9e9b6b0e29f2e43310521b04361fdb2a31f6601d7870d2eacc0cd1ff113b0e`. این دو فایل باینری متفاوت‌اند؛ هش قدیمی نباید برای فایل Run #338 استفاده شود.
+- SHA-256 ZIP نصب‌کنندهٔ Run #338: `b5f95630397bb3eec4553fe9f552c403797abec95c0d45b9c282e2a0d71e123f`.
+- BUILD-PACKAGE-FA.txt داخل بستهٔ Run #338 اصلاح شده و V4 را صریحاً قالب قدیمی تشخیصی معرفی می‌کند؛ BUILD-REPORT-FA.txt نیز Control Center 1.2.0 و Setup V1.2 را ثبت می‌کند.
+- INSTALL-INFO.txt داخل بسته، Developer، وب‌سایت، English default/Persian toggle، صف‌های V1.2، File Output امن، COM9 block و test-signing بودن بسته را ثبت کرده است.
+
+#### تفکیک نتایج CI که باید حفظ شود
+
+- صف تولیدی V3 XPSDrv با `WinPrint/RAW`: **PASS**.
+- مسیرهای واقعی GDI و WPF/XPS از صف تولیدی V3 روی Local File Port: **PASS**.
+- گزارش `standalone-installer-smoke.txt`: نصب Setup V1.2، مسیرهای Path.Data/PathGeometry، PathFigure/Segments و Glyphs محدود **PASS**.
+- گزارش `pathclip-test-installer-smoke.txt`: نصب‌کنندهٔ مستقل PathClip و چاپ GDI/WPF روی Local File Port **PASS**.
+- گزارش `queue-smoke-test.txt` هنوز `HOSACO queue smoke test: FAIL` دارد، چون آزمون‌های تشخیصی V4 و چند حالت V3 Unidrv شکست دارند. در همان گزارش، صف اصلی V3 و مسیر ترکیبی GDI/XPS **PASS** هستند. به‌خصوص کنترل Unidrv مخصوص CUSTOMSIZE شکست خورده، درحالی‌که مسیر چاپ CUSTOMSIZE از صف تولیدی V3 XPSDrv در آزمون ترکیبی موفق ثبت شده است. این شکست تشخیصی را حذف یا با PASS مسیر محصول مخلوط نکن.
+- CI فقط Local File/NUL Port استفاده کرده؛ هیچ COM باز نشده و هیچ حرکت فیزیکی به HC-630 ارسال نشده است.
+
+#### وضعیت تحویل و گام بعدی
+
+- بستهٔ نصب V1.2 از نظر Build، ثبت Driver Store/صف آزمایشی، عبور Job چاپ فایل‌محور و تست تکرار فرم کاغذ در CI آمادهٔ ارائه است.
+- این نتیجه، نصب روی رایانهٔ اصلی کاربر یا کارکرد سخت‌افزار واقعی را اثبات نمی‌کند.
+- اقدام بعدی: ارائهٔ فایل EXE و ZIP Run #338؛ نصب اولیه فقط در حالت **File Output Test V1.2**، بدون COM و بدون تغییر صف‌های موجود. سپس کاربر می‌تواند نمایش Paper Size سفارشی و Preview/placement را در FreeHand بررسی کند.
+- نصب صف سخت‌افزاری و هر تست حرکتی فقط با تأیید صریح کاربر، قلم نصب‌شده و تیغهٔ خارج‌شده مجاز است.
