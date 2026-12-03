@@ -2500,3 +2500,33 @@ Loader و Reader هر دو build شده‌اند، اما هنوز هیچ‌کد
 ### شرط تحویل / اطلاع‌رسانی
 - Setup اکنون به‌عنوان Artifact مهندسی/آزمایشی موجود است، اما برای انتشار نهایی هنوز باید اجرای #326 تست PathClip/file-port را تکمیل کند و محدودیت Glyphs به‌شکل روشن در INSTALL-INFO باقی بماند.
 - تا وقتی مسیر Glyphs اصلاح نشده، ادعای پشتیبانی متن XPS ممنوع است. تست کاربر قبلی با FreeHand و HYCAD فقط برای آن برنامه‌ها و ورودی‌های آزمایش‌شده پذیرفته است و نباید تعمیم بی‌پشتوانه داده شود.
+
+
+---
+
+## نتیجهٔ Run #327 و تشخیص مستقل obfuscation فونت XPS — 2026-12-03
+
+### نتیجهٔ Run #327
+- Run #327 شناسهٔ 47113204383 روی commit 3966b37812f3804018b6bb5694dc2a48652a090f کامل شد؛ هر دو Job موفق بودند.
+- Build/Test هسته و CTest، ساخت Filter، CAT signing، GPDCheck، build و verify نصاب، ایجاد صف اصلی V1.1 و File-Port install/print test موفق شدند.
+- Win32 GDI به PDL (76 bytes)، WPF/XPS عادی به PDL (1310 bytes)، PathGeometry property element به PDL (1283 bytes)، PathFigure segments و PathClip test مستقل نیز در مسیرهای مربوط موفق شدند.
+- Setup و Driver diagnostic و PathClip Test installer artifacts آپلود شدند.
+- XPS Glyphs هنوز در فیلتر شکست داشت و PrintService 0x80076310 گزارش کرد؛ طبق کد تشخیصی، این مرحله پیش از DirectWrite و در تشخیص SFNT header رخ داده است.
+
+### اثبات مستقل الگوریتم فونت در تست #327
+- در smoke utility، XPS package fixture از فایل Arial ویندوز ساخته شد؛ بایت‌های فونت از artifact خارج نشدند.
+- امضای چهار بایت اول Font Part خام: false.
+- امضای چهار بایت اول پس از XOR استاندارد XPS با GUID مطابق WPF DeobfuscatingStream: true.
+- پس الگوریتم مرجع GUID/XOR و فونت embedded در خود fixture معتبر است. هنوز معلوم نیست IPartBase::GetStream در فیلتر همین بایت‌های obfuscated را برمی‌گرداند یا یک نسخهٔ از قبل de-obfuscated؛ این تفاوت در کد قبلی در نظر گرفته نشده بود.
+
+### اصلاح فیلتر در commit 7e82d28daf84c8c568350291fc6184066b389ca2
+- XpsFontResourceReader اکنون ابتدا امضای SFNT stream را بررسی می‌کند.
+- اگر stream از قبل دارای امضای معتبر OpenType باشد، XOR دوم انجام نمی‌شود.
+- در غیر این صورت، یک بار de-obfuscation استاندارد انجام شده و امضای خروجی بررسی می‌شود؛ اگر همچنان نامعتبر باشد، کد تشخیصی 0x80076315 برگردانده می‌شود.
+- یک regression vector برای GUID نمونهٔ واقعی WPF ODTTF به XpsGeometryTests.cpp افزوده شد تا ترتیب 16 بایت key دقیقاً با الگوریتم WPF مقایسه شود.
+- این تغییر هنوز باید در CI شمارهٔ 328 تأیید شود.
+
+### وضعیت Run #328
+- Run #328 شناسهٔ 47114871247 روی commit 7e82d28daf84c8c568350291fc6184066b389ca2 شروع شده است.
+- در آخرین بررسی، Job هسته و CTest در مرحلهٔ Build بود؛ نتیجهٔ native driver / Glyphs هنوز موجود نیست.
+- شرط تحویل و محدودیت‌ها بدون تغییر باقی می‌مانند: V1.1 Setup engineering validation/self-signed است، Glyphs تا موفقیت آزمون واقعی پشتیبانی‌شده اعلام نشود؛ تست CI فقط Local File Port؛ بدون COM و حرکت سخت‌افزاری.
