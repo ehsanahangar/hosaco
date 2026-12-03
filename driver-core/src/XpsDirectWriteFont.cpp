@@ -198,18 +198,36 @@ HRESULT XpsDirectWriteFont::create(
             next->fontFile.GetAddressOf());
         if (FAILED(hr)) return hr;
 
+        // Validate the de-obfuscated SFNT header before asking DirectWrite to
+        // analyze the custom memory-backed font. Distinct private HRESULTs let
+        // the CI PrintService event identify whether XPS de-obfuscation produced
+        // an invalid signature or DirectWrite rejected an otherwise plausible
+        // SFNT. No font bytes are written to disk or emitted to diagnostics.
+        const bool sfntSignature =
+            (fontBytes[0] == 0x00 && fontBytes[1] == 0x01 &&
+             fontBytes[2] == 0x00 && fontBytes[3] == 0x00) ||
+            (fontBytes[0] == 'O' && fontBytes[1] == 'T' &&
+             fontBytes[2] == 'T' && fontBytes[3] == 'O') ||
+            (fontBytes[0] == 't' && fontBytes[1] == 'r' &&
+             fontBytes[2] == 'u' && fontBytes[3] == 'e') ||
+            (fontBytes[0] == 't' && fontBytes[1] == 'y' &&
+             fontBytes[2] == 'p' && fontBytes[3] == '1') ||
+            (fontBytes[0] == 't' && fontBytes[1] == 't' &&
+             fontBytes[2] == 'c' && fontBytes[3] == 'f');
+        if (!sfntSignature) return HRESULT_FROM_WIN32(0x6310);
+
         BOOL supported = FALSE;
         DWRITE_FONT_FILE_TYPE fileType = DWRITE_FONT_FILE_TYPE_UNKNOWN;
         DWRITE_FONT_FACE_TYPE faceType = DWRITE_FONT_FACE_TYPE_UNKNOWN;
         UINT32 numberOfFaces = 0;
         hr = next->fontFile->Analyze(&supported, &fileType, &faceType, &numberOfFaces);
         if (FAILED(hr)) return hr;
-        if (!supported ||
-            fileType == DWRITE_FONT_FILE_TYPE_UNKNOWN ||
-            faceType == DWRITE_FONT_FACE_TYPE_UNKNOWN ||
-            numberOfFaces == 0) {
-            return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
-        }
+        if (!supported) return HRESULT_FROM_WIN32(0x6311);
+        if (fileType == DWRITE_FONT_FILE_TYPE_UNKNOWN)
+            return HRESULT_FROM_WIN32(0x6312);
+        if (faceType == DWRITE_FONT_FACE_TYPE_UNKNOWN)
+            return HRESULT_FROM_WIN32(0x6313);
+        if (numberOfFaces == 0) return HRESULT_FROM_WIN32(0x6314);
 
         if (faceType == DWRITE_FONT_FACE_TYPE_TRUETYPE_COLLECTION) {
             if (collectionFaceIndex >= numberOfFaces) return E_INVALIDARG;
