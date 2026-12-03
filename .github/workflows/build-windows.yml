@@ -1273,8 +1273,8 @@ jobs:
           [System.IO.File]::WriteAllText($gpdPath,$gpd,[System.Text.Encoding]::ASCII)
 
           $inf = [System.IO.File]::ReadAllText($infPath)
-          $oldInfIdentity = '"' + $oldDriverName + '"=HOSACO_V3_INSTALL,ROOT\HOSACO_HC630_V3_SERIAL'
-          $newInfIdentity = '"' + $clipDriverName + '"=HOSACO_V3_INSTALL,ROOT\HOSACO_HC630_V3_PATHCLIPTEST_SERIAL'
+          $oldInfIdentity = '"' + $oldDriverName + '"=HOSACO_V3_INSTALL,ROOT\HOSACO_HC630_INDEPENDENT_V1'
+          $newInfIdentity = '"' + $clipDriverName + '"=HOSACO_V3_INSTALL,ROOT\HOSACO_HC630_INDEPENDENT_V1_PATHCLIPTEST_SERIAL'
           if ([regex]::Matches($inf,[regex]::Escape($oldInfIdentity)).Count -ne 1) {
             throw 'The production INF model identity was not found exactly once.'
           }
@@ -1282,7 +1282,7 @@ jobs:
           $inf = $inf.Replace('HOSACO HC-630 V3 XPSDrv Package','HOSACO HC-630 PathClip Test V3 XPSDrv Package')
           [System.IO.File]::WriteAllText($infPath,$inf,[System.Text.Encoding]::ASCII)
 
-          if (-not $inf.Contains('"' + $clipDriverName + '"=HOSACO_V3_INSTALL,ROOT\HOSACO_HC630_V3_PATHCLIPTEST_SERIAL') -or
+          if (-not $inf.Contains('"' + $clipDriverName + '"=HOSACO_V3_INSTALL,ROOT\HOSACO_HC630_INDEPENDENT_V1_PATHCLIPTEST_SERIAL') -or
               -not $gpd.Contains($newGpdIdentity) -or
               $inf.Contains('"' + $oldDriverName + '"=HOSACO_V3_INSTALL')) {
             throw 'The isolated PathClip Test INF/GPD identity did not validate.'

@@ -2178,3 +2178,10 @@ Loader و Reader هر دو build شده‌اند، اما هنوز هیچ‌کد
 - در بازبینی Diff، تورفتگی محتوای PowerShell here-string مربوط به `INSTALL-INFO.txt` اصلاح شد تا YAML Workflow معتبر باقی بماند. این اصلاح پیش از شروع تست جدید اعمال می‌شود؛ هیچ نتیجهٔ CI برای SHA قبلی فرض نشده است.
 
 - تکمیل اصلاح تورفتگی: تمام خطوط PowerShell here-string اکنون دقیقاً هم‌سطح خطوط script در YAML هستند تا پس از حذف indent بلاک، delimiter و محتوای آن در ابتدای خط قرار بگیرند.
+
+
+### نتیجهٔ Run #293 و اصلاح آزمون PathClip — 2026-12-03
+- Run #293 روی SHA `b15d0306e9bb7f762e730207ba0ec395938c19cb` اجرا شد. Core/CTest، WDK restore، ساخت/امضای فیلتر، آماده‌سازی .NET، ابزار Smoke XPS، ساخت بستهٔ امضاشده، بسته‌های تشخیصی، V3 XPSDrv اصلی و GPDCheck همگی PASS شدند.
+- Setup مستقل در مرحلهٔ 16 ساخته و با `--verify-package` تأیید شد؛ اما مرحلهٔ 17 (تبدیل بستهٔ جانبی PathClip) به دلیل باقی ماندن انتظار Hardware ID قدیمی `ROOT\\HOSACO_HC630_V3_SERIAL` در اسکریپت بازنام‌گذاری INF شکست خورد. Hardware ID واقعی تولیدشده برای محصول جدید `ROOT\\HOSACO_HC630_INDEPENDENT_V1` است.
+- در نتیجه Smoke نصب اصلی، آزمون Glyphs و آپلود Artifact در #293 اجرا نشدند؛ هیچ فایل Setup از این Run منتشر نشد.
+- اسکریپت PathClip اکنون از INF identity جدید `HOSACO_HC630_INDEPENDENT_V1` و شناسهٔ مستقل PathClip استفاده می‌کند؛ سپس CI جدید تمام مسیر اصلی Setup را اجرا می‌کند. این اصلاح فقط کنترل هویت بستهٔ جانبی را همسو می‌کند و به کد چاپ/درایور دست نمی‌زند.
