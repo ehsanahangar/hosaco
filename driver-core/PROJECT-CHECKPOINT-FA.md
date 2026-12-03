@@ -2836,3 +2836,44 @@ Loader و Reader هر دو build شده‌اند، اما هنوز هیچ‌کد
 ### گام بعد
 - گام فنی پروژه از «اثبات حرکت هد و ترسیم» به «تحویل نسخهٔ نهایی و دریافت گزارش‌های احتمالی کاربر برای اصلاحات بعدی» تغییر می‌کند.
 - هر اصلاح احتمالی آینده باید در نسخه/شمارهٔ ساخت جدید انجام شود؛ فایل V1.2 این نقطهٔ انتشار حفظ شود و بدون درخواست کاربر بازنویسی یا جایگزین نشود.
+
+
+---
+
+## نتیجهٔ ساخت انتشار نهایی V1.2 — Run #340 — 2026-12-03
+
+### CI نهایی
+- Run: [#340 / 47163139861](https://github.com/ehsanahangar/hosaco/actions/runs/47163139861)
+- Commit اجراشده: `93d5ad833a86aff223e03a39a886ba5160bcc040`
+- نتیجهٔ کلی GitHub Actions: **SUCCESS**
+- Job هسته و تست‌های Windows x64، شناسهٔ `144455861187`: **SUCCESS**؛ سه تست ProtocolTests، XpsGeometryTests و XpsDirectWriteFontTests همگی PASS؛ نتیجهٔ CTest برابر ۳ از ۳ و صفر تست ناموفق.
+- Job ساخت/امضای درایور و ساخت نصب‌کننده، شناسهٔ `144456719469`: **SUCCESS**؛ Build/Sign، GPDCheck، Setup V1.2، نصب فایل‌محور، مسیرهای GDI/XPS، Path.Data، PathFigure و Glyphs محدود موفق شدند.
+- مسیر تولیدی V3 XPSDrv: صف اصلی و مسیر ترکیبی GDI و WPF/XPS **PASS**. دروازهٔ Workflow بر اساس همین مسیر اصلی موفق بوده است.
+
+### نتایج فایل‌محور واقعی همین Run
+- Win32 GDI: PDL برابر ۷۶ بایت.
+- WPF/XPS: PDL برابر ۱۳۰۹ بایت.
+- XPS Path.Data/PathGeometry: PDL برابر ۱۲۸۴ بایت.
+- XPS PathFigure/Segments: PDL برابر ۷۰۶ بایت.
+- Embedded-font XPS Glyphs سادهٔ BMP/LTR: PDL برابر ۲۶۴۸ بایت و PASS؛ این نتیجه پشتیبانی متن پیچیده، shaping، cluster mapping یا non-BMP را ثابت نمی‌کند.
+- این آزمون‌ها صرفاً روی NUL/Local File Port بوده‌اند؛ CI هیچ COM یا حرکت فیزیکی اجرا نکرده است.
+
+### گزارش محدودیت تست تشخیصی
+- فایل `queue-smoke-test.txt` همچنان `HOSACO queue smoke test: FAIL` دارد؛ شکست‌های ماتریس تشخیصی V4/Unidrv و بعضی کنترل‌های GDI باقی‌اند.
+- هم‌زمان در همان گزارش، `V3 XPSDrv Win32 GDI pipeline: PASS`، `V3 XPSDrv WPF/XPS pipeline: PASS`، و مسیر ترکیبی تولیدی V3 **PASS** است. شکست‌های diagnostic نباید پنهان شوند و نباید به‌جای نتیجهٔ مسیر اصلی V3 گزارش شوند؛ V4/Unidrv تشخیصی جزو بستهٔ انتشار نیستند.
+
+### Artifact انتشار نهایی
+- Artifact: `HOSACO-HC630-Setup-Windows-x64`
+- Artifact ID: `15753869212`
+- ZIP size: 67,771,843 bytes
+- ZIP SHA-256: `9c8e96ce4e966b89d579c93cd4dd272bffbf30a7ea2efb4abe7afd3d2960dcc6`
+- فایل نصب داخل ZIP: `HOSACO-HC630-Setup.exe`
+- EXE size: 162,551,578 bytes
+- EXE SHA-256: `adadd69b42069e4490d2acb70b1cb1c9923f2205b7f089b5a1e28146ab7b0c07`
+- `INSTALL-INFO.txt` اکنون صریحاً انتشار V1.2 با پذیرش عملی کاربر را ثبت می‌کند و اعداد PDL آن با لاگ Run #340 همسان هستند.
+- گواهی همچنان Self-Signed/Test-Signed است؛ نه WHQL و نه گواهی تجاری. CI Windows 10/11 x64 را پوشش می‌دهد؛ Windows 8/8.1 هنوز تأیید نشده‌اند.
+
+### وضعیت تحویل
+- نسخهٔ V1.2 برای تحویل نهایی بر اساس پذیرش سخت‌افزاری گزارش‌شدهٔ کاربر آماده و بستهٔ Run #340 به‌عنوان Artifact مرجع انتشار ثبت شد.
+- تأیید هد و ترسیم، پذیرش واقعی کاربر است؛ CI به‌اشتباه به‌عنوان تست سخت‌افزار معرفی نمی‌شود.
+- گام بعد فقط دریافت گزارش اشکال احتمالی کاربر است. هر اصلاح آینده باید به‌صورت نسخهٔ جدید ثبت شود و Artifact نهایی V1.2 دست‌نخورده بماند.
