@@ -2435,3 +2435,35 @@ Loader و Reader هر دو build شده‌اند، اما هنوز هیچ‌کد
 - تست CI فقط NUL/File Port؛ هیچ COM و هیچ فرمان حرکتی سخت‌افزاری.
 - Normal بدون Mirror پیش‌فرض و Mirror انتخابی باقی می‌ماند. Speed/Force/MediaType تا اعتبارسنجی فرمان‌های واقعی HC-630 به UI اضافه نشوند.
 - فقط artifact مستقل Setup پس از موفقیت queue smoke، file-port GDI/XPS capture و آزمون نصاب قابل تحویل است.
+
+
+---
+
+## نتیجهٔ ماتریس تفکیک GPD در Run #322 و اصلاح تولید GPD — 2026-12-03
+
+### نتیجهٔ دقیق Run #322 (47106538349)
+- چهار حالت با قالب INF مرجع TTY مقایسه شدند:
+  - FULL (شامل MSxpsinc و PageMirrorImage): ایجاد صف شکست خورد.
+  - NO_MSXPSINC (حذف فقط Include مربوط به MSxpsinc و حفظ PageMirrorImage): ایجاد صف شکست خورد.
+  - NO_PAGEMIRROR (حذف فقط Feature مربوط به PageMirrorImage و حفظ MSxpsinc): ایجاد صف موفق شد.
+  - NO_XPS_MIRROR (حذف هر دو): ایجاد صف موفق شد.
+- نتیجهٔ دقیق: عامل شکست در این مقایسه Feature مربوط به PageMirrorImage است؛ حذف MSxpsinc به‌تنهایی مشکل را رفع نمی‌کند. این آزمون، ایجاد صف را ثابت می‌کند، نه موفقیت چاپ کامل GDI/XPS.
+- هسته و CTest موفق بودند. ساخت فیلتر، امضای CAT، GPDCheck و Publish/verify نصاب نیز موفق بودند؛ اما به دلیل شکست صف اصلی XPSDrv، تست File Port نصب‌کننده و آپلود Setup V1.1 اجرا نشدند.
+
+### اصلاح تولید GPD اصلی در commit c7215ae4c6d24d970205add0988523c8fef7478f
+- منشأ Feature ناسازگار پیدا شد: workflow زمان ساخت بسته، PageMirrorImage را به GPD مرجع TTY تزریق می‌کرد.
+- این Feature از GPD production V3 حذف شد؛ MSxpsinc همچنان حفظ می‌شود و گزینه‌های استاندارد Unidrv و PaperSize اختصاصی HC-630 بدون تغییر می‌مانند.
+- parser مربوط به PageMirrorImage در HOSACOFilter حفظ شده تا مسیر PrintTicket جایگزین و معتبر بعداً بتواند Mirror اختیاری را فعال کند؛ در این نسخه گزینهٔ Mirror از UI تنظیمات چاپ آشکار نمی‌شود، زیرا تعریف قبلی باعث جلوگیری از ایجاد صف می‌شد. حالت عادی/بدون آینه پیش‌فرض عملیاتی است.
+- ماتریس تشخیصی اصلاح شده: FULL production بدون PageMirrorImage، NO_MSXPSINC، و WITH_PAGEMIRROR فقط برای تشخیص. هیچ‌یک از آزمایش‌ها به COM یا دستگاه فیزیکی متصل نیستند.
+
+### وضعیت Run #323
+- Run #323 شناسهٔ 47109267858 روی commit c7215ae4c6d24d970205add0988523c8fef7478f اجرا شده است.
+- نتیجهٔ اولیه در زمان ثبت این checkpoint هنوز در حال اجرا بود. باید ابتدا ایجاد صف اصلی، سپس تست‌های GDI و WPF/XPS و در پایان تست File Port نصاب بررسی شود.
+- Setup V1.1 تنها پس از موفقیت queue smoke و چاپ capture و وجود artifact مستقل Setup قابل تحویل است.
+
+### قوانین دائمی
+- ساخت مستقل HOSACO HC-630، بدون LibreCAD؛ تطبیق با درایورهای قدیمی HOSACO و EasySIGN.
+- Add-only؛ هیچ صف یا درایور موجود کاربر تغییر/حذف نمی‌شود.
+- CI فقط NUL/File Port؛ هیچ COM و هیچ حرکت فیزیکی.
+- حالت عادی بدون آینه؛ گزینه‌های Speed/Force/MediaType تا داشتن فرمان‌های اثبات‌شده در پروتکل نمایش داده نشوند.
+- اگر تست فیزیکی در آینده لازم شد، فقط با اجازهٔ صریح و pen نصب‌شده و تیغه خارج‌شده.
