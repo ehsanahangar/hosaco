@@ -1,4 +1,6 @@
 #include "XpsDirectWriteFont.hpp"
+#include "XpsGlyphRenderer.hpp"
+#include <cmath>
 
 #include <fstream>
 #include <iostream>
@@ -43,6 +45,47 @@ int main(int argc, char** argv) {
 
         require(font.get() != nullptr, "DirectWrite did not return a font face.");
         require(font.glyphCount() > 0, "The loaded font face has no glyphs.");
+
+        hosaco::xps::XpsGlyphRun glyphRun;
+        const HRESULT glyphBuildHr = hosaco::xps::buildXpsGlyphRun(
+            font.get(), L"HOSACO", L"", 36.0f, glyphRun);
+        require(SUCCEEDED(glyphBuildHr) && glyphRun.glyphIndices.size() == 6,
+                "Simple BMP LTR UnicodeString must map one-to-one through the font cmap.");
+
+        std::vector<hosaco::xps::Figure> glyphOutlines;
+        const HRESULT glyphOutlineHr = hosaco::xps::renderXpsGlyphRunOutline(
+            font.get(), glyphRun, 36.0f, glyphOutlines);
+        require(SUCCEEDED(glyphOutlineHr) && !glyphOutlines.empty(),
+                "DirectWrite must convert a simple glyph run into vector contours.");
+        std::size_t outlinePointCount = 0;
+        for (const auto& figure : glyphOutlines) {
+            require(figure.closed && figure.points.size() >= 3,
+                    "Every captured glyph contour must be closed and contain points.");
+            outlinePointCount += figure.points.size();
+        }
+        require(outlinePointCount >= 30,
+                "The simple test word must produce a substantive vector outline.");
+
+        hosaco::xps::XpsGlyphRun explicitRun;
+        const HRESULT explicitHr = hosaco::xps::buildXpsGlyphRun(
+            font.get(), L"H", L",100,1.5,-2", 36.0f, explicitRun);
+        require(SUCCEEDED(explicitHr) && explicitRun.glyphIndices.size() == 1 &&
+                explicitRun.advancesDip.size() == 1 &&
+                std::abs(explicitRun.advancesDip[0] - 36.0f) < 0.001f &&
+                std::abs(explicitRun.offsetsDip[0].advanceOffset - 0.54f) < 0.001f &&
+                std::abs(explicitRun.offsetsDip[0].ascenderOffset + 0.72f) < 0.001f,
+                "XPS Indices advance and u/v offsets must convert from hundredths of em.");
+
+        hosaco::xps::XpsGlyphRun rejectedRun;
+        require(FAILED(hosaco::xps::buildXpsGlyphRun(
+                    font.get(), L"AB", L"(2:1)123", 36.0f, rejectedRun)),
+                "Multi-code-unit cluster mappings must fail closed.");
+        require(FAILED(hosaco::xps::buildXpsGlyphRun(
+                    font.get(), L"A", L"65535", 36.0f, rejectedRun)),
+                "Glyph indices outside the embedded font face must be rejected.");
+        require(FAILED(hosaco::xps::buildXpsGlyphRun(
+                    font.get(), L"\U0001F600", L"", 36.0f, rejectedRun)),
+                "Surrogate-pair/non-BMP Unicode must fail closed in this first subset.");
 
         font.reset();
         require(font.get() == nullptr && font.glyphCount() == 0,

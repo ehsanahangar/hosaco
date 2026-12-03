@@ -35,6 +35,7 @@
     <ClCompile Include="..\src\XpsGeometry.cpp" />
     <ClCompile Include="..\src\XpsFontResources.cpp" />
     <ClCompile Include="..\src\XpsDirectWriteFont.cpp" />
+    <ClCompile Include="..\src\XpsGlyphRenderer.cpp" />
     <ClCompile Include="XpsFontResourceReader.cpp" />
     <ClCompile Include="..\src\XpsJobConverter.cpp" />
   </ItemGroup>

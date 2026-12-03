@@ -23,6 +23,7 @@ if(WIN32)
     target_sources(HosacoProtocol PRIVATE
         src/Win32SerialTransport.cpp
         src/XpsDirectWriteFont.cpp
+        src/XpsGlyphRenderer.cpp
     )
     target_link_libraries(HosacoProtocol PUBLIC dwrite)
 
