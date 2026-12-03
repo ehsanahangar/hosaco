@@ -2137,3 +2137,15 @@ Loader و Reader هر دو build شده‌اند، اما هنوز هیچ‌کد
 - هیچ بسته‌ای روی Windows اصلی کاربر نصب نشده؛ صف‌های کاربر، COM8/COM9 و سخت‌افزار واقعی دست‌نخورده‌اند.
 
 **نقطهٔ ادامه:** `driver-core/src/XpsGlyphRenderer.cpp` و `driver-core/tests/XpsDirectWriteFontTests.cpp`؛ سپس چک‌پوینت حاضر. مسیر محصول مستقل است و EasySIGN فقط مرجع/آزمون سازگاری خواهد بود؛ Inkcut وابستگی محصول نیست.
+
+
+---
+
+## اجرای اعتبارسنجی اصلاح دو نحو رنگ — Run #290 — 2026-12-03
+
+- Commit کد و تست: `f5d4fc45b93f53c19878e85115d7cf5a4c17fbd4`; شاخهٔ فعال دقیقاً روی همین SHA قرار داشت.
+- CI: [Run #290](https://github.com/ehsanahangar/hosaco/actions/runs/47049342850)، شناسهٔ `47049342850`، همان SHA؛ وضعیت هنگام ثبت این یادداشت **IN_PROGRESS**.
+- آخرین مشاهده: Core job `144057004572` در مرحلهٔ Checkout بود؛ هنوز نتیجه‌ای برای Build/CTest و آزمون‌های جدید `XpsDirectWriteFontTests` صادر نشده است. نتیجهٔ Glyphs/File-Port نیز **NOT RUN** تا زمان عبور مراحل قبلی است.
+- تغییر مورد آزمون: پذیرش استاندارد هر دو `#RRGGBB` و `#AARRGGBB` در `validateXpsGlyphFill`؛ alpha ضمنی `FF` برای RGB، بررسی تمام ارقام hex، و ردکردن ARGB شفاف.
+- نقطهٔ ادامه: Run #290 را تا پایان Core Build/CTest و سپس Native Filter Build/Sign دنبال کن؛ در step 19، چاپ Embedded Glyphs روی Local File Port را بررسی کن. PASS فقط وقتی ثبت شود که PDL متن خالی نباشد و چند contour برداری معتبر داشته باشد.
+- هیچ تستی روی صف اصلی یا COM9/COM8 یا سخت‌افزار کاربر انجام نشده است.
