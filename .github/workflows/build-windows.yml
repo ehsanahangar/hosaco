@@ -1,4 +1,5 @@
 name: HOSACO HC-630 Windows x64 validation
+# Final V1.2 release metadata records user-confirmed hardware acceptance; CI itself remains File-Port-only.
 
 on:
   workflow_dispatch:
