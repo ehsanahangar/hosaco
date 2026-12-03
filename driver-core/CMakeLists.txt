@@ -8,6 +8,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 add_library(HosacoProtocol
     src/HosacoProtocol.cpp
     src/XpsGeometry.cpp
+    src/XpsFontResources.cpp
     src/XpsJobConverter.cpp
 )
 target_include_directories(HosacoProtocol PUBLIC src)

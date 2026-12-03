@@ -1,5 +1,6 @@
 #include "XpsGeometry.hpp"
 #include "XpsJobConverter.hpp"
+#include "XpsFontResources.hpp"
 #include <cmath>
 #include <iostream>
 #include <stdexcept>
@@ -25,8 +26,81 @@ bool rejectsPathData(const std::string& data) {
 }
 }
 
+
+void testXpsFontResourceHelpers() {
+    using namespace hosaco::xps;
+
+    XpsFontPartReference reference;
+    require(parseXpsFontPartReference(
+        L"../Resources/Fonts/00112233-4455-6677-8899-aabbccddeeff.odttf",
+        reference), "parse obfuscated XPS FontUri");
+    require(reference.partUri ==
+        L"../Resources/Fonts/00112233-4455-6677-8899-aabbccddeeff.odttf" &&
+        !reference.hasCollectionFaceIndex,
+        "preserve FontUri part path without a fragment");
+
+    std::array<std::uint8_t, 16> key{};
+    require(getXpsFontObfuscationKey(reference, key),
+            "extract ECMA-388 obfuscated-font key");
+    const std::array<std::uint8_t, 16> expectedKey = {
+        0xff, 0xee, 0xdd, 0xcc, 0xbb, 0xaa, 0x99, 0x88,
+        0x77, 0x66, 0x55, 0x44, 0x33, 0x22, 0x11, 0x00
+    };
+    require(key == expectedKey, "GUID text is converted to the ECMA-388 XOR byte order");
+
+    XpsFontPartReference collectionReference;
+    require(parseXpsFontPartReference(
+        L"/Documents/1/Resources/Fonts/00112233-4455-6677-8899-aabbccddeeff.odttc#3",
+        collectionReference), "parse TrueType Collection FontUri fragment");
+    require(collectionReference.hasCollectionFaceIndex &&
+            collectionReference.collectionFaceIndex == 3 &&
+            collectionReference.partUri.find(L'#') == std::wstring::npos,
+            "split TTC face index from the resource part URI");
+    std::array<std::uint8_t, 16> collectionKey{};
+    require(getXpsFontObfuscationKey(collectionReference, collectionKey) &&
+            collectionKey == expectedKey,
+            "TTC face fragment does not change font obfuscation key");
+
+    XpsFontPartReference invalidReference;
+    require(!parseXpsFontPartReference(L"/Fonts/font.odttf#not-a-number", invalidReference),
+            "reject non-numeric TTC face index");
+    require(!parseXpsFontPartReference(L"/Fonts/font.odttf#42949672960", invalidReference),
+            "reject overflowing TTC face index");
+    require(!parseXpsFontPartReference(L"/Fonts/font.odttf?download=1", invalidReference),
+            "reject query-bearing FontUri");
+    require(!parseXpsFontPartReference(L"/Fonts/font.odttf\\\\evil", invalidReference),
+            "reject backslash in OPC FontUri");
+    require(!parseXpsFontPartReference(L"/Fonts/", invalidReference),
+            "reject FontUri without a final part name");
+
+    XpsFontPartReference nonGuidReference;
+    require(parseXpsFontPartReference(L"/Fonts/ordinary-font.ttf", nonGuidReference),
+            "parse a non-obfuscated embedded font part URI");
+    std::array<std::uint8_t, 16> unusedKey{};
+    require(!getXpsFontObfuscationKey(nonGuidReference, unusedKey),
+            "do not infer obfuscation from an ordinary font filename");
+
+    std::vector<std::uint8_t> original(40);
+    for (std::size_t i = 0; i < original.size(); ++i)
+        original[i] = static_cast<std::uint8_t>(i + 1);
+    std::vector<std::uint8_t> obfuscated = original;
+    for (std::size_t i = 0; i < 32; ++i)
+        obfuscated[i] ^= expectedKey[i % expectedKey.size()];
+    require(deobfuscateXpsFontData(obfuscated, expectedKey),
+            "de-obfuscate a font buffer with at least 32 bytes");
+    require(obfuscated == original,
+            "font de-obfuscation restores exactly the original buffer");
+
+    std::vector<std::uint8_t> tooShort(31, 0x5a);
+    const auto shortBefore = tooShort;
+    require(!deobfuscateXpsFontData(tooShort, expectedKey) && tooShort == shortBefore,
+            "short font buffers fail without partial mutation");
+}
+
 int main() {
     try {
+        testXpsFontResourceHelpers();
+
         // Basic closed rectangle and implicit repeated line coordinates.
         auto square = hosaco::xps::parsePathData("F0 M 0,0 L 10,0 10,10 0,10 Z");
         require(square.size() == 1, "square: figure count");
@@ -234,7 +308,7 @@ int main() {
         }
         require(pointLimitRejected, "oversized path point limit");
 
-        std::cout << "PASS: XPS path parsing, curves, arcs, affine transform, Canvas.Clip, and Path.Clip.\n";
+        std::cout << "PASS: XPS path, Arc, clip, and embedded-font resource helper tests.\n";
         return 0;
     } catch (const std::exception& e) {
         std::cerr << "FAIL: " << e.what() << "\n";

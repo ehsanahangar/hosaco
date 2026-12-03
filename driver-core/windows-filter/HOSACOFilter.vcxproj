@@ -33,6 +33,7 @@
     <ClCompile Include="HOSACOFilter.cpp" />
     <ClCompile Include="..\src\HosacoProtocol.cpp" />
     <ClCompile Include="..\src\XpsGeometry.cpp" />
+    <ClCompile Include="..\src\XpsFontResources.cpp" />
     <ClCompile Include="..\src\XpsJobConverter.cpp" />
   </ItemGroup>
   <ItemGroup><None Include="HOSACO-HC630-pipelineconfig.xml" /><None Include="BUILD-WINDOWS-FA.txt" /></ItemGroup>
