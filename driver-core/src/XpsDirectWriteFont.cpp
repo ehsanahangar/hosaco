@@ -161,6 +161,8 @@ struct XpsDirectWriteFont::Impl {
     }
 };
 
+XpsDirectWriteFont::XpsDirectWriteFont() noexcept = default;
+
 XpsDirectWriteFont::~XpsDirectWriteFont() = default;
 
 HRESULT XpsDirectWriteFont::create(

@@ -14,7 +14,7 @@ namespace hosaco::xps {
 // No font file is written to disk and no system font is installed.
 class XpsDirectWriteFont final {
 public:
-    XpsDirectWriteFont() noexcept = default;
+    XpsDirectWriteFont() noexcept;
     ~XpsDirectWriteFont();
 
     XpsDirectWriteFont(const XpsDirectWriteFont&) = delete;
