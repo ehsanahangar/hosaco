@@ -14,6 +14,8 @@
 #include <string>
 #include <vector>
 #include <limits>
+#include <map>
+#include <memory>
 #include <stdexcept>
 #include <cwchar>
 #include <cwctype>
@@ -21,6 +23,9 @@
 #include "../src/HosacoProtocol.hpp"
 #include "../src/XpsGeometry.hpp"
 #include "../src/XpsJobConverter.hpp"
+#include "../src/XpsGlyphRenderer.hpp"
+#include "../src/XpsDirectWriteFont.hpp"
+#include "XpsFontResourceReader.hpp"
 
 #pragma comment(lib, "ole32.lib")
 #pragma comment(lib, "xmllite.lib")
@@ -166,10 +171,95 @@ bool HasUnsupportedVisualEffects(IXmlReader* reader, bool isPath) {
 
 bool IsUnsupportedPropertyElement(const std::wstring& name) {
     return name == L"Canvas.Clip" || name == L"Path.Clip" ||
+           name == L"Glyphs.Clip" || name == L"Glyphs.Opacity" ||
+           name == L"Glyphs.OpacityMask" || name == L"Glyphs.RenderTransform" ||
+           name == L"Glyphs.Fill" ||
            name == L"Canvas.Opacity" || name == L"Path.Opacity" ||
            name == L"Canvas.OpacityMask" || name == L"Path.OpacityMask" ||
            name == L"Canvas.RenderTransform" || name == L"Path.RenderTransform" ||
            name == L"Path.StrokeDashArray";
+}
+
+bool ParseFiniteNumber(const std::wstring& text, double& value) {
+    if (text.empty() || text.find(L"{") != std::wstring::npos) return false;
+    wchar_t* end = nullptr;
+    const double parsed = std::wcstod(text.c_str(), &end);
+    while (end && *end && std::iswspace(*end)) ++end;
+    if (end == text.c_str() || !end || *end != L'\\0' || !std::isfinite(parsed))
+        return false;
+    value = parsed;
+    return true;
+}
+
+bool IsSupportedGlyphFill(const std::wstring& fill) {
+    // First subset accepts only opaque/translucent XPS #AARRGGBB solid colors.
+    // Resource brushes, named brushes, gradients and transparent fills fail closed.
+    if (fill.size() != 9 || fill[0] != L'#') return false;
+    for (std::size_t i = 1; i < fill.size(); ++i) {
+        if (!std::iswxdigit(fill[i])) return false;
+    }
+    const auto hex = [](wchar_t c) -> unsigned {
+        if (c >= L'0' && c <= L'9') return static_cast<unsigned>(c - L'0');
+        if (c >= L'a' && c <= L'f') return static_cast<unsigned>(c - L'a' + 10);
+        return static_cast<unsigned>(c - L'A' + 10);
+    };
+    const unsigned alpha = hex(fill[1]) * 16u + hex(fill[2]);
+    return alpha != 0;
+}
+
+bool HasUnsupportedGlyphAttributes(IXmlReader* reader) {
+    if (!reader) return true;
+    HRESULT hr = reader->MoveToFirstAttribute();
+    if (hr == S_FALSE) {
+        reader->MoveToElement();
+        return false;
+    }
+    if (FAILED(hr)) {
+        reader->MoveToElement();
+        return true;
+    }
+
+    bool unsupported = false;
+    do {
+        const wchar_t* local = nullptr;
+        const wchar_t* nameSpace = nullptr;
+        UINT localLength = 0;
+        UINT namespaceLength = 0;
+        if (FAILED(reader->GetLocalName(&local, &localLength)) ||
+            FAILED(reader->GetNamespaceUri(&nameSpace, &namespaceLength)) ||
+            !local || !nameSpace) {
+            unsupported = true;
+            break;
+        }
+
+        const std::wstring localName(local, localLength);
+        const std::wstring namespaceName(nameSpace, namespaceLength);
+        bool allowed = false;
+        if (namespaceName.empty()) {
+            allowed = localName == L"FontUri" ||
+                      localName == L"FontRenderingEmSize" ||
+                      localName == L"OriginX" ||
+                      localName == L"OriginY" ||
+                      localName == L"UnicodeString" ||
+                      localName == L"Indices" ||
+                      localName == L"BidiLevel" ||
+                      localName == L"IsSideways" ||
+                      localName == L"StyleSimulations" ||
+                      localName == L"Fill" ||
+                      localName == L"Opacity" ||
+                      localName == L"OpacityMask" ||
+                      localName == L"Clip" ||
+                      localName == L"RenderTransform";
+        } else if (namespaceName == L"http://www.w3.org/XML/1998/namespace") {
+            allowed = localName == L"lang";
+        }
+        if (!allowed) unsupported = true;
+
+        hr = reader->MoveToNextAttribute();
+    } while (hr == S_OK);
+
+    reader->MoveToElement();
+    return unsupported || FAILED(hr);
 }
 
 double ParsePositive(const std::wstring& s) {
@@ -222,7 +312,8 @@ HRESULT MakeMemoryStream(const std::string& bytes, ComPtr<IStream>& stream) {
     return stream->Seek(zero, STREAM_SEEK_SET, nullptr);
 }
 
-HRESULT RenderFixedPage(const std::string& markup, std::string& pdl) {
+HRESULT RenderFixedPage(IFixedPage* fixedPage, const std::string& markup, std::string& pdl) {
+    if (!fixedPage) return E_POINTER;
     ComPtr<IStream> memory;
     HRESULT hr = MakeMemoryStream(markup, memory);
     if (FAILED(hr)) return hr;
@@ -243,6 +334,13 @@ HRESULT RenderFixedPage(const std::string& markup, std::string& pdl) {
     std::vector<CanvasState> canvasStack(1);
     std::vector<hosaco::xps::Figure> allFigures;
     size_t pagePointCount = 0;
+    constexpr std::size_t kMaxPageEmbeddedFontBytes = 64u * 1024u * 1024u;
+    std::size_t pageEmbeddedFontBytes = 0;
+    struct PageFont {
+        hosaco::xps::XpsEmbeddedFontResource resource;
+        hosaco::xps::XpsDirectWriteFont directWriteFont;
+    };
+    std::map<std::wstring, std::unique_ptr<PageFont>> pageFonts;
     struct PendingPath {
         bool active{false};
         bool dataAttributeSeen{false};
@@ -345,8 +443,194 @@ HRESULT RenderFixedPage(const std::string& markup, std::string& pdl) {
                 } else if (IsUnsupportedPropertyElement(name)) {
                     Trace("Unsupported XPS property element: geometry data, clipping, opacity, and transforms must use supported explicit attributes.");
                     return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
-                } else if (name == L"Glyphs" || name == L"Image" || name == L"ImageBrush" || name == L"VisualBrush") {
-                    Trace("Unsupported XPS content: text or raster/visual brush. Convert text to outlines and remove raster objects.");
+                } else if (name == L"Glyphs") {
+                    if (!empty) {
+                        Trace("Glyphs with child content/property elements are not supported in the first text subset.");
+                        return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+                    }
+                    if (HasUnsupportedGlyphAttributes(reader.Get())) {
+                        Trace("Glyphs contains an attribute outside the explicitly supported LTR subset.");
+                        return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+                    }
+                    if (HasUnsupportedVisualEffects(reader.Get(), false)) {
+                        Trace("Unsupported Glyphs effect: opacity other than 1 or OpacityMask.");
+                        return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+                    }
+
+                    std::wstring clipValue;
+                    if (GetAttribute(reader.Get(), L"Clip", clipValue)) {
+                        Trace("Glyphs.Clip is not yet supported; refusing to plot unclipped text.");
+                        return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+                    }
+
+                    std::wstring deviceFontName;
+                    if (GetAttribute(reader.Get(), L"DeviceFontName", deviceFontName) &&
+                        !deviceFontName.empty()) {
+                        Trace("DeviceFontName is not supported; text must use its embedded FontUri resource.");
+                        return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+                    }
+
+                    std::wstring fill;
+                    if (!GetAttribute(reader.Get(), L"Fill", fill) || !IsSupportedGlyphFill(fill)) {
+                        Trace("Glyphs requires an explicit non-transparent #AARRGGBB solid Fill.");
+                        return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+                    }
+
+                    std::wstring bidiLevel;
+                    if (GetAttribute(reader.Get(), L"BidiLevel", bidiLevel) && bidiLevel != L"0") {
+                        Trace("Only Glyphs BidiLevel=0 (left-to-right) is supported.");
+                        return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+                    }
+
+                    std::wstring sideways;
+                    bool isSideways = false;
+                    if (GetAttribute(reader.Get(), L"IsSideways", sideways) &&
+                        (!ParseXpsBoolean(sideways, isSideways) || isSideways)) {
+                        Trace("Only non-sideways Glyphs runs are supported.");
+                        return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+                    }
+
+                    std::wstring simulations;
+                    if (GetAttribute(reader.Get(), L"StyleSimulations", simulations) &&
+                        _wcsicmp(simulations.c_str(), L"None") != 0) {
+                        Trace("Glyphs StyleSimulations (bold/italic) are not yet supported.");
+                        return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+                    }
+
+                    std::wstring fontUri;
+                    std::wstring unicodeString;
+                    std::wstring indices;
+                    std::wstring emSizeText;
+                    std::wstring originXText;
+                    std::wstring originYText;
+                    if (!GetAttribute(reader.Get(), L"FontUri", fontUri) || fontUri.empty() ||
+                        fontUri.find(L"{") != std::wstring::npos ||
+                        !GetAttribute(reader.Get(), L"UnicodeString", unicodeString) ||
+                        unicodeString.empty() ||
+                        !GetAttribute(reader.Get(), L"FontRenderingEmSize", emSizeText) ||
+                        !GetAttribute(reader.Get(), L"OriginX", originXText) ||
+                        !GetAttribute(reader.Get(), L"OriginY", originYText)) {
+                        Trace("Glyphs requires FontUri, UnicodeString, FontRenderingEmSize, OriginX and OriginY.");
+                        return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
+                    }
+                    (void)GetAttribute(reader.Get(), L"Indices", indices);
+
+                    double emSize = 0.0;
+                    double originX = 0.0;
+                    double originY = 0.0;
+                    if (!ParseFiniteNumber(emSizeText, emSize) || emSize <= 0.0 ||
+                        emSize > 4096.0 ||
+                        !ParseFiniteNumber(originXText, originX) ||
+                        !ParseFiniteNumber(originYText, originY)) {
+                        Trace("Glyphs size or origin contains an invalid/non-finite value.");
+                        return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
+                    }
+
+                    auto fontIt = pageFonts.find(fontUri);
+                    if (fontIt == pageFonts.end()) {
+                        auto cachedFont = std::make_unique<PageFont>();
+                        HRESULT fontHr = hosaco::xps::readXpsEmbeddedFontResource(
+                            fixedPage, fontUri, cachedFont->resource);
+                        if (FAILED(fontHr)) {
+                            Trace("Glyphs FontUri could not be resolved to an allowed embedded XPS font part.");
+                            return fontHr;
+                        }
+                        if (cachedFont->resource.bytes.size() >
+                            kMaxPageEmbeddedFontBytes - pageEmbeddedFontBytes) {
+                            Trace("FixedPage exceeds the total embedded-font memory budget.");
+                            return HRESULT_FROM_WIN32(ERROR_FILE_TOO_LARGE);
+                        }
+
+                        fontHr = cachedFont->directWriteFont.create(
+                            cachedFont->resource.bytes,
+                            cachedFont->resource.collectionFaceIndex);
+                        if (FAILED(fontHr)) {
+                            Trace("Embedded XPS font bytes could not be loaded by DirectWrite.");
+                            return fontHr;
+                        }
+
+                        pageEmbeddedFontBytes += cachedFont->resource.bytes.size();
+                        // DirectWrite owns an immutable memory copy. Release the Reader's
+                        // duplicate immediately; no de-obfuscated font bytes reach disk.
+                        std::vector<std::uint8_t>().swap(cachedFont->resource.bytes);
+                        fontIt = pageFonts.emplace(fontUri, std::move(cachedFont)).first;
+                    }
+
+                    hosaco::xps::XpsGlyphRun glyphRun;
+                    hr = hosaco::xps::buildXpsGlyphRun(
+                        fontIt->second->directWriteFont.get(),
+                        unicodeString,
+                        indices,
+                        static_cast<FLOAT>(emSize),
+                        glyphRun);
+                    if (FAILED(hr)) {
+                        Trace("Glyphs Indices/UnicodeString is outside the supported one-to-one BMP LTR subset.");
+                        return hr;
+                    }
+
+                    std::vector<hosaco::xps::Figure> glyphFigures;
+                    hr = hosaco::xps::renderXpsGlyphRunOutline(
+                        fontIt->second->directWriteFont.get(),
+                        glyphRun,
+                        static_cast<FLOAT>(emSize),
+                        glyphFigures);
+                    if (FAILED(hr)) {
+                        Trace("DirectWrite failed to return bounded closed glyph contours.");
+                        return hr;
+                    }
+
+                    if (glyphFigures.size() > kMaxPageFigures - allFigures.size()) {
+                        Trace("XPS FixedPage exceeds the supported vector-figure limit after Glyphs outline conversion.");
+                        return HRESULT_FROM_WIN32(ERROR_FILE_TOO_LARGE);
+                    }
+                    std::size_t glyphPointCount = 0;
+                    for (const auto& figure : glyphFigures) {
+                        if (figure.points.size() > kMaxPagePoints - pagePointCount - glyphPointCount) {
+                            Trace("XPS FixedPage exceeds the supported vector-point limit after Glyphs outline conversion.");
+                            return HRESULT_FROM_WIN32(ERROR_FILE_TOO_LARGE);
+                        }
+                        glyphPointCount += figure.points.size();
+                    }
+                    pagePointCount += glyphPointCount;
+
+                    hosaco::xps::Matrix glyphTransform = canvasStack.back().matrix;
+                    std::wstring localTransform;
+                    if (GetAttribute(reader.Get(), L"RenderTransform", localTransform)) {
+                        if (localTransform.find(L"{") != std::wstring::npos) {
+                            Trace("Glyphs RenderTransform resource references are not supported.");
+                            return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+                        }
+                        glyphTransform = Multiply(
+                            glyphTransform,
+                            hosaco::xps::Matrix::parse(Narrow(localTransform.c_str())));
+                    }
+
+                    hosaco::xps::Matrix originTransform{};
+                    originTransform.dx = originX;
+                    originTransform.dy = originY;
+                    glyphFigures = hosaco::xps::applyTransform(
+                        glyphFigures, Multiply(glyphTransform, originTransform));
+
+                    for (const auto& figure : glyphFigures) {
+                        for (const auto& point : figure.points) {
+                            if (!std::isfinite(point.x) || !std::isfinite(point.y) ||
+                                std::abs(point.x) > 1000000.0 ||
+                                std::abs(point.y) > 1000000.0) {
+                                Trace("Glyphs transform produced a non-finite or excessive coordinate.");
+                                return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
+                            }
+                        }
+                    }
+
+                    for (const auto& clip : canvasStack.back().clips) {
+                        glyphFigures = hosaco::xps::clipFigures(
+                            glyphFigures, clip.xmin, clip.ymin, clip.xmax, clip.ymax);
+                    }
+
+                    allFigures.insert(
+                        allFigures.end(), glyphFigures.begin(), glyphFigures.end());
+                } else if (name == L"Image" || name == L"ImageBrush" || name == L"VisualBrush") {
+                    Trace("Unsupported XPS raster/visual brush. Remove unsupported image content.");
                     return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
                 } else if (name == L"Path") {
                     if (pendingPath.active) {
@@ -611,7 +895,7 @@ public:
                 hr = ReadMarkup(input.Get(), markup);
                 if (FAILED(hr)) break;
                 std::string pdl;
-                hr = RenderFixedPage(markup, pdl);
+                hr = RenderFixedPage(fixedPage.Get(), markup, pdl);
                 if (FAILED(hr)) break;
                 if (wholeJob.size() + pdl.size() > kMaxJobBytes) { hr = HRESULT_FROM_WIN32(ERROR_FILE_TOO_LARGE); break; }
                 wholeJob += pdl;
