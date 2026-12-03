@@ -1648,3 +1648,60 @@ Artifact شواهد: `HOSACO-HC630-Driver-x64-Test`، شناسه `15618913552`،
 - `IXpsOMFontResource` resource model: https://learn.microsoft.com/en-us/windows/win32/api/xpsobjectmodel/nn-xpsobjectmodel-ixpsomfontresource
 
 **وضعیت این مرحله:** تطبیق زنده مخزن و CI انجام شد؛ مسیر Resource و چارچوب فنی Glyphs مستند شد. هنوز هیچ کد Glyphs یا Font Loader پیاده‌سازی/Build نشده است. گام کدنویسی بعدی: پیاده‌سازی و تست مستقل XPS font URI parser/de-obfuscation و سپس custom in-memory DirectWrite font loader؛ بعد از آن اتصال به FixedPage و fixture مستقیم.
+
+
+---
+
+## پیاده‌سازی اولیهٔ XPS FontUri و de-obfuscation — 2026-12-03
+
+### Commit کد
+
+- Commit: `63d7b6729407631b5185278559975b1b1afab682`
+- پیام: `feat: add XPS embedded font URI and de-obfuscation helpers`
+- والد: `f8c9592dff97965d1b504d5525235f9a275bdfea`
+- فایل‌های تغییرکرده:
+  - افزوده شد: `driver-core/src/XpsFontResources.hpp`
+  - افزوده شد: `driver-core/src/XpsFontResources.cpp`
+  - تغییر: `driver-core/CMakeLists.txt` برای build کردن helper در کتابخانهٔ مشترک
+  - تغییر: `driver-core/windows-filter/HOSACOFilter.vcxproj` برای build شدن همان helper در native XPS filter
+  - تغییر: `driver-core/tests/XpsGeometryTests.cpp` برای تست‌های مستقل helper
+
+### محدودهٔ پیاده‌سازی
+
+- `parseXpsFontPartReference` مقدار FontUri را با سقف طول 4096 کاراکتر اعتبارسنجی می‌کند، fragment عددی TTC را جدا و overflow را رد می‌کند؛ URI مربوط به Part برای درخواست منبع باقی می‌ماند.
+- `getXpsFontObfuscationKey` نام آخرین segment را در قالب GUID با dash-position و hex معتبر تجزیه می‌کند و 16 بایت را دقیقاً در ترتیب XOR مقرر ECMA-388 برمی‌گرداند. پسوند فقط syntax نام part است؛ تصمیم obfuscation نباید از پسوند گرفته شود.
+- `deobfuscateXpsFontData` فقط 32 بایت اول را با همان کلید 16‌بایتی XOR می‌کند؛ ورودی کوتاه‌تر از 32 بایت را بدون هیچ تغییر رد می‌کند.
+- این helper به‌تنهایی فونت را بارگذاری یا رسم نمی‌کند و هنوز به `RenderFixedPage` وصل نشده است. در این نسخه Glyphs همچنان در Filter با `ERROR_NOT_SUPPORTED` fail-closed می‌شود.
+
+### تست‌های افزوده‌شده
+
+- استخراج کلید از GUID آزمون و کنترل ترتیب دقیق 16 بایت.
+- جداسازی TTC face index از URI منبع، و کنترل رفتار index عددی.
+- رد index غیرعددی/overflow، query، backslash، URI بدون نام part، و نام فایل فاقد GUID برای استخراج کلید.
+- آزمون رفت‌وبرگشت دادهٔ شبیه‌سازی‌شدهٔ font obfuscation و اطمینان از اینکه 32 بایت انتهایی دست‌نخورده باقی می‌ماند.
+- رد ورودی 31 بایتی بدون mutation جزئی.
+
+### CI Run #272 — وضعیت هنگام ثبت این یادداشت
+
+- Run: `47028653881`, شاخهٔ `hc630-standalone-driver-v1`, commit کد `63d7b6729407631b5185278559975b1b1afab682`.
+- Job هسته روی Windows 2022: **SUCCESS**؛ هر دو `ProtocolTests` و `XpsGeometryTests` PASS؛ CTest برابر `100% tests passed, 0 tests failed out of 2`.
+- لاگ build نشان می‌دهد `XpsFontResources.cpp` در MSVC x64 کامپایل و به `HosacoProtocol.lib` لینک شده است.
+- در Job دوم، Restore رسمی WDK/SDK، یافتن Visual Studio، ساخت فیلتر XPS، ایجاد/امضای CAT و ساخت Installer و بستهٔ تولیدی V3 همگی مرحلهٔ **SUCCESS** هستند.
+- مرحلهٔ `Smoke-test native driver registration and queue creation` هنوز در حال اجرا است؛ آزمون چاپ مستقیم با Local File Port و Uploadها پس از آن قرار دارند. بنابراین نتیجهٔ کلی Run #272 در زمان نوشتن این یادداشت هنوز **IN_PROGRESS** است و نباید SUCCESS کلی اعلام شود.
+- لینک: https://github.com/ehsanahangar/hosaco/actions/runs/47028653881
+
+### تکمیل اصلاح فنی دربارهٔ دریافت Font resource
+
+- پس از `IFixedPage::GetPagePart(FontUri, ...)`، صرفاً QI به `IPartBase` برای خواندن stream کافی نیست؛ باید interface مخصوص فونت `IPartFont` نیز QueryInterface شود و `GetFontProperties(BSTR* contentType, EXpsFontOptions*)` فراخوانی گردد.
+- محتوای Content Type تعیین می‌کند فونت plain است یا `application/vnd.ms-package.obfuscated-opentype`; de-obfuscation فقط در حالت دوم اجرا شود. پسوند .odttf/.odttc به‌تنهایی معیار قابل اتکا نیست.
+- برای خواندن bytes، `IPartBase::GetStream` استفاده شود. `IPartFont2::GetFontRestriction` نیز برای دسترسی به restriction metadata موجود است؛ لازم است enumها/رفتار آن و الزامات relationship در زمان اتصال منبع بررسی شوند.
+- استاندارد تصریح می‌کند منابع فونت باید داخل Package باشند، FixedPage باید Required Resource relationship به Font part داشته باشد، fragment فونت TTC شمارهٔ face را مشخص می‌کند و اگر fragment نباشد face صفر انتخاب می‌شود. کلید XOR و فقط 32 بایت نخست از نام part استخراج می‌شوند؛ فونت de-obfuscated فقط برای مدت پردازش سند نگهداری و نباید به‌صورت کپی محلیِ قابل دسترس باقی بماند.
+
+### گام بعد
+
+1. تکمیل و بررسی نتیجهٔ Run #272؛ در صورت شکست هر مرحله، علت از لاگ استخراج و رفع شود.
+2. تکمیل reader ایمن Font part با `GetPagePart`، `IPartFont::GetFontProperties` و `IPartBase::GetStream`؛ اعمال de-obfuscation براساس Content Type واقعی، نه extension.
+3. پیاده‌سازی DirectWrite custom in-memory font file loader/stream با عمر محدود به Job؛ عدم نصب فونت وعدم نوشتن نسخهٔ de-obfuscated روی دیسک.
+4. سپس تحلیل `Glyphs`، subset محدود و fixture واقعی دارای فونت embedded در XPS Filter pipeline.
+
+**وضعیت فعلی این مرحله:** helperهای URI و de-obfuscation در Commit کد ثبت شده و Core CTest روی Windows PASS شده است؛ build و sign فیلتر WDK نیز PASS است. اتصال Font resource به Filter، DirectWrite outline و چاپ واقعی Glyphs هنوز پیاده‌سازی نشده و پشتیبانی متن اعلام نمی‌شود.
