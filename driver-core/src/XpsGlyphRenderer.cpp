@@ -17,7 +17,10 @@ XpsGlyphFillValidation validateXpsGlyphFill(
     const std::wstring& fill,
     std::size_t* invalidDigitIndex) noexcept {
     if (invalidDigitIndex) *invalidDigitIndex = 0;
-    if (fill.size() != 9) return XpsGlyphFillValidation::WrongLength;
+    // XPS sRGB accepts both #RRGGBB and #AARRGGBB. When alpha is
+    // omitted, the specification defines it as fully opaque (0xFF).
+    if (fill.size() != 7 && fill.size() != 9)
+        return XpsGlyphFillValidation::WrongLength;
     if (fill[0] != L'#') return XpsGlyphFillValidation::MissingHashPrefix;
 
     auto hex = [](wchar_t c) noexcept -> int {
@@ -27,16 +30,18 @@ XpsGlyphFillValidation validateXpsGlyphFill(
         return -1;
     };
 
-    unsigned alphaHigh = 0;
-    unsigned alphaLow = 0;
+    unsigned alphaHigh = 0x0fu;
+    unsigned alphaLow = 0x0fu;
     for (std::size_t i = 1; i < fill.size(); ++i) {
         const int digit = hex(fill[i]);
         if (digit < 0) {
             if (invalidDigitIndex) *invalidDigitIndex = i;
             return XpsGlyphFillValidation::InvalidHexDigit;
         }
-        if (i == 1) alphaHigh = static_cast<unsigned>(digit);
-        if (i == 2) alphaLow = static_cast<unsigned>(digit);
+        if (fill.size() == 9 && i == 1)
+            alphaHigh = static_cast<unsigned>(digit);
+        if (fill.size() == 9 && i == 2)
+            alphaLow = static_cast<unsigned>(digit);
     }
 
     return (alphaHigh * 16u + alphaLow) == 0u

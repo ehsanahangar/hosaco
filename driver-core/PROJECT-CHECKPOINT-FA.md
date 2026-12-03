@@ -2119,3 +2119,21 @@ Loader و Reader هر دو build شده‌اند، اما هنوز هیچ‌کد
 - Filter/package job `144053434761`: در آخرین بررسی **IN_PROGRESS**؛ در step 3، `Restore official WDK and Windows SDK NuGet packages` قرار داشت. تا این نقطه شکست ثبت نشده؛ Build/Sign فیلتر، بسته‌سازی V3 و آزمون File-Port هنوز تأیید نشده‌اند.
 - کد تشخیصی فعلی در شاخه، هنگام WrongLength، خطای Win32 در قالب `0x6DRT` می‌سازد: `D` طول روش مستقیم/یا F برای not found، `R` شمارش GetValue و `T` طول NUL-terminated. این صرفاً ابزار تشخیص است؛ رنگ نامعتبر را نمی‌پذیرد.
 - ادامهٔ کار از همین Run و step 3 باشد؛ پس از تکمیل Build/Sign، Event 824 را بخوان و D/R/T را از HRESULT رمزگشایی کن. اگر این Run قبل از File-Port متوقف یا لغو شد، نتیجه را **NOT RUN** ثبت کن و اجرای تازه را فقط پس از بررسی علت انجام بده.
+
+
+---
+
+## اصلاح اعتبارسنجی رنگ XPS برای دو قالب استاندارد sRGB — 2026-12-03
+
+- Run #289: [شناسهٔ 47048189879](https://github.com/ehsanahangar/hosaco/actions/runs/47048189879)، SHA کد `456dd96b45f15dd954e73fb61811d8babfb32d98)، نتیجهٔ کلی **FAIL** در step 19؛ Core job PASS و Build/Sign فیلتر و ثبت صف آزمایشی PASS شدند.
+- Artifact شمارهٔ `15691666598` بررسی شد. فایل داخل بستهٔ XPS صراحتاً `Fill="#FF000000"` را دارد، اما PrintService Event 824 با `0x80076777` ثبت شد. بر اساس کدگشایی HRESULT تشخیصی `0x6DRT`، هر سه خوانش مستقیم، GetValue و NUL-terminated مقدار 7 را گزارش کرده‌اند. این یعنی Reader در مسیر FixedPage فیلتر مقدار هفت‌نویسه‌ای را دریافت می‌کند؛ منبع OPC و stream نهایی لزوماً یکسان نیستند.
+- تطبیق با XML Paper Specification، بخش 15.1.12 (sRGB Color Syntax): هر دو قالب `#RRGGBB` و `#AARRGGBB` معتبرند؛ وقتی alpha حذف شده باشد مقدار `FF` به‌صورت ضمنی فرض می‌شود. منبع: `https://www.ecma-international.org/wp-content/uploads/XPS-Standard.pdf#page=227`.
+- علت کدی روشن شد: `validateXpsGlyphFill` فقط طول 9 را قبول می‌کرد و 7 را `WrongLength` رد می‌کرد. این اصلاح به‌جای تغییر XML یا دورزدن validator، انطباق دقیق آن با هر دو نحو استاندارد را انجام می‌دهد.
+- تغییر در `driver-core/src/XpsGlyphRenderer.cpp`: پذیرش فقط طول‌های 7 و 9، بررسی ASCII hex برای تمام کانال‌ها، و استفاده از آلفای ضمنی `FF` برای قالب 6 رقمی. قالب 9 رقمی همچنان alpha صریح را بررسی می‌کند و alpha صفر همچنان به `FullyTransparent` رد می‌شود.
+- تغییر در `driver-core/src/XpsGlyphRenderer.hpp`: اصلاح comment/API contract برای دو قالب معتبر.
+- تغییر در `driver-core/tests/XpsDirectWriteFontTests.cpp`: افزودن تست‌های RGB کوتاه، سفید و سیاه، حروف کوچک، طول نامعتبر، پیشوند نامعتبر، hex نامعتبر در هر دو اندازه و حفظ ردکردن ARGB کاملاً شفاف.
+- نتیجهٔ این اصلاح تا CI بعدی **NOT RUN** است؛ Run #289 همچنان FAIL تاریخی باقی می‌ماند. معیار PASS: آزمون واحد جدید موفق شود و Embedded-Glyphs File-Port به PDL غیرخالی دارای چند contour برسد.
+- گام بعدی: اجرای Build/CTest و سپس Build/Sign/File-Port روی SHA جدید؛ اگر Glyphs از validator عبور کرد، خطاهای بعدی در فونت/DirectWrite/outline را جداگانه بررسی کن. پس از رفع کامل، instrumentation مربوط به `0x6DRT` و helperهای صرفاً تشخیصی حذف شوند.
+- هیچ بسته‌ای روی Windows اصلی کاربر نصب نشده؛ صف‌های کاربر، COM8/COM9 و سخت‌افزار واقعی دست‌نخورده‌اند.
+
+**نقطهٔ ادامه:** `driver-core/src/XpsGlyphRenderer.cpp` و `driver-core/tests/XpsDirectWriteFontTests.cpp`؛ سپس چک‌پوینت حاضر. مسیر محصول مستقل است و EasySIGN فقط مرجع/آزمون سازگاری خواهد بود؛ Inkcut وابستگی محصول نیست.

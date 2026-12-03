@@ -49,16 +49,27 @@ int main(int argc, char** argv) {
         using hosaco::xps::XpsGlyphFillValidation;
         std::size_t invalidFillIndex = 0;
         require(hosaco::xps::validateXpsGlyphFill(L"#FF000000", &invalidFillIndex) == XpsGlyphFillValidation::Valid,
-                "Opaque black XPS Glyphs Fill must be accepted.");
+                "Opaque black XPS Glyphs Fill with explicit alpha must be accepted.");
         require(hosaco::xps::validateXpsGlyphFill(L"#ff000000", &invalidFillIndex) == XpsGlyphFillValidation::Valid,
-                "Lowercase ASCII hexadecimal XPS Glyphs Fill must be accepted.");
+                "Lowercase ASCII hexadecimal XPS Glyphs Fill with explicit alpha must be accepted.");
+        require(hosaco::xps::validateXpsGlyphFill(L"#000000", &invalidFillIndex) == XpsGlyphFillValidation::Valid,
+                "Six-digit XPS sRGB Fill must be accepted with implicit opaque alpha.");
+        require(hosaco::xps::validateXpsGlyphFill(L"#FFFFFF", &invalidFillIndex) == XpsGlyphFillValidation::Valid,
+                "Six-digit XPS sRGB white must be accepted with implicit opaque alpha.");
+        require(hosaco::xps::validateXpsGlyphFill(L"#ff0000", &invalidFillIndex) == XpsGlyphFillValidation::Valid,
+                "Lowercase six-digit XPS sRGB Fill must be accepted.");
         require(hosaco::xps::validateXpsGlyphFill(L"#00FFFFFF", &invalidFillIndex) == XpsGlyphFillValidation::FullyTransparent,
-                "A fully transparent XPS Glyphs Fill must fail closed.");
+                "A fully transparent eight-digit XPS Glyphs Fill must fail closed.");
+        require(hosaco::xps::validateXpsGlyphFill(L"#FFFF", &invalidFillIndex) == XpsGlyphFillValidation::WrongLength,
+                "Unsupported XPS color string lengths must be rejected.");
         require(hosaco::xps::validateXpsGlyphFill(L"FF0000000", &invalidFillIndex) == XpsGlyphFillValidation::MissingHashPrefix,
                 "XPS Glyphs Fill without the required hash prefix must be rejected.");
         require(hosaco::xps::validateXpsGlyphFill(L"#GG000000", &invalidFillIndex) == XpsGlyphFillValidation::InvalidHexDigit &&
                 invalidFillIndex == 1,
-                "A non-hexadecimal Glyphs Fill digit must be identified precisely.");
+                "A non-hexadecimal eight-digit Glyphs Fill must be identified precisely.");
+        require(hosaco::xps::validateXpsGlyphFill(L"#GG0000", &invalidFillIndex) == XpsGlyphFillValidation::InvalidHexDigit &&
+                invalidFillIndex == 1,
+                "A non-hexadecimal six-digit Glyphs Fill must be identified precisely.");
 
         hosaco::xps::XpsGlyphRun glyphRun;
         const HRESULT glyphBuildHr = hosaco::xps::buildXpsGlyphRun(

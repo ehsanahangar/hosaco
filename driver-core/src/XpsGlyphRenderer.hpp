@@ -25,8 +25,9 @@ enum class XpsGlyphFillValidation : unsigned {
     FullyTransparent
 };
 
-// Validate only the strict XPS #AARRGGBB solid-color subset.
-// invalidDigitIndex receives the offending string index (1..8) for InvalidHexDigit.
+// Validate the strict XPS sRGB solid-color forms #RRGGBB and #AARRGGBB.
+// The 6-digit form has an implicit opaque alpha channel (0xFF).
+// invalidDigitIndex receives the offending string index for InvalidHexDigit.
 XpsGlyphFillValidation validateXpsGlyphFill(
     const std::wstring& fill,
     std::size_t* invalidDigitIndex = nullptr) noexcept;
