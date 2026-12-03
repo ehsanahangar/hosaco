@@ -2061,3 +2061,33 @@ Loader و Reader هر دو build شده‌اند، اما هنوز هیچ‌کد
 - Run #287، شناسهٔ `47047124317`، با SHA قبلی `b4542f4f70ed37dd46f26ce04987c7134cec6594` آغاز شده است؛ بنابراین آن اجرا snapshot دارای literal اشتباه را می‌سنجد و نتیجه‌اش اعتبار Build نسخهٔ اصلاح‌شده نیست. نتیجهٔ آن، هرچه باشد، در تاریخچه حفظ می‌شود.
 - Commit اصلاحی حاضر فقط escape literal را در `HOSACOFilter.cpp` اصلاح می‌کند و این یادداشت را ثبت می‌کند. اجرای CI متصل به SHA جدید باید مرجع اعتبارسنجی نسخهٔ اصلاح‌شده باشد.
 - تا PASS شدن چاپ Glyphs و تولید PDL دارای contour، این قابلیت **تأییدنشده** باقی می‌ماند. صف‌های واقعی و پورت COM کاربر تغییری نکرده‌اند.
+
+
+---
+
+## نتیجهٔ Run #287 و وضعیت اعتبارسنجی اصلاح‌شده — 2026-12-03
+
+### Run #287 — FAIL (نسخهٔ پیش از اصلاح escape)
+
+- Run: [#287](https://github.com/ehsanahangar/hosaco/actions/runs/47047124317)، شناسهٔ `47047124317`، SHA: `b4542f4f70ed37dd46f26ce04987c7134cec6594`.
+- Core job `144049554608`: **PASS**؛ Configure، Build، CTest و بستهٔ ابزار تست همگی موفق.
+- Filter/package job `144049839039`: **FAIL** فقط در step 19، `Exercise the standalone installer and file-capture print path`. WDK/SDK، پیدا کردن Visual Studio، امضای DLL/CAT، ساخت WPF smoke utility، بسته‌های V3/V4، GPDCheck، نصب‌کنندهٔ مستقل، بستهٔ PathClip و ثبت صف آزمایشی تا step 18 همگی PASS شدند.
+- آزمون‌های GDI (76 بایت)، WPF/XPS (1310 بایت)، Path.Data/PathGeometry (1283 بایت) و PathFigure/Segments (706 بایت) PDL معتبر تولید کردند.
+- Glyphs fixture شامل `UnicodeString=HOSACO`، `Fill="#FF000000"`، فونت `application/vnd.ms-package.obfuscated-opentype` با اندازهٔ 315524 بایت، FontUri داخلی و رابطهٔ required-resource بود؛ این موارد در Artifact تأیید شدند.
+- Glyphs PDL خالی ماند. PrintService Event ID 824: HRESULT برابر `0x8007630F`؛ مرحلهٔ تشخیصی 0x630F یعنی helper پیمایش Attribute نتوانست مقدار unqualified `Fill` را با موفقیت برگرداند.
+- Artifact: `HOSACO-HC630-XPS-Glyphs-Diagnostics`، ID `15691276775`، حجم 3454 بایت. شامل FixedPage.xml، Glyphs-element.xml، روابط، Content_Types، manifest و PrintService-Operational است.
+- علت مهم برای تفسیر نتیجه: این Run بر commit `b4542f4` اجرا شد که در helper تازه، literal پایان رشته به‌اشتباه دو بک‌اسلش داشت. این اشکال در commit بعدی `141124c` اصلاح شده است؛ بنابراین FAIL فوق سابقهٔ معتبرِ snapshot قبلی است اما آزمون نسخهٔ اصلاح‌شده نیست.
+
+### Run #288 — در حال اجرا (نسخهٔ دارای literal اصلاح‌شده)
+
+- Run: [#288](https://github.com/ehsanahangar/hosaco/actions/runs/47047318475)، شناسهٔ `47047318475`، SHA: `141124c65b764b8915c9570d4d2e9936aa1c6160`.
+- Core job `144050211598`: **PASS**؛ Configure، Build، CTest و بستهٔ ابزار تست همگی موفق.
+- Filter/package job `144050546759`: تا آخرین مشاهده مراحل WDK/SDK، Visual Studio، certificate و Build/Sign در حال عبور بوده‌اند؛ مراحل بسته‌سازی و installer نیز تا این لحظه بدون شکست گزارش شده‌اند. Step 18، `Smoke-test native driver registration and queue creation`، در آخرین مشاهده **IN_PROGRESS** بود؛ Step 19 چاپ File-Port/Glyphs هنوز شروع نشده بود.
+- Artifact Glyphs برای #288 هنوز موجود نبود. هیچ نتیجه‌ای برای مسیر Glyphs در این Run ثبت یا تأیید نشده است.
+
+### وضعیت جاری و گام بعدی
+
+- SHA شاخه در زمان ثبت این یادداشت: `141124c65b764b8915c9570d4d2e9936aa1c6160`.
+- آخرین کد helper در `driver-core/windows-filter/HOSACOFilter.cpp` literal صحیح `L'\\0'` دارد؛ تغییر فقط خواندن Attribute و مقایسهٔ تشخیصی را هدف می‌گیرد و validator سخت‌گیرانهٔ Fill را تغییر نداده است.
+- ادامه از Run #288 و step 18/19 باشد. پس از پایان، لاگ و Artifact همان Run را بخوان و مقدار HRESULT، non-empty بودن PDL و موفقیت واقعی contour را جداگانه ثبت کن. Build/Sign یا ایجاد صف به‌تنهایی PASS نهایی Glyphs محسوب نمی‌شود.
+- در تمام این آزمون‌ها از Local File Port موقت GitHub Runner استفاده شده؛ COM و صف‌های چاپ رایانهٔ کاربر تغییر نکرده‌اند و هیچ فرمانی به HC-630 ارسال نشده است.
