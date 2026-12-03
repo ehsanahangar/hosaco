@@ -2036,3 +2036,18 @@ Loader و Reader هر دو build شده‌اند، اما هنوز هیچ‌کد
 4. در پایان، Build/Sign/CTest/File-Port و نصب تمیز مستقل را در CI تکرار کن؛ سپس فقط با اجازهٔ کاربر تست روی Windows او و بعد تست کنترل‌شدهٔ سخت‌افزار مطرح شود.
 
 **نقطهٔ ادامهٔ به‌روز:** شاخهٔ hc630-standalone-driver-v1؛ HEAD پیش از این یادداشت 9e10060d0a6e4855d858f218bd5fadf763ef0572؛ کد آزمایشی Glyphs در 76b8ff42e56d35f7904915f492db844233ea15b8؛ آخرین CI، Run #286 با نتیجهٔ FAIL و خطای 0x80076311. قانون محصول مستقل و حذف LibreCAD از مسیر آتی لازم‌الاجرا است.
+
+
+---
+
+## تشخیص دوگانهٔ خواندن XPS Glyphs Fill — 2026-12-03
+
+- مبنای این مرحله: HEAD شاخه پیش از تغییرات `8cea8e61994828bc8a3dfda2ab3094399e50df47`؛ آخرین کد آزمایش‌شده `76b8ff42e56d35f7904915f492db844233ea15b8`؛ آخرین CI، Run #286 با نتیجهٔ **FAIL**.
+- Artifact شمارهٔ `15687518872` بررسی شد. `FixedPage.xml` و `Glyphs-element.xml` مقدار `Fill="#FF000000"` را نشان می‌دهند؛ FontUri، Font Part از نوع obfuscated OpenType و required-resource relationship نیز در بسته وجود دارند. خطای PrintService برابر `0x80076311` و فایل PDL متن خالی است.
+- در کد، `GetAttribute` مقدار را با `MoveToAttributeByName` و `GetValue(&raw, &length)` می‌خواند. در همان مسیر، `HasUnsupportedGlyphAttributes` صفات را با `MoveToFirstAttribute/MoveToNextAttribute` پیمایش می‌کند، اما مقدار آن‌ها را دریافت نمی‌کند.
+- تغییر تشخیصی محدود در `driver-core/windows-filter/HOSACOFilter.cpp`: افزودن `GetUnqualifiedAttributeByEnumeration` برای یافتن دقیق `Fill` بدون namespace؛ کپی مقدار قبل از حرکت مجدد Reader؛ اندازه‌گیری محدود طول NUL-terminated (حداکثر 64 نویسه) و مقایسه با طول گزارش‌شدهٔ `GetValue`.
+- در مسیر Glyphs، مقدار خوانده‌شده با روش قبلی و روش پیمایش صفات مقایسه می‌شود؛ در صورت اختلاف، فقط طول‌ها و حداکثر 12 واحد UTF-16 به‌صورت تشخیصی ثبت می‌شوند. مقدار مورد استفاده همچنان باید از همان validator سخت‌گیرانهٔ `#AARRGGBB` عبور کند؛ هیچ رنگ یا ورودی نامعتبر پذیرفته نمی‌شود.
+- این تغییر هنوز **راه‌حل تأییدشدهٔ Glyphs نیست**؛ صرفاً تشخیص و مسیر خواندن جایگزین است. تا اجرای CI جدید، نتیجهٔ این تغییر **NOT RUN** است.
+- هیچ بسته‌ای روی Windows اصلی نصب نشده؛ صف چاپ کاربر و پورت COM دست‌نخورده‌اند. تمام آزمون‌های این مرحله باید از صف مجزا و File Port در Windows Runner انجام شوند.
+
+**نقطهٔ ادامه:** پس از Commit این تغییر، اجرای CI مربوط به همان SHA را پیگیری کن؛ ابتدا Compile/CTest، سپس Build/Sign/V3 و چاپ Glyphs روی File Port را جداگانه ثبت کن. اگر مقدار enumerated نیز طول غیرمنتظره داشت، همان HR و طول‌های گزارش‌شده را مبنا قرار بده؛ پشتیبانی Glyphs را تا تولید PDL دارای contour تأیید نکن.

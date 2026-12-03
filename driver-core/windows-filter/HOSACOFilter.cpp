@@ -76,6 +76,86 @@ bool GetAttribute(IXmlReader* reader, const wchar_t* name, std::wstring& value) 
     return true;
 }
 
+// Read a no-namespace attribute by explicitly enumerating the current element.
+// The returned XmlLite pointer is copied before moving the reader again. The
+// NUL-terminated length is bounded and compared with GetValue's reported count;
+// callers still apply the normal strict XPS attribute validator.
+bool GetUnqualifiedAttributeByEnumeration(
+    IXmlReader* reader,
+    const wchar_t* name,
+    std::wstring& value,
+    UINT* reportedLengthOut,
+    std::size_t* terminatedLengthOut) {
+    if (!reader || !name) return false;
+    if (reportedLengthOut) *reportedLengthOut = 0;
+    if (terminatedLengthOut) *terminatedLengthOut = 0;
+
+    const std::size_t expectedNameLength = std::wcslen(name);
+    HRESULT attributeHr = reader->MoveToFirstAttribute();
+    if (attributeHr != S_OK) {
+        reader->MoveToElement();
+        return false;
+    }
+
+    constexpr std::size_t kMaximumAttributeCharacters = 64;
+    bool found = false;
+    bool readFailed = false;
+
+    while (attributeHr == S_OK) {
+        const wchar_t* localName = nullptr;
+        const wchar_t* namespaceUri = nullptr;
+        UINT localNameLength = 0;
+        UINT namespaceLength = 0;
+
+        const HRESULT localHr = reader->GetLocalName(&localName, &localNameLength);
+        const HRESULT namespaceHr = reader->GetNamespaceUri(&namespaceUri, &namespaceLength);
+        if (FAILED(localHr) || FAILED(namespaceHr) || !localName ||
+            (!namespaceUri && namespaceLength != 0)) {
+            readFailed = true;
+            break;
+        }
+
+        const bool exactUnqualifiedName =
+            namespaceLength == 0 &&
+            localNameLength == expectedNameLength &&
+            std::equal(localName, localName + localNameLength, name);
+
+        if (exactUnqualifiedName) {
+            const wchar_t* raw = nullptr;
+            UINT reportedLength = 0;
+            const HRESULT valueHr = reader->GetValue(&raw, &reportedLength);
+            if (FAILED(valueHr) || !raw) {
+                readFailed = true;
+                break;
+            }
+
+            std::size_t terminatedLength = 0;
+            while (terminatedLength <= kMaximumAttributeCharacters &&
+                   raw[terminatedLength] != L'\\0') {
+                ++terminatedLength;
+            }
+            if (terminatedLength > kMaximumAttributeCharacters) {
+                readFailed = true;
+                break;
+            }
+
+            // XmlLite documents GetValue strings as NUL-terminated. Keep the
+            // bounded measured length and retain the separate reported count
+            // so a disagreement can be diagnosed without trusting it.
+            value.assign(raw, terminatedLength);
+            if (reportedLengthOut) *reportedLengthOut = reportedLength;
+            if (terminatedLengthOut) *terminatedLengthOut = terminatedLength;
+            found = true;
+            break;
+        }
+
+        attributeHr = reader->MoveToNextAttribute();
+    }
+
+    reader->MoveToElement();
+    return found && !readFailed && !FAILED(attributeHr);
+}
+
 bool ReadRequiredAttribute(IXmlReader* reader, const wchar_t* name, std::string& value) {
     std::wstring wide;
     if (!GetAttribute(reader, name, wide) || wide.empty() ||
@@ -468,10 +548,46 @@ HRESULT RenderFixedPage(IFixedPage* fixedPage, const std::string& markup, std::s
                         return GlyphDiagnosticFailure(5, "Glyphs diagnostic stage 0x6305: DeviceFontName present.");
                     }
 
+                    // Compare the legacy name lookup with an explicit unqualified-attribute
+                    // enumeration. Use the enumerated, bounded NUL-terminated value for
+                    // strict validation so a bad/partial reported length cannot silently
+                    // truncate a valid XPS color.
+                    std::wstring directFill;
+                    const bool directFillFound =
+                        GetAttribute(reader.Get(), L"Fill", directFill);
                     std::wstring fill;
-                    if (!GetAttribute(reader.Get(), L"Fill", fill)) {
-                        return GlyphDiagnosticFailure(15, "Glyphs diagnostic stage 0x630F: XmlLite could not find the unqualified Fill attribute.");
+                    UINT reportedFillLength = 0;
+                    std::size_t terminatedFillLength = 0;
+                    if (!GetUnqualifiedAttributeByEnumeration(
+                            reader.Get(), L"Fill", fill,
+                            &reportedFillLength, &terminatedFillLength)) {
+                        return GlyphDiagnosticFailure(15, "Glyphs diagnostic stage 0x630F: XmlLite attribute enumeration could not read the unqualified Fill attribute.");
                     }
+                    if (!directFillFound || directFill != fill ||
+                        reportedFillLength != terminatedFillLength) {
+                        char readDiagnostic[320]{};
+                        int used = sprintf_s(
+                            readDiagnostic, sizeof(readDiagnostic),
+                            "Glyphs Fill reader differential: MoveToAttributeByName found=%u length=%zu; enumeration GetValue count=%u NUL length=%zu; UTF-16 units:",
+                            directFillFound ? 1u : 0u,
+                            directFill.size(),
+                            reportedFillLength,
+                            terminatedFillLength);
+                        const std::size_t unitsToLog = (std::min)(fill.size(), std::size_t{12});
+                        if (used > 0) {
+                            for (std::size_t i = 0; i < unitsToLog; ++i) {
+                                const int remaining = static_cast<int>(sizeof(readDiagnostic) - static_cast<std::size_t>(used));
+                                if (remaining <= 1) break;
+                                const int appended = sprintf_s(
+                                    readDiagnostic + used, static_cast<std::size_t>(remaining),
+                                    " %04X", static_cast<unsigned>(fill[i]));
+                                if (appended <= 0) break;
+                                used += appended;
+                            }
+                        }
+                        Trace(readDiagnostic);
+                    }
+
                     std::size_t invalidFillDigitIndex = 0;
                     const auto fillValidation = hosaco::xps::validateXpsGlyphFill(
                         fill, &invalidFillDigitIndex);
