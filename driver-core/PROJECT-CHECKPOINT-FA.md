@@ -2401,3 +2401,37 @@ Loader و Reader هر دو build شده‌اند، اما هنوز هیچ‌کد
 - اگر صف ساخته شد، آزمون‌های GDI و WPF/XPS و مسیر File Port را تا انتها بررسی کن؛ تنها artifact مستقل HOSACO HC-630 Independent V1.1 standalone installer پس از تکمیل همهٔ گیت‌ها قابل تحویل است.
 - اگر صف همچنان شکست خورد، گزارش و INF جدید را عیناً بررسی کن. ایجاد صف بدون processor/datatype صریح را فقط به‌عنوان آزمون تشخیصی کنترل‌شده مقایسه کن؛ نتیجهٔ مورد انتظار را حدس نزن.
 - قوانین ثابت باقی است: Add-only، بدون تغییر/حذف صف‌های قبلی، تست CI فقط NUL/File Port، بدون فرمان COM/حرکت فیزیکی، Normal پیش‌فرض و Mirror انتخابی؛ Speed/Force/MediaType تا تأیید پروتکل نمایش داده نشوند.
+
+
+---
+
+## نتیجهٔ CI شمارهٔ 320 و ماتریس تشخیص GPD در اجرای بعدی — 2026-12-03
+
+### نتیجهٔ قطعی Run #320
+- Run #320 شناسهٔ 47097190902 روی commit 186a17cabc5deb230c39df531eae5b89fdd12997 با conclusion=failure کامل شد.
+- Build/Test هسته و CTest موفق بودند. WDK restore، ساخت XPS filter، امضای CAT، build ابزار WPF/XPS، تولید بستهٔ V3 و GPDCheck و Publish نصاب مستقل با --verify-package نیز موفق شدند.
+- در آزمون زودهنگام، INF به Driver Store وارد شد و Add-PrinterDriver درایور HOSACO HC-630 Independent V1.1 را به‌عنوان Version 3 ثبت کرد؛ فایل GPD و فایل PipelineConfig و HOSACOFilter.dll در DependentFiles دیده شدند.
+- اما Add-Printer برای صف اصلی V1.1 پیش از اجرای ماتریس تشخیصی با 0x80131500 / HRESULT 0x800703eb / Win32 error 1003 شکست خورد. بنابراین file-capture print test و آپلود HOSACO-HC630-Standalone-Installer انجام نشد.
+- در همین اجرا صف‌های Microsoft Print To PDF و Microsoft IPP Class Driver، Generic / Text Only V3، Inbox TTY GPD Mirror و HC-630 CUSTOMSIZE PaperSize بر مبنای INF/GPD موفق TTY ساخته شدند. چند بستهٔ V3 و V4 دیگر با Add-Printer شکست خوردند.
+- خلاصه: کامپایل و ثبت درایور پاس شده‌اند، اما ایجاد صف و مسیر چاپ هنوز پاس نشده‌اند. این Run artifact نصب‌کنندهٔ نهایی ندارد؛ فقط artifact تشخیصی و Pen-Test موجود است.
+
+### تصحیح مجدد CoreDriverSections طبق نمونهٔ دقیق XPSDrv مایکروسافت
+- در مرحلهٔ قبل، UNIDRV_DATA اشتباهاً به CoreDriverSections مربوط به XPSDrv اضافه شده بود. نمونهٔ رسمی XPSDrv در Microsoft Windows-driver-samples و بخش Vista+ آن، نگاشت را دقیقاً به این صورت نشان می‌دهد:
+  CoreDriverSections="{D20EA372-DD35-4950-9ED8-A6335AFE79F0},UNIDRV.OEM", "{D20EA372-DD35-4950-9ED8-A6335AFE79F5},XPSDRV.OEM,XPSGPD.OEM"
+- این نگاشت در INF production بازگردانده شد. Run #314 و #315 از نظر مرحلهٔ ایجاد صف شکست خورده بودند و این نگاشت را به‌تنهایی به‌عنوان علت ثابت نمی‌کنند؛ بنابراین این تصحیح برای منطبق‌شدن با مرجع است، نه ادعای رفع قطعی خطا.
+- مرجع: https://github.com/microsoft/Windows-driver-samples/issues/772 (بخش INSTALL_XDSMPL_FILTERS_VISTA) و https://github.com/microsoft/Windows-driver-samples/issues/539.
+
+### آزمون تفکیک GPD از قالب INF
+- در workflow جدید، پس از ساخت صف مرجع TTY سالم، همان فایل GPD تولیدی V1.1 با دو حالت در قالب INF شناخته‌شدهٔ TTY نصب/آزموده می‌شود:
+  1. FULL: GPD تولیدی عیناً، همراه MSxpsinc.gpd و PageMirrorImage.
+  2. NO_XPS_MIRROR: همان GPD با حذف فقط Include مربوط به MSxpsinc.gpd و Feature مربوط به PageMirrorImage.
+- هر variant با هویت مدل، INF و Catalog جدا در مسیر Driver Store موقت نصب می‌شود؛ صف و driver تشخیصی خودش را دارد و بعد از تست فقط همان اقلام پاک می‌شوند. هیچ صف یا درایور موجود کاربر در این فرایند دست‌کاری نمی‌شود.
+- هدف: اگر FULL هم با INF مرجع TTY صف بسازد، بخش عمدهٔ GPD و featureها قابل قبول‌اند و تفاوت باید در نصب XPSDrv/CoreDriver pipeline بررسی شود. اگر فقط NO_XPS_MIRROR موفق شود، مسیر Print Schema / MSxpsinc / PageMirrorImage باید بازبینی شود. اگر هیچ‌کدام موفق نشوند، تفاوت در GPDهای دیگر یا feature/commandهای تولیدی است.
+- Commit workflow دارای ماتریس: ecf99085c6a6ed0c56b52d508e73eb95d14ef280؛ blob 003e0711a6c496ab38426d9360b425496a4bd493.
+
+### قوانین ثابت
+- زبان نصب‌کننده انگلیسی/لاتین به‌صورت پیش‌فرض است و دکمهٔ فارسی دارد؛ Developer: Ehsan Ahangar؛ Website: https://ashkghalam.ir.
+- رفتار نصب Add-only باقی می‌ماند؛ صف‌ها و درایورهای قدیمی نباید تغییر یا حذف شوند.
+- تست CI فقط NUL/File Port؛ هیچ COM و هیچ فرمان حرکتی سخت‌افزاری.
+- Normal بدون Mirror پیش‌فرض و Mirror انتخابی باقی می‌ماند. Speed/Force/MediaType تا اعتبارسنجی فرمان‌های واقعی HC-630 به UI اضافه نشوند.
+- فقط artifact مستقل Setup پس از موفقیت queue smoke، file-port GDI/XPS capture و آزمون نصاب قابل تحویل است.
