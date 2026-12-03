@@ -39,6 +39,7 @@ internal sealed class MainForm : Form
         "HOSACO", "HC-630", "DriverPackage", PackageVersionDirectory);
 
     private readonly Label packageInfo = new(), status = new(), portLabel = new();
+    private readonly LinkLabel attribution = new();
     private readonly TextBox log = new();
     private readonly ComboBox ports = new();
     private readonly CheckBox trust = new(), safeFileOutput = new(), blade = new(), paper = new(), online = new();
@@ -46,7 +47,7 @@ internal sealed class MainForm : Form
     private readonly Button updatePort = new(), openProperties = new(), openPreferences = new(), portHelp = new(), send = new();
     private readonly GroupBox packageGroup = new(), connectionGroup = new(), pageSetupGroup = new(), testGroup = new();
     private readonly Label pageSetupInfo = new();
-    private bool fa = true, busy, ciInstallTestMode;
+    private bool fa = false, busy, ciInstallTestMode;
     private string packageText = "";
     private bool packageReady;
 
@@ -155,6 +156,22 @@ internal sealed class MainForm : Form
         log.Size = new Size(790, 135); log.Multiline = true; log.ReadOnly = true;
         log.ScrollBars = ScrollBars.Vertical; log.Font = new Font("Consolas", 9F);
         logPanel.Controls.Add(log); logGroup.Controls.Add(logPanel); root.Controls.Add(logGroup);
+
+        attribution.AutoSize = true;
+        attribution.Margin = new Padding(3, 10, 3, 0);
+        attribution.Cursor = Cursors.Hand;
+        attribution.LinkClicked += (_, _) =>
+        {
+            try
+            {
+                Process.Start(new ProcessStartInfo("https://ashkghalam.ir") { UseShellExecute = true });
+            }
+            catch (Exception ex)
+            {
+                WriteLog((fa ? "باز کردن وب‌سایت ناموفق بود: " : "Could not open website: ") + ex.Message);
+            }
+        };
+        root.Controls.Add(attribution);
 
 #if HOSACO_PATHCLIP_TEST_BUILD
         testGroup.Enabled = false;
@@ -329,6 +346,14 @@ internal sealed class MainForm : Form
             : "Choose standard or custom roll size, portrait/landscape orientation, and Normal/Mirror in the real Windows driver preferences. Normal is the default. The design preview is shown by the originating design application.";
         testGroup.Text = fa ? "آزمون نخست سخت‌افزار — فقط قلم" : "First hardware test — pen only";
         language.Text = fa ? "English" : "فارسی";
+        attribution.Text = fa
+            ? "توسعه‌دهنده: احسان آهنگر | وب‌سایت: https://ashkghalam.ir"
+            : "Developer: Ehsan Ahangar | Website: https://ashkghalam.ir";
+        attribution.Links.Clear();
+        const string website = "https://ashkghalam.ir";
+        var websiteStart = attribution.Text.IndexOf(website, StringComparison.OrdinalIgnoreCase);
+        if (websiteStart >= 0)
+            attribution.Links.Add(websiteStart, website.Length, website);
         inspect.Text = fa ? "بررسی فایل‌های نصب" : "Inspect install package";
         install.Text = safeFileOutput.Checked
             ? (fa ? "نصب صف آزمایشی امن (ذخیرهٔ خروجی در فایل)" : "Install safe file-output test queue (save output to file)")
