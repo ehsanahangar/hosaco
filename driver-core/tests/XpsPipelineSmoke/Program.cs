@@ -8,6 +8,7 @@ using System.Drawing.Printing;
 using DrawingColor = System.Drawing.Color;
 using DrawingPen = System.Drawing.Pen;
 using System.Printing;
+using System.Security.Cryptography;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
@@ -79,8 +80,9 @@ if (args.Length == 3 && args[0].Equals("--glyphs-embedded-font-smoke", StringCom
 {
     try
     {
-        RunSta(() => PrintEmbeddedGlyphsSmoke(args[1], args[2]));
-        VerifyGlyphsPdl(args[2]);
+        var glyphJobId = 0;
+        RunSta(() => glyphJobId = PrintEmbeddedGlyphsSmoke(args[1], args[2]));
+        VerifyGlyphsPdl(args[2], args[1], glyphJobId);
         Console.WriteLine("PASS: embedded-font XPS Glyphs reached the native filter and produced multiple HP-GL vector contours.");
         Console.WriteLine("Fixture: " + args[2] + ".glyphs-fixture.xps");
         return 0;
@@ -342,7 +344,7 @@ static void PrintPathFigureSegmentsSmoke(string printerName, string outputPath)
 }
 
 
-static void PrintEmbeddedGlyphsSmoke(string printerName, string outputPath)
+static int PrintEmbeddedGlyphsSmoke(string printerName, string outputPath)
 {
     var capturePath = System.IO.Path.GetFullPath(outputPath);
     PrepareCapturePath(capturePath);
@@ -368,6 +370,9 @@ static void PrintEmbeddedGlyphsSmoke(string printerName, string outputPath)
 
     var job = queue.AddJob("HOSACO embedded XPS font Glyphs fixture", fixturePath, false);
     Console.WriteLine("Submitted embedded-font XPS Glyphs job. Job ID: " + job.JobIdentifier);
+    Console.WriteLine("Glyphs queue: " + queue.Name);
+    Console.WriteLine("Glyphs queue port: " + queue.QueuePort.Name);
+    return job.JobIdentifier;
 }
 
 static void CreateEmbeddedGlyphsXpsPackage(string xpsPath)
@@ -511,15 +516,103 @@ static void VerifyEmbeddedGlyphsPackage(string xpsPath)
         contentType != "application/vnd.ms-opentype")
         throw new InvalidDataException("The embedded XPS font has an unsupported or missing OpenType Content Type: " + (contentType ?? "<missing>"));
 
+    // Preserve markup and relationship evidence without exporting the embedded font bytes.
+    // The system font is licensed test input; diagnostics retain only the part metadata and hash.
+    var diagnosticDirectory = System.IO.Path.Combine(
+        Environment.CurrentDirectory, "artifacts", "HOSACO-XPS-Glyphs-Diagnostics");
+    Directory.CreateDirectory(diagnosticDirectory);
+
+    File.WriteAllText(
+        System.IO.Path.Combine(diagnosticDirectory, "Glyphs-element.xml"),
+        glyphElement.ToString(SaveOptions.DisableFormatting),
+        Encoding.UTF8);
+    File.WriteAllText(
+        System.IO.Path.Combine(diagnosticDirectory, "FixedPage.xml"),
+        pageRoot.ToString(SaveOptions.DisableFormatting),
+        Encoding.UTF8);
+
+    var relationshipsDiagnosticPath = System.IO.Path.Combine(diagnosticDirectory, "FixedPage.rels");
+    using (var relationshipsDiagnostic = File.Create(relationshipsDiagnosticPath))
+    using (var relationshipsSource = relationshipsEntry.Open())
+        relationshipsSource.CopyTo(relationshipsDiagnostic);
+
+    var contentTypesDiagnosticPath = System.IO.Path.Combine(diagnosticDirectory, "Content_Types.xml");
+    using (var contentTypesDiagnostic = File.Create(contentTypesDiagnosticPath))
+    using (var contentTypesSource = contentTypesEntry.Open())
+        contentTypesSource.CopyTo(contentTypesDiagnostic);
+
+    string fontSha256;
+    using (var fontHashStream = fontEntry.Open())
+    using (var sha256 = SHA256.Create())
+        fontSha256 = Convert.ToHexString(sha256.ComputeHash(fontHashStream));
+
+    var manifest = new StringBuilder()
+        .AppendLine("XPS embedded Glyphs fixture diagnostics")
+        .AppendLine("FixedPage part: " + pagePartName)
+        .AppendLine("Glyphs XML: " + glyphElement.ToString(SaveOptions.DisableFormatting))
+        .AppendLine("FontUri attribute: " + fontUriText)
+        .AppendLine("Resolved font part: " + fontPartName)
+        .AppendLine("Font Content Type: " + contentType)
+        .AppendLine("Font part bytes: " + fontEntry.Length)
+        .AppendLine("Font part SHA-256 (bytes not exported): " + fontSha256)
+        .AppendLine("FixedPage relationship part: " + relationshipsPart)
+        .ToString();
+    File.WriteAllText(
+        System.IO.Path.Combine(diagnosticDirectory, "manifest.txt"),
+        manifest,
+        Encoding.UTF8);
+
     Console.WriteLine("PASS: XPS package contains one Glyphs element, an internal embedded FontUri part, and its FixedPage required-resource relationship.");
+    Console.WriteLine("Glyphs XML: " + glyphElement.ToString(SaveOptions.DisableFormatting));
     Console.WriteLine("Embedded FontUri part: " + fontPartName);
     Console.WriteLine("Embedded Font Content Type: " + contentType);
     Console.WriteLine("Embedded Font bytes: " + fontEntry.Length);
+    Console.WriteLine("Embedded Font SHA-256 (not exported): " + fontSha256);
+    Console.WriteLine("Glyphs diagnostic markup/evidence: " + diagnosticDirectory);
 }
 
-static void VerifyGlyphsPdl(string path)
+
+static void DumpGlyphsPrintJobState(string printerName, int jobIdentifier)
 {
-    VerifyPdl(path, "XPS embedded-font Glyphs");
+    try
+    {
+        using var server = new LocalPrintServer();
+        using var queue = server.GetPrintQueue(printerName);
+        queue.Refresh();
+        Console.Error.WriteLine("Glyphs diagnostic queue: " + queue.Name);
+        Console.Error.WriteLine("Glyphs diagnostic port: " + queue.QueuePort.Name);
+
+        var matchingJob = queue.GetPrintJobInfoCollection()
+            .Cast<PrintSystemJobInfo>()
+            .FirstOrDefault(item => item.JobIdentifier == jobIdentifier);
+        if (matchingJob == null)
+        {
+            Console.Error.WriteLine("Glyphs diagnostic job is no longer present in the queue: " + jobIdentifier);
+            return;
+        }
+
+        matchingJob.Refresh();
+        Console.Error.WriteLine("Glyphs job identifier: " + matchingJob.JobIdentifier);
+        Console.Error.WriteLine("Glyphs job name: " + matchingJob.JobName);
+        Console.Error.WriteLine("Glyphs job status: " + matchingJob.JobStatus);
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine("Could not query the failed Glyphs print job state: " + ex);
+    }
+}
+
+static void VerifyGlyphsPdl(string path, string printerName, int jobIdentifier)
+{
+    try
+    {
+        VerifyPdl(path, "XPS embedded-font Glyphs");
+    }
+    catch
+    {
+        DumpGlyphsPrintJobState(printerName, jobIdentifier);
+        throw;
+    }
 
     var pdl = Encoding.ASCII.GetString(File.ReadAllBytes(System.IO.Path.GetFullPath(path)));
     var contourCount = 0;

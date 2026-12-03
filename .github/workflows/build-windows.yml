@@ -3287,6 +3287,7 @@ jobs:
           $captureFile = Join-Path $env:RUNNER_TEMP 'HOSACO-CI-Installer-FilePort.prn'
           $report = '.\artifacts\standalone-installer-smoke.txt'
           $evidenceDir = '.\artifacts\HOSACO-Installer-FilePort-PrintCapture'
+          $glyphTestStartedAt = $null
           if (-not (Test-Path -LiteralPath $exe)) { throw "Standalone setup executable is missing: $exe" }
           if (-not (Test-Path -LiteralPath $inf)) { throw "V3 INF is missing: $inf" }
           if (-not (Test-Path -LiteralPath $smoke)) { throw "XPS pipeline smoke utility is missing: $smoke" }
@@ -3351,6 +3352,7 @@ jobs:
             # Exercise a real WPF/XPS Glyphs element whose font is embedded in the OPC package.
             # The smoke utility verifies FontUri, the Font Part, and the FixedPage required-resource
             # relationship before submitting the ordinary XPS job to the same V3 Local File Port.
+            $glyphTestStartedAt = Get-Date
             & $smoke --glyphs-embedded-font-smoke $printer $captureFile
             if ($LASTEXITCODE -ne 0) { throw "Direct embedded-font XPS Glyphs test failed with exit code $LASTEXITCODE." }
             $glyphFixture = $captureFile + '.glyphs-fixture.xps'
@@ -3394,6 +3396,26 @@ jobs:
           } catch {
             ("Standalone installer setup file-port test: FAIL" + [Environment]::NewLine + $_.Exception.ToString()) |
               Set-Content -LiteralPath $report -Encoding UTF8
+            # Preserve PrintService evidence from the embedded Glyphs attempt before the
+            # disposable hosted runner is torn down. This includes job error codes reported
+            # by MS_XPS_PROC / the native filter pipeline.
+            try {
+              $glyphDiagnosticDir = '.\artifacts\HOSACO-XPS-Glyphs-Diagnostics'
+              New-Item -ItemType Directory -Force -Path $glyphDiagnosticDir | Out-Null
+              if ($glyphTestStartedAt) {
+                $events = Get-WinEvent -FilterHashtable @{
+                  LogName = 'Microsoft-Windows-PrintService/Operational'
+                  StartTime = $glyphTestStartedAt
+                } -ErrorAction SilentlyContinue |
+                  Sort-Object TimeCreated |
+                  Select-Object TimeCreated, Id, LevelDisplayName, Message
+                $events | Format-List * | Out-String |
+                  Set-Content -LiteralPath (Join-Path $glyphDiagnosticDir 'PrintService-Operational.txt') -Encoding UTF8
+                Get-Content -LiteralPath (Join-Path $glyphDiagnosticDir 'PrintService-Operational.txt') | Write-Host
+              }
+            } catch {
+              Write-Warning ("Could not collect post-Glyphs PrintService events: " + $_.Exception.Message)
+            }
             throw
           } finally {
             # Remove only the temporary queue and Local Port created by this test.
@@ -3404,6 +3426,16 @@ jobs:
             # A cleanup failure must never overwrite the already-checked test result.
             $global:LASTEXITCODE = 0
           }
+
+      - name: Upload embedded XPS Glyphs diagnostic evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: HOSACO-HC630-XPS-Glyphs-Diagnostics
+          path: |
+            artifacts/HOSACO-XPS-Glyphs-Diagnostics/**
+            artifacts/standalone-installer-smoke.txt
+          if-no-files-found: warn
 
       - name: Exercise isolated PathClip Test installer and file-port print path
         if: steps.queue-smoke.outputs.v3_xps_pipeline_passed == 'true'
