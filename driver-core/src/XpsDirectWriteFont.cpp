@@ -15,6 +15,14 @@ using Microsoft::WRL::ComPtr;
 constexpr UINT32 kFontFileReferenceKey = 0x484F5341u; // "HOSA"
 constexpr std::size_t kMaxDirectWriteFontBytes = 64u * 1024u * 1024u;
 
+HRESULT IdentifyDirectWriteNotSupported(HRESULT hr, DWORD diagnosticCode) noexcept {
+    // Preserve the exact public result except for ERROR_NOT_SUPPORTED, whose
+    // originating DirectWrite operation is otherwise lost in the XPS event log.
+    return hr == HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED)
+        ? HRESULT_FROM_WIN32(diagnosticCode)
+        : hr;
+}
+
 class MemoryFontFileStream final : public IDWriteFontFileStream {
 public:
     explicit MemoryFontFileStream(
@@ -180,14 +188,14 @@ HRESULT XpsDirectWriteFont::create(
             DWRITE_FACTORY_TYPE_ISOLATED,
             __uuidof(IDWriteFactory),
             reinterpret_cast<IUnknown**>(next->factory.GetAddressOf()));
-        if (FAILED(hr)) return hr;
+        if (FAILED(hr)) return IdentifyDirectWriteNotSupported(hr, 0x6316);
 
         auto* rawLoader = new (std::nothrow) MemoryFontFileLoader(data);
         if (!rawLoader) return E_OUTOFMEMORY;
         next->loader.Attach(rawLoader);
 
         hr = next->factory->RegisterFontFileLoader(next->loader.Get());
-        if (FAILED(hr)) return hr;
+        if (FAILED(hr)) return IdentifyDirectWriteNotSupported(hr, 0x6317);
         next->loaderRegistered = true;
 
         const UINT32 key = kFontFileReferenceKey;
@@ -196,7 +204,7 @@ HRESULT XpsDirectWriteFont::create(
             static_cast<UINT32>(sizeof(key)),
             next->loader.Get(),
             next->fontFile.GetAddressOf());
-        if (FAILED(hr)) return hr;
+        if (FAILED(hr)) return IdentifyDirectWriteNotSupported(hr, 0x6318);
 
         // Validate the de-obfuscated SFNT header before asking DirectWrite to
         // analyze the custom memory-backed font. Distinct private HRESULTs let
@@ -221,7 +229,7 @@ HRESULT XpsDirectWriteFont::create(
         DWRITE_FONT_FACE_TYPE faceType = DWRITE_FONT_FACE_TYPE_UNKNOWN;
         UINT32 numberOfFaces = 0;
         hr = next->fontFile->Analyze(&supported, &fileType, &faceType, &numberOfFaces);
-        if (FAILED(hr)) return hr;
+        if (FAILED(hr)) return IdentifyDirectWriteNotSupported(hr, 0x6319);
         if (!supported) return HRESULT_FROM_WIN32(0x6311);
         if (fileType == DWRITE_FONT_FILE_TYPE_UNKNOWN)
             return HRESULT_FROM_WIN32(0x6312);
@@ -243,7 +251,7 @@ HRESULT XpsDirectWriteFont::create(
             collectionFaceIndex,
             DWRITE_FONT_SIMULATIONS_NONE,
             next->fontFace.GetAddressOf());
-        if (FAILED(hr)) return hr;
+        if (FAILED(hr)) return IdentifyDirectWriteNotSupported(hr, 0x631A);
 
         impl_ = std::move(next);
         return S_OK;
