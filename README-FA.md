@@ -95,3 +95,13 @@ Run #360، SHA 7c032257f9f2b2a6211b8850e1a4a29cd235f782:
 
  
 - Run #365: Build/Verify نصب‌کنندهٔ مستقل V3 و آماده‌سازی بستهٔ PathClip Test هر دو PASS شدند. مرحلهٔ فعلی Smoke-test ثبت Native Driver و صف ایزوله است؛ هنوز GDI vector matrix و نصب File-Port تأیید نشده‌اند.
+
+
+## آخرین نتیجهٔ معتبر — Run #365 (2026-12-04)
+- Run: https://github.com/ehsanahangar/hosaco/actions/runs/47269877694
+- SHA اجراشده: `ae9138b7f4b6f43989294cbc2d5d7ac97da1be3c`؛ نتیجهٔ کلی Job درایور **FAIL** و Core **3/3 PASS**.
+- Build/Sign فیلتر، OEM UI، Setup، بستهٔ V3، GPDCheck و Build/Verify نصب‌کننده موفق شدند؛ اما دروازهٔ نهایی چاپ عبور نکرد، پس Artifact نهایی Setup منتشر نشد.
+- WPF/XPS روی صف V3 موفق بود و PDL معتبر 1445 بایتی ساخت. Win32 GDI روی صف اصلی V3 و کنترل CUSTOMSIZE/Unidrv ناموفق ماند.
+- **تصحیح مهم:** ۱۰ فایل ماتریس GDI Vector در Artifact فقط یک بایت `0x0C` (Form Feed) دارند. PASS ثبت‌شده برای آن‌ها مثبت کاذب بود و اکنون به‌عنوان خروجی برداری تأییدشده محسوب نمی‌شوند. صف TTY نیز بدون اثبات قابلیت Graphics، مرجع معتبر GDI Vector نیست.
+- ابزار تست در Commit `0995866e84b5c75f606aa3d7c3fbf0b363766992` اصلاح شد تا captureهای فقط Form Feed را FAIL کند. Run #366 با همین SHA برای اعتبارسنجی اصلاح در حال اجراست؛ نتیجه تا پایان Run اعلام نمی‌شود.
+- چک‌پوینت مرجع و سوابق کامل: [driver-core/PROJECT-CHECKPOINT-FA.md](driver-core/PROJECT-CHECKPOINT-FA.md)
