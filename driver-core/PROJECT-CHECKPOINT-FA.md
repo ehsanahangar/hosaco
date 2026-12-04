@@ -3210,3 +3210,39 @@ Loader و Reader هر دو build شده‌اند، اما هنوز هیچ‌کد
 - مراحل PASSشده را دوباره از صفر انجام نده؛ فقط اعتبارسنجی مجدد لازم پس از تغییر وابسته را انجام بده.
 - صف‌های موجود و غیرمرتبط، PortName، PrintProcessor=winprint، Datatype=RAW و COM9 طبق سیاست اصلی دست‌نخورده بمانند.
 - پیش از Commit مستندات، HEAD را بررسی کن تا کار هم‌زمان overwrite نشود.
+
+ 
+---
+
+## به‌روزرسانی checkpoint — Run #360 پس از ثبت مرحلهٔ قبل — 2026-12-04
+
+### تصحیح نتیجهٔ Run #359
+- Run #359 در نهایت **Workflow FAILURE** شد، هرچند Job هسته SUCCESS بود و مراحل Build/Sign فیلتر، Build/Verify افزونهٔ OEM UI و self-contained .NET Setup با موفقیت گذشتند.
+- شکست کل Run در آخرین gate با نام «Fail the workflow if neither V4 nor V3 XPSDrv print path passed» رخ داد؛ بنابراین Smoke نهایی مسیر چاپ برای این نسخه PASS نشده است.
+- این شکست، موفقیت مستقل Build/Sign و OEM UI Verify را باطل نمی‌کند؛ اما Run #359 را نباید اجرای انتشار موفق معرفی کرد.
+- لینک گزارش: https://github.com/ehsanahangar/hosaco/actions/runs/47262891489
+
+### Run #360 — وضعیت تازهٔ گیت‌های Build
+- Run: https://github.com/ehsanahangar/hosaco/actions/runs/47263175382
+- SHA کد: 7c032257f9f2b2a6211b8850e1a4a29cd235f782
+- Job هسته Windows x64: SUCCESS؛ 3/3 tests PASS (ProtocolTests, XpsGeometryTests, XpsDirectWriteFontTests).
+- در Job ساخت/امضای درایور، موارد زیر تا این لحظه **SUCCESS/PASS** شده‌اند:
+  1. Restore رسمی WDK و Windows SDK
+  2. Locate Visual Studio
+  3. ایجاد گواهی Self-Signed موقت فقط برای CI
+  4. Build فیلتر XPS، ساخت CAT و امضای بسته
+  5. Build و Verify افزونهٔ Native HOSACO Printing Preferences
+  6. Setup .NET 8 برای Setup self-contained
+  7. Build ابزار Smoke WPF/XPS
+  8. Assemble بستهٔ signed x64
+  9. Build بسته‌های تشخیصی V4 و V3 Unidrv
+  10. GPDCheck
+  11. Build و Verify Installer مستقل HOSACO HC-630 V3
+  12. آماده‌سازی بسته و Installer مجزای PathClip Test
+- مرحلهٔ جاری هنگام ثبت: **Smoke-test native driver registration and queue creation — IN_PROGRESS**.
+- مراحل Exercise نصب‌کننده و File Capture، تست PathClip، آپلود Artifactها و gate نهایی هنوز اجرا/تأیید نشده‌اند.
+
+### قاعدهٔ جلوگیری از دوباره‌کاری
+- موارد 1 تا 12 در بالا برای SHA این Run تأیید شده‌اند و نباید دوباره پیاده‌سازی/ساخته شوند مگر تغییر وابسته یا شکست CI آن‌ها را باطل کند.
+- مرحلهٔ بعد فقط نتیجهٔ ثبت Driver/Queue را بررسی می‌کند؛ سپس مستقیماً به Standalone installer/file-capture print path می‌رود.
+- چون SHA Run #360 قبل از Commit مستندات اجرا شده، این checkpoint صرفاً مستندات است و کد Run را تغییر نمی‌دهد.
