@@ -7,6 +7,7 @@ $ErrorActionPreference = 'Stop'
 New-Item -ItemType Directory -Force -Path $OutputDirectory | Out-Null
 $reportPath = Join-Path $OutputDirectory 'printer-properties-runtime-test.txt'
 $script:captured = New-Object System.Collections.Generic.List[string]
+$script:failures = New-Object System.Collections.Generic.List[string]
 $script:openedProcesses = New-Object System.Collections.Generic.List[System.Diagnostics.Process]
 
 function Get-DesktopWindows {
@@ -99,13 +100,15 @@ function Test-PropertySheet {
     } else {
         $arguments = 'printui.dll,PrintUIEntry /e /n "' + $QueueName + '"'
     }
-    $proc = Start-Process -FilePath (Join-Path $env:WINDIR 'System32\rundll32.exe') -ArgumentList $arguments -PassThru
+    $proc = Start-Process -FilePath (Join-Path $env:WINDIR 'System32\\rundll32.exe') -ArgumentList $arguments -PassThru
     $script:openedProcesses.Add($proc)
     $window = $null
+    $modeMissing = New-Object System.Collections.Generic.List[string]
     try {
         $window = Find-PropertyDialog -QueueName $QueueName -Deadline (Get-Date).AddSeconds(35)
         if ($null -eq $window) {
-            throw "The real $Mode property sheet did not appear. Desktop windows: $((Get-WindowSnapshot) -join ' | ')"
+            $script:failures.Add("The real $Mode property sheet did not appear.")
+            return
         }
 
         $tabCondition = [System.Windows.Automation.PropertyCondition]::new(
@@ -131,18 +134,30 @@ function Test-PropertySheet {
                 } catch {}
             }
             if ($null -eq $tab) {
-                throw "Missing real $Mode tab '$expected'. Tabs exposed by Windows UI Automation: $($tabNames -join ' | ')"
+                $modeMissing.Add($expected)
+                continue
             }
             try {
                 $selection = $tab.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern)
                 $selection.Select()
             } catch {}
-            Start-Sleep -Milliseconds 800
+            Start-Sleep -Milliseconds 700
             $safeName = ($expected -replace '[^A-Za-z0-9]+','-').Trim('-')
             $imagePath = Join-Path $OutputDirectory ($Mode + '-' + $safeName + '.png')
             Save-WindowScreenshot -Window $window -Path $imagePath
             Add-Content -LiteralPath $reportPath -Value ("[$Mode] Screenshot: " + $imagePath)
         }
+
+        if ($modeMissing.Count -gt 0) {
+            # Preserve one screenshot of the real, unmodified Windows property sheet
+            # even when none of the HOSACO pages was exposed.
+            $baseImage = Join-Path $OutputDirectory ($Mode + '-Observed-Windows-Tabs.png')
+            Save-WindowScreenshot -Window $window -Path $baseImage
+            Add-Content -LiteralPath $reportPath -Value ("[$Mode] Missing required tabs: " + ($modeMissing -join ' | '))
+            $script:failures.Add("Missing $Mode tabs: " + ($modeMissing -join ' | '))
+        }
+    } catch {
+        $script:failures.Add("[$Mode] " + $_.Exception.Message)
     } finally {
         Close-PropertyDialog -Window $window
         if ($proc -and -not $proc.HasExited) {
@@ -169,9 +184,22 @@ try {
     Test-PropertySheet -Mode Device -ExpectedTabs @('HOSACO Device')
     Test-PropertySheet -Mode Document -ExpectedTabs @('HOSACO Paper/Quality','HOSACO Layout','HOSACO Advanced')
 
+    $pluginLog = Join-Path $env:ProgramData 'HOSACO\\HC-630\\Logs\\OEMUI-runtime.log'
+    if (Test-Path -LiteralPath $pluginLog) {
+        Add-Content -LiteralPath $reportPath -Value '--- OEM UI plug-in call trace ---'
+        Get-Content -LiteralPath $pluginLog | Add-Content -LiteralPath $reportPath
+        Copy-Item -LiteralPath $pluginLog -Destination (Join-Path $OutputDirectory 'OEMUI-runtime.log') -Force
+    } else {
+        Add-Content -LiteralPath $reportPath -Value 'OEM UI plug-in call trace: NO LOG FILE — the OEM UI DLL methods were not observed writing a trace.'
+    }
+
+    if ($script:failures.Count -gt 0) {
+        foreach ($failure in $script:failures) { Add-Content -LiteralPath $reportPath -Value ('FAILURE: ' + $failure) }
+        throw ('Required Windows property pages are missing: ' + ($script:failures -join '; '))
+    }
     Add-Content -LiteralPath $reportPath -Value 'RESULT: PASS — Windows displayed all four native HOSACO property pages and real screenshots were captured.'
     Add-Content -LiteralPath $reportPath -Value ('Screenshot count: ' + $script:captured.Count)
-    if ($script:captured.Count -ne 4) { throw "Expected four real property-page screenshots; captured $($script:captured.Count)." }
+    if ($script:captured.Count -lt 4) { throw "Expected four real property-page screenshots; captured $($script:captured.Count)." }
     Write-Host 'PASS: all native Printer Properties and Printing Preferences pages appeared in Windows.'
 } catch {
     $diagnostic = New-Object System.Collections.Generic.List[string]

@@ -1,27 +1,32 @@
 # HOSACO Printer Properties — runtime-validation checkpoint (2026-12-04)
 
-## Current status
-- V1.3.1 package is **not accepted as a release**. The published CI evidence verified build resources and installer/queue registration, not the visible native Windows Printer Properties UI.
-- The 12 previously captured images show only the WinForms Control Center. They do not prove that the OEM UI tabs appear in Windows.
-- Do not ask the user to reinstall or download another candidate until a runtime test opens both Windows dialogs and captures all required HOSACO pages.
+## Status
+- V1.3.1 is not an accepted release.
+- First real Windows 2022 UI runtime test opened Device Properties. UI Automation observed only General, Sharing, Ports, Advanced, Color Management and Security. HOSACO Device was absent.
+- The test stopped at the first failure, so per-document pages have not yet been assessed independently.
+- CI installer created and verified the Local Port queue successfully. No COM/serial/physical test occurred.
+- Keep release blocked; do not send the user another installer.
 
-## Specific source defect found
-- In `driver-core/windows-ui/HOSACOUI.cpp`, `IPrintOemUI::GetInfo` previously returned `HRESULT_FROM_WIN32(ERROR_INSUFFICIENT_BUFFER)` whenever `pBuffer == nullptr`.
-- Microsoft documents that a null buffer is a size-query: the plugin must set `pcbNeeded` and return `S_OK`.
-- Corrected implementation now returns `S_OK` for a null-buffer size query, `E_FAIL` for a provided undersized buffer, and `E_NOTIMPL` for unsupported modes.
-- `HosacoVerifyPlugin` now tests signature and version size-query calls as well as the populated-buffer calls.
-- This is a credible loading defect and must be checked by the Windows GUI test; do not describe it as the confirmed root cause until the actual windows show the pages.
+## Evidence
+- Run 47369610074, commit 003c7fb2b260f0a6a85f25bf0aa4f526a1748877.
+- Runtime artifact 15858582269, HOSACO-PrinterProperties-Runtime-Test.
+- Get-PrinterDriver confirmed the registered driver points to ConfigFile=unidrvui.dll, DataFile=HOSACO-HC630-V3.gpd, Driver=mxdwdrv.dll and DependentFiles includes HOSACO-HC630-V3.ini and HOSACOUI.dll.
+- Driver registry key confirms Version-3 package, InfPath in DriverStore, and DriverVer 1.3.1.0.
+- Therefore this is not simply an absent DLL or missing dependent-file registration. The UI plug-in callback/loader path must be instrumented.
 
-## Required Windows release gate
-1. Install the signed package on the Windows 2022 runner and create only the isolated Local Port file-capture queue.
-2. Open actual printer-level Properties using `PrintUIEntry /p`. The UI Automation test must find `HOSACO Device`.
-3. Open actual per-document Printing Preferences using `PrintUIEntry /e`. It must find `HOSACO Paper/Quality`, `HOSACO Layout`, and `HOSACO Advanced`.
-4. Select each required tab and capture a screenshot of the live Windows window. Require exactly four non-empty screenshots and a PASS report.
-5. Upload diagnostics and screenshots even when the UI test fails. If any tab is absent or no interactive desktop is available, fail the release build and do not package or provide a Setup.
-6. Include the four proof screenshots and runtime report inside the distribution package only after the GUI gate passes.
+## Next diagnostics
+- OEM UI DLL now logs DllGetClassObject, GetInfo, DevicePropertySheets and DocumentPropertySheets calls to %ProgramData%\\HOSACO\\HC-630\\Logs\\OEMUI-runtime.log (outside DllMain).
+- UI runtime test now opens Device Properties and Document Properties independently even if the first misses tabs. It records standard/available tabs, captures screenshots of each real property sheet, and includes the plugin trace in its report.
+- Keep the correction to GetInfo null-buffer size-query: return S_OK and required size, per Microsoft documentation.
+- If no plugin trace is produced, investigate Unidrv OEM INI discovery / load sequence and COM class factory.
+- If GetInfo trace exists but the relevant callbacks do not, inspect COM interface negotiation and driver UI call path.
+- If callbacks are invoked but pages absent, inspect CPSUI page-add parameters and callback state.
+- Capture PrintService/Admin and Operational events as supporting evidence.
 
-## Safety and non-regression
-- Use only the temporary Local Port PRN queue. No COM port, COM9, SerialPort open/write, physical plotter, pen test, or motion command.
-- Preserve the approved four UI page designs and all existing print configuration behavior. Keep speed/pressure disabled.
-- Keep V3 WPF/XPS and GDI regression status explicit; a passing UI test does not resolve the previously reported GDI Form Feed-only issue.
-- Do not claim user-PC or FreeHand runtime compatibility from a CI runner test. State exactly which Windows environment was exercised.
+## Release gate
+- Device Properties must contain HOSACO Device.
+- Printing Preferences must contain Paper/Quality, Layout and Advanced.
+- Four real Windows screenshots and a PASS runtime report are mandatory before packaging.
+- If GUI environment does not expose pages, fail packaging.
+- Preserve printer queue identity/port/processor/datatype. COM9 blocked. No SerialPort open/write, no pen-test execution, no physical movement.
+- Speed/Force stay disabled. Do not claim GDI is fixed by a UI-only pass.

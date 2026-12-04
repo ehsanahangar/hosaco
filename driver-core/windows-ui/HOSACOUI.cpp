@@ -54,6 +54,39 @@ constexpr wchar_t kPskNamespace[] = L"http://schemas.microsoft.com/windows/2003/
 HINSTANCE g_instance = nullptr;
 volatile LONG g_objectCount = 0;
 volatile LONG g_serverLocks = 0;
+
+// Temporary diagnostic trace for proving whether Unidrv actually loads and calls
+// this OEM UI plug-in. The log is written only when a UI interface method runs;
+// DllMain deliberately performs no file I/O under the loader lock.
+void TraceOemUi(const wchar_t* eventText) noexcept {
+    wchar_t programData[MAX_PATH]{};
+    const DWORD length = GetEnvironmentVariableW(L"ProgramData", programData, MAX_PATH);
+    if (!length || length >= MAX_PATH) return;
+
+    CreateDirectoryW(L"C:\\ProgramData\\HOSACO", nullptr);
+    CreateDirectoryW(L"C:\\ProgramData\\HOSACO\\HC-630", nullptr);
+    CreateDirectoryW(L"C:\\ProgramData\\HOSACO\\HC-630\\Logs", nullptr);
+
+    wchar_t path[MAX_PATH]{};
+    if (FAILED(StringCchPrintfW(path, ARRAYSIZE(path),
+        L"%s\\HOSACO\\HC-630\\Logs\\OEMUI-runtime.log", programData))) return;
+
+    HANDLE file = CreateFileW(path, FILE_APPEND_DATA,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+        nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return;
+
+    wchar_t line[1200]{};
+    const int count = _snwprintf_s(line, ARRAYSIZE(line), _TRUNCATE,
+        L"PID=%lu TICK=%llu %s\r\n",
+        GetCurrentProcessId(), GetTickCount64(), eventText ? eventText : L"(null)");
+    if (count > 0) {
+        DWORD written = 0;
+        WriteFile(file, line, static_cast<DWORD>(count * sizeof(wchar_t)), &written, nullptr);
+    }
+    CloseHandle(file);
+}
+
 HBRUSH g_whiteBrush = nullptr;
 HBRUSH g_navyBrush = nullptr;
 HBRUSH g_editBrush = nullptr;
@@ -1166,6 +1199,11 @@ public:
     }
 
     HRESULT STDMETHODCALLTYPE GetInfo(DWORD mode, PVOID buffer, DWORD size, PDWORD needed) override {
+        wchar_t trace[160]{};
+        _snwprintf_s(trace, ARRAYSIZE(trace), _TRUNCATE,
+            L"IPrintOemUI::GetInfo mode=%lu buffer=%s size=%lu",
+            mode, buffer ? L"non-null" : L"null", size);
+        TraceOemUi(trace);
         if (!needed) return E_POINTER;
 
         DWORD value = 0;
@@ -1217,6 +1255,14 @@ public:
 
     HRESULT STDMETHODCALLTYPE DocumentPropertySheets(PPROPSHEETUI_INFO info, LPARAM lParam) override {
         UNREFERENCED_PARAMETER(lParam);
+        if (info) {
+            wchar_t trace[128]{};
+            _snwprintf_s(trace, ARRAYSIZE(trace), _TRUNCATE,
+                L"IPrintOemUI::DocumentPropertySheets reason=%lu", info->Reason);
+            TraceOemUi(trace);
+        } else {
+            TraceOemUi(L"IPrintOemUI::DocumentPropertySheets info=null");
+        }
         if (!info || info->Version != PROPSHEETUI_INFO_VERSION) return E_INVALIDARG;
         switch (info->Reason) {
         case PROPSHEETUI_REASON_INIT: {
@@ -1292,6 +1338,14 @@ public:
 
     HRESULT STDMETHODCALLTYPE DevicePropertySheets(PPROPSHEETUI_INFO info, LPARAM lParam) override {
         UNREFERENCED_PARAMETER(lParam);
+        if (info) {
+            wchar_t trace[128]{};
+            _snwprintf_s(trace, ARRAYSIZE(trace), _TRUNCATE,
+                L"IPrintOemUI::DevicePropertySheets reason=%lu", info->Reason);
+            TraceOemUi(trace);
+        } else {
+            TraceOemUi(L"IPrintOemUI::DevicePropertySheets info=null");
+        }
         if (!info || info->Version != PROPSHEETUI_INFO_VERSION) return E_INVALIDARG;
         switch (info->Reason) {
         case PROPSHEETUI_REASON_INIT: {
@@ -1485,6 +1539,7 @@ extern "C" BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
 }
 
 extern "C" HRESULT WINAPI HosacoDllGetClassObject(REFCLSID clsid, REFIID iid, void** object) {
+    TraceOemUi(L"DllGetClassObject invoked");
     if (!object) return E_POINTER;
     *object = nullptr;
     if (clsid != CLSID_OEMUI && clsid != CLSID_OEMPTPROVIDER) return CLASS_E_CLASSNOTAVAILABLE;
