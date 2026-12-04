@@ -21,7 +21,7 @@ The sixth page is the installation-status/progress view. The Control Center does
 
 ## V1.3.1 installer API hotfix
 
-The installer stages the signed package, resolves the published INF to a canonical absolute path, and calls `InstallPrinterDriverFromPackageW`. Windows CI exercises the actual API with a temporary Local Port queue and verifies driver registration and queue configuration. No COM port or physical plotter is involved in this automated test.
+The installer stages the signed INF with PnPUtil, then calls `UploadPrinterDriverPackageW` to place the signed package in the print spooler's driver store and obtain its exact destination INF path. It passes that returned path to `InstallPrinterDriverFromPackageW` with the local architecture default. Windows CI exercises both APIs with a temporary Local Port queue and verifies driver registration and queue configuration. No COM port or physical plotter is involved in this automated test.
 
 ## Paper size and print preferences
 

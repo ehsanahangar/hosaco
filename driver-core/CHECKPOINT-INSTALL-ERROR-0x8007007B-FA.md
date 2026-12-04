@@ -39,3 +39,14 @@ https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-par/8c7c8847-84
 - Run #47347207372 تا مرحلهٔ نصب بسته و یافتن INF پیش رفت؛ log مسیر سالم C:\Windows\INF\oem13.inf را نشان داد.
 - آزمون پیش از فراخوانی API به‌علت escape نادرست شرط بررسی دو backslash در PowerShell متوقف شد؛ این failure متعلق به guard خود تست است، نه نتیجهٔ API نصب.
 - guard اصلاح شد تا دو کاراکتر backslash را با String.Concat([char]92,[char]92) بسازد؛ اجرای بعدی باید به فراخوانی واقعی InstallPrinterDriverFromPackage برسد.
+
+
+## یافتهٔ جدید پس از Run #23 — canonical INF به‌تنهایی کافی نبود
+- Run #23: 47347768678، commit ee831acfa123867e08129f1afc3f025a78e9b630.
+- مسیر ارسالی دقیقاً C:\Windows\INF\oem13.inf بود، فایل موجود بود و guard مسیر عبور کرد؛ بااین‌حال خود Install API هنوز 0x8007007B / ERROR_INVALID_NAME برگرداند.
+- بنابراین مسیر تکراری علت کامل نیست و package release نشده است.
+- مستند رسمی Microsoft می‌گوید UploadPrinterDriverPackage بسته را به print server driver store می‌فرستد و مسیر مقصد دقیق INF را در pszDestInfPath برمی‌گرداند؛ همان مسیر باید به InstallPrinterDriverFromPackage داده شود. نمونهٔ Chromium نیز ابتدا Upload و سپس Install را با همان dest path و environment=NULL فراخوانی می‌کند.
+- اصلاح بعدی: پس از pnputil staging، Upload API با UPDP_SILENT_UPLOAD|UPDP_UPLOAD_ALWAYS (flags=3)، server=NULL و environment=NULL اجرا می‌شود؛ destination path بازگشتی ثبت و به Install API داده می‌شود. Install environment نیز NULL است تا print server local default را انتخاب کند.
+- Windows CI preflight اکنون وجود Upload export در یکی از spoolss.dll/winspool.drv و وجود Install export در winspool.drv را بررسی می‌کند.
+- تست واقعی API و queue file-capture همچنان release gate است؛ تا PASS کامل، Setup جدید تولید/آپلود نمی‌شود.
+- منابع: https://learn.microsoft.com/en-us/windows/win32/printdocs/uploadprinterdriverpackage ؛ https://learn.microsoft.com/en-us/windows/win32/printdocs/installprinterdriverfrompackage ؛ https://chromium.googlesource.com/chromium/src/+/66.0.3359.158/cloud_print/virtual_driver/win/install/setup.cc

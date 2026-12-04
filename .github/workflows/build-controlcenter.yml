@@ -188,7 +188,7 @@ jobs:
           Get-Item -LiteralPath $exe | Select-Object FullName,Length
           Get-FileHash -LiteralPath $exe -Algorithm SHA256
 
-      - name: Verify InstallPrinterDriverFromPackageW export in winspool.drv
+      - name: Verify printer spooler API exports
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -196,29 +196,34 @@ jobs:
           using System;
           using System.Runtime.InteropServices;
           public static class HOSACONativeExportProbe {
-              [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+              [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
               private static extern IntPtr LoadLibraryW(string fileName);
-              [DllImport("kernel32.dll", CharSet = CharSet.Ansi, ExactSpelling = true, SetLastError = true)]
+              [DllImport("kernel32.dll", CharSet=CharSet.Ansi, ExactSpelling=true, SetLastError=true)]
               private static extern IntPtr GetProcAddress(IntPtr module, string procedureName);
-              [DllImport("kernel32.dll", SetLastError = true)]
+              [DllImport("kernel32.dll", SetLastError=true)]
               [return: MarshalAs(UnmanagedType.Bool)]
               private static extern bool FreeLibrary(IntPtr module);
+              public static bool HasExport(string dll, string entryPoint) {
+                  IntPtr module = LoadLibraryW(dll);
+                  if (module == IntPtr.Zero) return false;
+                  try { return GetProcAddress(module, entryPoint) != IntPtr.Zero; }
+                  finally { FreeLibrary(module); }
+              }
               public static void Verify() {
-                  IntPtr module = LoadLibraryW("winspool.drv");
-                  if (module == IntPtr.Zero)
-                      throw new InvalidOperationException("Windows could not load winspool.drv (Win32 " + Marshal.GetLastWin32Error() + ").");
-                  try {
-                      IntPtr address = GetProcAddress(module, "InstallPrinterDriverFromPackageW");
-                      if (address == IntPtr.Zero)
-                          throw new EntryPointNotFoundException("winspool.drv does not export InstallPrinterDriverFromPackageW.");
-                  } finally {
-                      FreeLibrary(module);
-                  }
+                  bool uploadSpoolss = HasExport("spoolss.dll", "UploadPrinterDriverPackageW");
+                  bool uploadWinspool = HasExport("winspool.drv", "UploadPrinterDriverPackageW");
+                  bool installWinspool = HasExport("winspool.drv", "InstallPrinterDriverFromPackageW");
+                  if (!uploadSpoolss && !uploadWinspool)
+                      throw new EntryPointNotFoundException("UploadPrinterDriverPackageW was not exported by spoolss.dll or winspool.drv.");
+                  if (!installWinspool)
+                      throw new EntryPointNotFoundException("winspool.drv does not export InstallPrinterDriverFromPackageW.");
+                  Console.WriteLine("UploadPrinterDriverPackageW: spoolss.dll=" + uploadSpoolss + "; winspool.drv=" + uploadWinspool);
+                  Console.WriteLine("InstallPrinterDriverFromPackageW: winspool.drv=" + installWinspool);
               }
           }
           '@
           [HOSACONativeExportProbe]::Verify()
-          Write-Host 'PASS: winspool.drv exports InstallPrinterDriverFromPackageW.'
+          Write-Host 'PASS: required printer spooler API exports are available.'
 
       - name: Verify the embedded V1.3.1 package and application UI
         shell: pwsh
