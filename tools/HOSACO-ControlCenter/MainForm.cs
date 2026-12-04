@@ -285,7 +285,29 @@ internal sealed class MainForm : Form
         {
             if (args.Contains("--verify-package", StringComparer.OrdinalIgnoreCase))
             {
-                Environment.ExitCode = CheckPackage(true) ? 0 : 1;
+                var verificationPath = Path.Combine(AppContext.BaseDirectory, "ci-package-verification.txt");
+                try
+                {
+                    var valid = CheckPackage(true);
+                    var details = new StringBuilder()
+                        .AppendLine("Package verification: " + (valid ? "PASS" : "FAIL"))
+                        .AppendLine("Package root: " + PackageRoot)
+                        .AppendLine("Expected resources:");
+                    foreach (var (resource, relativePath) in PackageFiles)
+                    {
+                        using var stream = typeof(MainForm).Assembly.GetManifestResourceStream(resource);
+                        var diskPath = Path.Combine(PackageRoot, relativePath);
+                        details.AppendLine($"{resource} -> {relativePath}: resource={(stream != null)}, extracted={File.Exists(diskPath)}");
+                    }
+                    details.AppendLine("Result: " + packageText);
+                    File.WriteAllText(verificationPath, details.ToString(), Encoding.UTF8);
+                    Environment.ExitCode = valid ? 0 : 1;
+                }
+                catch (Exception ex)
+                {
+                    try { File.WriteAllText(verificationPath, "Package verification threw: " + ex, Encoding.UTF8); } catch { }
+                    Environment.ExitCode = 1;
+                }
                 Close();
             }
             else if (args.Contains("--verify-installer-ui", StringComparer.OrdinalIgnoreCase))
