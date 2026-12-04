@@ -99,10 +99,10 @@ internal sealed class MainForm : Form
 
     public MainForm(string[] args)
     {
-        Text = "HOSACO HC-630 Printer Driver | Setup Wizard 1.4.0";
+        Text = "HOSACO HC-630 | Plotter Control Center 1.5.0";
         StartPosition = FormStartPosition.CenterScreen;
-        MinimumSize = new Size(980, 740);
-        Size = new Size(1180, 900);
+        MinimumSize = new Size(1080, 760);
+        Size = new Size(1360, 900);
         Font = new Font("Segoe UI", 9F);
         BackColor = Color.FromArgb(245, 247, 250);
         var root = new FlowLayoutPanel
