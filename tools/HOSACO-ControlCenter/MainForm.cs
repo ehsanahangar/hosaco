@@ -341,17 +341,32 @@ internal sealed class MainForm : Form
             }
             else if (args.Contains("--capture-ui-screenshots", StringComparer.OrdinalIgnoreCase))
             {
+                var screenshotsDirectory = ArgumentValue(args, "--screenshots-dir");
+                var reportPath = string.IsNullOrWhiteSpace(screenshotsDirectory)
+                    ? Path.Combine(AppContext.BaseDirectory, "ci-screenshot-capture.txt")
+                    : Path.Combine(screenshotsDirectory, "ci-screenshot-capture.txt");
                 try
                 {
-                    var screenshotsDirectory = ArgumentValue(args, "--screenshots-dir");
                     if (string.IsNullOrWhiteSpace(screenshotsDirectory))
                         throw new ArgumentException("Pass --screenshots-dir with an output folder.");
                     CaptureDashboardScreenshots(screenshotsDirectory);
+                    var files = Directory.GetFiles(screenshotsDirectory, "*.png")
+                        .Select(path => new FileInfo(path))
+                        .OrderBy(info => info.Name, StringComparer.OrdinalIgnoreCase)
+                        .ToArray();
+                    var report = new StringBuilder()
+                        .AppendLine("Dashboard screenshot capture: PASS")
+                        .AppendLine("Count: " + files.Length)
+                        .AppendLine("Files:");
+                    foreach (var file in files)
+                        report.AppendLine(file.Name + " | " + file.Length + " bytes");
+                    File.WriteAllText(reportPath, report.ToString(), Encoding.UTF8);
                     WriteLog("Actual Control Center screenshots captured for five dashboard pages and installation status in English and Persian.");
-                    Environment.ExitCode = 0;
+                    Environment.ExitCode = files.Length == 12 && files.All(file => file.Length >= 10000) ? 0 : 1;
                 }
                 catch (Exception ex)
                 {
+                    try { File.WriteAllText(reportPath, "Dashboard screenshot capture: FAIL" + Environment.NewLine + ex, Encoding.UTF8); } catch { }
                     WriteLog("Dashboard screenshot capture failed: " + ex);
                     Environment.ExitCode = 1;
                 }
