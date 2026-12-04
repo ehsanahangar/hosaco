@@ -1129,6 +1129,12 @@ extern "C" HRESULT WINAPI HosacoDllCanUnloadNow() {
 }
 
 extern "C" __declspec(dllexport) HRESULT WINAPI HosacoVerifyPlugin() {
+    if (!g_instance ||
+        !FindResourceW(g_instance, MAKEINTRESOURCEW(IDD_HOSACO_PAPER), RT_DIALOG) ||
+        !FindResourceW(g_instance, MAKEINTRESOURCEW(IDD_HOSACO_LAYOUT), RT_DIALOG) ||
+        !FindResourceW(g_instance, MAKEINTRESOURCEW(IDD_HOSACO_ADVANCED), RT_DIALOG))
+        return HRESULT_FROM_WIN32(ERROR_RESOURCE_DATA_NOT_FOUND);
+
     HRESULT init = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     const bool uninitialize = SUCCEEDED(init);
     if (FAILED(init) && init != RPC_E_CHANGED_MODE) return init;
@@ -1173,7 +1179,7 @@ extern "C" __declspec(dllexport) HRESULT WINAPI HosacoVerifyPlugin() {
                 }
                 if (SUCCEEDED(hr)) {
                     settings.mediaWidthMm = 630;
-                    settings.mediaLengthMm = 4500;
+                    settings.mediaLengthMm = 4980;
                     settings.marginMm = 12;
                     settings.offsetXmm = -7;
                     settings.offsetYmm = 31;
@@ -1193,7 +1199,7 @@ extern "C" __declspec(dllexport) HRESULT WINAPI HosacoVerifyPlugin() {
                     hr = provider->ConvertPrintTicketToDevMode(ticket, sizeof(publicMode), &publicMode,
                         sizeof(settings), &settings);
                 }
-                if (SUCCEEDED(hr) && (settings.mediaWidthMm != 630 || settings.mediaLengthMm != 4500 ||
+                if (SUCCEEDED(hr) && (settings.mediaWidthMm != 630 || settings.mediaLengthMm != 4980 ||
                     settings.marginMm != 12 || settings.offsetXmm != -7 || settings.offsetYmm != 31 ||
                     settings.rotationDegrees != 90 || settings.placementMode != 2 ||
                     settings.materialProfile != 3 || settings.mirrorWidth != 0)) hr = E_FAIL;
