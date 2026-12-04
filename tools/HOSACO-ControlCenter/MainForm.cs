@@ -304,7 +304,7 @@ internal sealed class MainForm : Form
                 Environment.ExitCode = valid ? 0 : 1;
                 Close();
             }
-            else if (args.Contains("--capture-ui-screenshots", StringComparison.OrdinalIgnoreCase))
+            else if (args.Contains("--capture-ui-screenshots", StringComparer.OrdinalIgnoreCase))
             {
                 try
                 {
