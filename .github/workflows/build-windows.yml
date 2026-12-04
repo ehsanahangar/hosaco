@@ -261,13 +261,13 @@ jobs:
           $report = @"
           HOSACO HC-630 — x64 driver source/test bundle (V4 template plus generated V3 package)
           Commit: $env:GITHUB_SHA
-          Primary standalone printer driver: HOSACO HC-630 Independent V1.2, .NET 8; Setup Wizard / Control Center: 1.3.0; Windows 10/11 x64 validation target.
+          Primary standalone printer driver: HOSACO HC-630 Independent V1.2, .NET 8; Setup Wizard / Control Center: 1.4.0; Windows 10/11 x64 validation target.
           Legacy V4 template files in this bundle are diagnostic/development inputs and are not embedded by the production V3 installer.
           Build host: Windows Server 2025 x64; toolchain: Visual Studio 2022 + WDK/SDK NuGet 10.0.26100.6584
           Native filter build baseline: Windows 8 API (_WIN32_WINNT=0x0602); this is not, by itself, OS installation validation.
           V3 catalog: Inf2Cat checks Windows 10 and Windows 11 x64 targets listed in the workflow; Windows 8/8.1 are not validated targets for Setup V1.2.
           Signing: ephemeral self-signed CI test certificate; not WHQL / not commercial publisher trust.
-          Installer: Setup Wizard / Control Center 1.3.1 uses a six-screen English/Persian setup wizard with package, connection, media, review, progress and completion screens, detects and safely reuses a matching existing HOSACO V3 queue without changing its port or settings, and creates a separate Add-only queue only when one is absent. Existing non-HOSACO queues are never changed; COM9 is blocked.
+          Installer: Setup Wizard / Control Center 1.4.0 installs the native HOSACO Print Studio preferences UI and per-job PrintTicket layout settings; Speed/Pressure remain locked pending controller-protocol verification., detects and safely reuses a matching existing HOSACO V3 queue without changing its port or settings, and creates a separate Add-only queue only when one is absent. Existing non-HOSACO queues are never changed; COM9 is blocked.
           Installer errors are displayed as concise localized messages; full technical details are written to the local Control Center log instead of being dumped into the UI.
           Filter: vector XPS Path/PathGeometry, PathFigure segments, tested rectangular clipping, and embedded-font XPS Glyphs-to-vector contours. Run #340 passed a simple BMP/LTR fixture with an embedded OpenType font; complex shaping, cluster mappings, surrogate-pair/non-BMP text are not validated and fail closed. Raster images, brush-resource rendering and resource-based Path.Data are not validated.
           The owner confirms successful real HC-630 printing, including correct head movement and drawing, for the configuration and jobs personally tested. The released UI does not repeat the hardware motion test.
@@ -728,6 +728,7 @@ jobs:
           ConfigFile=unidrvui.dll
           HelpFile=unidrv.HLP
           DataFile=HOSACO-HC630-V3.gpd
+          DependentFiles=HOSACO-HC630-V3.ini,HOSACOUI.dll
           CoreDriverSections="{D20EA372-DD35-4950-9ED8-A6335AFE79F0},UNIDRV.OEM", "{D20EA372-DD35-4950-9ED8-A6335AFE79F5},XPSDRV.OEM,XPSGPD.OEM"
 
           [HOSACO_V3_FILES]
