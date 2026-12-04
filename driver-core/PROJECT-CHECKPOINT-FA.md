@@ -1,3 +1,66 @@
+# چک‌پوینت جدید — تنظیم اندازهٔ سفارشی در Printer Properties
+تاریخ ثبت: 2026-12-04
+وضعیت: تصمیم محصول و یافته‌های مهندسی ثبت شد؛ پیاده‌سازی نهایی و تأییدشدهٔ این قابلیت هنوز انجام نشده است.
+
+## خواستهٔ قطعی کاربر در این مرحله
+1. کاربر باید پس از نصب درایور، در پنجرهٔ استاندارد **Printer Properties / Printing Preferences / Document Properties** به قابلیت‌های HC-630 دسترسی داشته باشد؛ نه در مرحلهٔ نصب.
+2. **اندازهٔ سفارشی کاغذ باید در خود تنظیمات Properties تعریف شود**: عرض و طول/Feed Length به میلی‌متر، با اعمال مستقیم روی همان سند/Job.
+3. رفتار پیش‌فرض، موقت و مختص همان سند/Job باشد؛ برای تعریف ابعاد، نیاز به ساخت Windows Form، ثبت دائمی در Print Server Properties، ایجاد فرم در صف چاپ یا داشتن دسترسی Administrator نباشد. در صورت افزودن گزینهٔ ذخیره‌سازی در آینده، باید انتخابی و جدا از رفتار موقت باشد؛ نه ذخیرهٔ اجباری/پیش‌فرض.
+4. ساخت اندازهٔ سفارشی در Installer، Wizard نصب یا مرحلهٔ ایجاد صف ممنوع است. نصب درایور فقط درایور و صف امن HOSACO را نصب/ایجاد یا reuse کند؛ ابعاد کاغذ بعداً از Properties تنظیم شود.
+5. ساختار منوها و نام‌گذاری صفحات Properties باید به رابط آشنای چاپگرهای تجاری مانند HP نزدیک باشد؛ دست‌کم صفحه/بخش **Paper/Quality** برای نوع رسانه و اندازه، **Layout** برای جهت و چیدمان، و صفحه/بخش **Advanced** برای گزینه‌های ویژهٔ HOSACO. تب‌ها باید در رابط واقعی Windows Driver UI دیده شوند و کنترل‌ها واقعاً به DEVMODE/PrintTicket و مسیر چاپ وصل باشند؛ صرفاً تغییر نام یا افزودن کنترل تزئینی کافی نیست.
+6. Speed و Tool Pressure همچنان غیرفعال می‌مانند تا پروتکل، واحد و حدود ایمن آن‌ها جداگانه اثبات شود. این مرحله دربارهٔ اندازهٔ سفارشی و Properties است و مجوز تست فیزیکی یا ارسال فرمان به دستگاه نیست.
+
+## بررسی سورس موجود در شاخهٔ فعال
+مخزن: `ehsanahangar/hosaco`
+شاخه: `hc630-standalone-driver-v1`
+HEAD هنگام ثبت: `7af7cd5dd0df43bdb1fac5003a4ad5da2620b166`
+
+یافته‌های مستقیم از سورس:
+- `driver-core/windows-ui/HOSACOUI.cpp` یک OEM plug-in واقعی از نوع `IPrintOemUI` و `IPrintOemPrintTicketProvider` است.
+- در `DocumentPropertySheets` فعلاً یک صفحهٔ OEM با عنوان **HOSACO Print Studio** اضافه می‌شود؛ UI موجود یک صفحهٔ اختصاصی است و هنوز ساختار چندصفحه‌ای شبیه Paper/Quality و Layout درایورهای HP را ندارد.
+- صفحهٔ OEM فعلی ورودی‌های عرض و طول رول، Margin، Offset X/Y، Rotation، Placement، Material Profile و Mirror دارد. در `PSN_APPLY` مقادیر معتبر به private DEVMODE و برای ابعاد قابل نمایش به public DEVMODE منتقل می‌شوند.
+- `ConvertDevModeToPrintTicket` تنظیمات را در private HOSACO PrintTicket feature و `PageMediaSize` (microns) ثبت می‌کند؛ `ConvertPrintTicketToDevMode` ابعاد را بازیابی می‌کند. DEVMODE عمومی فقط برای مقادیر کوتاه‌تر از حدود 3276 mm می‌تواند dmPaperWidth/dmPaperLength را در واحد یک‌دهم میلی‌متر نگه دارد؛ برای رول بلندتر باید پارامترهای PrintTicket حفظ شوند.
+- بازهٔ فعلی اعتبارسنجی در OEM UI: عرض 30–630 mm، طول 30–4980 mm؛ Margin صفر تا 100 mm؛ Offsetها ±1000 mm.
+- `driver-core/package-template/HOSACO-HC630.gpd` از `PaperSize/CUSTOMSIZE` با محدودهٔ دستگاه استفاده می‌کند.
+- **ناسازگاری با تصمیم جدید:** `tools/HOSACO-ControlCenter/WindowsMediaForm.cs` از `AddForm` برای ایجاد فرم ویندوزی استفاده می‌کند. `MainForm.cs` این کار را از Material & Size و مسیر `--apply-media-settings` انجام می‌دهد؛ همچنین چند فراخوانی در مسیر بازیابی/نصب صف وجود دارد. این مسیرها باید بررسی و اصلاح شوند تا در زمان نصب یا برای اعمال موقت سندی اجرا نشوند.
+- README فعلی نیز ادعا می‌کند Control Center فرم دائمی Windows را ثبت می‌کند و کاربر باید `HC630_...` را در FreeHand انتخاب کند؛ پس از اصلاح کد باید README، راهنمای نصب و متن‌های انگلیسی/فارسی UI نیز با رفتار واقعی هماهنگ شوند.
+- وجود کد OEM در سورس به‌تنهایی ثابت نمی‌کند تب HOSACO در رایانهٔ کاربر بارگذاری شده است. تصویر فعلی کاربر فقط Layout و Paper/Quality و یک Advanced Options جدا را نشان می‌دهد؛ پس بارگذاری تب OEM، ثبت درست UI plug-in و ظاهر شدن صفحات آن باید با build/CI و در صورت امکان Windows property-sheet smoke test بررسی شود.
+
+## پژوهش مرجع و مبنای طراحی
+### الگوی HP
+- راهنمای رسمی HP برای custom paper size مسیر **Paper/Quality → Custom** و ورود Name/Width/Height را توضیح می‌دهد: https://support.hp.com/us-en/document/ish_1677107-7687831-16
+- راهنمای رسمی HP برای ویندوز نیز ایجاد اندازه از مسیر **Printer Properties → Paper/Quality → Custom → New** را معرفی می‌کند: https://support.hp.com/in-en/document/ish_1459715-1374013-16
+- راهنمای System Administrator's Guide برای HP V3 Universal Print Driver نمونهٔ پنجرهٔ **Custom Paper Size** با Name، Width، Length، انتخاب واحد Inches/Millimeters و Save/OK را نشان می‌دهد: https://kaas.hpcloud.hp.com/pdf-public/pdf_8951296_en-US-1.pdf#page=94
+- HP در روش‌های ساخت فرم از طریق Driver می‌تواند اندازه را دائمی و local به printer queue کند؛ این رفتار با ترجیح کاربر برای ابعاد موقت سندی یکسان نیست. HOSACO نباید صرفاً به تقلید از این قسمت، فرم پایدار ویندوز بسازد. مرجع: https://support.hp.com/us-en/document/ish_9716269-9962572-16
+
+### مبنای Windows Driver
+- مستندات Microsoft می‌گوید Unidrv از `PaperSize/CUSTOMSIZE` و محدودهٔ MinSize/MaxSize پشتیبانی می‌کند: https://learn.microsoft.com/en-us/windows-hardware/drivers/print/specifying-paper-sizes
+- نگاشت PrintTicket `CustomMediaSize` به GPD `CUSTOMSIZE` مستند شده است: https://learn.microsoft.com/en-us/windows-hardware/drivers/print/default-pagemediasize-mappings
+- `DEVMODE.dmPaperWidth` و `dmPaperLength` برای اندازهٔ سفارشی برحسب یک‌دهم میلی‌متر تعریف شده‌اند؛ می‌توان `dmPaperSize=0` گذاشت وقتی هر دو بُعد به‌صورت صریح تعیین می‌شوند، یا مقدار device-specific مناسب را به‌کار برد: https://learn.microsoft.com/en-us/windows/win32/api/wingdi/ns-wingdi-devmodea
+- Microsoft امکان افزودن دادهٔ اختصاصی و صفحه‌های جدید به DEVMODE/Property Sheet را از طریق OEM UI plug-in مستند کرده است: https://learn.microsoft.com/en-us/windows-hardware/drivers/print/providing-devmode-structure-additions
+- پشتیبانی PrintTicket تنها وقتی مؤثر است که درایور علاوه بر تبدیل DEVMODE/PrintTicket، تنظیمات را در پردازش Job هم اعمال کند: https://learn.microsoft.com/en-us/windows-hardware/drivers/print/adding-print-ticket-support-to-print-drivers
+
+## تصمیم طراحی اجرایی
+- مسیر اصلی، تعریف اندازهٔ سفارشی در خود UI درایور و در محدودهٔ همان سند/Job است؛ اندازه مستقیماً به DEVMODE/PrintTicket همان job منتقل شود.
+- ساخت Windows Form از جریان عادی حذف شود. `AddForm` فقط در صورت نیاز کاربر به قابلیت اختیاری آینده و با رضایت روشن می‌تواند بازگردد؛ نباید پیش‌نیاز انتخاب اندازه یا چاپ باشد.
+- UI بومی به چند صفحهٔ Properties با نام‌های آشنا تفکیک و سازمان‌دهی شود؛ تب Paper/Quality برای ابعاد/رسانه، Layout برای جهت و placement، و Advanced برای گزینه‌های اختصاصی HOSACO. هر گزینه باید به مدل دادهٔ مشترک و مسیر DEVMODE/PrintTicket وصل باشد.
+- هنگام اعمال ابعاد، range validation سمت UI و provider و filter هم‌راستا بماند. برای رول بلندتر از ظرفیت dmPaperLength باید PrintTicket microns منبع معتبر باقی بماند؛ نباید با overflow یا clamp خاموش به DEVMODE تبدیل شود.
+- پیش‌فرض موقت بودن باید از UI و متن راهنما واضح باشد. هرگز در نصب‌کننده یا اولین اجرای Setup فرم Windows ایجاد نشود.
+
+## کارهای اجرایی باز برای ادامه
+1. بازطراحی `DocumentPropertySheets` به صفحات واقعی/مرتب‌شدهٔ Paper/Quality، Layout و Advanced با کنترل‌های کاربردی و قابل استفاده در رابط Properties ویندوز؛ نام‌ها، DPI و Persian/English بودن باید درست بمانند.
+2. تثبیت مسیر Custom Media: ورود مستقیم Width/Feed Length در Properties، اعمال per-job، رفت‌وبرگشت PrintTicket/DEVMODE و عدم نیاز به Windows Form.
+3. حذف فراخوانی‌های اجباری `WindowsMediaForm.Register/AddForm` از مرحلهٔ نصب، ایجاد صف و مسیر عادی Material & Size؛ اصلاح یا بازطراحی کنترل‌های dashboard تا به کاربر قول ذخیرهٔ دائمی ندهند.
+4. اصلاح FreeHand guide: به‌جای انتخاب فرم `HC630_...` از Paper Size، راهنمای ورود/انتخاب Custom Size در پنجرهٔ Properties را توضیح دهد؛ preview واقعی همچنان در FreeHand انجام می‌شود.
+5. اضافه کردن آزمون‌های source/CI برای بازه‌ها، ابعاد کوتاه و بلند، PrintTicket round-trip و بررسی اینکه Installer هیچ Windows Form ثبت نمی‌کند؛ گرفتن اسکرین‌شات واقعی از صفحات Properties در Windows runner در صورت پشتیبانی.
+6. Build جدید native OEM UI، package امضاشده، و Control Center x64؛ ثبت SHA، Run ID، screenshots و محدودیت‌ها در همین checkpoint و README.
+7. عدم اجرای تست سخت‌افزاری، بازکردن COM9 یا فرمان حرکت دستگاه. این مرحله صرفاً build/CI و آزمون نرم‌افزاری است.
+
+## مرز وضعیت
+این ثبت، خواستهٔ تأییدشده و یافته‌های پژوهشی/سورس را تثبیت می‌کند؛ **پیاده‌سازی چندتب، حذف AddForm از مسیر نصب، و اثبات UI واقعی هنوز کارهای باز هستند و نباید انجام‌شده تلقی شوند.** وضعیت قبلی Run #13 و artifact مربوط به آن فقط baseline سالم Control Center است و از نظر قابلیت جدید Properties چیزی را ثابت نمی‌کند.
+
+---
+
 # چک‌پوینت مرجع پروژه HOSACO HC-630
 تاریخ به‌روزرسانی: 2026-12-04
 زبان مرجع: فارسی
