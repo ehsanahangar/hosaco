@@ -2376,7 +2376,7 @@ jobs:
                 $rootTtyCustomOption = Get-GpdOptionBlockForRootTest -Text $rootTtyPaper -OptionName 'CUSTOMSIZE'
                 $rootHosacoCustomOption = Get-GpdOptionBlockForRootTest -Text $rootHosacoPaper -OptionName 'CUSTOMSIZE'
                 $rootHosacoCustomRcIn = $rootHosacoCustomOption -replace '(?im)^\s*\*Name\s*:[^\r\n]*', '*rcNameID: =USER_DEFINED_SIZE_DISPLAY'
-                $rootHosacoCustomRcIn = $rootHosacoCustomRcIn -replace '(?im)^\s*\*Cmd\s*:\s*""\s*
+                $rootHosacoCustomRcIn = $rootHosacoCustomRcIn -replace '(?im)^\s*\*Cmd\s*:\s*""\s*$', '*Cmd: "IN;"'
                 foreach ($paperVariant in @($rootPaperAddEmpty,$rootPaperAddIn,$rootCustomOnlyRcIn)) {
                   if ([string]::IsNullOrWhiteSpace($paperVariant) -or -not $paperVariant.Contains('*Option: CUSTOMSIZE')) {
                     throw 'Root matrix: a generated CUSTOMSIZE PaperSize variant is empty or missing its CUSTOMSIZE option.'
