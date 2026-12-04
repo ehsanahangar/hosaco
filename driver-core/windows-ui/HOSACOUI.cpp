@@ -897,6 +897,8 @@ public:
             publicMode->dmPaperSize = DMPAPER_USER;
             publicMode->dmPaperWidth = static_cast<SHORT>(settings->mediaWidthMm * 10);
             publicMode->dmPaperLength = static_cast<SHORT>(settings->mediaLengthMm * 10);
+        } else {
+            publicMode->dmFields &= ~(DM_PAPERWIDTH | DM_PAPERLENGTH);
         }
         return S_OK;
     }
