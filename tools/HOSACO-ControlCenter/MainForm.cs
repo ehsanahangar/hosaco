@@ -1635,7 +1635,7 @@ internal sealed class MainForm : Form
         previewMirrorValue.Text = dashboardMirrorValue.Text;
         previewBoundsValue.Text = fa
             ? "مرزها شماتیک هستند. جهت Portrait/Landscape در تنظیمات Layout ویندوز و حاشیه، جابه‌جایی X/Y و جای‌گذاری Start/Center/Fit در تنظیمات واقعی HOSACO تعیین می‌شوند."
-            : "Schematic bounds only. Set Portrait/Landscape in Windows Page Setup; set margin, X/Y offsets and Start/Center/Fit placement in HOSACO Printer Preferences."
+            : "Schematic bounds only. Set Portrait/Landscape in Windows Page Setup; set margin, X/Y offsets and Start/Center/Fit placement in HOSACO Printer Preferences.";
         overviewQueueStatus.Text = queueInfo.Text;
         overviewQueueStatus.ForeColor = queueInfo.ForeColor;
         sidebarDeviceStatus.Text = string.IsNullOrWhiteSpace(selectedPort)
