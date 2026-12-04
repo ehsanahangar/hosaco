@@ -8,16 +8,16 @@
 >
 > ### Build و Artifact موفق
 > - شاخه: `hc630-standalone-driver-v1`
-> - Commit سورس اجرایی ساخته‌شده: `223b469439641be2dd9e6cbd8fdd78d741de7b9c`
-> - Windows x64 Workflow: Run #11 — [47284563572](https://github.com/ehsanahangar/hosaco/actions/runs/47284563572)
+> - Commit سورس اجرایی ساخته‌شده: `352c896e328de9035b10eb686406c15a56124eb6`
+> - Windows x64 Workflow: Run #13 — [47285494632](https://github.com/ehsanahangar/hosaco/actions/runs/47285494632)
 > - نتیجهٔ Workflow: **SUCCESS**
-> - Artifact: `HOSACO-HC630-ControlCenter-Windows-x64`، شناسهٔ `15817008447`، زمان انقضا: 2027-01-03
+> - Artifact: `HOSACO-HC630-ControlCenter-Windows-x64`، شناسهٔ `15817996435`، زمان انقضا: 2027-01-03
 > - EXE: تک‌فایل، self-contained، PE32+ x86-64، اندازهٔ 162,817,830 bytes
-> - SHA-256 EXE: `a3123e69707a1bee938f4575a44f86fa4d90baeb9cf85f889560852e4f19704a`
-> - ZIP توزیع: `HOSACO-HC630-ControlCenter-1.5.0-Windows-x64.zip`، SHA-256: `ecfff93757efc17eda6cfc083a35706ca408f63d66a1a3c13648e097aa8902b5`
-> - ZIP تصاویر واقعی: `HOSACO-ControlCenter-Screenshots.zip`، SHA-256: `7b957ed40d1ee60bbad8099a000c099b10c2673361f0a411676012709366eb2e`
+> - SHA-256 EXE: `387b562294d20dbf4905639f646a3bd5ec79adcea37a46a2ac8cecdcf7ec5881`
+> - ZIP توزیع: `HOSACO-HC630-ControlCenter-1.5.0-Windows-x64.zip`، SHA-256: `b9b6f4309832d7e19dc2d6843f3d140a751c3f2d783ba5857a3fc6f422279dd2`
+> - ZIP تصاویر واقعی: `HOSACO-ControlCenter-Screenshots.zip`، SHA-256: `33d490cae67bfab6a6653be313fd276959b7c820bd9e064efabf264203551c81`
 >
-> ### موارد PASS در Run #11
+> ### موارد PASS در Run #13
 > 1. `dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true`: PASS.
 > 2. `--verify-package`: PASS؛ هر ۸ منبع INF، CAT، GPD، pipelineconfig، INI، HOSACOUI.dll، گواهی محلی و HOSACOFilter.dll به‌درستی به‌صورت Embedded Resource موجود و در مسیر محلی استخراج شدند.
 > 3. `--verify-installer-ui`: PASS؛ شش صفحهٔ Overview، Material & Size، Print Preview، Device & Port، About و Installation؛ پنج دکمهٔ ناوبری؛ صفحهٔ شروع Overview؛ کنترل واقعی Install Progress؛ و مخفی بودن گزینهٔ داخلی File Output تأیید شد.
@@ -31,13 +31,14 @@
 > - این مقادیر در private DEVMODE و HOSACO PrintTicket ذخیره می‌شوند؛ فیلتر آن‌ها را می‌خواند و مبدل برداری Rotation، Fit/Center، Margin، Offset، clipping و Mirror را روی مسیر خروجی اعمال می‌کند. آزمون round-trip مربوط به OEM PrintTicket/DEVMODE در Run #371 قبلاً PASS شده است.
 > - Portrait/Landscape استاندارد ویندوز در Feature مربوط به Orientation در GPD تعریف شده و از Windows Layout/Page Setup انتخاب می‌شود؛ این گزینه از Artwork Rotation اختصاصی HOSACO جداست.
 > - **محدودیت UI باقی‌مانده:** Control Center هنوز تمام گزینه‌های advanced را به‌صورت فیلدهای مستقل داخل داشبورد نشان نمی‌دهد؛ برای Margin، Offset، Rotation و Placement باید دکمهٔ Printer Preferences را باز کرد. این موضوع در README و متن UI شفاف شده است؛ کنترل نمایشی/بی‌اثر به برنامه اضافه نشده است.
-> - Print Preview داخل Control Center یک مرجع شماتیک رسانه/چیدمان است، نه تصویر سند جاری FreeHand. پیش‌نمایش واقعی و جابه‌جایی طرح در FreeHand با File > Print > HOSACO HC-630 > Preview انجام می‌شود. در صفحهٔ Preview، Orientation از روی نسبت رول حدس زده نمی‌شود و به Windows Layout ارجاع می‌دهد.
+> - Print Preview داخل Control Center یک مرجع شماتیک رسانه/چیدمان است، نه تصویر سند جاری FreeHand. پیش‌نمایش واقعی و جابه‌جایی طرح در FreeHand با File > Print > HOSACO HC-630 > Preview انجام می‌شود. در Run #13 خلاصهٔ Orientation به Windows Layout ارجاع می‌دهد و متن PAGE BOUNDS کوتاه شده تا پنل تنظیمات خوانا بماند.
 >
 > ### محدودهٔ پذیرش و کار باز
 > - Build، استخراج بسته، smoke test ساختار UI، اجرای رمزگشای خطا و ساخت screenshots موفق‌اند.
 > - این Workflow هیچ نصب روی رایانهٔ کاربر، چاپ فیزیکی، حرکت پلاتر یا تست صف واقعی انجام نداده است. این نتایج را با پذیرش فیزیکی یکی ندان.
 > - گواهی درایور self-signed محلی است؛ بسته WHQL یا امضای تجاری ندارد و کاربر باید آگاهانه به گواهی اعتماد کند.
 > - مسیر نصب فعلی از صفحهٔ Device & Port و صفحهٔ Installation status انجام می‌شود؛ Wizard چهارمرحله‌ای جداگانهٔ کارت‌محور در تصویر مرجع هنوز پیاده‌سازی نشده است.
+> - راهنمای نصب فارسی در تحویل این مرحله با نام `HOSACO-Install-Guide-FA.txt` همراه است.
 > - اگر ادامهٔ کار لازم شد، فقط اختلاف‌های مشخص باقی‌ماندهٔ UI/تجربهٔ کاربر و ارزیابی نصب روی Windows هدف را پیگیری کن؛ ماتریس تشخیصی قدیمی GDI/صف را بدون فرضیهٔ جدید تکرار نکن.
 > ---
 
