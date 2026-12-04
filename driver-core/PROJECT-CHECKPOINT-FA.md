@@ -3021,3 +3021,27 @@ Loader و Reader هر دو build شده‌اند، اما هنوز هیچ‌کد
 - هیچ تغییری در هویت یا بستهٔ چاپ Independent V1.2 ایجاد نشده؛ صف‌های چاپگر غیرمرتبط، پورت‌ها و COM9 دست‌نخورده/مسدود باقی می‌مانند.
 - پذیرش حرکت واقعی هد و ترسیم همچنان مبتنی بر تست سخت‌افزاری موفقی است که قبلاً خود کاربر گزارش کرده؛ CI هیچ تست حرکتی انجام نداده است.
 - نقطهٔ ادامه: بررسی ظاهری/عملی Wizard توسط کاربر و دریافت گزارش UI یا نصب احتمالی؛ اصلاحات بعدی باید با نسخهٔ جدید ثبت شوند.
+
+
+---
+
+## اصلاح گزارش خطای PowerShell نصب‌کننده — نسخهٔ 1.3.1 — در انتظار CI
+
+### گزارش دریافتی کاربر
+- کاربر دو بار این خطا را از %ProgramData%\HOSACO\HC-630\Logs\ControlCenter.log ارسال کرد:
+  System.InvalidOperationException: #< CLIXML
+  و سپس stack trace مربوط به MainForm.InstallPackage.
+- این متن به‌تنهایی علت اصلی (مانند خطای pnputil، امضای بسته، Add-PrinterDriver یا permission) را ثابت نمی‌کند؛ #< CLIXML نشانهٔ serialization خروجی خطای PowerShell 5.1 در جریان stderr ریدایرکت‌شده است.
+- پاک‌ساز نسخهٔ 1.3.0 فقط اولین خط را انتخاب می‌کرد و ErrorRecord واقعی را پنهان می‌ساخت؛ به همین علت گزارش برای تعیین علت کافی نبود.
+
+### اصلاح نسخهٔ 1.3.1
+- در wrapper اجرای PowerShell، پیام caught exception به‌صورت HOSACO_ERROR: در StandardOutput نوشته می‌شود؛ stderr همچنان برای تشخیص native diagnostics جمع‌آوری می‌شود و دیگر عمداً از آن برای نوشتن پیام اصلی استفاده نمی‌کنیم.
+- اگر stderr نسخهٔ CLIXML داشته باشد، XML امن با DTD غیرفعال parse می‌شود و اولین خط واقعی Error استخراج می‌شود؛ متن خام #< CLIXML نباید به‌عنوان خطای نهایی نمایش داده شود.
+- خطای نصب اکنون نام مرحلهٔ جاری را در پیام و Exception inner chain ثبت می‌کند: certificate trust، Driver Store staging، resolution of published INF، printer driver/queue registration، یا media/settings.
+- سوییچ CI جدید --verify-powershell-error-decoder دو حالت plain-text و CLIXML را بدون نصب درایور، بازکردن COM یا تغییر صف تست می‌کند.
+- نسخهٔ Control Center/Setup به **1.3.1** افزایش می‌یابد؛ درایور واقعی **Independent V1.2 / V3 XPSDrv** ثابت می‌ماند.
+- صف‌های موجود، تنظیمات Port/Processor/Datatype، سایر صف‌ها و COM9 دست‌نخورده/مسدود می‌مانند.
+
+### وضعیت
+- تغییر منبع و دروازهٔ آزمون CI اعمال شده‌اند؛ تا پایان Run جدید و دریافت Artifact، هیچ نسخهٔ دانلودی 1.3.1 اعلام نمی‌شود.
+- پس از CI، اگر خطای واقعی در مرحلهٔ خاصی بماند، گزارش جدید باید اکنون همان پیام Windows و مرحلهٔ دقیق را ثبت کند و بر اساس آن اصلاح بعدی انجام شود.
