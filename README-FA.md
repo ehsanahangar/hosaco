@@ -40,3 +40,9 @@ Run #360، SHA 7c032257f9f2b2a6211b8850e1a4a29cd235f782:
 - WPF/XPS روی V3 PASS و 1445 بایت PDL تولید شد.
 - GDI روی صف اصلی V3 و Unidrv CUSTOMSIZE FAIL؛ Run کلی در gate نهایی FAILURE شد و نصب‌کننده/File Capture اجرا نشد.
 - مقایسهٔ GPD با Run #346، اختلاف CUSTOMSIZE را به محدودهٔ حداکثر و printable origin/size محدود کرده است. Checkpoint مرجع سه isolation variant بعدی را تعریف می‌کند.
+
+## گام تشخیصی جاری
+- Run #360: GDI روی Production V3 شکست خورد، WPF/XPS PASS شد.
+- مقایسهٔ Run #346 و Run #360، تفاوت Production GPD را در CUSTOMSIZE (MaxSize و printable origin/size) مشخص کرد.
+- Run #361 سه variant را در همان ریشهٔ Production آزمایش می‌کند تا اثر هر فیلد جدا شود: https://github.com/ehsanahangar/hosaco/actions/runs/47264595730
+- تا پایان این تست، Setup 1.4.0 Artifact نهایی محسوب نمی‌شود.

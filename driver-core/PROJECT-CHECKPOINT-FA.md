@@ -3293,3 +3293,20 @@ Loader و Reader هر دو build شده‌اند، اما هنوز هیچ‌کد
 - اگر LEGACY_CUSTOM PASS و OLD_BOUNDS_ZERO_INSET FAIL شود، فرضیهٔ مبدأ zero/full-bleed تقویت می‌شود؛ اگر فقط NEW_BOUNDS_OLD_INSET FAIL شود، سقف width مقصر محتمل است؛ نتیجهٔ ترکیبی نیز جداگانه ثبت شود.
 - پس از تعیین علت، یک تغییر واحد روی Production GPD اعمال کن، GPDCheck و Build/Sign را اجرا کن، سپس Run کامل و مسیر GDI/WPF/XPS را دوباره تأیید کن.
 - پیش از هر تغییر کد، HEAD و checkpoint را دوباره بخوان. مراحل Core 3/3، OEM UI build/verify و driver packaging که PASS شده‌اند دوباره از صفر پیاده‌سازی نشوند؛ فقط بستهٔ وابسته پس از تغییر GPD باید بازساخته شود.
+ 
+---
+
+## ثبت گام بعدی ریشه‌یابی GDI — Run #361 — 2026-12-04
+
+- کد تغییر‌یافته در Commit: bbb11b8444624319df78edc3f0bcff298ee6894b
+- تغییر فقط در .github/workflows/build-windows.yml است؛ کد هسته، فیلتر، OEM UI و Setup تغییر نکرده‌اند.
+- Run #361: https://github.com/ehsanahangar/hosaco/actions/runs/47264595730
+- هدف Run: تفکیک اثر سه ویژگی CUSTOMSIZE تحت همان ریشهٔ واقعی Production:
+  - LEGACY_CUSTOM: تعریف قابل‌مقایسه با Run #346 (MaxSize=28819، inset=473/946).
+  - NEW_BOUNDS_OLD_INSET: سقف عرض جدید 29764 با inset قدیمی 473/946.
+  - OLD_BOUNDS_ZERO_INSET: سقف عرض قدیمی 28819 با مبدأ صفر/full printable size.
+- همهٔ سه variant از ریشهٔ Production شامل MasterUnits=1200، ResourceDLL=unires.dll، PrinterType=TTY و MaxCopies=1 ساخته می‌شوند؛ هر variant فقط یک تنظیم از CUSTOMSIZE را تغییر می‌دهد.
+- قبل از Stage/Queue/Print، Workflow فیلدهای MaxSize، CustPrintableOriginX/Y و CustPrintableSizeX/Y را برای هر variant assert می‌کند.
+- هر صف فقط NUL/File Port و مستقل است؛ تست‌های GDI default و explicit CUSTOMSIZE 300×400 اجرا می‌شوند. هیچ COM واقعی و فرمان حرکتی وجود ندارد.
+- در زمان ثبت این الحاقیه، Run #361 در حال اجراست و هیچ نتیجه‌ای برای این سه variant PASS یا FAIL اعلام نشده است.
+- گام بعد از پایان Run: بر اساس ماتریس واقعی فقط یک تغییر در GPD تولیدی انتخاب و با Build/GPDCheck/Smoke دوباره تأیید شود. هیچ مرحلهٔ PASSشدهٔ Run #360 از صفر تکرار نمی‌شود.
