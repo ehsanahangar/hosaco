@@ -3341,3 +3341,15 @@ Loader و Reader هر دو build شده‌اند، اما هنوز هیچ‌کد
 - هنوز نتیجه‌ای از سه variant نداریم. نتیجه فقط پس از اجرا و انتشار گزارش Smoke ثبت می‌شود.
 - مراحل PASS قبلی که کدشان تغییر نکرده: هستهٔ 3/3 در Run #360؛ OEM UI Build/Verify در Run #360 و #359؛ V3 Build/Sign، GPDCheck و native queue registration در Run #360. CI جدید ممکن است به‌دلیل اجرای کامل Workflow آن‌ها را دوباره اجرا کند، اما از نظر پیاده‌سازی/طراحی Gateهای PASSشده تکرار نمی‌شوند مگر Fail شوند.
 - نقطهٔ ادامه: Run #364 را دنبال کن و پس از تولید Artifact، فقط جدول سه variant و گزارش GDI را بررسی کن. اگر YAML/Job/variant setup fail شود، همان علت ثبت و اصلاح می‌شود؛ هیچ مقدار GPD بدون خروجی آزمایش تغییر production نمی‌کند.
+
+ 
+### Run #364 — Gateهای اولیهٔ Driver Job — PASS — ثبت تدریجی
+- Run: https://github.com/ehsanahangar/hosaco/actions/runs/47265516849
+- SHA کد/Workflow: a0f0f1a4ecca218d9be0740c4b2c0ac30d4e9e4f
+- Job هسته قبلاً در همین Run با SUCCESS و 3/3 تست PASS شده است.
+- Job ساخت Driver تا این لحظه از موارد زیر عبور کرده است:
+  1. Restore رسمی WDK و Windows SDK — PASS
+  2. Locate Visual Studio/MSBuild — PASS
+  3. ساخت گواهی Self-Signed موقت فقط برای امضای CI — PASS
+- مرحلهٔ جاری در زمان این ثبت: Build فیلتر XPS، ساخت CAT و امضا — IN_PROGRESS.
+- هیچ نتیجه‌ای برای variantهای CUSTOMSIZE هنوز ثبت نشده است.
