@@ -7,6 +7,9 @@ on:
     branches: [ main, master, hosaco-standalone-driver-v0.5, hc630-standalone-driver-v1 ]
     paths-ignore:
       - 'driver-core/PROJECT-CHECKPOINT-FA.md'
+      - 'tools/HOSACO-ControlCenter/**'
+      - '.github/workflows/build-windows.yml'
+      - '.github/workflows/build-controlcenter.yml'
 
 permissions:
   contents: read
