@@ -2,7 +2,6 @@
 #define _UNICODE
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
-#define PLUGIN_PRINTTICKET
 #define INITGUID
 #include <windows.h>
 #include <objbase.h>
@@ -12,10 +11,10 @@
 #include <compstui.h>
 #include <prsht.h>
 #include <winddiui.h>
+#include <msxml6.h>
 #include <printoem.h>
 #include <prdrvcom.h>
 #include <prcomoem.h>
-#include <msxml6.h>
 #include <oleauto.h>
 #include <strsafe.h>
 #include <algorithm>
@@ -73,6 +72,7 @@ struct HOSACO_PRIVATE_DEVMODE {
 
 struct PAGE_CONTEXT {
     HOSACO_PRIVATE_DEVMODE* settings;
+    PDEVMODE publicSettings;
     bool persian;
 };
 
@@ -406,83 +406,164 @@ HRESULT EnsureCustomMediaCapability(IXMLDOMDocument2* capabilities, DWORD widthM
     return hr;
 }
 
-bool ParseTicketMediaSize(IXMLDOMDocument2* document, DWORD& widthMm, DWORD& lengthMm) {
-    if (!document) return false;
-    BSTR tag = SysAllocString(L"psf:Feature");
-    IXMLDOMNodeList* features = nullptr;
-    HRESULT hr = tag ? document->getElementsByTagName(tag, &features) : E_OUTOFMEMORY;
-    if (tag) SysFreeString(tag);
-    if (FAILED(hr) || !features) return false;
+HRESULT RemoveParameterInit(IXMLDOMDocument2* document, const wchar_t* parameterName) {
+    BSTR tag = SysAllocString(L"psf:ParameterInit");
+    if (!tag) return E_OUTOFMEMORY;
+    IXMLDOMNodeList* list = nullptr;
+    HRESULT hr = document->getElementsByTagName(tag, &list);
+    SysFreeString(tag);
+    if (FAILED(hr) || !list) return FAILED(hr) ? hr : E_FAIL;
     long count = 0;
-    bool found = false;
-    features->get_length(&count);
-    for (long i = 0; i < count && !found; ++i) {
+    list->get_length(&count);
+    for (long i = count - 1; i >= 0; --i) {
         IXMLDOMNode* node = nullptr;
-        if (FAILED(features->get_item(i, &node)) || !node) continue;
-        IXMLDOMElement* feature = nullptr;
-        if (SUCCEEDED(node->QueryInterface(IID_IXMLDOMElement, reinterpret_cast<void**>(&feature))) && feature) {
-            if (_wcsicmp(ReadElementAttribute(feature, L"name").c_str(), L"psk:PageMediaSize") == 0) {
-                BSTR optionTag = SysAllocString(L"psf:Option");
-                IXMLDOMNodeList* options = nullptr;
-                if (optionTag) feature->getElementsByTagName(optionTag, &options);
-                if (optionTag) SysFreeString(optionTag);
-                if (options) {
-                    IXMLDOMNode* optionNode = nullptr;
-                    if (SUCCEEDED(options->get_item(0, &optionNode)) && optionNode) {
-                        IXMLDOMElement* option = nullptr;
-                        if (SUCCEEDED(optionNode->QueryInterface(IID_IXMLDOMElement, reinterpret_cast<void**>(&option))) && option) {
-                            BSTR scoreTag = SysAllocString(L"psf:ScoredProperty");
-                            IXMLDOMNodeList* scores = nullptr;
-                            if (scoreTag) option->getElementsByTagName(scoreTag, &scores);
-                            if (scoreTag) SysFreeString(scoreTag);
-                            if (scores) {
-                                long scoreCount = 0;
-                                scores->get_length(&scoreCount);
-                                DWORD widthHundredths = 0, lengthHundredths = 0;
-                                for (long j = 0; j < scoreCount; ++j) {
-                                    IXMLDOMNode* scoreNode = nullptr;
-                                    if (FAILED(scores->get_item(j, &scoreNode)) || !scoreNode) continue;
-                                    IXMLDOMElement* score = nullptr;
-                                    if (SUCCEEDED(scoreNode->QueryInterface(IID_IXMLDOMElement, reinterpret_cast<void**>(&score))) && score) {
-                                        const std::wstring key = LocalKeyword(ReadElementAttribute(score, L"name"));
-                                        BSTR valueTag = SysAllocString(L"psf:Value");
-                                        IXMLDOMNodeList* values = nullptr;
-                                        if (valueTag) score->getElementsByTagName(valueTag, &values);
-                                        if (valueTag) SysFreeString(valueTag);
-                                        if (values) {
-                                            IXMLDOMNode* valueNode = nullptr;
-                                            if (SUCCEEDED(values->get_item(0, &valueNode)) && valueNode) {
-                                                const long v = wcstol(ReadElementText(valueNode).c_str(), nullptr, 10);
-                                                if (key == L"MediaSizeWidth") widthHundredths = static_cast<DWORD>(std::max<long>(0, v));
-                                                else if (key == L"MediaSizeHeight") lengthHundredths = static_cast<DWORD>(std::max<long>(0, v));
-                                                valueNode->Release();
-                                            }
-                                            values->Release();
-                                        }
-                                        score->Release();
-                                    }
-                                    scoreNode->Release();
-                                }
-                                if (widthHundredths && lengthHundredths) {
-                                    widthMm = (widthHundredths + 500) / 1000;
-                                    lengthMm = (lengthHundredths + 500) / 1000;
-                                    found = true;
-                                }
-                                scores->Release();
-                            }
-                            option->Release();
-                        }
-                        optionNode->Release();
-                    }
-                    options->Release();
+        if (FAILED(list->get_item(i, &node)) || !node) continue;
+        IXMLDOMElement* element = nullptr;
+        if (SUCCEEDED(node->QueryInterface(IID_IXMLDOMElement, reinterpret_cast<void**>(&element))) && element) {
+            if (_wcsicmp(ReadElementAttribute(element, L"name").c_str(), parameterName) == 0) {
+                IXMLDOMNode* parent = nullptr;
+                if (SUCCEEDED(element->get_parentNode(&parent)) && parent) {
+                    IXMLDOMNode* removed = nullptr;
+                    parent->removeChild(element, &removed);
+                    if (removed) removed->Release();
+                    parent->Release();
                 }
             }
-            feature->Release();
+            element->Release();
         }
         node->Release();
     }
-    features->Release();
+    list->Release();
+    return S_OK;
+}
+
+HRESULT AppendParameterInit(IXMLDOMDocument2* document, IXMLDOMNode* root,
+                            const wchar_t* name, DWORD microns) {
+    IXMLDOMElement* init = nullptr;
+    HRESULT hr = CreateElement(document, L"psf:ParameterInit", L"name", name, nullptr, &init);
+    if (SUCCEEDED(hr)) {
+        const std::wstring numeric = std::to_wstring(microns);
+        IXMLDOMElement* value = nullptr;
+        hr = CreateElement(document, L"psf:Value", L"xsi:type", L"xsd:integer", numeric.c_str(), &value);
+        if (SUCCEEDED(hr)) hr = AppendChild(init, value);
+        if (value) value->Release();
+        if (SUCCEEDED(hr)) hr = AppendChild(root, init);
+    }
+    if (init) init->Release();
+    return hr;
+}
+
+HRESULT AppendParameterReference(IXMLDOMDocument2* document, IXMLDOMNode* parent,
+                                 const wchar_t* scoredName, const wchar_t* parameterName) {
+    IXMLDOMElement* scored = nullptr;
+    HRESULT hr = CreateElement(document, L"psf:ScoredProperty", L"name", scoredName, nullptr, &scored);
+    if (SUCCEEDED(hr)) {
+        IXMLDOMElement* reference = nullptr;
+        hr = CreateElement(document, L"psf:ParameterRef", L"name", parameterName, nullptr, &reference);
+        if (SUCCEEDED(hr)) hr = AppendChild(scored, reference);
+        if (reference) reference->Release();
+        if (SUCCEEDED(hr)) hr = AppendChild(parent, scored);
+    }
+    if (scored) scored->Release();
+    return hr;
+}
+
+HRESULT SetPageMediaSizeTicket(IXMLDOMDocument2* document, const HOSACO_PRIVATE_DEVMODE& settings) {
+    if (!document) return E_POINTER;
+    IXMLDOMElement* root = nullptr;
+    HRESULT hr = document->get_documentElement(&root);
+    if (FAILED(hr) || !root) return FAILED(hr) ? hr : E_INVALIDARG;
+
+    RemoveFeature(document, L"psk:PageMediaSize");
+    hr = RemoveParameterInit(document, L"psk:PageMediaSizeMediaSizeWidth");
+    if (SUCCEEDED(hr)) hr = RemoveParameterInit(document, L"psk:PageMediaSizeMediaSizeHeight");
+    if (SUCCEEDED(hr)) hr = AppendParameterInit(document, root,
+        L"psk:PageMediaSizeMediaSizeWidth", settings.mediaWidthMm * 1000);
+    if (SUCCEEDED(hr)) hr = AppendParameterInit(document, root,
+        L"psk:PageMediaSizeMediaSizeHeight", settings.mediaLengthMm * 1000);
+
+    IXMLDOMElement* feature = nullptr;
+    if (SUCCEEDED(hr)) hr = CreateElement(document, L"psf:Feature", L"name",
+        L"psk:PageMediaSize", nullptr, &feature);
+    if (SUCCEEDED(hr) && feature) {
+        IXMLDOMElement* option = nullptr;
+        hr = CreateElement(document, L"psf:Option", L"name",
+            L"psk:CustomMediaSize", nullptr, &option);
+        if (SUCCEEDED(hr) && option) {
+            BSTR attribute = SysAllocString(L"constrained");
+            VARIANT value;
+            VariantInit(&value);
+            value.vt = VT_BSTR;
+            value.bstrVal = SysAllocString(L"psk:None");
+            if (attribute && value.bstrVal) option->setAttribute(attribute, value);
+            if (attribute) SysFreeString(attribute);
+            VariantClear(&value);
+            hr = AppendParameterReference(document, option, L"psk:MediaSizeWidth",
+                L"psk:PageMediaSizeMediaSizeWidth");
+            if (SUCCEEDED(hr)) hr = AppendParameterReference(document, option, L"psk:MediaSizeHeight",
+                L"psk:PageMediaSizeMediaSizeHeight");
+            if (SUCCEEDED(hr)) hr = AppendChild(feature, option);
+        }
+        if (option) option->Release();
+        if (SUCCEEDED(hr)) hr = AppendChild(root, feature);
+    }
+    if (feature) feature->Release();
+    root->Release();
+    return hr;
+}
+
+bool ReadParameterInit(IXMLDOMDocument2* document, const wchar_t* parameterName, DWORD& microns) {
+    if (!document) return false;
+    BSTR tag = SysAllocString(L"psf:ParameterInit");
+    IXMLDOMNodeList* list = nullptr;
+    HRESULT hr = tag ? document->getElementsByTagName(tag, &list) : E_OUTOFMEMORY;
+    if (tag) SysFreeString(tag);
+    if (FAILED(hr) || !list) return false;
+    long count = 0;
+    list->get_length(&count);
+    bool found = false;
+    for (long i = 0; i < count && !found; ++i) {
+        IXMLDOMNode* node = nullptr;
+        if (FAILED(list->get_item(i, &node)) || !node) continue;
+        IXMLDOMElement* element = nullptr;
+        if (SUCCEEDED(node->QueryInterface(IID_IXMLDOMElement, reinterpret_cast<void**>(&element))) && element) {
+            if (_wcsicmp(ReadElementAttribute(element, L"name").c_str(), parameterName) == 0) {
+                BSTR valueTag = SysAllocString(L"psf:Value");
+                IXMLDOMNodeList* values = nullptr;
+                if (valueTag) element->getElementsByTagName(valueTag, &values);
+                if (valueTag) SysFreeString(valueTag);
+                if (values) {
+                    IXMLDOMNode* valueNode = nullptr;
+                    if (SUCCEEDED(values->get_item(0, &valueNode)) && valueNode) {
+                        const std::wstring text = ReadElementText(valueNode);
+                        wchar_t* end = nullptr;
+                        const unsigned long long parsed = _wcstoui64(text.c_str(), &end, 10);
+                        if (end != text.c_str() && end && *end == L'\0' &&
+                            parsed >= 30000 && parsed <= 4980000) {
+                            microns = static_cast<DWORD>(parsed);
+                            found = true;
+                        }
+                        valueNode->Release();
+                    }
+                    values->Release();
+                }
+            }
+            element->Release();
+        }
+        node->Release();
+    }
+    list->Release();
     return found;
+}
+
+bool ParseTicketMediaSize(IXMLDOMDocument2* document, DWORD& widthMm, DWORD& lengthMm) {
+    DWORD widthMicrons = 0, lengthMicrons = 0;
+    if (!ReadParameterInit(document, L"psk:PageMediaSizeMediaSizeWidth", widthMicrons) ||
+        !ReadParameterInit(document, L"psk:PageMediaSizeMediaSizeHeight", lengthMicrons))
+        return false;
+    widthMm = (widthMicrons + 500) / 1000;
+    lengthMm = (lengthMicrons + 500) / 1000;
+    return widthMm >= 30 && widthMm <= 630 && lengthMm >= 30 && lengthMm <= 4980;
 }
 
 bool ParseInteger(HWND dialog, int id, LONG& value, bool signedValue = false) {
@@ -550,9 +631,9 @@ void DrawPreview(const DRAWITEMSTRUCT* item, HWND dialog) {
     RECT canvas = r;
     InflateRect(&canvas, -12, -12);
     const double ratio = static_cast<double>(width) / static_cast<double>(length);
-    int paperHeight = (std::max)(60, canvas.bottom - canvas.top - 34);
+    int paperHeight = (std::max)(60, static_cast<int>(canvas.bottom - canvas.top - 34));
     int paperWidth = static_cast<int>(paperHeight * ratio);
-    const int maxWidth = (std::max)(80, canvas.right - canvas.left - 28);
+    const int maxWidth = (std::max)(80, static_cast<int>(canvas.right - canvas.left - 28));
     if (paperWidth > maxWidth) {
         paperWidth = maxWidth;
         paperHeight = static_cast<int>(paperWidth / ratio);
@@ -719,6 +800,18 @@ INT_PTR CALLBACK HOSACOPageProc(HWND dialog, UINT message, WPARAM wParam, LPARAM
                 return TRUE;
             }
             *context->settings = candidate;
+            if (context->publicSettings) {
+                if (candidate.mediaWidthMm <= 3276 && candidate.mediaLengthMm <= 3276) {
+                    context->publicSettings->dmFields |= DM_PAPERWIDTH | DM_PAPERLENGTH;
+                    context->publicSettings->dmPaperSize = DMPAPER_USER;
+                    context->publicSettings->dmPaperWidth = static_cast<SHORT>(candidate.mediaWidthMm * 10);
+                    context->publicSettings->dmPaperLength = static_cast<SHORT>(candidate.mediaLengthMm * 10);
+                } else {
+                    // Longer HC-630 rolls exceed DEVMODE's 16-bit tenths-of-mm size.
+                    // The PrintTicket provider stores the full dimensions as micron parameters.
+                    context->publicSettings->dmFields &= ~(DM_PAPERWIDTH | DM_PAPERLENGTH);
+                }
+            }
             SetWindowLongPtrW(dialog, DWLP_MSGRESULT, PSNRET_NOERROR);
             return TRUE;
         }
@@ -799,7 +892,7 @@ public:
             if (!params || !params->pOEMDM || !info->pfnComPropSheet) return E_POINTER;
             auto* settings = reinterpret_cast<HOSACO_PRIVATE_DEVMODE*>(params->pOEMDM);
             if (settings->header.dwSignature != kSignature) SetDefaults(*settings);
-            auto* context = new (std::nothrow) PAGE_CONTEXT{settings, false};
+            auto* context = new (std::nothrow) PAGE_CONTEXT{settings, params->pPublicDM, false};
             if (!context) return E_OUTOFMEMORY;
             PROPSHEETPAGEW page{};
             page.dwSize = sizeof(page);
@@ -914,26 +1007,7 @@ public:
             settings->mediaLengthMm = static_cast<DWORD>((publicMode->dmPaperLength + 5) / 10);
         if (!ValidateSettings(*settings)) return E_INVALIDARG;
         HRESULT hr = SetPrivateTicketFeature(ticket, *settings);
-        if (SUCCEEDED(hr)) {
-            RemoveFeature(ticket, L"psk:PageMediaSize");
-            IXMLDOMElement* root = nullptr;
-            hr = ticket->get_documentElement(&root);
-            if (SUCCEEDED(hr) && root) {
-                IXMLDOMElement* media = nullptr;
-                hr = CreateElement(ticket, L"psf:Feature", L"name", L"psk:PageMediaSize", nullptr, &media);
-                if (SUCCEEDED(hr)) {
-                    IXMLDOMElement* option = nullptr;
-                    hr = CreateElement(ticket, L"psf:Option", L"name", L"psk:Custom", nullptr, &option);
-                    if (SUCCEEDED(hr)) hr = AppendScoredProperty(ticket, option, L"psk:MediaSizeWidth", std::to_wstring(settings->mediaWidthMm * 1000));
-                    if (SUCCEEDED(hr)) hr = AppendScoredProperty(ticket, option, L"psk:MediaSizeHeight", std::to_wstring(settings->mediaLengthMm * 1000));
-                    if (SUCCEEDED(hr)) hr = AppendChild(media, option);
-                    if (option) option->Release();
-                    if (SUCCEEDED(hr)) hr = AppendChild(root, media);
-                }
-                if (media) media->Release();
-                root->Release();
-            }
-        }
+        if (SUCCEEDED(hr)) hr = SetPageMediaSizeTicket(ticket, *settings);
         return hr;
     }
     HRESULT STDMETHODCALLTYPE CompletePrintCapabilities(IXMLDOMDocument2* ticket, IXMLDOMDocument2* capabilities) override {
@@ -1005,7 +1079,7 @@ extern "C" BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
     return TRUE;
 }
 
-extern "C" __declspec(dllexport) HRESULT WINAPI DllGetClassObject(REFCLSID clsid, REFIID iid, void** object) {
+extern "C" HRESULT WINAPI HosacoDllGetClassObject(REFCLSID clsid, REFIID iid, void** object) {
     if (!object) return E_POINTER;
     *object = nullptr;
     if (clsid != CLSID_OEMUI && clsid != CLSID_OEMPTPROVIDER) return CLASS_E_CLASSNOTAVAILABLE;
@@ -1016,7 +1090,7 @@ extern "C" __declspec(dllexport) HRESULT WINAPI DllGetClassObject(REFCLSID clsid
     return hr;
 }
 
-extern "C" __declspec(dllexport) HRESULT WINAPI DllCanUnloadNow() {
+extern "C" HRESULT WINAPI HosacoDllCanUnloadNow() {
     return (g_objectCount == 0 && g_serverLocks == 0) ? S_OK : S_FALSE;
 }
 
@@ -1025,7 +1099,7 @@ extern "C" __declspec(dllexport) HRESULT WINAPI HosacoVerifyPlugin() {
     const bool uninitialize = SUCCEEDED(init);
     if (FAILED(init) && init != RPC_E_CHANGED_MODE) return init;
     IClassFactory* factory = nullptr;
-    HRESULT hr = DllGetClassObject(CLSID_OEMUI, IID_IClassFactory, reinterpret_cast<void**>(&factory));
+    HRESULT hr = HosacoDllGetClassObject(CLSID_OEMUI, IID_IClassFactory, reinterpret_cast<void**>(&factory));
     if (FAILED(hr) || !factory) {
         if (uninitialize) CoUninitialize();
         return FAILED(hr) ? hr : E_FAIL;
@@ -1044,10 +1118,10 @@ extern "C" __declspec(dllexport) HRESULT WINAPI HosacoVerifyPlugin() {
         IPrintOemPrintTicketProvider* provider = nullptr;
         if (SUCCEEDED(hr)) hr = ui->QueryInterface(IID_IPrintOemPrintTicketProvider, reinterpret_cast<void**>(&provider));
         if (SUCCEEDED(hr) && provider) {
-            INT** versions = nullptr;
+            INT* versions = nullptr;
             INT count = 0;
-            hr = provider->GetSupportedVersions(nullptr, versions, &count);
-            if (SUCCEEDED(hr) && (count != 1 || !versions || versions[0][0] != 1)) hr = E_FAIL;
+            hr = provider->GetSupportedVersions(nullptr, &versions, &count);
+            if (SUCCEEDED(hr) && (count != 1 || !versions || versions[0] != 1)) hr = E_FAIL;
             if (versions) CoTaskMemFree(versions);
 
             IXMLDOMDocument2* ticket = nullptr;
