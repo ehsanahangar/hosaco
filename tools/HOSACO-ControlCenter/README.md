@@ -77,7 +77,7 @@ Run the Control Center with administrator rights when installing the driver or r
 
 ## Validation
 
-The native OEM Preferences DLL and its PrintTicket/DEVMODE round-trip verifier built and passed in Windows x64 CI Run #371. The same run reached the Control Center publish step but exposed a C# build error in the dashboard layout; that error has been corrected in the current branch. A dedicated Control Center workflow now builds the self-contained Windows x64 executable, checks the embedded driver package and UI structure, and captures the real running dashboard pages in English and Persian. Do not treat the executable as released until that dedicated Windows workflow passes and publishes its artifacts.
+The native OEM Preferences DLL and its PrintTicket/DEVMODE round-trip verifier built and passed in Windows x64 CI Run #371. The same run reached the Control Center publish step but exposed a C# build error in the dashboard layout; that error has been corrected in the current branch. A dedicated Control Center workflow now builds the self-contained Windows x64 executable, checks the embedded driver package and UI structure, and captures the real running dashboard pages in English and Persian. Its package verifier records each embedded resource and extraction result in `ci-package-verification.txt`, and CI checks process exit codes directly. Do not treat the executable as released until that dedicated Windows workflow passes and publishes its artifacts.
 
 The older diagnostic GDI/queue matrix is not part of the Control Center-only workflow. No physical plotter tests are performed by this workflow.
 
