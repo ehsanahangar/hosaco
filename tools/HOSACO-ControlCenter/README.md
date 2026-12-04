@@ -99,3 +99,13 @@ Some diagnostic V4 and V3 Unidrv/custom-GPD queue cases remain failed in the dia
 - Installation exceptions now identify the phase that failed: certificate trust, Driver Store staging, published INF resolution, printer-driver/queue registration, or media/settings registration.
 - CI runs --verify-powershell-error-decoder against both a CLIXML fixture and the new plain-text error record. The test does not install a driver, open a COM port, or modify printer queues.
 - The print driver remains Independent V1.2 / production V3 XPSDrv; only the installer/Control Center is version 1.3.1.
+
+
+## Setup 1.3.1 release validation — Run #346
+
+- Workflow [Run #346](https://github.com/ehsanahangar/hosaco/actions/runs/47252748617) completed successfully; both Windows x64 jobs passed.
+- Native core tests passed 3/3.
+- The installer passed embedded-package verification, six-page wizard verification, and the new PowerShell CLIXML/plain-text error-decoder verification.
+- The primary V3 XPSDrv installer smoke test and file-port GDI/WPF-XPS print tests passed. Repeating Setup against an existing matching queue passed and preserved its port, PrintProcessor and Datatype.
+- Production combined GDI and WPF/XPS pipeline passed. Diagnostic V4/Unidrv queue creation failures remain in queue-smoke-test.txt and are separate from the passing production V3 XPSDrv path.
+- Artifact `HOSACO-HC630-Setup-Windows-x64` ID `15803297239`; ZIP SHA-256 `e9e43c11938d9978f6643a1498088e7c2e226629d53d5f6c553e0cb26cf6e557`; Setup EXE SHA-256 `e9d3581f6f70ac4bb1d46b4da700be063d633d134097e58448e950fff154057b`.
