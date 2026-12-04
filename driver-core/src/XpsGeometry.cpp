@@ -317,14 +317,20 @@ bool clipLine(Point a, Point b, double xmin, double ymin, double xmax, double ym
     double u1 = 0.0, u2 = 1.0;
     const double p[4] = {-dx, dx, -dy, dy};
     const double q[4] = {a.x - xmin, xmax - a.x, a.y - ymin, ymax - a.y};
+    constexpr double clipTolerance = 1e-7;
     for (int i = 0; i < 4; ++i) {
-        if (std::abs(p[i]) < kEps) { if (q[i] < 0.0) return false; continue; }
+        if (std::abs(p[i]) < kEps) {
+            // Keep geometry that is on a sheet boundary despite insignificant
+            // floating-point conversion error from 96-DPI XPS coordinates.
+            if (q[i] < -clipTolerance) return false;
+            continue;
+        }
         const double r = q[i] / p[i];
-        if (p[i] < 0.0) { if (r > u2) return false; u1 = std::max(u1, r); }
-        else { if (r < u1) return false; u2 = std::min(u2, r); }
+        if (p[i] < 0.0) { if (r > u2 + clipTolerance) return false; u1 = std::max(u1, r); }
+        else { if (r < u1 - clipTolerance) return false; u2 = std::min(u2, r); }
     }
-    c1 = {a.x + u1 * dx, a.y + u1 * dy};
-    c2 = {a.x + u2 * dx, a.y + u2 * dy};
+    c1 = {std::clamp(a.x + u1 * dx, xmin, xmax), std::clamp(a.y + u1 * dy, ymin, ymax)};
+    c2 = {std::clamp(a.x + u2 * dx, xmin, xmax), std::clamp(a.y + u2 * dy, ymin, ymax)};
     return true;
 }
 } // namespace
