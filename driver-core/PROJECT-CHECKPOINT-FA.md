@@ -3665,3 +3665,21 @@ Loader و Reader هر دو build شده‌اند، اما هنوز هیچ‌کد
 - Run #366 و Run #337 فقط CI/File Port/NUL بودند؛ هیچ COM واقعی باز نشده و فرمان حرکتی ارسال نشده است.
 - صف واقعی کاربر، COM9 و صف‌های غیرمرتبط تغییر نکرده‌اند.
 - تمام A/Bهای بعدی باید روی queue/port clone و بدون دستگاه واقعی اجرا شوند.
+
+
+---
+
+## Run #367 — آماده‌سازی دو A/B مستقل GDI — 2026-12-04
+- Commit: `03cb0b33695512e3d25f0c0a518f594abfb1b7d2`; SHA مبنا برای اعتبارسنجی: همین Commit.
+- فایل‌های تغییرکرده:
+  - `driver-core/tests/XpsPipelineSmoke/Program.cs`: CLI جدید `--gdi-pdl-smoke`؛ ابتدا Form-Feed-only را رد می‌کند و سپس با `VerifyPdl` نشانگرهای معتبر HP-GL/HC-630 را بررسی می‌کند. با دو اندازهٔ پیش‌فرض و CUSTOMSIZE قابل اجراست.
+  - `driver-core/scripts/Invoke-GdiAbDiagnostics.ps1` (جدید): دو clone از پکیج واقعی V3 XPSDrv می‌سازد و INF/CAT هرکدام را با گواهی موقت CI دوباره امضا می‌کند.
+  - `.github/workflows/build-windows.yml`: پس از Queue Smoke و پیش از Upload diagnostics، اسکریپت A/B را با `if: always()` و `continue-on-error` اجرا می‌کند؛ نتیجهٔ تشخیصی به‌تنهایی Release Gate را تغییر نمی‌دهد.
+- Variant A — `OEMOFF`: همان Filter و GPD جاری، اما بدون INI و `HOSACOUI.dll` در DependentFiles/CopyFiles؛ ModelName، Hardware ID و نام فایل GPD یکتا شده‌اند تا با فایل‌های صف اصلی برخورد نکند.
+- Variant B — `LEGACYGPD`: همان OEM UI/PrintTicket و Filter جاری، اما فقط پنج مقدار CUSTOMSIZE به مقادیر Run337 برمی‌گردد: MaxSize 28819؛ origin 473/473؛ printable size برابر PhysPaperWidth/Length منهای 946. نام فایل و شناسه‌ها یکتا هستند.
+- هر Variant باید DataFile، MajorVersion، DependentFiles، DriverName، File Port، WinPrint و RAW را پس از ثبت صف دوباره بررسی کند.
+- برای هر Variant چهار probe ثبت می‌شود: GDI empty default، GDI empty CUSTOMSIZE 300×400، GDI vector PDL default و GDI vector PDL CUSTOMSIZE 300×400. دو تست vector فقط با خروجی PDL معتبر PASS می‌شوند؛ بایت غیر Form-Feed به‌تنهایی کافی نیست.
+- گزارش، capture هر مرحله و PrintService Eventهای 307/842/824 در `artifacts/HOSACO-GDI-Vector-Diagnostics` ذخیره می‌شوند. تمام صف‌ها/پورت‌ها موقت و File-Port هستند.
+- Commit شامل سه فایل با تغییرات فوق است؛ هیچ GPD/INF/Filter/PrintTicket تولیدی در سورس اصلی تغییر نکرده است.
+- Run: **#367**؛ ID: `47274624913`; هنگام ثبت: **IN_PROGRESS**؛ فقط Job هسته هنوز در وضعیت اجرا گزارش شده و Artifact فعالی دیده نمی‌شود. نتیجهٔ Build درایور و A/B هنوز تأیید نشده است.
+- پیش از تفسیر نتیجه، لاگ کامل Run #367، مرحلهٔ اجرای اسکریپت جدید و گزارش `GDI-AB-report.txt` را بررسی کن. اگر اسکریپت/بسته شکست خورد، آن را نتیجهٔ A/B محسوب نکن؛ مرحلهٔ بعد صرفاً syntax/package validation را اصلاح کن.
