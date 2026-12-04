@@ -1109,7 +1109,7 @@ INT_PTR CALLBACK HOSACODevicePageProc(HWND dialog, UINT message, WPARAM wParam, 
             }
             ClosePrinter(printer);
         }
-        SetDeviceText(dialog, IDC_DEVICE_VERSION, L"HOSACO HC-630 V1.3");
+        SetDeviceText(dialog, IDC_DEVICE_VERSION, L"HOSACO HC-630 V1.3.1");
         SetDeviceText(dialog, IDC_DEVICE_DEVELOPER, L"Ehsan Ahangar  ·  https://ashkghalam.ir");
         SetDeviceText(dialog, IDC_DEVICE_STATUS,
             L"Device status not queried — queue metadata only. No online/offline claim.");

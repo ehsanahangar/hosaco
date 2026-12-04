@@ -118,6 +118,25 @@ jobs:
           Copy-Item -LiteralPath $uiDll -Destination '.\artifacts\HOSACO-V3-XPSDrv-Serial\HOSACOUI.dll' -Force
           Write-Host 'V1.3.1 native UI DLL build and resource/PrintTicket verification: PASS'
 
+      - name: Verify approved Printer Properties page identity and placement
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $native = Get-Content -LiteralPath '.\driver-core\windows-ui\HOSACOUI.cpp' -Raw
+          if ($native -notmatch 'IDC_DEVICE_VERSION,\s*L"HOSACO HC-630 V1\.3\.1"') {
+            throw 'The HOSACO Device Properties page must display product version V1.3.1.'
+          }
+          if ($native -match 'IDC_DEVICE_VERSION,\s*L"HOSACO HC-630 V1\.3"\)') {
+            throw 'A stale HOSACO Device Properties version label remains.'
+          }
+          foreach ($title in @('HOSACO Paper/Quality','HOSACO Layout','HOSACO Advanced','HOSACO Device')) {
+            if (-not $native.Contains($title)) { throw "Approved native property page is missing: $title" }
+          }
+          if (-not $native.Contains('DocumentPropertySheets') -or -not $native.Contains('DevicePropertySheets')) {
+            throw 'Expected separate per-document and printer-level property-sheet entry points.'
+          }
+          Write-Host 'PASS: Paper/Quality, Layout and Advanced remain per-document pages; Device remains the printer-level page and reports V1.3.1.'
+
       - name: Re-catalog and sign the V3 package with the V1.3.1 native UI
         shell: pwsh
         env:
@@ -244,6 +263,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path $dist | Out-Null
           Copy-Item '.\artifacts\HOSACO-ControlCenter\HOSACO-ControlCenter.exe' (Join-Path $dist 'HOSACO-HC630-V1.3.1-Setup.exe') -Force
           Copy-Item '.\tools\HOSACO-ControlCenter\README.md' (Join-Path $dist 'README.md') -Force
+          Copy-Item '.\tools\HOSACO-ControlCenter\HOSACO-Install-Guide-FA.txt' (Join-Path $dist 'HOSACO-Install-Guide-FA.txt') -Force
           Copy-Item '.\artifacts\HOSACO-ControlCenter-Screenshots.zip' $dist -Force
           Copy-Item '.\artifacts\HOSACO-V3-XPSDrv-Serial' (Join-Path $dist 'DriverPackage') -Recurse -Force
 
@@ -254,6 +274,7 @@ jobs:
           Custom Media Size: Width 30–630 mm, Feed Length 30–4980 mm; per-job only
           Device Properties: separate HOSACO Device property page; queue metadata only; no online status query
           Driver model identity remains HOSACO HC-630 Independent V1.2 to avoid an unsafe queue rename.
+          Persian installation guide: HOSACO-Install-Guide-FA.txt
           Developer: Ehsan Ahangar
           Website: https://ashkghalam.ir
           Build commit: $env:GITHUB_SHA
