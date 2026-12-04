@@ -1302,7 +1302,7 @@ jobs:
           }
           dotnet publish .\tools\HOSACO-ControlCenter\HOSACO.ControlCenter.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:DebugSymbols=false -o .\artifacts\HOSACO-HC630-Standalone-Installer
           if ($LASTEXITCODE -ne 0) { throw "V3 standalone installer publish failed: $LASTEXITCODE" }
-          $exe = '.\artifacts\HOSACO-HC630-Standalone-Installer\HOSACO-HC630-Setup.exe'
+          $exe = '.\artifacts\HOSACO-HC630-Standalone-Installer\HOSACO-ControlCenter.exe'
           if (-not (Test-Path -LiteralPath $exe)) { throw "V3 standalone installer executable was not produced: $exe" }
           Get-FileHash $exe -Algorithm SHA256 | Format-List | Out-String | Write-Host
           & $exe --verify-package
@@ -3803,7 +3803,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $exe = '.\artifacts\HOSACO-HC630-Standalone-Installer\HOSACO-HC630-Setup.exe'
+          $exe = '.\artifacts\HOSACO-HC630-Standalone-Installer\HOSACO-ControlCenter.exe'
           $inf = '.\artifacts\HOSACO-V3-XPSDrv-Serial\HOSACO-HC630-V3.inf'
           $smoke = '.\artifacts\HOSACO-XpsPipelineSmoke\HOSACO-XpsPipelineSmoke.exe'
           $printer = 'HOSACO HC-630 (File Output Test V1.2)'
@@ -4082,7 +4082,7 @@ jobs:
         with:
           name: HOSACO-HC630-Setup-Windows-x64
           path: |
-            artifacts\HOSACO-HC630-Standalone-Installer\HOSACO-HC630-Setup.exe
+            artifacts\HOSACO-HC630-Standalone-Installer\HOSACO-ControlCenter.exe
             artifacts\HOSACO-HC630-Standalone-Installer\INSTALL-INFO.txt
           if-no-files-found: error
           retention-days: 30
