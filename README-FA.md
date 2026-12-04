@@ -62,3 +62,11 @@ Run #360، SHA 7c032257f9f2b2a6211b8850e1a4a29cd235f782:
 - Run #364: Build/Verify افزونهٔ OEM UI (شامل DEVMODE/PrintTicket roundtrip) و .NET 8 self-contained setup PASS شده‌اند؛ WPF/XPS smoke utility در حال Build است.
 
 - Run #364: WPF/XPS smoke utility build، signed x64 package، V4/V3 diagnostic builds، Production V3 XPSDrv build و WDK GPDCheck همگی PASS شده‌اند؛ Setup مستقل V3 در حال Verify است.
+
+
+## Run #364 — نتیجهٔ GDI diagnosis
+- سه variant ریشهٔ Production (Legacy bounds/inset، new 630mm bounds + old inset، old bounds + zero inset) هر سه در GDI default و explicit 300×400 PASS شدند. بنابراین width 630 و حذف inset به‌تنهایی عامل شکست نیستند.
+- Production GPD بدون PageMirrorImage روی known-good TTY INF صف می‌سازد؛ با PageMirrorImage صف‌سازی FAIL می‌شود. این تست queue-only بوده و هنوز GDI vector را اجرا نکرده است.
+- GDI روی صف اصلی V3 در StandardPrintController.OnEndPage با Win32Exception 0x80004005 شکست خورد؛ روی Generic/Text Only PASS است. HC-630 CUSTOMSIZE/Unidrv control در OnStartPrint با error 6 شکست خورد. WPF/XPS روی V3 PASS شد.
+- گام بعد: اجرای GDI vector با file capture روی سه variant و دو Production GPD compatibility queue، سپس trace مرحله‌ای فیلتر XPS برای HRESULT دقیق. سه variant خالی قبلی دوباره تکرار نشوند.
+- Artifact: Run #364 ID 15809455756؛ گزارش و GPDها در Artifact ثبت شده‌اند.

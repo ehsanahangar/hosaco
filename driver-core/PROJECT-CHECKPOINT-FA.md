@@ -3387,3 +3387,60 @@ Loader و Reader هر دو build شده‌اند، اما هنوز هیچ‌کد
 - Validate GPD syntax with WDK GPDCheck: **SUCCESS**.
 - مرحلهٔ جاری هنگام ثبت: Build and verify standalone HOSACO HC-630 V3 installer — IN_PROGRESS.
 - سه CUSTOMSIZE variant هنوز اجرا/نتیجه‌گیری نشده‌اند.
+
+ 
+---
+
+## ریشه‌یابی تکمیلی Run #364 — نتیجهٔ سه CUSTOMSIZE variant و شکست GDI — 2026-12-04
+
+### شواهد Artifact
+- Run: https://github.com/ehsanahangar/hosaco/actions/runs/47265516849
+- SHA اجرایی: a0f0f1a4ecca218d9be0740c4b2c0ac30d4e9e4f
+- Artifact تشخیصی: HOSACO-HC630-Driver-x64-Test، ID=15809455756
+- فایل گزارش: queue-smoke-test.txt داخل Artifact.
+- ZIP دانلودشده در محیط کار: /mnt/data/HOSACO-HC630-Driver-x64-Test-Run364.zip
+- فایل‌های بازشده در /mnt/data/hosaco_run364/ هستند.
+
+### نتیجهٔ معتبر سه variant قبلی — PASS
+هر سه variant، در همان ریشهٔ Production (MasterUnits=1200، ResourceDLL=unires.dll، PrinterType=TTY، MaxCopies=1) و در صف‌های NUL/File Port مستقل ایجاد شدند و GDI default و GDI explicit 300×400 هر دو PASS شدند:
+1. PAPERADD_ROOT_LEGACY — MaxSize قدیمی 28819 و inset ده‌میلی‌متری: QUEUE PASS، GDI default PASS، GDI 300×400 PASS.
+2. PAPERADD_ROOT_NEWBOUNDS_OLDINSET — MaxSize جدید 29764 (تا عرض 630mm) و inset قدیمی: QUEUE PASS، GDI default PASS، GDI 300×400 PASS.
+3. PAPERADD_ROOT_OLDBOUNDS_ZERO_INSET — MaxSize قدیمی 28819 و مبدأ صفر/full printable area: QUEUE PASS، GDI default PASS، GDI 300×400 PASS.
+- نتیجهٔ منطقی: افزایش سقف عرض از 610 به 630 mm و حذف inset 10 mm هیچ‌کدام به‌تنهایی علت شکست GDI قبلی نیستند.
+- **توجه:** این variantها در Run #364 فقط تست خالی PrintGdiStartDocControl را اجرا کرده‌اند؛ آن‌ها تست رسم بردار PrintGdiVector و تولید PDL را اجرا نکرده‌اند. بنابراین فقط StartDoc/EndPage کنترل‌شده تأیید شده است، نه مسیر واقعی برداری.
+
+### ماتریس Production GPD روی TTY INF
+- Production GPD با include مربوط به MSxpsinc و بدون PageMirrorImage روی known-good TTY INF queue ایجاد شد: PASS.
+- همان Production GPD با حذف فقط include مربوط به MSxpsinc queue ایجاد شد: PASS.
+- حالت WITH_PAGEMIRROR در ایجاد صف FAIL شد؛ در این مسیر PageMirrorImage نباید به Unidrv/GPD افزوده شود.
+- این ماتریس فعلاً فقط queue creation را آزمایش کرده، نه GDI vector print.
+
+### خطای دقیق GDI روی صف اصلی V3
+- صف اصلی V3 XPSDrv در Run #364 ایجاد شد و PrintProcessor=WinPrint، Datatype=RAW بود.
+- GDI default-size control روی صف اصلی: FAIL در StandardPrintController.OnEndPage با Win32Exception (0x80004005): The operation completed successfully.
+- GDI explicit CUSTOMSIZE 300×400 روی صف اصلی: همان شکست در OnEndPage با Win32Exception (0x80004005).
+- GDI control روی صف Microsoft Generic / Text Only: PASS.
+- GDI control روی صف HC-630 CUSTOMSIZE/Unidrv: FAIL در StandardPrintController.OnStartPrint با Win32Exception (6): The handle is invalid.
+- WPF/XPS روی صف اصلی V3: PASS و 1445 بایت PDL تولید شد.
+- این دو خطای GDI در دو مرحلهٔ متفاوت رخ می‌دهند: Unidrv control در StartPrint/StartDoc، اما V3 XPSDrv queue در EndPage. هنوز ثابت نشده که یک علت مشترک دارند.
+- در log، OnEndPage پیام HRESULT عمومی می‌دهد و علت واقعی failure در PrintService Event log یا filter trace به‌صراحت ثبت نشده است؛ نباید آن را به CUSTOMSIZE، PageMediaSize یا PrintTicket نسبت داد بدون تست تفکیکی.
+
+### نتیجهٔ Run #364
+- Job هسته: SUCCESS؛ 3/3 tests PASS.
+- Driver Job: تمام مراحل Build/Sign، OEM UI Build/Verify، .NET Setup، GPDCheck، build بستهٔ V3 و ثبت/ساخت صف V3 PASS.
+- WPF/XPS: PASS.
+- GDI: FAIL؛ دروازهٔ نهایی Smoke FAIL و به همین علت Standalone installer/File Capture، PathClip installer smoke و Setup Artifact انتشار SKIPPED شدند.
+- لینک: https://github.com/ehsanahangar/hosaco/actions/runs/47265516849
+
+### نقطهٔ ادامه — تست بعدی بدون تکرار سه variant خالی
+1. سه variant PAPERADD_ROOT_* را دوباره از ابتدا ایجاد نکن. فقط در صورت نیاز همان queue generation را reuse کن یا تنظیماتشان را به آزمون بعدی منتقل کن.
+2. یک mode تشخیصی در XpsPipelineSmoke اضافه کن که همان تست vector GDI (PrintGdiVector) را روی queue انتخابی اجرا کند؛ با capture مستقل Local File Port و assert روی PrintPage/job completion و فایل خروجی. خروجی Unidrv TTY نباید به‌عنوان PDL مخصوص HC-630 تفسیر شود؛ فقط برای تشخیص سلامت GDI drawing/spool است.
+3. همین GDI vector test را روی سه queue دارای root variant قبلی اجرا کن؛ همچنین روی دو Production GPD compatibility queue (با MSxpsinc و بدون MSxpsinc) که با known-good TTY INF ساخته می‌شوند.
+4. روی صف اصلی V3، instrumentation فیلتر را افزایش بده تا failure در مرحلهٔ Initialize/ProcessDocument/FixedPage/GetPrintTicket/Render/Close با HRESULT دقیق در گزارش CI ثبت شود. OnEndPage به‌تنهایی محل failure را مشخص نمی‌کند.
+5. برای جداسازی filter از GPD، یک V3 queue diagnostic با GPD known-good و همان filter/config/pipeline نصب کن؛ سپس همان GDI vector print را روی آن اجرا کن. تمام queue/portها موقت و NUL/File Port باشند.
+6. فقط پس از اثبات علت، یک تغییر production انتخاب کن؛ هیچ تغییر حدسی PageMirrorImage، MasterUnits یا media bounds نده.
+7. بعد از هر Gate، نتیجه و SHA/Run را در همین checkpoint ثبت کن. Artifact نهایی Setup 1.4.0 تا PASS کامل GDI/XPS/file-install و OEM UI نصب‌شده صادر نشود.
+
+### عدم تغییرات ایمنی
+- این Run و Artifact هیچ COM واقعی را باز نکردند و هیچ حرکت فیزیکی HC-630 رخ نداد.
+- صف‌های ایجادشده در CI ایزوله بوده‌اند. سیاست صف‌های واقعی کاربر، WinPrint/RAW و COM9 تغییر نمی‌کند.
