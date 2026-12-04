@@ -494,21 +494,17 @@ internal sealed class MainForm : Form
             {
                 try
                 {
-                    if (!IsAdmin()) throw new InvalidOperationException("Administrator rights are required to register a Windows paper form.");
                     var width = ParseMediaArgument(args, "--media-width", MinimumMediaMm, MaximumMediaWidthMm);
                     var length = ParseMediaArgument(args, "--media-length", MinimumMediaMm, MaximumMediaLengthMm);
                     var mirror = string.Equals(ArgumentValue(args, "--mirror"), "1", StringComparison.OrdinalIgnoreCase);
                     var material = ArgumentValue(args, "--material") ?? "General";
                     if (!MaterialKeys.Contains(material, StringComparer.OrdinalIgnoreCase))
                         throw new ArgumentException("Unknown material profile.");
-                    await EnsureSettingsAccessAsync();
-                    var formName = WindowsMediaForm.Register(width, length);
-                    WriteSettingsFile(mirror, material, width, length, formName);
+                    WriteSettingsFile(mirror, material, width, length, "");
                     Environment.ExitCode = 0;
                     MessageBox.Show(this,
-                        (fa ? "اندازهٔ سفارشی ویندوز ثبت شد: " : "Windows custom paper form registered: ") +
-                        formName + Environment.NewLine +
-                        (fa ? "اکنون در FreeHand آن را از فهرست Paper Size انتخاب کنید." : "Select it from FreeHand's Paper Size list."),
+                        fa ? "پروفایل پایه ذخیره شد؛ ابعاد موقت هر سند را از Properties چاپگر HOSACO تعیین کنید. فرم دائمی ویندوز ساخته نشد."
+                           : "The default profile was saved. Set each document's temporary dimensions in HOSACO Printer Properties; no permanent Windows form was created.",
                         "HOSACO HC-630", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 }
                 catch (Exception ex)
@@ -962,7 +958,7 @@ internal sealed class MainForm : Form
             "English is the default interface language. Persian is available from the language switch.\n\n" +
             "Developer: Ehsan Ahangar\n" +
             "Website: https://ashkghalam.ir\n\n" +
-            "The Control Center registers custom Windows paper forms and opens the native printer preferences. " +
+            "The Control Center saves optional workflow defaults. Per-document custom dimensions are entered in HOSACO Paper/Quality in Windows Printer Properties; no Windows paper form is required. " +
             "FreeHand remains responsible for previewing and positioning the actual artwork before printing.";
         aboutContent.Controls.Add(aboutInfo);
 
@@ -1525,8 +1521,8 @@ internal sealed class MainForm : Form
         reviewGroup.Text = fa ? "مرور نهایی نصب" : "Review and install";
         doneProperties.Text = fa ? "ویژگی‌های چاپگر و پورت سریال" : "Printer properties and serial port";
         pageSetupInfo.Text = fa
-            ? "عرض و طول رول را وارد کنید؛ فرم کاغذ در Paper Size ویندوز ذخیره می‌شود. گزینه‌های پیشرفته را در تنظیمات چاپگر HOSACO باز کنید."
-            : "Enter roll width and length; the custom form is saved in Windows Paper Size. Open HOSACO Printer Preferences for advanced job settings.";
+            ? "این مقادیر پروفایل پایهٔ Control Center هستند. ابعاد دلخواه هر سند را پس از نصب از Printer Properties > HOSACO Paper/Quality وارد کنید؛ نیازی به ساخت فرم دائمی ویندوز نیست."
+            : "These are Control Center defaults. After installation, enter each document's custom dimensions in Printer Properties > HOSACO Paper/Quality; no permanent Windows form is required.";
         mirrorOutput.Text = fa ? "خروجی آینه‌ای" : "Mirror output";
         materialLabel.Text = fa ? "نوع متریال:" : "Material profile:";
         widthLabel.Text = fa ? "عرض (میلی‌متر):" : "Width (mm):";
@@ -1538,9 +1534,9 @@ internal sealed class MainForm : Form
             : new object[] { "General", "Vinyl", "Paper", "Heat transfer", "Other" });
         materialProfile.SelectedIndex = Math.Min(selectedMaterialIndex, materialProfile.Items.Count - 1);
         materialNote.Text = fa
-            ? "پروفایل متریال فقط برچسب کاری است؛ فرمان سرعت/فشار ارسال نمی‌شود. در Printer Preferences حاشیهٔ ۰–۱۰۰، Offset X/Y برابر ±۱۰۰۰ میلی‌متر، چرخش ۰/۹۰ درجه و جای‌گذاری Start/Center/Fit در PrintTicket ذخیره می‌شوند. Portrait/Landscape در Layout ویندوز تنظیم می‌شود."
-            : "Material is a workflow label; no speed/pressure command is sent. HOSACO Preferences stores 0–100 mm margin, ±1000 mm X/Y offsets, 0°/90° rotation and Start/Center/Fit placement in PrintTicket. Portrait/Landscape is set in Windows Layout.";
-        saveMediaProfile.Text = fa ? "ثبت و ذخیرهٔ اندازهٔ سفارشی در ویندوز" : "Register and save custom paper size";
+            ? "پروفایل متریال فقط برچسب کاری است. عرض و طول سفارشی در HOSACO Paper/Quality برای همان سند اعمال می‌شود؛ حاشیه، Offset، چرخش و جای‌گذاری در تنظیمات اختصاصی HOSACO قرار دارند. Portrait/Landscape در Layout استاندارد ویندوز است."
+            : "Material is a workflow label only. Custom width and feed length in HOSACO Paper/Quality apply to the current document; margin, offsets, rotation and placement remain HOSACO job settings. Portrait/Landscape is the standard Windows Layout setting.";
+        saveMediaProfile.Text = fa ? "ذخیرهٔ پروفایل پایهٔ Control Center" : "Save Control Center defaults";
         previewGuide.Text = fa ? "راهنمای پیش‌نمایش و جای‌گذاری در FreeHand" : "FreeHand preview and placement guide";
         openPreferences.Text = fa ? "تنظیمات پیشرفتهٔ چاپ HOSACO" : "Advanced HOSACO Preferences";
         previewPreferencesAction.Text = fa ? "باز کردن تنظیمات چاپگر" : "Open Printer Preferences";
@@ -1549,7 +1545,7 @@ internal sealed class MainForm : Form
         quickPreviewAction.Text = fa ? "  پیش‌نمایش چاپ               ←" : "  Print Preview                    OPEN";
         quickDeviceAction.Text = fa ? "  دستگاه و پورت               ←" : "  Device & Port                    OPEN";
         aboutInfo.Text = fa
-            ? "HOSACO HC-630 — مرکز کنترل مستقل چاپگر\n\nWindows 10/11 x64 • درایور مستقل V1.2\n\nزبان پیش‌فرض انگلیسی است و رابط فارسی نیز در دسترس است.\n\nتوسعه‌دهنده: احسان آهنگر\nوب‌سایت: https://ashkghalam.ir\n\nControl Center فرم‌های کاغذ سفارشی ویندوز را ثبت و پنجرهٔ تنظیمات واقعی چاپگر را باز می‌کند. پیش‌نمایش واقعی طرح و جای‌گذاری آن پیش از چاپ در FreeHand انجام می‌شود."
+            ? "HOSACO HC-630 — مرکز کنترل مستقل چاپگر\n\nWindows 10/11 x64 • درایور مستقل V1.2\n\nزبان پیش‌فرض انگلیسی است و رابط فارسی نیز در دسترس است.\n\nتوسعه‌دهنده: احسان آهنگر\nوب‌سایت: https://ashkghalam.ir\n\nControl Center فقط پروفایل‌های پایه را ذخیره می‌کند؛ ابعاد موقت هر سند از تب HOSACO Paper/Quality در Printer Properties وارد می‌شود و نیازی به فرم دائمی ویندوز نیست. پیش‌نمایش واقعی طرح و جای‌گذاری آن پیش از چاپ در FreeHand انجام می‌شود."
             : "HOSACO HC-630 — Independent Printer Control Center\n\nWindows 10/11 x64 • Independent V1.2 driver\n\nEnglish is the default interface language. Persian is available from the language switch.\n\nDeveloper: Ehsan Ahangar\nWebsite: https://ashkghalam.ir\n\nThe Control Center registers custom Windows paper forms and opens the printer's native preferences. Actual artwork preview and positioning before printing remain in FreeHand.";
         attribution.Text = fa
             ? "توسعه‌دهنده: احسان آهنگر | وب‌سایت: https://ashkghalam.ir"
@@ -1767,58 +1763,33 @@ internal sealed class MainForm : Form
             throw new InvalidOperationException("Could not grant standard users access to HOSACO settings: " + result.Output);
     }
 
-    private async Task SaveMediaProfile()
+    private Task SaveMediaProfile()
     {
-        if (busy) return;
-        var width = materialWidth.Value;
-        var length = materialLength.Value;
-        var material = MaterialKeys[Math.Max(0, materialProfile.SelectedIndex)];
-        if (!IsAdmin())
-        {
-            try
-            {
-                var start = new ProcessStartInfo(Environment.ProcessPath!)
-                {
-                    UseShellExecute = true,
-                    Verb = "runas"
-                };
-                foreach (var arg in new[]
-                {
-                    "--apply-media-settings", "--media-width", width.ToString("0", CultureInfo.InvariantCulture),
-                    "--media-length", length.ToString("0", CultureInfo.InvariantCulture),
-                    "--material", material, "--mirror", mirrorOutput.Checked ? "1" : "0"
-                }) start.ArgumentList.Add(arg);
-                Process.Start(start);
-                SetStatus(fa ? "برای ثبت اندازهٔ کاغذ، تأیید مدیر ویندوز درخواست شد." : "Windows administrator approval was requested to register the paper form.");
-            }
-            catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)
-            {
-                SetStatus(fa ? "ثبت اندازه لغو شد." : "Paper form registration was cancelled.");
-            }
-            catch (Exception ex) { ShowError(ex); }
-            return;
-        }
+        if (busy) return Task.CompletedTask;
         try
         {
-            await EnsureSettingsAccessAsync();
-            var formName = WindowsMediaForm.Register(width, length);
-            WriteSettingsFile(mirrorOutput.Checked, material, width, length, formName);
-            SetStatus(fa ? "اندازهٔ سفارشی ثبت و ذخیره شد: " + formName : "Custom paper size registered and saved: " + formName);
-            MessageBox.Show(this,
-                (fa ? "اندازه در فهرست فرم‌های کاغذ ویندوز ثبت شد:" : "The size was added to the Windows paper forms list:") +
-                Environment.NewLine + formName + Environment.NewLine + Environment.NewLine +
-                (fa ? "در FreeHand، چاپگر HOSACO را انتخاب کنید و این نام را از فهرست Paper Size برگزینید." :
-                      "In FreeHand, select the HOSACO printer and choose this name from the Paper Size list."),
-                "HOSACO HC-630", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            if (!File.Exists(SettingsFile))
+                throw new InvalidOperationException(fa
+                    ? "ابتدا درایور HOSACO را نصب کنید؛ ذخیرهٔ پروفایل پایه به مجوز مدیر ویندوز نیاز ندارد."
+                    : "Install the HOSACO driver first. Saving Control Center defaults does not require administrator rights.");
+            var width = materialWidth.Value;
+            var length = materialLength.Value;
+            var material = MaterialKeys[Math.Max(0, materialProfile.SelectedIndex)];
+            WriteSettingsFile(mirrorOutput.Checked, material, width, length, "");
+            UpdateDashboardSummaries();
+            SetStatus(fa
+                ? "پروفایل پایه ذخیره شد. ابعاد هر سند را جداگانه در HOSACO Paper/Quality تعیین کنید."
+                : "Control Center defaults saved. Set each document's dimensions separately in HOSACO Paper/Quality.");
         }
         catch (Exception ex) { ShowError(ex); }
+        return Task.CompletedTask;
     }
 
     private void ShowFreeHandPreviewGuide()
     {
         var message = fa
-            ? "در FreeHand ویندوز: File > Print را باز کنید و چاپگر HOSACO HC-630 را برگزینید. برای چاپگر غیر PostScript روی Preview کلیک کنید و در پایین پنجره حالت Preview را (نه X-Box یا Keyline) انتخاب کنید. کادر خاکستری اندازهٔ ورق و مستطیل نقطه‌چین محدودهٔ قابل چاپ را نشان می‌دهد. با نشانگر دست، طرح را در همان جلسه روی ورق جابه‌جا کنید؛ برای بازگشت، روی فضای خاکستری بیرون محدوده کلیک کنید. اندازهٔ سفارشی ثبت‌شده با نام HC630_... از فهرست Paper Size انتخاب می‌شود. آینه‌سازی توسط درایور در خروجی اعمال می‌شود؛ پیش‌نمایش FreeHand محل و مقیاس طرح را نشان می‌دهد و ممکن است جهت آینه‌ای نهایی را بازتاب ندهد."
-            : "In FreeHand for Windows: open File > Print and select HOSACO HC-630. For a non-PostScript printer, click Preview and choose Preview (not X-Box or Keyline) at the bottom of the window. The gray outline is the paper and the dotted rectangle is the printable area. Drag the artwork with the Hand cursor to position it for that print session; click the gray pasteboard to reset. Select your registered HC630_... form from FreeHand's Paper Size list. The driver applies Mirror to final output; FreeHand preview shows page size and placement but may not reflect the final mirrored orientation.";
+            ? "در FreeHand ویندوز: File > Print را باز کنید و چاپگر HOSACO HC-630 را برگزینید. برای چاپگر غیر PostScript روی Preview کلیک کنید و در پایین پنجره حالت Preview را (نه X-Box یا Keyline) انتخاب کنید. کادر خاکستری اندازهٔ ورق و مستطیل نقطه‌چین محدودهٔ قابل چاپ را نشان می‌دهد. با نشانگر دست، طرح را در همان جلسه روی ورق جابه‌جا کنید؛ برای بازگشت، روی فضای خاکستری بیرون محدوده کلیک کنید. در Properties/Preferences > HOSACO Paper/Quality عرض و طول را برای همین سند وارد کنید؛ فرم دائمی Windows ساخته نمی‌شود. آینه‌سازی توسط درایور در خروجی اعمال می‌شود؛ پیش‌نمایش FreeHand محل و مقیاس طرح را نشان می‌دهد و ممکن است جهت آینه‌ای نهایی را بازتاب ندهد."
+            : "In FreeHand for Windows: open File > Print and select HOSACO HC-630. For a non-PostScript printer, click Preview and choose Preview (not X-Box or Keyline) at the bottom of the window. The gray outline is the paper and the dotted rectangle is the printable area. Drag the artwork with the Hand cursor to position it for that print session; click the gray pasteboard to reset. open Properties/Preferences > HOSACO Paper/Quality and enter the width and feed length for this document. No permanent Windows form is created. The driver applies Mirror to final output; FreeHand preview shows page size and placement but may not reflect the final mirrored orientation.";
         MessageBox.Show(this, message, fa ? "پیش‌نمایش FreeHand" : "FreeHand Print Preview",
             MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
@@ -2098,16 +2069,11 @@ internal sealed class MainForm : Form
                 ? (fa ? "صف موجود HOSACO با تنظیمات فعلی و بدون تغییر دوباره استفاده شد." : "Existing HOSACO queue verified and reused without changes.")
                 : (fa ? "صف مستقل HOSACO ایجاد شد." : "Independent HOSACO queue created."));
 
-            installStage = fa ? "ذخیرهٔ تنظیمات و ثبت اندازهٔ کاغذ" : "saving settings and registering the Windows paper form";
+            installStage = fa ? "ذخیرهٔ تنظیمات پایهٔ Control Center" : "saving Control Center defaults";
             await EnsureSettingsAccessAsync();
             if (!File.Exists(SettingsFile))
                 WriteSettingsFile(true, "General", 610m, 1000m, "");
             LoadSettings();
-            var savedMedia = ReadSettingsValues();
-            if (!string.IsNullOrWhiteSpace(savedMedia.FormName))
-                WindowsMediaForm.Register(savedMedia.Width, savedMedia.Length, queueName);
-            if (ciTest && fileCaptureTest)
-                WindowsMediaForm.Register(100m, 200m, queueName);
             RefreshPrinterQueueStatus();
             SetStatus(reusedQueue
                 ? (fa ? "صف موجود HOSACO آماده است؛ تنظیمات و پورت قبلی دست‌نخورده باقی ماند." : "Existing HOSACO queue is ready; its port and settings were preserved.")
