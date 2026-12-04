@@ -618,20 +618,21 @@ internal sealed class MainForm : Form
             var content = new Panel { Dock = DockStyle.Fill, BackColor = page.BackColor, Padding = new Padding(0) };
             var title = new Label
             {
-                AutoSize = true, Font = new Font("Segoe UI", 20F, FontStyle.Bold),
-                ForeColor = Color.FromArgb(24, 42, 64), Location = new Point(0, 0)
+                Dock = DockStyle.Top, Height = 40, Font = new Font("Segoe UI", 20F, FontStyle.Bold),
+                ForeColor = Color.FromArgb(24, 42, 64), Padding = new Padding(0, 0, 0, 2)
             };
             var subtitle = new Label
             {
-                AutoSize = true, Font = new Font("Segoe UI", 9.5F),
-                ForeColor = Color.FromArgb(107, 124, 146), Location = new Point(1, 42),
-                MaximumSize = new Size(980, 0)
+                Dock = DockStyle.Top, Height = 28, Font = new Font("Segoe UI", 9.5F),
+                ForeColor = Color.FromArgb(107, 124, 146), MaximumSize = new Size(980, 0)
             };
             pageHeadings.Add((title, subtitle, enTitle, faTitle, enSubtitle, faSubtitle));
-            var host = new Panel { Dock = DockStyle.Fill, Padding = new Padding(0, 0, 0, 0), BackColor = page.BackColor };
+            var headingPanel = new Panel { Dock = DockStyle.Top, Height = 72, BackColor = page.BackColor };
+            headingPanel.Controls.Add(subtitle);
+            headingPanel.Controls.Add(title);
+            var host = new Panel { Dock = DockStyle.Fill, BackColor = page.BackColor };
             host.Controls.Add(content);
-            host.Controls.Add(subtitle);
-            host.Controls.Add(title);
+            host.Controls.Add(headingPanel);
             page.Controls.Add(host);
             return content;
         }
@@ -867,6 +868,7 @@ internal sealed class MainForm : Form
         progressHeading.AutoSize = true;
         progressHeading.Font = new Font("Segoe UI", 11F, FontStyle.Bold);
         progressHeading.ForeColor = Color.FromArgb(32, 54, 80);
+        doneProperties.Visible = false;
         status.AutoSize = false;
         status.Dock = DockStyle.Top;
         status.Height = 54;
@@ -891,19 +893,17 @@ internal sealed class MainForm : Form
         doneProperties.Click += (_, _) => OpenPrinterProperties();
         var progressLayout = new TableLayoutPanel
         {
-            Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5, BackColor = progressContent.BackColor,
+            Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, BackColor = progressContent.BackColor,
             Padding = new Padding(0)
         };
-        progressLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
         progressLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 56));
         progressLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
         progressLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 66));
         progressLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-        progressLayout.Controls.Add(progressHeading, 0, 0);
-        progressLayout.Controls.Add(status, 0, 1);
-        progressLayout.Controls.Add(installProgress, 0, 2);
-        progressLayout.Controls.Add(completionInfo, 0, 3);
-        progressLayout.Controls.Add(logGroup, 0, 4);
+        progressLayout.Controls.Add(status, 0, 0);
+        progressLayout.Controls.Add(installProgress, 0, 1);
+        progressLayout.Controls.Add(completionInfo, 0, 2);
+        progressLayout.Controls.Add(logGroup, 0, 3);
         progressContent.Controls.Add(progressLayout);
         var progressFooter = new Panel { Dock = DockStyle.Bottom, Height = 42, BackColor = progressContent.BackColor };
         progressFooter.Controls.Add(doneProperties);
@@ -913,7 +913,7 @@ internal sealed class MainForm : Form
         attribution.AutoSize = true;
         attribution.Margin = new Padding(20, 6, 20, 6);
         attribution.ForeColor = Color.FromArgb(92, 111, 133);
-        dashboardBody.Controls.Add(wizardTabs);
+        dashboardWorkspace.Controls.Add(wizardTabs);
         root.Controls.Add(header);
         root.Controls.Add(dashboardBody);
         root.Controls.Add(attribution);
@@ -1865,7 +1865,7 @@ internal sealed class MainForm : Form
         {
             installProgress.Style = ProgressBarStyle.Marquee;
             installProgress.MarqueeAnimationSpeed = 24;
-            SetWizardPage(4);
+            SetWizardPage(5);
         }
         var installStage = fa ? "اعتبارسنجی گواهی امضای محلی" : "local signing certificate validation";
         try
