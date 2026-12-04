@@ -1,9 +1,11 @@
 #define UNICODE
 #define _UNICODE
 #define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
 #define PLUGIN_PRINTTICKET
 #define INITGUID
 #include <windows.h>
+#include <objbase.h>
 #include <commctrl.h>
 #include <commdlg.h>
 #include <winspool.h>
