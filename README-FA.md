@@ -89,3 +89,6 @@ Run #360، SHA 7c032257f9f2b2a6211b8850e1a4a29cd235f782:
  
 ## Run #365 — Toolchain
 - WDK/Windows SDK Restore و Locate Visual Studio هر دو PASS شدند. مرحلهٔ بعدی ساخت گواهی موقت CI است؛ هنوز نتیجهٔ Build/Sign یا GDI Vector ثبت نشده است.
+
+ 
+- Run #365: فیلتر XPS Build/CAT/sign، افزونهٔ Native HOSACO Printing Preferences Build/Verify (شامل DEVMODE/PrintTicket round-trip) و Setup .NET 8 همگی PASS شده‌اند. Build ابزار WPF/XPS Smoke هنوز در حال اجراست.

@@ -3529,3 +3529,13 @@ Loader و Reader هر دو build شده‌اند، اما هنوز هیچ‌کد
   - Locate Visual Studio: **SUCCESS**.
 - مرحلهٔ جاری هنگام ثبت: Create ephemeral local test-signing certificate.
 - این دو مرحلهٔ Toolchain برای SHA این Run تأیید شده‌اند و نیازی به تکرار دستی/اصلاح ندارند؛ Job همان Run ادامه می‌یابد.
+
+ 
+### Run #365 — Filter, OEM UI وSetup Toolchain — PASS
+- در Run #365 با SHA ae9138b7f4b6f43989294cbc2d5d7ac97da1be3c:
+  - Build XPS filter, create CAT and sign package: **SUCCESS**.
+  - Build and verify native HOSACO Printing Preferences plug-in: **SUCCESS**.
+  - Setup .NET 8 for the self-contained HOSACO installer: **SUCCESS**.
+- افزونهٔ Native UI در این Gate همان آزمون HosacoVerifyPlugin و رفت‌وبرگشت DEVMODE/PrintTicket را اجرا کرده است؛ تست نصب افزونه در صف واقعی/ایزوله در این Gate نیست و هنوز باید بعد از Package/Queue Smoke انجام شود.
+- مرحلهٔ جاری هنگام ثبت: Build WPF XPS pipeline smoke utility — IN_PROGRESS.
+- مراحل PASSشدهٔ WDK/SDK restore، Locate Visual Studio، ساخت گواهی موقت، filter Build/Sign، OEM UI Build/Verify و .NET Setup برای همین SHA ثبت شدند؛ در ادامه دوباره از صفر ساخته یا تغییر داده نشوند مگر CI بعدی شکست یا تغییر وابسته را نشان دهد.
