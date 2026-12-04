@@ -277,6 +277,8 @@ jobs:
 
             # Mandatory release gate: open the actual Windows property sheets and
             # prove that Unidrv loaded the OEM UI plugin and exposed all four pages.
+            # Device Properties are opened by the native PrinterProperties API with
+            # PRINTER_ACCESS_ADMINISTER; helper Win32 details are archived on failure.
             $runtimeEvidence = '.\artifacts\PrinterPropertiesRuntime'
             New-Item -ItemType Directory -Force -Path $runtimeEvidence | Out-Null
             & '.\tools\HOSACO-ControlCenter\Verify-PrinterProperties.ps1' -QueueName $queueName -OutputDirectory $runtimeEvidence
