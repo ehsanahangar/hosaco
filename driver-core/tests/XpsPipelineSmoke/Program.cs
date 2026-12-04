@@ -1156,11 +1156,33 @@ static void RunGdiVectorFilePortSmoke(
     if (stableReads < 3)
         throw new IOException("GDI vector Local File Port capture did not become stable before the diagnostic timeout.");
 
-    var bytes = new FileInfo(fullCapturePath).Length;
+    var capturedData = File.ReadAllBytes(fullCapturePath);
+    var hasNonFormFeedPayload = false;
+    for (var index = 0; index < capturedData.Length; index++)
+    {
+        if (capturedData[index] != 0x0C)
+        {
+            hasNonFormFeedPayload = true;
+            break;
+        }
+    }
+
+    // A one-byte FF (or a stream made only of FF bytes) merely ejects a page.
+    // It does not prove that the GDI drawing reached the printer-language stream.
+    if (!hasNonFormFeedPayload)
+    {
+        var previewLength = Math.Min(capturedData.Length, 32);
+        var preview = Convert.ToHexString(capturedData.AsSpan(0, previewLength));
+        throw new InvalidDataException(
+            "GDI PrintPage ran, but the Local File Port captured only Form Feed bytes (0x0C); " +
+            "no non-Form-Feed graphics payload was produced. Capture hex: " + preview);
+    }
+
+    var bytes = capturedData.Length;
     var mode = widthHundredthsInch.HasValue
         ? "CUSTOMSIZE " + widthHundredthsInch.Value + " x " + heightHundredthsInch!.Value + " hundredths-inch"
         : "default media";
-    Console.WriteLine("GDI vector-only: PASS (" + mode + "; " + bytes + " bytes; File Port capture only, no HC-630 PDL assertion).");
+    Console.WriteLine("GDI vector-job output: PASS (" + mode + "; " + bytes + " bytes; non-Form-Feed payload captured; geometry and HC-630 PDL are not inferred).");
 }
 
 static void PrepareCapturePath(string path)
