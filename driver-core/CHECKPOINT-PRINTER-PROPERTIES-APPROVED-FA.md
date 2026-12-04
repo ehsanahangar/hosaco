@@ -40,3 +40,27 @@
 6. هیچ تست فیزیکی، COM یا حرکت دستگاه انجام نشود.
 
 این فایل یک الحاقیهٔ وضعیت مصوب است؛ چک‌پوینت اصلی پروژه و سوابق تست‌های پیشین حذف یا بازنویسی نشده‌اند.
+
+
+---
+
+## نتیجهٔ ساخت اصلاحی V1.3.1 — 2026-12-04
+
+- Windows CI Run #20: **SUCCESS** — Run ID: 47322274757.
+- Commit ساخت: c84bc92ec83dc41e72c0fbe57a82279648b2db9a.
+- هر ۱۶ مرحله موفق شدند: build و verify DLL native، کنترل شمارهٔ نسخه و جایگاه صفحات، recatalog/sign بسته، publish EXE، بررسی export تابع نصب در winspool.drv، بررسی بستهٔ embed شده، ۱۲ screenshot واقعی Control Center، ساخت ZIP و upload.
+- Artifact ID: 15835425497، نام: HOSACO-HC630-V1.3.1-Windows-x64.
+- SHA-256 آرشیو CI بیرونی: fac02b1958aefb7f8352bfe42675ac093a2819732c1515b74b7e543bdbdff4c6.
+- SHA-256 بستهٔ توزیع داخلی: 5375f1bcd856cca4ed05c3d15e9e2443cd4a5ca8799c5e8d28a18eb9bb3c3bd7.
+- SHA-256 Setup EXE: 01c9f14d1db7b3fe7162fca98385232297b40d57d136de58f151be83a5e546b4.
+- SHA-256 HOSACOUI.dll: 5b6969a1f9f4652ba59d141331f3f7783ec52a0f6aa677f62905cc4bdc900436.
+- صفحهٔ HOSACO Device اکنون V1.3.1 نشان می‌دهد؛ کنترل CI نبود نسخهٔ قدیمی و وجود چهار صفحه/دو entry point را تأیید کرد.
+- HOSACO-Install-Guide-FA.txt اکنون داخل ZIP است. هش EXE و DLL با SHA256SUMS.txt داخل ZIP تطبیق داده شد و تست سلامت هر دو ZIP بدون خطا بود.
+
+## اجرای جانبی Windows validation — محدودیت و عدم استفاده از سخت‌افزار
+
+- Run ID: 47322274632، به‌صورت ناخواسته با اضافه‌شدن فایل چک‌پوینت زیر driver-core فعال شد.
+- job ساخت هسته و آزمون‌های نرم‌افزاری موفق شد؛ ابزار serial/Pen-Test فقط build و package شد و اجرا نشد.
+- ثبت درایور/صف در runner و GDI A/B probes ایزوله موفق بودند، اما گیت یکپارچهٔ مسیر چاپ در انتهای workflow شکست خورد؛ آزمون چاپ فایل‌محور پس از آن Skip شد. این نتیجه چاپ واقعی یا رفع GDI را اثبات نمی‌کند و جایگزین Release Run #20 نیست.
+- هیچ COM باز نشد، هیچ SerialPort ارسال/دریافتی انجام نداد، و هیچ فرمان یا حرکت فیزیکی اجرا نشد.
+- برای جلوگیری از تکرار روی تغییرات UI، فایل چک‌پوینت جدید به paths-ignore در build-windows.yml اضافه شد. Commit اصلاح trigger: a8fbdb27078e5250ac0f79df44c0fc17ac33725f.
