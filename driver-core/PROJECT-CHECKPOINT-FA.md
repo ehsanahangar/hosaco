@@ -3246,3 +3246,50 @@ Loader و Reader هر دو build شده‌اند، اما هنوز هیچ‌کد
 - موارد 1 تا 12 در بالا برای SHA این Run تأیید شده‌اند و نباید دوباره پیاده‌سازی/ساخته شوند مگر تغییر وابسته یا شکست CI آن‌ها را باطل کند.
 - مرحلهٔ بعد فقط نتیجهٔ ثبت Driver/Queue را بررسی می‌کند؛ سپس مستقیماً به Standalone installer/file-capture print path می‌رود.
 - چون SHA Run #360 قبل از Commit مستندات اجرا شده، این checkpoint صرفاً مستندات است و کد Run را تغییر نمی‌دهد.
+
+---
+
+## تصحیح نهایی وضعیت Run #360 و ریشه‌یابی GDI — 2026-12-04
+
+این الحاقیه نتیجهٔ اجرای #360 را پس از پایان واقعی Smoke ثبت می‌کند. برداشت قبلی از in-progress بودن queue smoke با این نتیجه جایگزین است.
+
+### نتیجهٔ قطعی Run #360
+- Run: https://github.com/ehsanahangar/hosaco/actions/runs/47263175382
+- SHA کد: 7c032257f9f2b2a6211b8850e1a4a29cd235f782
+- Job هسته: SUCCESS؛ ProtocolTests، XpsGeometryTests و XpsDirectWriteFontTests: 3/3 PASS.
+- Driver build/sign، OEM UI build/verify، .NET setup، build ابزار WPF/XPS، GPDCheck، ساخت/Verify نصب‌کننده V3، ساخت بستهٔ PathClip Test و ثبت صف V3: PASS.
+- صف اصلی CI با Driver V3 ساخته و بررسی شد: PrintProcessor=WinPrint، Datatype=RAW.
+- Pipeline WPF/XPS روی صف V3 و File Port: PASS؛ فایل PDL خروجی 1445 بایت.
+- Win32 GDI pipeline: FAIL.
+- کنترل Generic / Text Only: PASS.
+- کنترل Unidrv با GPD اختصاصی HC-630 CUSTOMSIZE: FAIL.
+- کنترل GDI روی صف اصلی V3 در اندازهٔ پیش‌فرض و 300x400: FAIL.
+- Win32 GDI error روی صف اصلی هنگام OnEndPage با Win32Exception 0x80004005 گزارش شد؛ بعضی کنترل‌های GDI StartDoc روی Unidrv نیز خطای 6 (Invalid handle) دادند. در Generic Text Only همین کنترل PASS است.
+- به علت شرط نهایی GDI، مرحلهٔ Standalone installer/File Capture، PathClip smoke و انتشار Artifact Setup اجرا نشدند. بنابراین Run #360 Workflow FAILURE است، هرچند مراحل Build و مسیر WPF/XPS جداگانه PASS هستند.
+- Artifact شواهد Run #360، ID 15806449277، شامل queue-smoke-test.txt، GPD تولیدشده و WPF-XPS.pdl است. در آن GDI PDL capture وجود ندارد.
+
+### مقایسهٔ تعیین‌کننده با Run #346
+- Artifact Run #346 با ID 15803292118 بررسی شد؛ آن اجرا GDI و WPF/XPS را روی Production V3 XPSDrv با موفقیت ثبت کرده و PDLهای 76 بایتی GDI و 1309 بایتی WPF/XPS دارد.
+- مقایسهٔ فایل GPD تولیدشده Run #346 و Run #360 نشان داد اختلاف واقعی در GPD تولیدی تقریباً فقط در Option مربوط به CUSTOMSIZE است:
+  - Run #346: MaxSize=PAIR(28819,235276)، PrintableOrigin=(473,473)، PrintableSize=(PhysPaperWidth-946, PhysPaperLength-946)، یعنی inset تقریباً 10mm.
+  - Run #360: MaxSize=PAIR(29764,235276)، PrintableOrigin=(0,0)، PrintableSize=(PhysPaperWidth,PhysPaperLength)، یعنی full-bleed و عرض حداکثر 630mm.
+- سایر root directives اصلی مانند MasterUnits=1200، ResourceDLL=unires.dll، PrinterType=TTY و MaxCopies=1 در دو GPD یکسان هستند.
+- بنابراین نقطهٔ بررسی بعدی، تعامل گزینهٔ جدید CUSTOMSIZE با root MasterUnits=1200 است؛ هنوز ثابت نشده کدام فیلد از MaxSize، printable origin یا printable size عامل GDI failure است.
+
+### ماتریس تشخیصی موجود در Run #360
+- PAPERADD_EMPTY: PaperAdd استاندارد inbox، Default=LETTER، HC-630 CUSTOMSIZE جایگزین شده، با MasterUnits=600/ResourceDLL=ttyres؛ GDI default و 300x400 هر دو PASS.
+- PAPERADD_IN: همان ترکیب به‌علاوهٔ command IN; و display resource؛ GDI default و 300x400 هر دو PASS.
+- MASTERUNITS: MasterUnits=1200 همراه PaperSize اختصاصی؛ GDI default FAIL.
+- ROOTCOMBO: MasterUnits=1200، ResourceDLL=unires.dll و MaxCopies، با PaperSize مرجع غیر HC630؛ GDI default PASS.
+- CUSTOMONLY_IN: CUSTOMSIZE تنها و MasterUnits=600؛ GDI default FAIL ولی GDI 300x400 PASS.
+- نتیجه: علت هنوز تک‌متغیره نشده است. نباید MasterUnits را کورکورانه عوض کرد، چون اندازهٔ فیزیکی کاغذ و نگاشت مختصات به آن وابسته است.
+
+### نقطهٔ ادامه — تست‌های تفکیکی بعدی
+- سه GPD isolation variant جدید در همان root و با MasterUnits=1200 بساز:
+  1. LEGACY_CUSTOM: تعریف CUSTOMSIZE دقیقاً مانند Run #346 (MaxSize=28819، origin=473/473، printable size منهای 946).
+  2. NEW_BOUNDS_OLD_INSET: max width جدید 29764، اما inset قدیمی 473/946.
+  3. OLD_BOUNDS_ZERO_INSET: max width قدیمی 28819، اما printable origin صفر و full printable size.
+- هر variant فقط روی صف مجزای NUL/File Port، در اندازهٔ پیش‌فرض و 300x400 بررسی شود؛ هیچ صف موجودی تغییر نکند.
+- اگر LEGACY_CUSTOM PASS و OLD_BOUNDS_ZERO_INSET FAIL شود، فرضیهٔ مبدأ zero/full-bleed تقویت می‌شود؛ اگر فقط NEW_BOUNDS_OLD_INSET FAIL شود، سقف width مقصر محتمل است؛ نتیجهٔ ترکیبی نیز جداگانه ثبت شود.
+- پس از تعیین علت، یک تغییر واحد روی Production GPD اعمال کن، GPDCheck و Build/Sign را اجرا کن، سپس Run کامل و مسیر GDI/WPF/XPS را دوباره تأیید کن.
+- پیش از هر تغییر کد، HEAD و checkpoint را دوباره بخوان. مراحل Core 3/3، OEM UI build/verify و driver packaging که PASS شده‌اند دوباره از صفر پیاده‌سازی نشوند؛ فقط بستهٔ وابسته پس از تغییر GPD باید بازساخته شود.

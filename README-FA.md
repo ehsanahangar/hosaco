@@ -32,3 +32,11 @@
 - Run #360: https://github.com/ehsanahangar/hosaco/actions/runs/47263175382
 - Run #359: https://github.com/ehsanahangar/hosaco/actions/runs/47262891489
 - checkpoint و نقطهٔ ادامه: driver-core/PROJECT-CHECKPOINT-FA.md
+
+
+## آخرین Smoke دقیق
+Run #360، SHA 7c032257f9f2b2a6211b8850e1a4a29cd235f782:
+- هسته 3/3 PASS، فیلتر Build/Sign PASS، OEM UI Build/Verify PASS، GPDCheck PASS، صف V3 با WinPrint/RAW ساخته شد.
+- WPF/XPS روی V3 PASS و 1445 بایت PDL تولید شد.
+- GDI روی صف اصلی V3 و Unidrv CUSTOMSIZE FAIL؛ Run کلی در gate نهایی FAILURE شد و نصب‌کننده/File Capture اجرا نشد.
+- مقایسهٔ GPD با Run #346، اختلاف CUSTOMSIZE را به محدودهٔ حداکثر و printable origin/size محدود کرده است. Checkpoint مرجع سه isolation variant بعدی را تعریف می‌کند.
