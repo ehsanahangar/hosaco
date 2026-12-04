@@ -60,3 +60,43 @@ https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-par/8c7c8847-84
 - نتیجه: **Add-PrinterDriver fallback — PASS**. صف و پورت موقت پس از تست پاک شدند؛ هیچ COM یا دستگاه فیزیکی استفاده نشد.
 - اصلاح production: فقط در صورت Win32 error 123 از InstallPrinterDriverFromPackage، نصب‌کننده از Add-PrinterDriver با همان signed FileRepository INF استفاده می‌کند و سپس ثبت درایور را دوباره query می‌کند. خطاهای دیگر fatal می‌مانند.
 - تست release gate اکنون به‌طور صریح یکی از دو حالت S_OK مستقیم یا fallback تأییدشده را در log لازم دارد؛ صرف exit code صفر کافی نیست.
+
+---
+
+## نتیجهٔ نهایی اصلاح و اعتبارسنجی نصب — Windows CI Run #26
+
+**وضعیت: PASS — بستهٔ جایگزین V1.3.1 ساخته، آزمون نصب API/فالبک پاس و Artifact آپلود شد.**
+
+- Run: 47350534679 — https://github.com/ehsanahangar/hosaco/actions/runs/47350534679
+- Commit: d7a69fe94a33efbf2b94288702b42f649c9a044e
+- Artifact ID: 15848253603 — HOSACO-HC630-V1.3.1-Windows-x64
+- Artifact SHA-256: 5c4a150f163280078ac1f5875d084532eb46f25d9a1443065549e5cef0b3b2a6
+- Distribution ZIP SHA-256: e8fc3c6f0b000770f910118727976b4223eb1e50644e8aad95c0c697b85f30c1
+- Setup EXE SHA-256: ae7e380be6c9917ddde0a230c3727a14626ca7bea260188b3888654f77909dbf
+- HOSACOUI.dll SHA-256: 4de75aeb41283fd556d8374b4b811ba48e954e184436e6772098b19e53e57069
+
+### نتیجهٔ تست نصب واقعی
+- PnPUtil بستهٔ امضاشده را stage کرد.
+- UploadPrinterDriverPackage مسیر دقیق INF را در FileRepository برگرداند.
+- InstallPrinterDriverFromPackage روی Windows runner همچنان HRESULT 0x8007007B / Win32 123 داد.
+- fallback شرطی Add-PrinterDriver با همان signed FileRepository INF اجرا شد.
+- Get-PrinterDriver ثبت موفق درایور HOSACO HC-630 Independent V1.2 را تأیید کرد.
+- صف موقت HOSACO با پورت فایل PRN ساخته و بررسی شد:
+  - Driver: HOSACO HC-630 Independent V1.2
+  - Port: D:\a\_temp\HOSACO-V1.3.1-Installer-API-Smoke.prn
+  - PrintProcessor: WinPrint
+  - Datatype: RAW
+- مرحلهٔ diagnostic fallback پس از شکست، Skip شد چون تست اصلی installer مسیر fallback را اجرا و با موفقیت تأیید کرده بود.
+- تمام ۱۸ مرحلهٔ اصلی workflow موفق شدند؛ screenshots دوازده‌گانهٔ Control Center، ساخت ZIP و upload نیز PASS شدند.
+
+### کنترل فایل تحویلی
+- outer CI artifact با SHA-256 بالا دریافت و با GitHub digest تطبیق داده شد؛ unzip -t بدون خطا بود.
+- Distribution ZIP داخلی نیز unzip -t موفق داشت.
+- SHA-256 فایل Setup و HOSACOUI.dll با SHA256SUMS.txt داخل توزیع تطبیق داده شدند.
+- راهنمای فارسی، BUILD-REPORT و INSTALL-API-TEST داخل ZIP وجود دارند.
+- Setup یک PE32+ x86-64 executable است.
+
+### مرز ادعا
+این تست روی Windows Server 2022 x64 runner با صف Local Port فایل‌محور انجام شد؛ ثابت می‌کند ثبت درایور و ساخت صف در آن محیط از مسیر fallback موفق است. این معادل نصب روی رایانهٔ خاص کاربر، بارگذاری زندهٔ همهٔ صفحات native در FreeHand، یا چاپ فیزیکی نیست.
+امضای گواهی self-signed آزمایشی است، WHQL یا تجاری نیست. GDI هنوز محدودیت تاریخی Form Feed-only از Run #378 دارد و به‌عنوان رفع‌شده اعلام نمی‌شود.
+هیچ COM، SerialPort، COM9 یا دستگاه فیزیکی باز/استفاده نشد و هیچ فرمان حرکتی ارسال نشد.
