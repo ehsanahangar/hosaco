@@ -21,7 +21,7 @@ The sixth page is the installation-status/progress view. The Control Center does
 
 ## V1.3.1 installer API hotfix
 
-The installer stages the signed INF with PnPUtil, then calls `UploadPrinterDriverPackageW` to place the signed package in the print spooler's driver store and obtain its exact destination INF path. It passes that returned path to `InstallPrinterDriverFromPackageW` with the local architecture default. Windows CI exercises both APIs with a temporary Local Port queue and verifies driver registration and queue configuration. No COM port or physical plotter is involved in this automated test.
+The installer stages the signed INF with PnPUtil, then calls `UploadPrinterDriverPackageW` to place the signed package in the print spooler's driver store and obtain its exact destination INF path. It tries `InstallPrinterDriverFromPackageW` with that returned path. On Windows' observed `ERROR_INVALID_NAME` (Win32 123) response, it uses the Windows `Add-PrinterDriver` cmdlet with the same signed Driver Store INF, then verifies that the requested driver is registered before creating or reusing the queue. Other errors remain fatal. Windows CI exercises this full route with a temporary Local Port queue and verifies driver registration and queue configuration. No COM port or physical plotter is involved.
 
 ## Paper size and print preferences
 

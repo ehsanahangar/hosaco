@@ -274,9 +274,17 @@ jobs:
                 $queue.PrintProcessor -ne 'WinPrint' -or $queue.Datatype -ne 'RAW') {
               throw "Installer API smoke queue did not match the expected isolated configuration: $($queue | Format-List * | Out-String)"
             }
+            $ciLogText = if (Test-Path -LiteralPath $ciLog) { Get-Content -LiteralPath $ciLog -Raw } else { '' }
+            if ($ciLogText -match 'Add-PrinterDriver fallback registered and verified') {
+              $installRoute = 'PASS: InstallPrinterDriverFromPackage ERROR_INVALID_NAME was handled by Add-PrinterDriver fallback.'
+            } elseif ($ciLogText -match 'Windows InstallPrinterDriverFromPackage registered the driver successfully') {
+              $installRoute = 'PASS: InstallPrinterDriverFromPackage returned S_OK.'
+            } else {
+              throw 'Installer log did not prove the driver-registration method used.'
+            }
             @(
-              'PASS: signed package was staged by pnputil.'
-              'PASS: InstallPrinterDriverFromPackage returned S_OK.'
+              'PASS: signed package was staged and uploaded to the print driver store.'
+              $installRoute
               'PASS: isolated printer queue was created and verified.'
               "Driver: $($queue.DriverName)"
               "Port: $($queue.PortName)"

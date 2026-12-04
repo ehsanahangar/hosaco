@@ -50,3 +50,13 @@ https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-par/8c7c8847-84
 - Windows CI preflight اکنون وجود Upload export در یکی از spoolss.dll/winspool.drv و وجود Install export در winspool.drv را بررسی می‌کند.
 - تست واقعی API و queue file-capture همچنان release gate است؛ تا PASS کامل، Setup جدید تولید/آپلود نمی‌شود.
 - منابع: https://learn.microsoft.com/en-us/windows/win32/printdocs/uploadprinterdriverpackage ؛ https://learn.microsoft.com/en-us/windows/win32/printdocs/installprinterdriverfrompackage ؛ https://chromium.googlesource.com/chromium/src/+/66.0.3359.158/cloud_print/virtual_driver/win/install/setup.cc
+
+
+## آزمون جایگزین Add-PrinterDriver — موفق روی Windows runner
+- Run تشخیصی: 47349798141، commit c2c0cafb3c293a023ec5e329c30cc7419620721d.
+- مسیر InstallPrinterDriverFromPackage با وجود Upload API موفق، دوباره 0x8007007B داد؛ مسیر INF از پاسخ Upload API استخراج شده بود.
+- مرحلهٔ تشخیصی پس از شکست، Add-PrinterDriver را با نام درایور، INF واقعی FileRepository و محیط Windows x64 اجرا کرد.
+- Get-PrinterDriver ثبت‌شدن درایور را تأیید کرد؛ سپس یک Local Port موقت از نوع فایل ساخته شد و صف با PrintProcessor=WinPrint و Datatype=RAW ایجاد و با Get-Printer تأیید شد.
+- نتیجه: **Add-PrinterDriver fallback — PASS**. صف و پورت موقت پس از تست پاک شدند؛ هیچ COM یا دستگاه فیزیکی استفاده نشد.
+- اصلاح production: فقط در صورت Win32 error 123 از InstallPrinterDriverFromPackage، نصب‌کننده از Add-PrinterDriver با همان signed FileRepository INF استفاده می‌کند و سپس ثبت درایور را دوباره query می‌کند. خطاهای دیگر fatal می‌مانند.
+- تست release gate اکنون به‌طور صریح یکی از دو حالت S_OK مستقیم یا fallback تأییدشده را در log لازم دارد؛ صرف exit code صفر کافی نیست.

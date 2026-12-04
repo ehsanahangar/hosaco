@@ -2053,7 +2053,18 @@ internal sealed class MainForm : Form
                 "if (!(Test-Path -LiteralPath $driverStoreInfPath -PathType Leaf)) { throw ('UploadPrinterDriverPackage destination INF does not exist: ' + $driverStoreInfPath) }; " +
                 "Write-Output ('Upload API module: ' + $uploadModule); Write-Output ('Upload API destination INF: ' + $driverStoreInfPath); " +
                 "$driverInstallHResult = [HOSACOInstallerPackage]::InstallPrinterDriverFromPackage($null, $driverStoreInfPath, $driver, $null, [uint32]1); " +
-                "if ($driverInstallHResult -ne 0) { $nativeError = $driverInstallHResult -band 0xFFFF; $nativeMessage = [System.ComponentModel.Win32Exception]::new([int]$nativeError).Message; throw ('InstallPrinterDriverFromPackage failed with HRESULT 0x' + $driverInstallHResult.ToString('X8') + ' (Win32 ' + $nativeError + ': ' + $nativeMessage + '). INF=' + $driverStoreInfPath + '; Driver=' + $driver + '; Environment=NULL (local default); Flags=1.') }; " +
+                "if ($driverInstallHResult -ne 0) { " +
+                "  $nativeError = $driverInstallHResult -band 0xFFFF; $nativeMessage = [System.ComponentModel.Win32Exception]::new([int]$nativeError).Message; " +
+                "  if ($nativeError -eq 123) { " +
+                "    Write-Output ('InstallPrinterDriverFromPackage returned ERROR_INVALID_NAME for ' + $driverStoreInfPath + '; applying the verified Add-PrinterDriver fallback.'); " +
+                "    Import-Module PrintManagement -ErrorAction Stop; " +
+                "    $driverAfterApi = Get-PrinterDriver -Name $driver -PrinterEnvironment 'Windows x64' -ErrorAction SilentlyContinue; " +
+                "    if (-not $driverAfterApi) { Add-PrinterDriver -Name $driver -InfPath $driverStoreInfPath -PrinterEnvironment 'Windows x64' -ErrorAction Stop }; " +
+                "    $driverAfterFallback = Get-PrinterDriver -Name $driver -PrinterEnvironment 'Windows x64' -ErrorAction Stop; " +
+                "    if (-not $driverAfterFallback) { throw 'Add-PrinterDriver fallback returned without registering the requested HOSACO driver.' }; " +
+                "    Write-Output ('Add-PrinterDriver fallback succeeded; registered driver: ' + $driver + '; INF=' + $driverStoreInfPath); " +
+                "  } else { throw ('InstallPrinterDriverFromPackage failed with HRESULT 0x' + $driverInstallHResult.ToString('X8') + ' (Win32 ' + $nativeError + ': ' + $nativeMessage + '). INF=' + $driverStoreInfPath + '; Driver=' + $driver + '; Environment=NULL (local default); Flags=1.') }; " +
+                "} else { Write-Output ('InstallPrinterDriverFromPackage returned S_OK; registered driver: ' + $driver) }; " +
                 "if ($existingDriver) { Write-Output ('Existing HOSACO driver package updated in place: ' + $driver) } else { Write-Output ('New HOSACO driver package installed: ' + $driver) }; " +
                 "if ($existingQueue) { " +
                 "  $q = $existingQueue; " +
@@ -2070,6 +2081,12 @@ internal sealed class MainForm : Form
             var registered = await RunPowerShell(script);
             if (registered.ExitCode != 0)
                 throw new InvalidOperationException(CleanCommandOutput(registered.Output, fa));
+            if (registered.Output.Contains("Add-PrinterDriver fallback succeeded", StringComparison.OrdinalIgnoreCase))
+                WriteLog(fa
+                    ? "تابع ثبت بستهٔ چاپ خطای نامعتبر داد؛ درایور با روش جایگزین Add-PrinterDriver ثبت و تأیید شد."
+                    : "InstallPrinterDriverFromPackage returned ERROR_INVALID_NAME; Add-PrinterDriver fallback registered and verified the signed driver.");
+            else if (registered.Output.Contains("InstallPrinterDriverFromPackage returned S_OK", StringComparison.OrdinalIgnoreCase))
+                WriteLog(fa ? "ثبت مستقیم بستهٔ درایور توسط Windows موفق شد." : "Windows InstallPrinterDriverFromPackage registered the driver successfully.");
             var reusedQueue = registered.Output.Contains("Existing HOSACO queue reused", StringComparison.OrdinalIgnoreCase);
             WriteLog(reusedQueue
                 ? (fa ? "صف موجود HOSACO با نام، پورت و تنظیمات صف حفظ شد؛ بستهٔ درایور به نسخهٔ فعلی به‌روزرسانی شد." : "Existing HOSACO queue reused; its name, port and queue settings were preserved while the driver package was updated.")
