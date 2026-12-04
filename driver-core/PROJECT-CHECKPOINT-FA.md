@@ -3137,3 +3137,76 @@ Loader و Reader هر دو build شده‌اند، اما هنوز هیچ‌کد
   - https://learn.microsoft.com/en-us/windows-hardware/drivers/print/print-driver-plug-in-support
   - https://learn.microsoft.com/en-us/windows-hardware/drivers/print/installing-customized-driver-components
   - https://learn.microsoft.com/en-us/windows-hardware/drivers/print/print-ticket-processing-in-the-print-driver
+
+ 
+---
+
+## checkpoint اجرای Print Studio — ثبت مرحله‌های PASS و نقطهٔ ادامه — 2026-12-04
+
+این checkpoint برای جلوگیری از تکرار کار ثبت شده است. مراحل زیر با شمارهٔ Run و SHA مستقل ثبت شده‌اند؛ در ادامه دوباره از صفر اجرا/پیاده‌سازی نشوند، مگر تغییر بعدی باعث Fail شدن آن‌ها شود.
+
+### مبنای کد و نسخه
+- شاخه: hc630-standalone-driver-v1
+- HEAD کد هنگام این ثبت: 7c032257f9f2b2a6211b8850e1a4a29cd235f782
+- Commit: feat: honor standard PageMediaSize PrintTicket parameters
+- Setup / Control Center در csproj: 1.4.0
+- Driver Identity: HOSACO HC-630 Independent V1.2 / production V3 XPSDrv
+- Setup 1.3.1 انتشار قبلی است؛ Artifact نهایی 1.4.0 هنوز وجود ندارد.
+
+### مرحلهٔ A — Build هسته و تست‌های هندسه — PASS
+- Run #360: https://github.com/ehsanahangar/hosaco/actions/runs/47263175382
+- SHA: 7c032257f9f2b2a6211b8850e1a4a29cd235f782
+- Job هسته Windows x64: SUCCESS.
+- Build و هر سه تست PASS، صفر شکست:
+  - ProtocolTests
+  - XpsGeometryTests
+  - XpsDirectWriteFontTests
+- XpsGeometryTests رفتارهای رسانه/Job را پوشش می‌دهد: مبدأ رسانه، offset مستقل X/Y، Center، Fit-to-sheet، چرخش ۹۰ درجه و Mirror.
+- clipping مسیر مماس بر لبهٔ رسانه دارای تلورانس عددی محدود و clamp به محدودهٔ ورق است.
+- قرارداد محورها X=عرض رول و Y=Feed/طول است؛ مقیاس موجود ۴۰ واحد به‌ازای هر میلی‌متر.
+- پیش‌فرض موتور فعلی: 630×1000 mm، margin=0، مبدأ رسانه. حاشیه و offset فقط از تنظیم همان Job اعمال می‌شود.
+- این PASS فقط تست نرم‌افزاری/File-based است؛ حرکت هد یا مبدأ مکانیکی را تأیید نمی‌کند.
+
+### مرحلهٔ B — افزونهٔ Native Printing Preferences و PrintTicket — PASS در نسخهٔ Run #359
+- Run #359: https://github.com/ehsanahangar/hosaco/actions/runs/47262891489
+- SHA: 63059ad6c5c2a3ed2908a0d17d4f461ab7aa7cb0
+- مراحل Build/Sign فیلتر XPS و Build/Verify افزونهٔ Native HOSACO Printing Preferences هر دو SUCCESS شدند.
+- آزمون HosacoVerifyPlugin، ساخت DEVMODE پیش‌فرض و رفت‌وبرگشت DEVMODE ⇄ PrintTicket را اجرا می‌کند؛ مرحلهٔ Verify موفق شد.
+- مرحلهٔ Set up .NET 8 برای Setup self-contained نیز PASS شد.
+- فایل‌های افزونه در driver-core/windows-ui هستند: HOSACOUI.cpp, HOSACOUI.rc, HOSACOUI.def, HOSACOUI.vcxproj و HOSACO-HC630-V3.ini.
+- افزونه بر IPrintOemUI::DocumentPropertySheets و IPrintOemPrintTicketProvider متکی است.
+- نکته: PASS افزونه در Run #359 مربوط به SHA فوق است؛ commit بعدی 7c032 پارامترهای استاندارد PageMediaSize را اضافه کرده و باید در Run #360 دوباره Verify شود.
+
+### زنجیرهٔ تنظیمات Job پیاده‌سازی‌شده
+- PrintTicket خصوصی HC630Settings: media width/length، margin، offset X/Y، rotation، placement و mirror.
+- HOSACOFilter.cpp تنظیمات sequence/document/page را از PrintTicket می‌خواند و به PageOptions می‌دهد.
+- XpsJobConverter این گزینه‌ها را در هندسهٔ خروجی PDL اعمال می‌کند.
+- GPD و فرم رسانه با مبدأ صفر رسانه و عرض 630 mm هم‌راستا شده‌اند؛ margin ثابت/پنهان 10 mm حذف شده تا دوباره اعمال نشود.
+- commit 7c032 پردازش پارامترهای استاندارد PageMediaSize را نیز اضافه کرده؛ واحد میکرون و تبدیل به mm در انتظار تأیید مجدد Driver Job در Run #360 است.
+
+### وضعیت Runها و کارهای تأییدنشده
+- Run #360: Job هسته و تست‌های سه‌گانه PASS؛ Job درایور در زمان ثبت در Restore رسمی WDK/SDK بوده و هنوز نتیجهٔ نهایی ندارد.
+- Run #359: Job هسته PASS، فیلتر build/sign PASS، OEM UI build/verify PASS، .NET Setup PASS؛ Job در Build ابزار Smoke WPF/XPS متوقف در حالت in-progress بود و تست نصب/صف/چاپ انجام نشده بود.
+- هنوز موارد زیر تأیید نشده‌اند: Build/Verify مجدد PrintTicket در HEAD فعلی، GPDCheck، نصب OEM UI روی صف V3 ایزوله، نمایش آن در Document Properties/Printing Preferences، چاپ GDI و WPF/XPS با تنظیمات سفارشی، حفظ صف موجود در نصب مجدد و Artifact نهایی 1.4.0.
+- CI فقط NUL/Local File Port استفاده کرده؛ هیچ COM باز نشده و هیچ فرمان حرکتی به دستگاه ارسال نشده است.
+
+### مرز امکانات نسخهٔ فعلی
+- UI اختصاصی با تم سرمه‌ای/آبی، پنل روشن، انگلیسی پیش‌فرض و دکمهٔ فارسی پیاده‌سازی اولیه شده؛ تأیید ظاهری/نصب نهایی در Windows هنوز باقی است.
+- پیش‌نمایش داخل Preferences فقط media/layout/origin است؛ preview واقعی artwork باید از Print Preview نرم‌افزار مبدأ گرفته شود.
+- Speed و Pressure عمداً غیرفعال‌اند؛ dialect واقعی HC-630 (HPGL/DMPL)، فرمان و محدودهٔ امن آن هنوز اثبات نشده است.
+- Material profile فعلاً metadata است و تا وقتی نگاشت فرمان معتبر ثابت نشده، نباید ادعا کرد به دستگاه فرمان می‌دهد.
+- مبدأ نرم‌افزاری media edge با مبدأ مکانیکی محل توقف هد یکسان فرض نمی‌شود؛ مبدأ فیزیکی نیازمند تست مجاز با قلم است.
+- Raster/Brush/Resource و shaping پیچیدهٔ فونت و همهٔ حالات XPS هنوز تأیید نشده‌اند.
+
+### نقطهٔ ادامه
+1. Run #360 را تا پایان دنبال کن؛ Job هسته PASS شده و آن را دوباره تغییر نده مگر CI جدید آن را بشکند.
+2. پس از PASS شدن Driver/OEM UI/GPDCheck، نصب صف مستقل V3 روی NUL/File Port و ظهور صفحهٔ HOSACO در Windows Printing Preferences را تست کن.
+3. end-to-end هر تنظیم را از UI تا PDL بررسی کن و چند Job مستقل را برای جلوگیری از نشت تنظیمات تست کن.
+4. ظاهر Setup Wizard/Control Center 1.4.0 را با تصاویر مرجع قبلی هم‌سطح کن؛ preview واقعی سند را با preview رسانه اشتباه نگیر.
+5. با عبور هر Gate، بلافاصله همین checkpoint و README را با SHA، Run، تست و نتیجه Commit کن. شکست‌ها را هم با علت واقعی ثبت کن.
+6. Artifact نهایی تنها پس از نصب ایزوله، حفظ مشخصات صف موجود، تست GDI/XPS و PrintTicket صادر شود. تست فیزیکی فقط با رضایت صریح و قلم، بدون تیغه، مجاز است.
+
+### سیاست دائمی این مرحله
+- مراحل PASSشده را دوباره از صفر انجام نده؛ فقط اعتبارسنجی مجدد لازم پس از تغییر وابسته را انجام بده.
+- صف‌های موجود و غیرمرتبط، PortName، PrintProcessor=winprint، Datatype=RAW و COM9 طبق سیاست اصلی دست‌نخورده بمانند.
+- پیش از Commit مستندات، HEAD را بررسی کن تا کار هم‌زمان overwrite نشود.

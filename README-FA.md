@@ -1,44 +1,52 @@
+
 # HOSACO HC-630 — درایور مستقل چاپ ویندوز x64
 
-وضعیت فعلی پروژه: **مسیر چاپ اصلی V3/XPSDrv در CI تأیید شده است؛ نصب نهایی روی رایانهٔ کاربر و آزمون برنامه‌های طراحی هنوز کامل نشده است.**
+**وضعیت: توسعهٔ نسخهٔ 1.4.0 برای تحویل نهایی ادامه دارد؛ Artifact نهایی هنوز منتشر نشده است.**
 
-هدف این پروژه ایجاد یک چاپگر مستقل Windows Print برای HOSACO HC-630 است تا برنامه‌هایی مانند CorelDRAW، Adobe Illustrator و AutoCAD از پنجرهٔ عادی Print به آن خروجی بدهند. اجرای Inkcut یا افزونهٔ Inkcut در مسیر محصول لازم نیست.
+هدف ساخت Windows Print Driver مستقل برای HOSACO HC-630 است تا از مسیر عادی Print در CorelDRAW، Illustrator، AutoCAD، FreeHand و برنامه‌های مشابه قابل استفاده باشد. Inkcut جزو محصول یا Runtime نصب نیست.
 
-## اجزای اصلی
+## مشخصات
+- Driver Identity: **HOSACO HC-630 Independent V1.2 / production V3 XPSDrv**
+- Setup / Control Center: **1.4.0 در حال توسعه**
+- توسعه‌دهنده: **Ehsan Ahangar**
+- وب‌سایت: https://ashkghalam.ir
+- زبان پیش‌فرض English؛ دکمهٔ فارسی با RTL برای متن فارسی
+- شاخه: hc630-standalone-driver-v1
 
-- `driver-core`: هستهٔ پروتکل، تبدیل هندسهٔ XPS، فیلتر native x64 و آزمون‌ها.
-- `tools/HOSACO-ControlCenter`: نصب‌کننده و ابزار کنترل نسخهٔ 0.6.0.
-- `driver-core/package-template`: قالب قدیمی V4 برای بررسی/آزمون‌های تشخیصی؛ منبع بستهٔ نصب نسخهٔ 0.6.0 نیست.
-- بستهٔ نصب V3/XPSDrv در CI از مسیر `artifacts/HOSACO-V3-XPSDrv-Serial` تولید و سپس در Setup تعبیه می‌شود.
+## امکانات هدف Print Studio
+رابط Native HOSACO به Windows Document Properties / Printing Preferences متصل می‌شود. تنظیمات هر Job از DEVMODE/PrintTicket به فیلتر XPS می‌رسند:
+- عرض رول X و طول/Feed Y
+- margin و ناحیهٔ امن
+- مبدأ و offset مستقل X/Y
+- rotation، placement (Start edge / Center / Fit) و Mirror
+- Material profile و preview رسانه/مبدأ/جانمایی
 
-## نتایج تأییدشده
+پیش‌نمایش Preferences قاب رسانه است، نه خود artwork؛ برای تصویر واقعی سند از Print Preview برنامهٔ مبدأ استفاده شود. Speed/Pressure تا تأیید پروتکل HC-630 غیرفعال می‌مانند.
 
-- آزمون‌های هسته و Build فیلتر XPS x64 در CI موفق بوده‌اند.
-- بستهٔ V3/XPSDrv تولید و CAT آن با گواهی آزمایشی CI امضا شده است.
-- GPDCheck برای GPD مسیر V3 موفق شده و کنترل سخت‌گیرانهٔ گزارش parser نیز اضافه شده است.
-- آزمون مسیر اصلی V3/XPSDrv روی صف‌های جداشده با NUL/File Port موفق بوده است: GDI با اندازهٔ پیش‌فرض، اندازهٔ سفارشی 300×400، مسیر WPF/XPS و خروجی PDL برداری.
-- Setup نسخهٔ 0.6.0 ساخته شده و آزمون استخراج منابع تعبیه‌شدهٔ INF، GPD، CAT، pipelineconfig، گواهی و DLL را گذرانده است.
-- بررسی امضای CAT برای شناسه‌های هدف Windows 10/11 x64 در Workflow گسترش یافته است؛ این بررسی به‌تنهایی معادل نصب و آزمون روی تمام نسخه‌های ویندوز نیست.
+## نتایج اعتبارسنجی
+- Run #360 روی Commit 7c032257f9f2b2a6211b8850e1a4a29cd235f782: سه تست ProtocolTests، XpsGeometryTests و XpsDirectWriteFontTests با موفقیت PASS شدند.
+- Run #359 روی Commit 63059ad6c5c2a3ed2908a0d17d4f461ab7aa7cb0: Build/Sign فیلتر XPS، Build/Verify افزونه Native Printing Preferences و رفت‌وبرگشت DEVMODE/PrintTicket موفق شدند.
+- Run #360 باید Build/Verify نسخهٔ جدید PageMediaSize، GPDCheck، نصب صف ایزوله و smoke چاپ را تکمیل کند.
+- این نسخه هنوز Artifact نهایی 1.4.0 ندارد و برای تحویل نهایی تأیید نشده است.
 
-## ایمنی نصب
+## ایمنی و حفظ صف‌ها
+- CI فقط NUL/Local File Port دارد؛ COM واقعی باز نمی‌شود و فرمان حرکتی ارسال نمی‌شود.
+- صف‌های موجود و غیرمرتبط دست‌نخورده می‌مانند؛ PortName، PrintProcessor=winprint و Datatype=RAW تغییر نمی‌کنند.
+- COM9 مسدود است.
+- تست فیزیکی احتمالی فقط با رضایت صریح کاربر و قلم نصب‌شده، بدون تیغه، انجام می‌شود.
+- امضای CI با گواهی Self-Signed است و WHQL/گواهی تجاری نیست. Windows 10/11 x64 هدف CI است؛ Windows 8/8.1 هنوز تأیید نشده‌اند.
 
-نصب‌کنندهٔ فعلی برای صف جداگانهٔ **HOSACO HC-630 (Standalone)** طراحی شده است. رفتار آن Add-only است: اگر صف یا درایور هم‌نام از قبل وجود داشته باشد، نصب متوقف می‌شود و صف موجود را تغییر نمی‌دهد. پورت صف‌های موجود خودکار تغییر نمی‌کند. COM9 در Control Center و اسکریپت نصب قدیمی مسدود است.
+## مسیرهای اصلی
+- driver-core/windows-ui/: OEM UI و PrintTicket Provider
+- driver-core/windows-filter/: فیلتر XPS و خواندن تنظیمات Job
+- driver-core/src/: پروتکل، هندسه و تبدیل Job
+- driver-core/package-template/: INF/GPD و بستهٔ نصب
+- driver-core/tests/: آزمون‌های خودکار
+- tools/HOSACO-ControlCenter/: نصب‌کننده و Control Center
+- driver-core/PROJECT-CHECKPOINT-FA.md: checkpoint و نقطهٔ دقیق ادامه
 
-هیچ نصب یا تغییری روی رایانهٔ اصلی کاربر انجام نشده و CI از COM یا پلاتر واقعی استفاده نمی‌کند. آزمون‌های فعلی با NUL/File Port انجام می‌شوند و فرمان حرکتی به دستگاه نمی‌فرستند.
+## آخرین CI
+- Run #360: https://github.com/ehsanahangar/hosaco/actions/runs/47263175382
+- Run #359: https://github.com/ehsanahangar/hosaco/actions/runs/47262891489
 
-## محدودیت‌ها و کارهای باقی‌مانده
-
-1. تست نصب واقعی Setup 0.6.0 روی صف موقت NUL در CI جداگانه در حال تکمیل است؛ یک اجرای قبلی به‌علت دریافت‌نشدن کد خروجی EXE گرافیکی قابل استناد نبود.
-2. تست پذیرش با CorelDRAW، Illustrator و AutoCAD هنوز انجام نشده است.
-3. فیلتر فعلی مسیرهای برداری صریح XPS Path را پشتیبانی می‌کند؛ Glyphs/متن XPS، تصاویر Raster، Brush/Resource و Pathهای وابسته به Resource هنوز پشتیبانی نمی‌شوند.
-4. آزمون فیزیکی نهایی HC-630 فقط پس از تأیید صریح کاربر و با قلم و بدون تیغه انجام می‌شود.
-5. گواهی CI خودامضا و آزمایشی است؛ WHQL یا گواهی ناشر تجاری نیست.
-
-## آخرین اجرای CI
-
-- مسیر چاپ V3/XPSDrv و بستهٔ Setup: [Run #225](https://github.com/ehsanahangar/hosaco/actions/runs/46638742522)
-- Run #227 تست نصب را به‌علت روش نادرست دریافت exit code از برنامهٔ GUI به نتیجهٔ معتبر نرساند.
-- Run #229 کنترل سخت‌گیرانهٔ GPDCheck و امضای چندهدفهٔ Windows 10/11 را اجرا می‌کند.
-- Run #231 شامل ثبت فایل لاگ نصب و اجرای Setup با انتظار صریح برای اتمام فرایند است.
-
-برای وضعیت نهایی، نتیجهٔ تازه‌ترین اجرا در [GitHub Actions](https://github.com/ehsanahangar/hosaco/actions/workflows/build-windows.yml) ملاک است.
+پیش از ادامه، checkpoint، HEAD شاخه و آخرین Actions را بخوانید. هر Gate موفق باید همان موقع با SHA، شمارهٔ Run و نام تست در checkpoint ثبت شود تا دوباره‌کاری نشود.
