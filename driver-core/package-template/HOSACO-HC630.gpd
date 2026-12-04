@@ -70,13 +70,12 @@
         *Name: "User-defined size"
         *MinSize: PAIR(1418, 1418)
         *MaxSize: PAIR(29764, 235276)
-        *% Printable area follows the renderer's verified 10 mm page inset.
-        *% 473 master units are approximately 10 mm at 1200 master units per inch.
+        *% The media edge is the X/Y origin; HOSACO Job margin is applied once in the XPS filter.
         *MaxPrintableWidth: 1
-        *CustPrintableOriginX: %d{473}
-        *CustPrintableOriginY: %d{473}
-        *CustPrintableSizeX: %d{PhysPaperWidth-946}
-        *CustPrintableSizeY: %d{PhysPaperLength-946}
+        *CustPrintableOriginX: %d{0}
+        *CustPrintableOriginY: %d{0}
+        *CustPrintableSizeX: %d{PhysPaperWidth}
+        *CustPrintableSizeY: %d{PhysPaperLength}
         *CustCursorOriginX: %d{0}
         *CustCursorOriginY: %d{0}
         *Command: CmdSelect

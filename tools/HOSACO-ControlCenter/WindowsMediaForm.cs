@@ -12,7 +12,7 @@ internal static class WindowsMediaForm
     private const int ErrorInsufficientBuffer = 122;
     private const int ErrorInvalidPrinterName = 1801;
     private const uint PrinterAccessAdminister = 0x00000004;
-    private const int MarginMicrometres = 10000;
+    private const int MarginMicrometres = 0;
     private static readonly string[] HosacoQueueNames =
     {
         "HOSACO HC-630 (Independent V1.2)",
