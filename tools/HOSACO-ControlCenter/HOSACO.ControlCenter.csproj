@@ -7,17 +7,17 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <AssemblyName>HOSACO-HC630-Setup</AssemblyName>
-    <AssemblyTitle>HOSACO HC-630 Setup Wizard</AssemblyTitle>
+    <AssemblyName>HOSACO-ControlCenter</AssemblyName>
+    <AssemblyTitle>HOSACO HC-630 Plotter Control Center</AssemblyTitle>
     <Company>احسان آهنگر</Company>
     <Authors>احسان آهنگر</Authors>
-    <Product>HOSACO HC-630 Independent Printer Driver</Product>
-    <Description>Independent HOSACO HC-630 printer driver and setup utility. Developer: Ehsan Ahangar. Website: https://ashkghalam.ir</Description>
+    <Product>HOSACO HC-630 Plotter Control Center</Product>
+    <Description>HOSACO HC-630 independent printer Control Center with custom media, print preview guidance and queue management. Developer: Ehsan Ahangar. Website: https://ashkghalam.ir</Description>
     <PackageProjectUrl>https://ashkghalam.ir</PackageProjectUrl>
     <RootNamespace>Hosaco.ControlCenter</RootNamespace>
-    <Version>1.4.0</Version>
-    <FileVersion>1.4.0.0</FileVersion>
-    <AssemblyVersion>1.4.0.0</AssemblyVersion>
+    <Version>1.5.0</Version>
+    <FileVersion>1.5.0.0</FileVersion>
+    <AssemblyVersion>1.5.0.0</AssemblyVersion>
   </PropertyGroup>
   <PropertyGroup Condition="'$(HosacoPathClipTestBuild)' == 'true'">
     <DefineConstants>$(DefineConstants);HOSACO_PATHCLIP_TEST_BUILD</DefineConstants>
