@@ -90,4 +90,4 @@ The dedicated Windows workflow downloads the most recent validated V3 driver pac
 - `--verify-powershell-error-decoder`
 - `--capture-ui-screenshots --screenshots-dir <folder>`
 
-The screenshot capture renders the five dashboard sections and installation-status page from the running WinForms application in both languages. These are real application captures, not generated UI mock-ups.
+The screenshot capture renders the five dashboard sections and installation-status page from the running WinForms application in both languages. These are real application captures, not generated UI mock-ups. The app writes `ci-screenshot-capture.txt` with each PNG name and byte size; CI uses the process exit code and requires exactly 12 PNGs of at least 10 KB each before packaging.
