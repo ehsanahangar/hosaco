@@ -1,0 +1,151 @@
+name: HOSACO Control Center Windows x64 build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master, hosaco-standalone-driver-v0.5, hc630-standalone-driver-v1 ]
+    paths:
+      - 'tools/HOSACO-ControlCenter/**'
+      - 'driver-core/PROJECT-CHECKPOINT-FA.md'
+      - '.github/workflows/build-controlcenter.yml'
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  build-control-center:
+    name: Publish self-contained Control Center and capture real UI
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Download the validated production V3 driver package
+        uses: actions/download-artifact@v4
+        with:
+          name: HOSACO-HC630-Driver-x64-Test
+          repository: ${{ github.repository }}
+          run-id: 47274624913
+          github-token: ${{ github.token }}
+          path: artifacts/driver-bundle
+
+      - name: Stage embedded production driver package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sourceInf = Get-ChildItem -LiteralPath '.\artifacts\driver-bundle' -Filter 'HOSACO-HC630-V3.inf' -File -Recurse |
+            Where-Object { $_.Directory.Name -eq 'HOSACO-V3-XPSDrv-Serial' } |
+            Select-Object -First 1
+          if (-not $sourceInf) { throw 'The downloaded V3 production INF was not found.' }
+          $sourceDir = $sourceInf.Directory.FullName
+          $targetDir = Join-Path $PWD 'artifacts\HOSACO-V3-XPSDrv-Serial'
+          New-Item -ItemType Directory -Force -Path (Split-Path $targetDir -Parent) | Out-Null
+          Copy-Item -LiteralPath $sourceDir -Destination $targetDir -Recurse -Force
+          $required = @(
+            'HOSACO-HC630-V3.inf',
+            'HOSACO-HC630-V3.gpd',
+            'HOSACO-HC630-pipelineconfig.xml',
+            'HOSACO-HC630-V3.ini',
+            'HOSACOUI.dll',
+            'HOSACO-HC630-TestSigning.cer',
+            'amd64\HOSACOFilter.dll'
+          )
+          foreach ($relative in $required) {
+            $file = Join-Path $targetDir $relative
+            if (-not (Test-Path -LiteralPath $file)) { throw "Required embedded driver file is missing: $relative" }
+          }
+          $cat = Get-ChildItem -LiteralPath $targetDir -Filter '*.cat' -File | Select-Object -First 1
+          if (-not $cat) { throw 'The signed V3 catalogue is missing.' }
+          Write-Host "Staged production driver from: $sourceDir"
+          Get-ChildItem -LiteralPath $targetDir -Recurse -File | Select-Object FullName,Length
+
+      - name: Restore and publish single-file Windows x64 executable
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dotnet restore .\tools\HOSACO-ControlCenter\HOSACO.ControlCenter.csproj
+          if ($LASTEXITCODE -ne 0) { throw "Control Center restore failed: $LASTEXITCODE" }
+          dotnet publish .\tools\HOSACO-ControlCenter\HOSACO.ControlCenter.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:DebugSymbols=false -o .\artifacts\HOSACO-ControlCenter
+          if ($LASTEXITCODE -ne 0) { throw "Control Center publish failed: $LASTEXITCODE" }
+          $exe = '.\artifacts\HOSACO-ControlCenter\HOSACO-ControlCenter.exe'
+          if (-not (Test-Path -LiteralPath $exe)) { throw 'Self-contained HOSACO-ControlCenter.exe was not produced.' }
+          Get-Item -LiteralPath $exe | Select-Object FullName,Length,LastWriteTime
+          Get-FileHash -LiteralPath $exe -Algorithm SHA256
+
+      - name: Verify embedded package, dashboard and error decoder
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = '.\artifacts\HOSACO-ControlCenter\HOSACO-ControlCenter.exe'
+          foreach ($argument in @('--verify-package','--verify-installer-ui','--verify-powershell-error-decoder')) {
+            Write-Host "Running $argument"
+            & $exe $argument
+            if ($LASTEXITCODE -ne 0) { throw "Control Center verification failed for $argument (exit $LASTEXITCODE)." }
+          }
+
+      - name: Capture actual application pages in English and Persian
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = '.\artifacts\HOSACO-ControlCenter\HOSACO-ControlCenter.exe'
+          $shots = Join-Path $PWD 'artifacts\HOSACO-ControlCenter-Screenshots'
+          New-Item -ItemType Directory -Force -Path $shots | Out-Null
+          & $exe --capture-ui-screenshots --screenshots-dir $shots
+          if ($LASTEXITCODE -ne 0) { throw "Control Center screenshot capture failed: $LASTEXITCODE" }
+          $images = @(Get-ChildItem -LiteralPath $shots -Filter '*.png' -File)
+          if ($images.Count -ne 12) { throw "Expected 12 real UI screenshots (6 pages × 2 languages); found $($images.Count)." }
+          foreach ($image in $images) {
+            if ($image.Length -lt 10000) { throw "Screenshot is unexpectedly small: $($image.Name)" }
+          }
+          Compress-Archive -Path (Join-Path $shots '*') -DestinationPath '.\artifacts\HOSACO-ControlCenter-Screenshots.zip' -Force
+          Get-FileHash '.\artifacts\HOSACO-ControlCenter-Screenshots.zip' -Algorithm SHA256
+
+      - name: Assemble download package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dist = Join-Path $PWD 'artifacts\HOSACO-HC630-ControlCenter-1.5.0-Windows-x64'
+          New-Item -ItemType Directory -Force -Path $dist | Out-Null
+          Copy-Item '.\artifacts\HOSACO-ControlCenter\HOSACO-ControlCenter.exe' $dist
+          Copy-Item '.\tools\HOSACO-ControlCenter\README.md' (Join-Path $dist 'README.md')
+          Copy-Item '.\artifacts\HOSACO-ControlCenter-Screenshots.zip' $dist
+          @'
+          HOSACO HC-630 Control Center 1.5.0 — Windows x64
+
+          Run HOSACO-ControlCenter.exe. The executable is self-contained and includes
+          the HOSACO Independent V1.2 V3 XPSDrv package and native Printer Preferences plug-in.
+
+          For driver installation, run as Administrator and explicitly review/approve
+          the locally-issued driver-signing certificate. This is a self-signed test
+          certificate, not a WHQL or commercially trusted certificate.
+
+          No hardware-motion command is sent by setup. COM9 is blocked.
+          For real artwork preview, use the selected printer's Preview command in
+          the design application (for example FreeHand: File > Print > HOSACO > Preview).
+
+          See README.md for page setup, custom media, placement and safety details.
+          '@ | Set-Content (Join-Path $dist 'INSTALL-INFO.txt') -Encoding UTF8
+          $packageZip = '.\artifacts\HOSACO-HC630-ControlCenter-1.5.0-Windows-x64.zip'
+          Compress-Archive -Path (Join-Path $dist '*') -DestinationPath $packageZip -Force
+          Get-FileHash '.\artifacts\HOSACO-ControlCenter\HOSACO-ControlCenter.exe' -Algorithm SHA256 |
+            Format-List | Out-File (Join-Path $dist 'SHA256-EXE.txt') -Encoding UTF8
+          Get-FileHash $packageZip -Algorithm SHA256
+
+      - name: Upload Control Center executable and installer package
+        uses: actions/upload-artifact@v4
+        with:
+          name: HOSACO-HC630-ControlCenter-Windows-x64
+          path: |
+            artifacts/HOSACO-ControlCenter/HOSACO-ControlCenter.exe
+            artifacts/HOSACO-HC630-ControlCenter-1.5.0-Windows-x64.zip
+            artifacts/HOSACO-ControlCenter-Screenshots.zip
+            artifacts/HOSACO-HC630-ControlCenter-1.5.0-Windows-x64/SHA256-EXE.txt
+          if-no-files-found: error
+          retention-days: 30
