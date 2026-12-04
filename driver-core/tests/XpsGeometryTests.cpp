@@ -301,32 +301,72 @@ int main() {
         require(insideLibreCadClip.size() == libreCadRectangle.size(),
                 "LibreCAD paths fully inside the Canvas.Clip remain present");
 
-        // FixedPage DIP -> HC-630 command conversion. 40mm at 96 DPI equals 151.1811 DIPs.
+        // FixedPage DIP -> HC-630 command conversion. The default head-stop origin is
+        // the selected media edge: no hidden 10 mm insertion is added.
         const double dip40 = 40.0 * 96.0 / 25.4;
         auto pageSquare = hosaco::xps::parsePathData(
             "M0,0 L151.1811023622,0 151.1811023622,151.1811023622 0,151.1811023622 Z");
-        const std::string pagePdl = hosaco::xps::buildPageJob(pageSquare, dip40, dip40);
+        hosaco::xps::PageOptions pageOptions;
+        pageOptions.mediaWidthMm = 40.0;
+        pageOptions.mediaLengthMm = 40.0;
+        const std::string pagePdl = hosaco::xps::buildPageJob(pageSquare, dip40, dip40, pageOptions);
         const std::string expectedPagePdl =
-            "\r\n;IN;PA0,0;PU400,400;PD2000,400,2000,2000,400,2000,400,400;PU0,0;!PG;";
-        require(pagePdl == expectedPagePdl, "FixedPage DIP-to-plotter conversion");
+            "\r\n;IN;PA0,0;PU0,0;PD1600,0,1600,1600,0,1600,0,0;PU0,0;!PG;";
+        require(pagePdl == expectedPagePdl, "FixedPage DIP conversion begins at the configured media origin");
 
+        // Per-job offsets are applied before clipping and use X=width, Y=feed.
+        const auto offsetProbe = hosaco::xps::parsePathData("M0,0 L20,0");
+        hosaco::xps::PageOptions offsetOptions;
+        offsetOptions.mediaWidthMm = 40.0;
+        offsetOptions.mediaLengthMm = 40.0;
+        offsetOptions.offsetXmm = 5.0;
+        offsetOptions.offsetYmm = 7.0;
+        const auto offsetPdl = hosaco::xps::buildPageJob(offsetProbe, dip40, dip40, offsetOptions);
+        require(offsetPdl == "\r\n;IN;PA0,0;PU200,280;PD1000,280;PU0,0;!PG;",
+                "Per-job X/Y offsets shift geometry in physical millimetres");
+
+        // Center and Fit are actual geometry transforms, not preview-only flags.
+        hosaco::xps::PageOptions centerOptions;
+        centerOptions.mediaWidthMm = 100.0;
+        centerOptions.mediaLengthMm = 100.0;
+        centerOptions.placementMode = 1;
+        const auto centerPdl = hosaco::xps::buildPageJob(offsetProbe, dip40, dip40, centerOptions);
+        require(centerPdl == "\r\n;IN;PA0,0;PU1200,1200;PD2000,1200;PU0,0;!PG;",
+                "Center placement positions the source page at the physical sheet center");
+
+        hosaco::xps::PageOptions fitOptions;
+        fitOptions.mediaWidthMm = 20.0;
+        fitOptions.mediaLengthMm = 20.0;
+        fitOptions.placementMode = 2;
+        const auto fitPdl = hosaco::xps::buildPageJob(offsetProbe, dip40, dip40, fitOptions);
+        require(fitPdl == "\r\n;IN;PA0,0;PU0,0;PD800,0;PU0,0;!PG;",
+                "Fit-to-sheet scales the artwork to the requested media");
+
+        // A 90-degree artwork rotation swaps source axes but preserves physical media axes.
+        const auto rotationProbe = hosaco::xps::parsePathData("M0,0 L20,0");
+        hosaco::xps::PageOptions rotationOptions;
+        rotationOptions.mediaWidthMm = 40.0;
+        rotationOptions.mediaLengthMm = 40.0;
+        rotationOptions.rotationDegrees = 90;
+        const auto rotationPdl = hosaco::xps::buildPageJob(rotationProbe, dip40, dip40, rotationOptions);
+        require(rotationPdl == "\r\n;IN;PA0,0;PU1600,0;PD1600,800;PU0,0;!PG;",
+                "90-degree rotation is applied before media clipping");
 
         // PageMirrorImage defaults to None; MirrorImageWidth is an explicit opt-in.
-        const auto mirrorProbe = hosaco::xps::parsePathData(
-            "M0,0 L75.5905511811,0"); // 20mm line on a 40mm-wide page.
+        const auto mirrorProbe = hosaco::xps::parsePathData("M0,0 L75.5905511811,0");
         hosaco::xps::PageOptions normalOptions;
+        normalOptions.mediaWidthMm = 40.0;
+        normalOptions.mediaLengthMm = 40.0;
         const std::string normalProbePdl = hosaco::xps::buildPageJob(
             mirrorProbe, dip40, dip40, normalOptions);
-        require(normalProbePdl ==
-                "\r\n;IN;PA0,0;PU400,400;PD1200,400;PU0,0;!PG;",
-                "PageMirrorImage None is the default and preserves normal geometry");
-        hosaco::xps::PageOptions mirrorOptions;
+        require(normalProbePdl == "\r\n;IN;PA0,0;PU0,0;PD800,0;PU0,0;!PG;",
+                "PageMirrorImage None preserves normal geometry");
+        hosaco::xps::PageOptions mirrorOptions = normalOptions;
         mirrorOptions.mirrorWidth = true;
         const std::string mirrorProbePdl = hosaco::xps::buildPageJob(
             mirrorProbe, dip40, dip40, mirrorOptions);
-        require(mirrorProbePdl ==
-                "\r\n;IN;PA0,0;PU2000,400;PD1200,400;PU0,0;!PG;",
-                "MirrorImageWidth reflects X coordinates around the page center");
+        require(mirrorProbePdl == "\r\n;IN;PA0,0;PU1600,0;PD800,0;PU0,0;!PG;",
+                "MirrorImageWidth reflects coordinates around the selected roll width");
 
         // Oversized vector paths must fail closed instead of exhausting the print-filter process.
         std::string oversizedPath = "M0,0";

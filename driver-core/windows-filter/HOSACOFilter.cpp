@@ -449,7 +449,8 @@ bool ReadConfiguredDefaultMirror() noexcept {
     }
 }
 
-HRESULT ReadPageMirrorSetting(IPartPrintTicket* ticket, bool& specified, bool& mirrorWidth) {
+HRESULT ReadPageJobSettings(IPartPrintTicket* ticket, bool& specified,
+                           hosaco::xps::PageOptions& settings) {
     specified = false;
     if (!ticket) return S_FALSE;
 
@@ -474,7 +475,8 @@ HRESULT ReadPageMirrorSetting(IPartPrintTicket* ticket, bool& specified, bool& m
     hr = reader->SetInput(memory.Get());
     if (FAILED(hr)) return hr;
 
-    bool inMirrorFeature = false;
+    bool inHOSACOFeature = false;
+    std::wstring propertyName;
     XmlNodeType nodeType{};
     while ((hr = reader->Read(&nodeType)) == S_OK) {
         if (nodeType == XmlNodeType_Element) {
@@ -483,60 +485,73 @@ HRESULT ReadPageMirrorSetting(IPartPrintTicket* ticket, bool& specified, bool& m
             hr = reader->GetLocalName(&local, &localLength);
             if (FAILED(hr) || !local) return FAILED(hr) ? hr : HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
             const std::wstring elementName(local, localLength);
-
             if (elementName == L"Feature") {
                 std::wstring featureName;
-                inMirrorFeature =
-                    GetAttribute(reader.Get(), L"name", featureName) &&
-                    (featureName == L"psk:PageMirrorImage" ||
-                     featureName == L"PageMirrorImage");
-            } else if (inMirrorFeature && elementName == L"Option") {
-                std::wstring optionName;
-                if (GetAttribute(reader.Get(), L"name", optionName)) {
-                    const auto separator = optionName.find_last_of(L':');
-                    const std::wstring keyword = separator == std::wstring::npos
-                        ? optionName : optionName.substr(separator + 1);
-                    if (keyword == L"MirrorImageWidth") {
-                        specified = true;
-                        mirrorWidth = true;
-                    } else if (keyword == L"None") {
-                        specified = true;
-                        mirrorWidth = false;
-                    }
+                inHOSACOFeature = GetAttribute(reader.Get(), L"name", featureName) &&
+                    (featureName == L"h:HC630Settings" || featureName == L"HC630Settings");
+                propertyName.clear();
+            } else if (inHOSACOFeature && elementName == L"ScoredProperty") {
+                std::wstring rawName;
+                propertyName.clear();
+                if (GetAttribute(reader.Get(), L"name", rawName)) {
+                    const auto separator = rawName.find_last_of(L':');
+                    propertyName = separator == std::wstring::npos ? rawName : rawName.substr(separator + 1);
                 }
             }
-        } else if (nodeType == XmlNodeType_EndElement && inMirrorFeature) {
+        } else if (nodeType == XmlNodeType_Text && inHOSACOFeature && !propertyName.empty()) {
+            const wchar_t* raw = nullptr;
+            UINT rawLength = 0;
+            hr = reader->GetValue(&raw, &rawLength);
+            if (FAILED(hr) || !raw) return FAILED(hr) ? hr : HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
+            const std::wstring value(raw, rawLength);
+            wchar_t* end = nullptr;
+            const long parsed = wcstol(value.c_str(), &end, 10);
+            if (end == value.c_str() || (end && *end != L'\0'))
+                return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
+
+            if (propertyName == L"MediaWidthMm") settings.mediaWidthMm = static_cast<double>(parsed);
+            else if (propertyName == L"MediaLengthMm") settings.mediaLengthMm = static_cast<double>(parsed);
+            else if (propertyName == L"MarginMm") settings.marginMm = static_cast<double>(parsed);
+            else if (propertyName == L"OffsetXmm") settings.offsetXmm = static_cast<double>(parsed);
+            else if (propertyName == L"OffsetYmm") settings.offsetYmm = static_cast<double>(parsed);
+            else if (propertyName == L"RotationDegrees") settings.rotationDegrees = static_cast<unsigned>(std::max<long>(0, parsed));
+            else if (propertyName == L"PlacementMode") settings.placementMode = static_cast<unsigned>(std::max<long>(0, parsed));
+            else if (propertyName == L"MirrorWidth") settings.mirrorWidth = parsed != 0;
+            // MaterialProfile is a workflow profile only; no controller command is derived from it.
+            propertyName.clear();
+            specified = true;
+        } else if (nodeType == XmlNodeType_EndElement) {
             const wchar_t* local = nullptr;
             UINT localLength = 0;
             hr = reader->GetLocalName(&local, &localLength);
             if (FAILED(hr) || !local) return FAILED(hr) ? hr : HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
-            if (std::wstring(local, localLength) == L"Feature")
-                inMirrorFeature = false;
+            const std::wstring elementName(local, localLength);
+            if (elementName == L"ScoredProperty") propertyName.clear();
+            else if (elementName == L"Feature") {
+                inHOSACOFeature = false;
+                propertyName.clear();
+            }
         }
     }
-
     if (FAILED(hr)) return hr;
     return specified ? S_OK : S_FALSE;
 }
 
-void ApplyPageMirrorSetting(IPartPrintTicket* ticket, bool& inheritedMirrorWidth) noexcept {
+void ApplyPageJobSettings(IPartPrintTicket* ticket,
+                          hosaco::xps::PageOptions& inherited) noexcept {
     try {
         bool specified = false;
-        bool mirrorWidth = inheritedMirrorWidth;
-        const HRESULT hr = ReadPageMirrorSetting(ticket, specified, mirrorWidth);
-        if (hr == S_OK && specified) {
-            inheritedMirrorWidth = mirrorWidth;
-        } else if (FAILED(hr)) {
-            // A missing or unreadable optional ticket must not abort an otherwise
-            // valid job. Keep the inherited setting from the HOSACO configuration file.
-            Trace("Could not read PageMirrorImage PrintTicket; retaining inherited setting.");
+        const HRESULT hr = ReadPageJobSettings(ticket, specified, inherited);
+        if (FAILED(hr)) {
+            Trace("Could not read the HOSACO per-job PrintTicket; retaining inherited settings.");
         }
     } catch (...) {
-        Trace("Unexpected exception while reading PageMirrorImage PrintTicket; retaining inherited setting.");
+        Trace("Unexpected error while reading HOSACO per-job PrintTicket; retaining inherited settings.");
     }
 }
 
-HRESULT RenderFixedPage(IFixedPage* fixedPage, const std::string& markup, std::string& pdl, bool mirrorWidth) {
+HRESULT RenderFixedPage(IFixedPage* fixedPage, const std::string& markup, std::string& pdl,
+                        const hosaco::xps::PageOptions& requestedOptions) {
     if (!fixedPage) return E_POINTER;
     ComPtr<IStream> memory;
     HRESULT hr = MakeMemoryStream(markup, memory);
@@ -1120,12 +1135,10 @@ HRESULT RenderFixedPage(IFixedPage* fixedPage, const std::string& markup, std::s
 
     if (pageWidthDip <= 0.0 || pageHeightDip <= 0.0) return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
     try {
-        hosaco::xps::PageOptions options;
-        options.unitsPerMm = 40.0;
-        options.marginMm = 10.0;
+        hosaco::xps::PageOptions options = requestedOptions;
+        options.unitsPerMm = 40.0; // 40 controller units per millimetre, hardware-confirmed.
         options.maxDeviceWidthMm = 630.0;
         options.maxPageLengthMm = 5000.0;
-        options.mirrorWidth = mirrorWidth;
         pdl = hosaco::xps::buildPageJob(allFigures, pageWidthDip, pageHeightDip, options);
         return S_OK;
     } catch (const std::out_of_range&) {
@@ -1193,9 +1206,13 @@ public:
         HRESULT hr = (provider_ && writer_) ? S_OK : E_POINTER;
         std::string wholeJob;
         ULONG pages = 0;
-        const bool configuredDefaultMirror = ReadConfiguredDefaultMirror();
-        bool sequenceMirrorWidth = configuredDefaultMirror;
-        bool documentMirrorWidth = configuredDefaultMirror;
+        hosaco::xps::PageOptions defaultJobSettings;
+        defaultJobSettings.mediaWidthMm = 630.0;
+        defaultJobSettings.mediaLengthMm = 1000.0;
+        defaultJobSettings.marginMm = 0.0; // the media edge is the head-stop reference origin.
+        defaultJobSettings.mirrorWidth = ReadConfiguredDefaultMirror();
+        hosaco::xps::PageOptions sequenceSettings = defaultJobSettings;
+        hosaco::xps::PageOptions documentSettings = sequenceSettings;
         while (!shutdown_.load()) {
             ComPtr<IUnknown> part;
             hr = provider_->GetXpsPart(part.GetAddressOf());
@@ -1204,29 +1221,29 @@ public:
 
             ComPtr<IFixedDocumentSequence> fixedSequence;
             if (SUCCEEDED(part.As(&fixedSequence))) {
-                sequenceMirrorWidth = configuredDefaultMirror;
+                sequenceSettings = defaultJobSettings;
                 ComPtr<IPartPrintTicket> ticket;
                 if (SUCCEEDED(fixedSequence->GetPrintTicket(ticket.GetAddressOf())) && ticket)
-                    ApplyPageMirrorSetting(ticket.Get(), sequenceMirrorWidth);
-                documentMirrorWidth = sequenceMirrorWidth;
+                    ApplyPageJobSettings(ticket.Get(), sequenceSettings);
+                documentSettings = sequenceSettings;
                 continue;
             }
 
             ComPtr<IFixedDocument> fixedDocument;
             if (SUCCEEDED(part.As(&fixedDocument))) {
-                documentMirrorWidth = sequenceMirrorWidth;
+                documentSettings = sequenceSettings;
                 ComPtr<IPartPrintTicket> ticket;
                 if (SUCCEEDED(fixedDocument->GetPrintTicket(ticket.GetAddressOf())) && ticket)
-                    ApplyPageMirrorSetting(ticket.Get(), documentMirrorWidth);
+                    ApplyPageJobSettings(ticket.Get(), documentSettings);
                 continue;
             }
 
             ComPtr<IFixedPage> fixedPage;
             if (SUCCEEDED(part.As(&fixedPage))) {
-                bool pageMirrorWidth = documentMirrorWidth;
+                hosaco::xps::PageOptions pageSettings = documentSettings;
                 ComPtr<IPartPrintTicket> ticket;
                 if (SUCCEEDED(fixedPage->GetPrintTicket(ticket.GetAddressOf())) && ticket)
-                    ApplyPageMirrorSetting(ticket.Get(), pageMirrorWidth);
+                    ApplyPageJobSettings(ticket.Get(), pageSettings);
 
                 ComPtr<IPrintReadStream> input;
                 hr = fixedPage->GetStream(input.GetAddressOf());
@@ -1235,7 +1252,7 @@ public:
                 hr = ReadMarkup(input.Get(), markup);
                 if (FAILED(hr)) break;
                 std::string pdl;
-                hr = RenderFixedPage(fixedPage.Get(), markup, pdl, pageMirrorWidth);
+                hr = RenderFixedPage(fixedPage.Get(), markup, pdl, pageSettings);
                 if (FAILED(hr)) break;
                 if (wholeJob.size() + pdl.size() > kMaxJobBytes) { hr = HRESULT_FROM_WIN32(ERROR_FILE_TOO_LARGE); break; }
                 wholeJob += pdl;
