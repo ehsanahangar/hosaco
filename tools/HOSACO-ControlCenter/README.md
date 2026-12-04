@@ -1,4 +1,46 @@
-# HOSACO HC-630 — Setup Wizard / Control Center 1.3.1
+# HOSACO HC-630 — Plotter Control Center 1.5.0
+
+**Driver:** HOSACO HC-630 Independent V1.2  
+**Developer:** Ehsan Ahangar  
+**Website:** https://ashkghalam.ir
+
+The Windows x64 Control Center opens in English (Latin) by default and includes a Persian language toggle. Its approved dashboard has five sections: Overview, Material & Size, Print Preview, Device & Port, and About. The driver package remains the independent V1.2 V3 XPSDrv package embedded in the executable.
+
+## Approved dashboard and print workflow
+
+- **Overview:** printer queue status, selected material, registered sheet size, mirror mode, device port, quick actions and release/safety information.
+- **Material & Size:** editable width and length in millimetres, material workflow profile, mirror setting, custom Windows paper-form registration, and a direct link to native Printer Preferences.
+- **Print Preview:** a labelled schematic sample of the configured sheet. It is not represented as a capture of the user's FreeHand artwork. The page links to FreeHand's real print preview and artwork-placement guide.
+- **Device & Port:** printer queue inspection, CH341 serial-port selection, driver package inspection, explicit certificate consent and add-only installation/reuse.
+- **About:** version, developer and website information.
+
+## Paper size and actual print preview
+
+The Control Center can register a custom Windows paper form using width and length in whole millimetres: width 30–630 mm and length 30–4980 mm. The resulting `HC630_widthxlength` form appears in the Windows Paper Size list for applications such as FreeHand. Matching existing forms are reused only when physical dimensions and printable margins match exactly; forms with differing values are not overwritten.
+
+For direct job settings, open **Printer Preferences** from Material & Size. The native HOSACO preferences expose media width/length, margin and offsets, rotation, placement mode (start edge / center / fit to sheet), material profile and mirror output. These settings are passed through the driver's DEVMODE/PrintTicket provider.
+
+FreeHand remains the application that previews the actual design. In FreeHand for Windows, open **File > Print**, select HOSACO HC-630, and use **Preview** for this non-PostScript printer. Choose Preview (not X-Box or Keyline). The gray outline represents the paper; the dotted rectangle represents the printable area. Drag artwork with the Hand cursor to position it for that print session. Choose any registered `HC630_...` form from FreeHand's Paper Size list. The Control Center preview is only a sheet/layout reference and never pretends to show the active FreeHand document.
+
+The driver applies Mirror to final output. FreeHand preview is used for page size and artwork placement and may not depict the driver's post-preview mirror transform. Do not apply a second mirror/emulsion transform unless intentionally required.
+
+## Installation and safety
+
+- The main interface is for the hardware queue **HOSACO HC-630 (Independent V1.2)**. The offline File Output queue is reserved for engineering/CI and is not the normal/default queue exposed by the released Control Center.
+- Existing matching HOSACO queues are reused without changing their port or WinPrint/RAW settings.
+- When no matching HOSACO queue exists, Setup creates a separate Add-only queue. It never removes or rewrites unrelated printer queues, changes an existing printer port, or changes the existing WinPrint/RAW settings.
+- If an existing same-named queue uses a different driver, port, print processor or datatype, Setup stops and explains the conflict rather than silently modifying it.
+- COM9 is blocked by the application.
+- The owner explicitly approves trust of the locally issued driver-signing certificate before driver installation. This certificate is self-signed; it is not Microsoft WHQL or a commercially trusted publisher signature.
+- Speed and blade pressure remain unavailable until the HC-630 controller commands, units and safe operating ranges are documented.
+
+## Errors and diagnostics
+
+PowerShell and Windows printer-management failures are shown as short, localized messages. Full technical details are recorded in:
+
+`%ProgramData%\HOSACO\HC-630\Logs\ControlCenter.log`
+
+
 
 **Driver:** HOSACO HC-630 Independent V1.2  
 **Developer:** Ehsan Ahangar  
