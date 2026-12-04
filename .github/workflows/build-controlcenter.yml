@@ -6,8 +6,6 @@ on:
     branches: [ main, master, hosaco-standalone-driver-v0.5, hc630-standalone-driver-v1 ]
     paths:
       - 'tools/HOSACO-ControlCenter/**'
-      - 'driver-core/PROJECT-CHECKPOINT-FA.md'
-      - '.github/workflows/build-controlcenter.yml'
 
 permissions:
   actions: read
@@ -15,6 +13,7 @@ permissions:
 
 jobs:
   build-control-center:
+    if: ${{ github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[skip-build]') }}
     name: Publish self-contained Control Center and capture real UI
     runs-on: windows-2022
     timeout-minutes: 30
