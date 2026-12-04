@@ -3521,3 +3521,11 @@ Loader و Reader هر دو build شده‌اند، اما هنوز هیچ‌کد
 - Artifact آزمون قلم نیز در همین Job ساخته و بارگذاری شد؛ این فقط بستهٔ ابزار آزمون است و هیچ تست فیزیکی یا COM در CI اجرا نشده است.
 - Job دوم «Build and sign XPS printer-driver test package» در زمان ثبت این append هنوز در حال اجرا بود؛ هیچ نتیجه‌ای برای آن ثبت نمی‌شود.
 - بنابراین Gate هسته برای SHA این Run تأیید شده است و تا تغییر وابسته‌ای که این تست‌ها را بشکند، نیازی به بازطراحی یا اصلاح هسته وجود ندارد.
+
+ 
+### Run #365 — Setup toolchain Gate — PASS
+- در همان Run #365 و SHA کد ae9138b7f4b6f43989294cbc2d5d7ac97da1be3c:
+  - Restore official WDK and Windows SDK NuGet packages: **SUCCESS**.
+  - Locate Visual Studio: **SUCCESS**.
+- مرحلهٔ جاری هنگام ثبت: Create ephemeral local test-signing certificate.
+- این دو مرحلهٔ Toolchain برای SHA این Run تأیید شده‌اند و نیازی به تکرار دستی/اصلاح ندارند؛ Job همان Run ادامه می‌یابد.

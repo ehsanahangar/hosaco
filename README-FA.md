@@ -85,3 +85,7 @@ Run #360، SHA 7c032257f9f2b2a6211b8850e1a4a29cd235f782:
 - Job هسته روی Commit ae9138b7f4b6f43989294cbc2d5d7ac97da1be3c موفق شد.
 - ProtocolTests، XpsGeometryTests و XpsDirectWriteFontTests برابر 3/3 PASS و صفر شکست.
 - Job دوم ساخت/امضای درایور هنوز در حال اجراست؛ نتیجهٔ GDI vector و stage HRESULT هنوز تأیید نشده است.
+
+ 
+## Run #365 — Toolchain
+- WDK/Windows SDK Restore و Locate Visual Studio هر دو PASS شدند. مرحلهٔ بعدی ساخت گواهی موقت CI است؛ هنوز نتیجهٔ Build/Sign یا GDI Vector ثبت نشده است.
