@@ -3362,3 +3362,13 @@ Loader و Reader هر دو build شده‌اند، اما هنوز هیچ‌کد
 - Gateهای Restore WDK/SDK، Locate Visual Studio و CI signing certificate که در ثبت قبلی آمده‌اند نیز PASS باقی می‌مانند.
 - مرحلهٔ جاری: Build and verify native HOSACO Printing Preferences plug-in — IN_PROGRESS.
 - هنوز هیچ نتیجه‌ای دربارهٔ سه variant جدید و GDI isolation نداریم.
+
+ 
+### Run #364 — OEM UI / PrintTicket و Setup — PASS
+- Run: 47265516849؛ SHA کد/Workflow: a0f0f1a4ecca218d9be0740c4b2c0ac30d4e9e4f.
+- Build and verify native HOSACO Printing Preferences plug-in: **SUCCESS**.
+- آزمون HosacoVerifyPlugin، DEVMODE پیش‌فرض و رفت‌وبرگشت private settings میان DEVMODE و PrintTicket را گذراند.
+- Set up .NET 8 for the self-contained HOSACO installer: **SUCCESS**.
+- مراحل قبلی همین Run نیز PASS: WDK/SDK restore، locate VS، CI signing certificate، XPS filter build/CAT/sign.
+- مرحلهٔ جاری: Build WPF XPS pipeline smoke utility — IN_PROGRESS.
+- این PASSها فقط build/verify افزونه‌اند؛ هنوز نصب OEM UI در صف V3 و نمایش واقعی آن در پنجرهٔ Printing Preferences تأیید نهایی نشده است.

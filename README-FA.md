@@ -58,3 +58,5 @@ Run #360، SHA 7c032257f9f2b2a6211b8850e1a4a29cd235f782:
 - Build/Sign فیلتر و سه CUSTOMSIZE diagnostic variant هنوز در حال اجرا هستند.
 
 - Run #364: WDK/SDK، VS/MSBuild و Build/Sign فیلتر XPS همگی PASS شده‌اند؛ OEM UI Verify در حال اجرا است.
+
+- Run #364: Build/Verify افزونهٔ OEM UI (شامل DEVMODE/PrintTicket roundtrip) و .NET 8 self-contained setup PASS شده‌اند؛ WPF/XPS smoke utility در حال Build است.
