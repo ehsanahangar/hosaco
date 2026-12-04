@@ -291,15 +291,36 @@ internal sealed class MainForm : Form
             else if (args.Contains("--verify-installer-ui", StringComparer.OrdinalIgnoreCase))
             {
                 var valid = wizardTabs.TabPages.Count == 6 &&
+                            pageHeadings.Count == 6 &&
                             wizardTabs.SelectedIndex == 0 &&
                             wizardProgress.Maximum == 4 &&
                             wizardProgress.Value == 1 &&
+                            navOverview.Enabled && navMaterial.Enabled &&
+                            navPreview.Enabled && navDevice.Enabled && navAbout.Enabled &&
                             !safeFileOutput.Visible;
                 WriteLog(valid
-                    ? "Installer wizard UI structure: PASS (welcome, connection, media, review, progress, completion)."
-                    : "Installer wizard UI structure: FAIL.");
+                    ? "Control Center dashboard structure: PASS (Overview, Material & Size, Print Preview, Device & Port, About, and installation status)."
+                    : "Control Center dashboard structure: FAIL.");
                 Environment.ExitCode = valid ? 0 : 1;
                 Close();
+            }
+            else if (args.Contains("--capture-ui-screenshots", StringComparison.OrdinalIgnoreCase))
+            {
+                try
+                {
+                    var screenshotsDirectory = ArgumentValue(args, "--screenshots-dir");
+                    if (string.IsNullOrWhiteSpace(screenshotsDirectory))
+                        throw new ArgumentException("Pass --screenshots-dir with an output folder.");
+                    CaptureDashboardScreenshots(screenshotsDirectory);
+                    WriteLog("Actual Control Center screenshots captured for five dashboard pages and installation status in English and Persian.");
+                    Environment.ExitCode = 0;
+                }
+                catch (Exception ex)
+                {
+                    WriteLog("Dashboard screenshot capture failed: " + ex);
+                    Environment.ExitCode = 1;
+                }
+                finally { Close(); }
             }
             else if (args.Contains("--verify-powershell-error-decoder", StringComparer.OrdinalIgnoreCase))
             {
@@ -1091,7 +1112,7 @@ internal sealed class MainForm : Form
         var mainWidth = Math.Max(760, dashboardWorkspace.ClientSize.Width - 48);
         overviewQueueStatus.Width = mainWidth;
         dashboardPortValue.MaximumSize = new Size(180, 0);
-        previewBoundsValue.MaximumSize = new Size(Math.Max(220, mainWidth * 0.30), 0);
+        previewBoundsValue.MaximumSize = new Size(Math.Max(220, mainWidth * 3 / 10), 0);
         previewSurface.MinimumSize = new Size(280, 300);
 
         logGroup.Height = Math.Max(180, wizardTabs.ClientSize.Height - 225);
@@ -1307,6 +1328,59 @@ internal sealed class MainForm : Form
 
     private static void Add(GroupBox group, Control control) =>
         ((FlowLayoutPanel)group.Controls[0]).Controls.Add(control);
+
+    private void CaptureDashboardScreenshots(string directory)
+    {
+        if (wizardTabs.TabPages.Count != 6)
+            throw new InvalidOperationException("The Control Center dashboard is not fully initialized.");
+
+        Directory.CreateDirectory(directory);
+        var originalLanguage = fa;
+        var originalPage = wizardPageIndex;
+        var pages = new (int Index, string Name)[]
+        {
+            (0, "overview"),
+            (1, "material-size"),
+            (2, "print-preview"),
+            (3, "device-port"),
+            (4, "about"),
+            (5, "installation-status")
+        };
+
+        try
+        {
+            foreach (var languageState in new[] { (Persian: false, Prefix: "en"), (Persian: true, Prefix: "fa") })
+            {
+                if (fa != languageState.Persian)
+                    language.PerformClick();
+
+                foreach (var page in pages)
+                {
+                    SetWizardPage(page.Index);
+                    PerformLayout();
+                    wizardTabs.PerformLayout();
+                    Application.DoEvents();
+                    Refresh();
+                    Application.DoEvents();
+
+                    var filePath = Path.Combine(directory, languageState.Prefix + "-" + page.Name + ".png");
+                    using var bitmap = new Bitmap(Width, Height);
+                    DrawToBitmap(bitmap, new Rectangle(Point.Empty, Size));
+                    bitmap.Save(filePath, System.Drawing.Imaging.ImageFormat.Png);
+
+                    var info = new FileInfo(filePath);
+                    if (!info.Exists || info.Length < 10000)
+                        throw new IOException("The rendered Control Center screenshot is missing or unexpectedly small: " + filePath);
+                }
+            }
+        }
+        finally
+        {
+            if (fa != originalLanguage)
+                language.PerformClick();
+            SetWizardPage(originalPage);
+        }
+    }
 
     private void Translate()
     {
