@@ -3372,3 +3372,18 @@ Loader و Reader هر دو build شده‌اند، اما هنوز هیچ‌کد
 - مراحل قبلی همین Run نیز PASS: WDK/SDK restore، locate VS، CI signing certificate، XPS filter build/CAT/sign.
 - مرحلهٔ جاری: Build WPF XPS pipeline smoke utility — IN_PROGRESS.
 - این PASSها فقط build/verify افزونه‌اند؛ هنوز نصب OEM UI در صف V3 و نمایش واقعی آن در پنجرهٔ Printing Preferences تأیید نهایی نشده است.
+
+ 
+### Run #364 — WPF/XPS، بسته‌ها و GPDCheck — PASS
+- Run: 47265516849؛ SHA: a0f0f1a4ecca218d9be0740c4b2c0ac30d4e9e4f.
+- Build WPF XPS pipeline smoke utility: **SUCCESS**.
+- Assemble signed x64 driver package: **SUCCESS**.
+- Build diagnostic packages:
+  - Minimal V4 queue isolation: **SUCCESS**.
+  - Plain baseline V4 package: **SUCCESS**.
+  - Plain baseline V3 Unidrv package: **SUCCESS**.
+  - Generic-style V3 Unidrv package: **SUCCESS**.
+  - Production V3 XPSDrv package: **SUCCESS**.
+- Validate GPD syntax with WDK GPDCheck: **SUCCESS**.
+- مرحلهٔ جاری هنگام ثبت: Build and verify standalone HOSACO HC-630 V3 installer — IN_PROGRESS.
+- سه CUSTOMSIZE variant هنوز اجرا/نتیجه‌گیری نشده‌اند.

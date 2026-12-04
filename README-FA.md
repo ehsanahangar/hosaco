@@ -60,3 +60,5 @@ Run #360، SHA 7c032257f9f2b2a6211b8850e1a4a29cd235f782:
 - Run #364: WDK/SDK، VS/MSBuild و Build/Sign فیلتر XPS همگی PASS شده‌اند؛ OEM UI Verify در حال اجرا است.
 
 - Run #364: Build/Verify افزونهٔ OEM UI (شامل DEVMODE/PrintTicket roundtrip) و .NET 8 self-contained setup PASS شده‌اند؛ WPF/XPS smoke utility در حال Build است.
+
+- Run #364: WPF/XPS smoke utility build، signed x64 package، V4/V3 diagnostic builds، Production V3 XPSDrv build و WDK GPDCheck همگی PASS شده‌اند؛ Setup مستقل V3 در حال Verify است.
