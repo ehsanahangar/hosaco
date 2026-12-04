@@ -1525,8 +1525,8 @@ internal sealed class MainForm : Form
         reviewGroup.Text = fa ? "مرور نهایی نصب" : "Review and install";
         doneProperties.Text = fa ? "ویژگی‌های چاپگر و پورت سریال" : "Printer properties and serial port";
         pageSetupInfo.Text = fa
-            ? "عرض و طول واقعی کاغذ یا رول را به میلی‌متر وارد کنید؛ اندازهٔ سفارشی در فهرست Paper Size ویندوز ثبت می‌شود. جهت Portrait/Landscape در Layout ویندوز است. حاشیهٔ امن، جابه‌جایی X/Y، چرخش طرح و جای‌گذاری Start/Center/Fit را در تنظیمات واقعی HOSACO تعیین کنید."
-            : "Enter the actual paper or roll dimensions in millimetres; the custom form is registered in Windows Paper Size. Portrait/Landscape is set in Windows Layout. Set safety margin, X/Y offsets, artwork rotation and Start/Center/Fit placement in the real HOSACO Printer Preferences dialog.";
+            ? "عرض و طول رول را وارد کنید؛ فرم کاغذ در Paper Size ویندوز ذخیره می‌شود. گزینه‌های پیشرفته را در تنظیمات چاپگر HOSACO باز کنید."
+            : "Enter roll width and length; the custom form is saved in Windows Paper Size. Open HOSACO Printer Preferences for advanced job settings.";
         mirrorOutput.Text = fa ? "خروجی آینه‌ای" : "Mirror output";
         materialLabel.Text = fa ? "نوع متریال:" : "Material profile:";
         widthLabel.Text = fa ? "عرض (میلی‌متر):" : "Width (mm):";
@@ -1538,11 +1538,11 @@ internal sealed class MainForm : Form
             : new object[] { "General", "Vinyl", "Paper", "Heat transfer", "Other" });
         materialProfile.SelectedIndex = Math.Min(selectedMaterialIndex, materialProfile.Items.Count - 1);
         materialNote.Text = fa
-            ? "پروفایل متریال فقط برچسب گردش‌کار است؛ فرمان سرعت یا فشار ارسال نمی‌شود. حاشیهٔ ۰ تا ۱۰۰ میلی‌متر، Offset افقی/عمودی ±۱۰۰۰ میلی‌متر، چرخش ۰/۹۰ درجه و جای‌گذاری Start edge / Center / Fit to sheet در پنجرهٔ واقعی Printer Preferences ذخیره و از مسیر PrintTicket به فیلتر چاپ منتقل می‌شوند."
-            : "Material profiles are workflow labels only; no speed or pressure command is sent. The real Printer Preferences page stores 0–100 mm margin, ±1000 mm X/Y offsets, 0°/90° artwork rotation and Start edge / Center / Fit to sheet placement, then carries them through PrintTicket to the print filter.";
+            ? "پروفایل متریال فقط برچسب کاری است؛ فرمان سرعت/فشار ارسال نمی‌شود. در Printer Preferences حاشیهٔ ۰–۱۰۰، Offset X/Y برابر ±۱۰۰۰ میلی‌متر، چرخش ۰/۹۰ درجه و جای‌گذاری Start/Center/Fit در PrintTicket ذخیره می‌شوند. Portrait/Landscape در Layout ویندوز تنظیم می‌شود."
+            : "Material is a workflow label; no speed/pressure command is sent. HOSACO Preferences stores 0–100 mm margin, ±1000 mm X/Y offsets, 0°/90° rotation and Start/Center/Fit placement in PrintTicket. Portrait/Landscape is set in Windows Layout.";
         saveMediaProfile.Text = fa ? "ثبت و ذخیرهٔ اندازهٔ سفارشی در ویندوز" : "Register and save custom paper size";
         previewGuide.Text = fa ? "راهنمای پیش‌نمایش و جای‌گذاری در FreeHand" : "FreeHand preview and placement guide";
-        openPreferences.Text = fa ? "تنظیمات پیشرفتهٔ چاپ (حاشیه، Offset و جای‌گذاری)" : "Advanced HOSACO print settings (margin, offsets, placement)";
+        openPreferences.Text = fa ? "تنظیمات پیشرفتهٔ چاپ HOSACO" : "Advanced HOSACO Preferences";
         previewPreferencesAction.Text = fa ? "باز کردن تنظیمات چاپگر" : "Open Printer Preferences";
         previewGuideAction.Text = fa ? "راهنمای پیش‌نمایش FreeHand" : "FreeHand Preview Guide";
         quickMaterialAction.Text = fa ? "  متریال و اندازهٔ صفحه     ←" : "  Material & Size                 OPEN";
@@ -1634,8 +1634,8 @@ internal sealed class MainForm : Form
             : "Set in Windows Page Setup";
         previewMirrorValue.Text = dashboardMirrorValue.Text;
         previewBoundsValue.Text = fa
-            ? "مرزها شماتیک هستند. جهت Portrait/Landscape در تنظیمات Layout ویندوز و حاشیه، جابه‌جایی X/Y و جای‌گذاری Start/Center/Fit در تنظیمات واقعی HOSACO تعیین می‌شوند."
-            : "Schematic bounds only. Set Portrait/Landscape in Windows Page Setup; set margin, X/Y offsets and Start/Center/Fit placement in HOSACO Printer Preferences.";
+            ? "نمای شماتیک است؛ جهت صفحه در Windows Layout و حاشیه، Offset و Fit/Placement در Preferences چاپگر تنظیم می‌شوند."
+            : "Schematic only. Set page orientation in Windows Layout; set margin, offsets and Fit/Placement in HOSACO Preferences.";
         overviewQueueStatus.Text = queueInfo.Text;
         overviewQueueStatus.ForeColor = queueInfo.ForeColor;
         sidebarDeviceStatus.Text = string.IsNullOrWhiteSpace(selectedPort)
