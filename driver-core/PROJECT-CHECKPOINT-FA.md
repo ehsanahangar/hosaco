@@ -1,3 +1,15 @@
+# آخرین وضعیت پروژه — HOSACO HC-630 V1.3
+
+**آخرین commit:** `163f2c94fb6e1fb909979feae65c3e0b0ada0102`  
+**Windows CI Run #18:** SUCCESS — [مشاهدهٔ Run](https://github.com/ehsanahangar/hosaco/actions/runs/47314995360)  
+**Artifact:** `HOSACO-HC630-V1.3-Windows-x64` — ID `15831570140`  
+**فایل نصب:** `HOSACO-HC630-V1.3-Setup.exe` — SHA-256: `47ebf2ca0fb343e5eec41386e6b4b2532ee60bb92a48960304936910469f2dc1`  
+**آرشیو کامل:** `HOSACO-HC630-V1.3-Installer-Package.zip` — SHA-256: `9747483f37e46c997b33d9ddfee4207642163307ad34de82220a1097a34c65fb`
+
+Native UI x64 build، پنج منبع dialog، PrintTicket/private DEVMODE verify تا 4980 mm، package verification، self-contained EXE publish، installer UI/error-decoder verification و screenshot capture برنامه PASS شده‌اند. با این حال، live Windows Printer Properties/FreeHand، DevicePropertySheets روی دستگاه کاربر و چاپ GDI/فیزیکی هنوز UNVERIFIED/NOT RUN هستند. GDI Run #378 هنوز FAIL تاریخی با Form Feed-only دارد؛ XPS/WPF در همان Run PASS بوده است. گواهی CI self-signed است، WHQL نیست. شرح کامل در انتهای همین checkpoint با عنوان «ثبت نهایی مرحلهٔ تولید HOSACO HC-630 V1.3 — 2026-12-04» ثبت شده است.
+
+---
+
 # دروازهٔ نسخهٔ جدید HOSACO HC-630 — طراحی UI و تأیید کاربر پیش از تولید
 تاریخ ثبت: 2026-12-04
 شاخهٔ مبنا: `hc630-standalone-driver-v1`
@@ -4164,3 +4176,88 @@ Branch: hc630-standalone-driver-v1
 ## قانون نهایی اولویت
 
 **درایور مشکل‌دار نباید باعث شود کار Control Center که کاربر تأیید کرده متوقف بماند.** کاربر از دستیار خواسته است برنامهٔ اجرایی با UI جدید و ورود ابعاد کاغذ/پنجرهٔ تنظیمات چاپ/پیش‌نمایش و چیدمان روی صفحه بازنویسی و تحویل شود. همهٔ گزارش‌های GDI فقط دانش تاریخی و شواهد فنی هستند؛ در چت جدید از آن‌ها برای جلوگیری از خطای قبلی استفاده کن، نه برای منحرف کردن کار از deliverable فعلی.
+
+
+# ثبت نهایی مرحلهٔ تولید HOSACO HC-630 V1.3 — 2026-12-04
+
+**وضعیت: Windows x64 build و بسته‌بندی موفق؛ نصب واقعی روی رایانهٔ کاربر، بارگذاری زندهٔ Property Sheets، و چاپ GDI/فیزیکی هنوز تأیید نشده‌اند.**
+
+## مبنای نسخه
+- شاخه: `hc630-standalone-driver-v1`
+- Commit تولید V1.3: `163f2c94fb6e1fb909979feae65c3e0b0ada0102`
+- محصول: **HOSACO HC-630 V1.3**
+- شناسهٔ مدل spooler و نام Driver قدیمی `HOSACO HC-630 Independent V1.2` عمداً حفظ شده تا صف موجود بدون rename یا ساخت صف تکراری، درجا به‌روزرسانی شود. شمارهٔ محصول/UI و بسته V1.3 است؛ نام مدل Driver در Windows همان V1.2 باقی می‌ماند.
+- توسعه‌دهنده: Ehsan Ahangar — https://ashkghalam.ir
+
+## تغییرات تولیدی ثبت‌شده
+1. Native OEM UI: صفحه‌های Paper/Quality، Layout و Advanced با Paper/Quality به‌عنوان صفحهٔ آغازین؛ پنجرهٔ جداگانهٔ Custom Media Size؛ Media Width X، Feed Length Y، انتخاب mm/in، validation و اعمال per-job.
+2. بازهٔ نرم‌افزاری فعلی: عرض 30–630 mm و Feed Length 30–4980 mm. این بازه ظرفیت فیزیکی تضمین‌شدهٔ دستگاه نیست.
+3. هیچ AddForm یا Windows Print Server Form دائمی ساخته نمی‌شود. ابعاد به private DEVMODE / PrintTicket منتقل می‌شوند؛ در طول‌های بلند، DEVMODE عمومی محدود به حدود 3276 mm باقی می‌ماند و ابعاد بلند در مسیر PrintTicket/private data حفظ می‌شود.
+4. Layout: Orientation، Rotation، Mirror، Placement، Safety Margin و Offset X/Y با پیش‌نمایش شماتیک رسانه. این preview محتوای واقعی FreeHand/HyCAD نیست.
+5. Advanced: Copies فقط 1 بر اساس `*MaxCopies: 1` در GPD فعلی؛ Speed و Tool Pressure غیرفعال باقی مانده‌اند.
+6. Device Properties: پیاده‌سازی یک صفحهٔ جداگانهٔ `HOSACO Device` در سطح Printer Properties، جدا از Document Properties. مدل، نام صف، درایور، نسخه، پورت و اطلاعات توسعه‌دهنده/وب‌سایت از metadata صف Windows نمایش داده می‌شود. هیچ وضعیت online/offline بدون query معتبر نشان داده نمی‌شود. دکمهٔ Printing Preferences، Document Properties را باز می‌کند. تب‌های استاندارد Windows جایگزین یا مخدوش نشده‌اند.
+7. فارسی و انگلیسی: English پیش‌فرض است؛ متن صفحات و گزینه‌های کمبوباکس با تغییر زبان فارسی ترجمه می‌شوند و RTL اعمال می‌شود.
+8. آزمون حرکتی سریال از Control Center حذف شده است؛ دیگر PenCommand، دکمهٔ pen-test، `SerialPort.Open` یا `SerialPort.Write` در مسیر برنامه وجود ندارد. COM9 همچنان مسدود است. پورت فقط برای شناسایی/تنظیم صف قابل مشاهده است؛ برنامه هیچ فرمان حرکتی ارسال نمی‌کند.
+9. نصب‌کننده از `InstallPrinterDriverFromPackage` برای install/update بستهٔ امضاشده در Driver Store استفاده می‌کند تا DLL جدید V1.3 حتی در صورت وجود مدل Driver قبلی به‌روزرسانی شود. صف HOSACO موجود با نام، پورت، processor و datatype خود حفظ می‌شود؛ صف هم‌نام متعارض باعث توقف می‌شود. صف‌ها/پورت‌های غیرمرتبط بازنویسی نمی‌شوند.
+10. نسخهٔ بستهٔ embedded در مسیر اختصاصی `1.3.0-independent-v1.3` استخراج می‌شود تا فایل‌های V1.2 قبلی به اشتباه reuse نشوند.
+
+## Windows CI — Run #18
+- Workflow: **HOSACO HC-630 V1.3 native UI and installer**
+- Run ID: `47314995360`
+- نتیجهٔ نهایی: **SUCCESS**
+- لینک: https://github.com/ehsanahangar/hosaco/actions/runs/47314995360
+- Commit آزمایش‌شده: `163f2c94fb6e1fb909979feae65c3e0b0ada0102`
+- هر 14 مرحلهٔ workflow موفق شدند:
+  - بازیابی WDK/Windows SDK build packages؛
+  - دریافت baseline بستهٔ V3 و stage کردن آن؛
+  - ایجاد گواهی self-signed موقت CI؛
+  - کامپایل Release x64 افزونهٔ Native `HOSACOUI.dll`؛
+  - اجرای `HosacoVerifyPlugin` و بررسی پنج Dialog و round-trip DEVMODE/PrintTicket تا 4980 mm؛
+  - جایگزینی DLL جدید در بسته، ساخت catalog مجدد و امضای بسته؛
+  - انتشار EXE مستقل Windows x64؛
+  - موفقیت `--verify-package`، `--verify-installer-ui` و `--verify-powershell-error-decoder`؛
+  - گرفتن 12 screenshot واقعی از شش صفحهٔ Control Center در انگلیسی و فارسی؛
+  - ساخت ZIP نهایی و آپلود Artifact.
+- خروجی EXE: 162,846,502 bytes.
+- هش Native UI DLL:
+  `E611E8D78D7B88CC9C04677BC00A910295BB9078EF2A593D357808EBF2A39102`
+- هش EXE:
+  `47EBF2CA0FB343E5EEC41386E6B4B2532EE60BB92A48960304936910469F2DC1`
+- هش ZIP نهایی:
+  `9747483F37E46C997B33D9DDFEE4207642163307AD34DE82220A1097A34C65FB`
+- Artifact: `HOSACO-HC630-V1.3-Windows-x64`
+- Artifact ID: `15831570140`
+- حجم Artifact خام: 136,991,907 bytes
+- انقضای Artifact طبق GitHub: 2027-01-03
+- یک هشدار کامپایل C# غیرمسدودکننده ثبت شد: `CS0162 Unreachable code` در `MainForm.cs(461,21)` به‌علت شاخهٔ تستی compile-time disabled. Build و همهٔ verifyها موفق بودند.
+
+## فایل‌های تحویلی و صحت‌سنجی محلی
+- نصب‌کنندهٔ مستقل: `HOSACO-HC630-V1.3-Setup.exe`
+  - اندازه: 162,846,502 bytes
+  - SHA-256: `47ebf2ca0fb343e5eec41386e6b4b2532ee60bb92a48960304936910469f2dc1`
+- آرشیو کامل نصب: `HOSACO-HC630-V1.3-Installer-Package.zip`
+  - اندازه: حدود 66 MiB
+  - SHA-256: `9747483f37e46c997b33d9ddfee4207642163307ad34de82220a1097a34c65fb`
+  - `unzip -t`: PASS
+  - فایل EXE و Native DLL داخل ZIP با SHA256SUMS.txt تطبیق داده شدند: PASS
+- screenshotهای برنامه: `HOSACO-ControlCenter-V1.3-Screenshots.zip`
+  - 12 screenshot واقعی از Control Center (شش صفحه × دو زبان)
+  - این‌ها screenshot برنامهٔ Control Center هستند، نه Printer Properties.
+- DLL مستقل برای بررسی: `HOSACO-HC630-V1.3-HOSACOUI.dll`
+  - SHA-256: `e611e8d78d7b88cc9c04677bc00a910295bb9078ef2a593d357808ebf2a39102`
+- Build report و SHA256SUMS.txt داخل ZIP قرار دارند.
+
+## محدودیت‌ها و آزمون‌های NOT RUN / UNVERIFIED
+1. **UNVERIFIED:** نمایش واقعی سه تب HOSACO در پنجرهٔ Windows Printer Properties پس از نصب روی Windows 10/11 کاربر و بازشدن از FreeHand/HyCAD. CI افزونه را compile و plugin/resource/round-trip را verify کرده است؛ screenshot واقعی Native Property Sheet نگرفته است.
+2. **UNVERIFIED:** بارگذاری DevicePropertySheets در صفحهٔ زندهٔ Windows و کارکرد دکمهٔ Printing Preferences روی نصب واقعی.
+3. **NOT RUN در این نسخه:** آزمون GDI vector/File Port تازه. نتیجهٔ آخرین آزمون معتبر قبلی Run #378 همچنان GDI FAIL با تنها Form Feed byte برابر 0x0C و بدون payload گرافیکی است؛ WPF/XPS در همان Run PASS بود. این نسخه ادعای رفع مشکل GDI ندارد.
+4. **NOT RUN:** نصب/به‌روزرسانی روی رایانهٔ کاربر، صف موجود، FreeHand و HyCAD. API install/update در کد بسته‌سازی شده ولی روی سیستم کاربر آزمایش نشده است.
+5. **NOT RUN:** چاپ فیزیکی، اتصال COM9، بازکردن هیچ پورت سریال، حرکت پلاتر یا آزمون Pen/Tool. هیچ فرمانی به دستگاه ارسال نشده است.
+6. گواهی امضای بسته یک گواهی self-signed موقت CI است؛ **WHQL یا گواهی تجاری Microsoft-trusted نیست**. سیاست امنیتی Windows ممکن است نصب آن را مسدود کند یا نیازمند تأیید/حالت test-signing باشد. قبل از استفادهٔ عملی باید امضا و policy نصب روی رایانهٔ هدف بررسی شود.
+7. screenshotهای فارسی Control Center روی Windows گرفته شده‌اند؛ متن فارسی در Native Property Sheet به‌صورت resource پیاده‌سازی شده، اما شکل‌دهی/RTL واقعی آن در پنجرهٔ نصب‌شده هنوز از نظر ظاهری روی Windows کاربر تأیید نشده است.
+
+## قانون تحویل
+این Run یک **ساخت و بسته‌بندی موفق V1.3** را ثابت می‌کند، نه موفقیت چاپ GDI، نه بارگذاری قطعی Native Property Sheet در FreeHand، و نه چاپ فیزیکی. هر گزارش بعدی باید این وضعیت‌ها را مستقل نگه دارد. COM9 و دستگاه فیزیکی تا اجازهٔ صریح کاربر قفل‌اند.
+
+---
+
