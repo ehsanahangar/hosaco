@@ -64,6 +64,41 @@ if ((args.Length == 3 || args.Length == 5) &&
     }
 }
 
+if ((args.Length == 3 || args.Length == 5) &&
+    args[0].Equals("--gdi-pdl-smoke", StringComparison.OrdinalIgnoreCase))
+{
+    int? customWidth = null;
+    int? customHeight = null;
+    if (args.Length == 5)
+    {
+        if (!int.TryParse(args[3], out var width) ||
+            !int.TryParse(args[4], out var height) ||
+            width <= 0 || height <= 0)
+        {
+            Console.Error.WriteLine("Usage: HOSACO-XpsPipelineSmoke.exe --gdi-pdl-smoke <printer-queue> <capture-file> [width-hundredths-inch height-hundredths-inch]");
+            return 2;
+        }
+        customWidth = width;
+        customHeight = height;
+    }
+
+    try
+    {
+        RunGdiVectorFilePortSmoke(args[1], args[2], customWidth, customHeight);
+        VerifyPdl(args[2], "Win32 GDI HC-630");
+        Console.WriteLine("GDI vector HC-630 PDL: PASS (" +
+            (customWidth.HasValue ? customWidth.Value + " x " + customHeight!.Value + " hundredths-inch" : "default media") +
+            "; " + new FileInfo(args[2]).Length + " bytes; HP-GL markers verified).");
+        return 0;
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine("GDI vector HC-630 PDL: FAIL");
+        Console.Error.WriteLine(ex);
+        return 1;
+    }
+}
+
 if (args.Length == 4 && args[0].Equals("--gdi-custom-control", StringComparison.OrdinalIgnoreCase))
 {
     if (!int.TryParse(args[2], out var customWidth) ||

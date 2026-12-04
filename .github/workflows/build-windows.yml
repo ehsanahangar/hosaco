@@ -3775,6 +3775,18 @@ jobs:
           "v3_wpf_pipeline_status=$v3WpfPipelineStatus" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           Get-Content -LiteralPath $report | Write-Host
 
+      - name: Run isolated V3 GDI A/B probes for OEM UI and legacy CUSTOMSIZE
+        if: always()
+        continue-on-error: true
+        shell: pwsh
+        env:
+          CERT_THUMBPRINT: ${{ steps.testcert.outputs.thumbprint }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $script = '.\driver-core\scripts\Invoke-GdiAbDiagnostics.ps1'
+          if (-not (Test-Path -LiteralPath $script)) { throw "GDI A/B diagnostic script missing: $script" }
+          & $script -SourcePackage '.\artifacts\HOSACO-V3-XPSDrv-Serial' -SmokePath '.\artifacts\HOSACO-XpsPipelineSmoke\HOSACO-XpsPipelineSmoke.exe' -EvidenceDirectory '.\artifacts\HOSACO-GDI-Vector-Diagnostics'
+
       - name: Upload isolated GDI vector diagnostic evidence
         if: always()
         uses: actions/upload-artifact@v4
