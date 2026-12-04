@@ -10,7 +10,10 @@
 #include <commdlg.h>
 #include <winspool.h>
 #include <compstui.h>
+#include <prsht.h>
+#include <winddiui.h>
 #include <printoem.h>
+#include <prdrvcom.h>
 #include <prcomoem.h>
 #include <msxml6.h>
 #include <oleauto.h>
@@ -547,9 +550,9 @@ void DrawPreview(const DRAWITEMSTRUCT* item, HWND dialog) {
     RECT canvas = r;
     InflateRect(&canvas, -12, -12);
     const double ratio = static_cast<double>(width) / static_cast<double>(length);
-    int paperHeight = std::max(60, canvas.bottom - canvas.top - 34);
+    int paperHeight = (std::max)(60, canvas.bottom - canvas.top - 34);
     int paperWidth = static_cast<int>(paperHeight * ratio);
-    const int maxWidth = std::max(80, canvas.right - canvas.left - 28);
+    const int maxWidth = (std::max)(80, canvas.right - canvas.left - 28);
     if (paperWidth > maxWidth) {
         paperWidth = maxWidth;
         paperHeight = static_cast<int>(paperWidth / ratio);
@@ -573,8 +576,8 @@ void DrawPreview(const DRAWITEMSTRUCT* item, HWND dialog) {
     SelectObject(dc, GetStockObject(HOLLOW_BRUSH));
     SelectObject(dc, safePen);
     Rectangle(dc, safe.left, safe.top, safe.right, safe.bottom);
-    const int originX = std::clamp(safe.left + static_cast<int>(xOffset * sx), paper.left, paper.right);
-    const int originY = std::clamp(safe.top + static_cast<int>(yOffset * sy), paper.top, paper.bottom);
+    const int originX = (std::clamp)(safe.left + static_cast<int>(xOffset * sx), paper.left, paper.right);
+    const int originY = (std::clamp)(safe.top + static_cast<int>(yOffset * sy), paper.top, paper.bottom);
     HPEN originPen = CreatePen(PS_SOLID, 2, RGB(226, 105, 83));
     SelectObject(dc, originPen);
     MoveToEx(dc, originX - 6, originY, nullptr); LineTo(dc, originX + 7, originY);
