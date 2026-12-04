@@ -83,10 +83,16 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $exe = '.\artifacts\HOSACO-ControlCenter\HOSACO-ControlCenter.exe'
+          $resolvedExe = (Resolve-Path -LiteralPath $exe).Path
           foreach ($argument in @('--verify-package','--verify-installer-ui','--verify-powershell-error-decoder')) {
             Write-Host "Running $argument"
-            & $exe $argument
-            if ($LASTEXITCODE -ne 0) { throw "Control Center verification failed for $argument (exit $LASTEXITCODE)." }
+            $process = Start-Process -FilePath $resolvedExe -ArgumentList $argument -Wait -PassThru
+            Write-Host "Process exit code: $($process.ExitCode)"
+            if ($argument -eq '--verify-package') {
+              $details = Join-Path (Split-Path $resolvedExe -Parent) 'ci-package-verification.txt'
+              if (Test-Path -LiteralPath $details) { Get-Content -LiteralPath $details | Write-Host }
+            }
+            if ($process.ExitCode -ne 0) { throw "Control Center verification failed for $argument (exit $($process.ExitCode))." }
           }
 
       - name: Capture actual application pages in English and Persian
