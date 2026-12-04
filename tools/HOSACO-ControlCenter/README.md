@@ -1,4 +1,4 @@
-# HOSACO HC-630 — Setup Wizard / Control Center 1.3.0
+# HOSACO HC-630 — Setup Wizard / Control Center 1.3.1
 
 **Driver:** HOSACO HC-630 Independent V1.2  
 **Developer:** Ehsan Ahangar  
@@ -89,3 +89,13 @@ Some diagnostic V4 and V3 Unidrv/custom-GPD queue cases remain failed in the dia
 - Production V3 XPSDrv combined GDI and WPF/XPS pipeline passed. GDI produced 76-byte PDL; WPF/XPS produced 1309 bytes. Path.Data/PathGeometry (1284 bytes), PathFigure segments (706 bytes) and simple BMP/LTR embedded-font Glyphs (2648 bytes) passed.
 - The diagnostic queue-smoke report still includes failed V4 / Unidrv / custom-GPD diagnostic cases; the production V3 XPSDrv pipelines passed independently and are not conflated with those diagnostics.
 - Release artifact: `HOSACO-HC630-Setup-Windows-x64`, artifact ID `15770368418`, ZIP SHA-256 `04e6fb401f590d96f8b16ce0fec9ce4847029b5bbc0c4a04876f11dd60103b69`. Setup EXE SHA-256 `147f9922d3384dd9e3468bffc584313eafae083e4c25eceb75eb938db124ca15`.
+
+
+## Error reporting patch — 1.3.1
+
+- Fixed the PowerShell redirected-error issue where Windows PowerShell 5.1 could serialize the error stream as "#< CLIXML", causing the installer log to retain the wrapper marker instead of the actual cause.
+- The PowerShell wrapper now writes a stable HOSACO_ERROR record to standard output and keeps the native process exit code.
+- The error sanitizer extracts the explicit message first and parses PowerShell CLIXML as a fallback using a DTD-prohibited XML reader.
+- Installation exceptions now identify the phase that failed: certificate trust, Driver Store staging, published INF resolution, printer-driver/queue registration, or media/settings registration.
+- CI runs --verify-powershell-error-decoder against both a CLIXML fixture and the new plain-text error record. The test does not install a driver, open a COM port, or modify printer queues.
+- The print driver remains Independent V1.2 / production V3 XPSDrv; only the installer/Control Center is version 1.3.1.
