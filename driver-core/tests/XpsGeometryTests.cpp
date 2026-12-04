@@ -335,11 +335,11 @@ int main() {
                 "Center placement positions the source page at the physical sheet center");
 
         hosaco::xps::PageOptions fitOptions;
-        fitOptions.mediaWidthMm = 20.0;
-        fitOptions.mediaLengthMm = 20.0;
+        fitOptions.mediaWidthMm = 30.0;
+        fitOptions.mediaLengthMm = 30.0;
         fitOptions.placementMode = 2;
         const auto fitPdl = hosaco::xps::buildPageJob(offsetProbe, dip40, dip40, fitOptions);
-        require(fitPdl == "\r\n;IN;PA0,0;PU0,0;PD800,0;PU0,0;!PG;",
+        require(fitPdl == "\r\n;IN;PA0,0;PU0,0;PD600,0;PU0,0;!PG;",
                 "Fit-to-sheet scales the artwork to the requested media");
 
         // A 90-degree artwork rotation swaps source axes but preserves physical media axes.
