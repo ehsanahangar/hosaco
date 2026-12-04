@@ -2019,6 +2019,12 @@ internal sealed class MainForm : Form
             var publishedInf = FindPublishedInf(inf);
             if (publishedInf == null)
                 throw new InvalidOperationException("The signed package was staged, but its published oem INF could not be identified safely.");
+            var publishedInfPath = Path.GetFullPath(Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.Windows), "INF", publishedInf));
+            if (!File.Exists(publishedInfPath))
+                throw new FileNotFoundException("The normalized published Driver Store INF does not exist.", publishedInfPath);
+            WriteLog("Published INF resolved by SHA-256: " + publishedInf);
+            WriteLog("Normalized InstallPrinterDriverFromPackage INF path: " + publishedInfPath);
 
             SetStatus(fa ? "در حال ثبت درایور V3 و ایجاد صف مستقل..." : "Registering V3 driver and creating a separate queue...");
             var portName = ciTest && !fileCaptureTest
@@ -2027,7 +2033,12 @@ internal sealed class MainForm : Form
             var queueName = fileCaptureTest ? FileTestPrinterName : PrinterName;
             var script =
                 "$ErrorActionPreference='Stop'; $driver='" + PsQuote(DriverName) + "'; $printer='" + PsQuote(queueName) + "'; $port='" + PsQuote(portName) + "'; " +
-                "$sourceInf='" + PsQuote(inf) + "'; $publishedInfPath=Join-Path $env:windir ('INF\\' + '" + PsQuote(publishedInf) + "'); " +
+                "$sourceInf='" + PsQuote(inf) + "'; $publishedInfPath='" + PsQuote(publishedInfPath) + "'; " +
+                "if (!(Test-Path -LiteralPath $sourceInf -PathType Leaf)) { throw ('Original package INF missing: ' + $sourceInf) }; " +
+                "if (!(Test-Path -LiteralPath $publishedInfPath -PathType Leaf)) { throw ('Published Driver Store INF missing: ' + $publishedInfPath) }; " +
+                "if ($publishedInfPath.Contains('\\')) { throw ('Published Driver Store INF path contains a doubled separator: ' + $publishedInfPath) }; " +
+                "if ([System.IO.Path]::GetFullPath($publishedInfPath) -cne $publishedInfPath) { throw ('Published Driver Store INF path is not canonical: ' + $publishedInfPath) }; " +
+                "Write-Output ('Install API INF: ' + $publishedInfPath); Write-Output ('Install API Driver: ' + $driver + '; Environment: Windows x64; Flags: 1'); " +
                 "if (!(Test-Path -LiteralPath $sourceInf)) { throw ('Original package INF missing: ' + $sourceInf) }; " +
                 "if (!(Test-Path -LiteralPath $publishedInfPath)) { throw ('Published Driver Store INF missing: ' + $publishedInfPath) }; " +
                 "$existingQueue = Get-Printer -Name $printer -ErrorAction SilentlyContinue; " +
@@ -2039,7 +2050,7 @@ internal sealed class MainForm : Form
                 "$existingDriver = Get-PrinterDriver -Name $driver -ErrorAction SilentlyContinue; " +
                 "if (-not ('HOSACOInstallerPackage' -as [type])) { Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class HOSACOInstallerPackage { [DllImport(\"winspool.drv\", EntryPoint=\"InstallPrinterDriverFromPackageW\", CharSet=CharSet.Unicode, ExactSpelling=true)] public static extern int InstallPrinterDriverFromPackage(string server, string inf, string driver, string environment, uint flags); }' }; " +
                 "$driverInstallHResult = [HOSACOInstallerPackage]::InstallPrinterDriverFromPackage($null, $publishedInfPath, $driver, 'Windows x64', [uint32]1); " +
-                "if ($driverInstallHResult -ne 0) { throw ('InstallPrinterDriverFromPackage failed with HRESULT 0x' + $driverInstallHResult.ToString('X8')) }; " +
+                "if ($driverInstallHResult -ne 0) { $nativeError = $driverInstallHResult -band 0xFFFF; $nativeMessage = [System.ComponentModel.Win32Exception]::new([int]$nativeError).Message; throw ('InstallPrinterDriverFromPackage failed with HRESULT 0x' + $driverInstallHResult.ToString('X8') + ' (Win32 ' + $nativeError + ': ' + $nativeMessage + '). INF=' + $publishedInfPath + '; Driver=' + $driver + '; Environment=Windows x64; Flags=1.') }; " +
                 "if ($existingDriver) { Write-Output ('Existing HOSACO driver package updated in place: ' + $driver) } else { Write-Output ('New HOSACO driver package installed: ' + $driver) }; " +
                 "if ($existingQueue) { " +
                 "  $q = $existingQueue; " +
