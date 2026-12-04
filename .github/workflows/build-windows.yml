@@ -7,6 +7,7 @@ on:
     branches: [ main, master, hosaco-standalone-driver-v0.5, hc630-standalone-driver-v1 ]
     paths-ignore:
       - 'driver-core/PROJECT-CHECKPOINT-FA.md'
+      - 'driver-core/CHECKPOINT-PRINTER-PROPERTIES-APPROVED-FA.md'
       - 'driver-core/windows-ui/**'
       - 'tools/HOSACO-ControlCenter/**'
       - '.github/workflows/build-windows.yml'
