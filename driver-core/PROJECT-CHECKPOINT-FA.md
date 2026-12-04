@@ -3548,3 +3548,52 @@ Loader و Reader هر دو build شده‌اند، اما هنوز هیچ‌کد
 - Gateهای قبلی همین Run نیز PASS هستند: WDK/SDK restore، Locate VS، گواهی موقت، XPS filter build/CAT/sign، OEM UI Build/Verify، .NET Setup، WPF/XPS utility، signed x64 package، diagnostic V4/V3 Unidrv packages و GPDCheck.
 - مرحلهٔ جاری هنگام ثبت: Smoke-test native driver registration and queue creation — IN_PROGRESS.
 - Artifact نصب Setup 1.4.0 هنوز آمادهٔ انتشار نیست؛ Build/Verify نصب‌کننده معادل نصب صف و File-Port/GDI smoke نیست.
+
+
+---
+
+## بازبینی نهایی Run #365 و اصلاح مثبت کاذب GDI — 2026-12-04
+
+### شناسه‌ها و نتیجهٔ معتبر Run
+- Run: **#365**؛ ID: `47269877694`.
+- SHA اجراشده: `ae9138b7f4b6f43989294cbc2d5d7ac97da1be3c`.
+- لینک: https://github.com/ehsanahangar/hosaco/actions/runs/47269877694
+- نتیجهٔ کلی: **FAIL** در Job درایور؛ Job هسته **PASS**.
+- CMake/MSVC x64 و سه تست ProtocolTests، XpsGeometryTests و XpsDirectWriteFontTests: **3/3 PASS**.
+- WDK/SDK restore، Locate Visual Studio، گواهی موقت، XPS filter Build/CAT/sign، OEM Printing Preferences Build/Verify، .NET 8 setup، WPF/XPS Smoke utility build، ساخت بستهٔ x64، بسته‌های تشخیصی، GPDCheck، Build/Verify نصب‌کنندهٔ V3 و بستهٔ PathClip: **PASS**.
+- مرحلهٔ Smoke صف اجرا شد، اما دروازهٔ نهایی چاپ عبور نکرد. مراحل نصب File-Port برای Setup و PathClip و انتشار Setup نهایی به علت شرط نهایی **SKIPPED** شدند.
+- Artifact درایور: ID `15811255679`، SHA256 ZIP: `736ccc50940507e09326a2659c486649e60987d1a098476f55c8b6f20fbe2fbb`.
+- Artifact ماتریس GDI: ID `15811170792`، SHA256 ZIP: `2942d399a12d288baf299ffdd2a4bb9a76a01ec1e144fa03bdff9c57cbb4a4a3`.
+
+### اصلاح تفسیر ماتریس GDI Vector
+- Artifact مستقل GDI ده فایل Capture دارد: شش مورد برای سه Root Variant (Default و CUSTOMSIZE 300×400) و چهار مورد برای Production GPD با TTY INF (FULL و NO_MSXPSINC، هرکدام Default و CUSTOMSIZE).
+- بررسی بایت‌به‌بایت تمام ۱۰ فایل نشان داد هر فایل دقیقاً **۱ بایت** و محتوای آن فقط `0x0C` (Form Feed) است.
+- در نسخهٔ Run #365 از `RunGdiVectorFilePortSmoke`، شرط PASS فقط رسیدن رویداد PrintPage، وجود فایل غیرخالی و پایدار بود. محتوای فایل بررسی نمی‌شد؛ بنابراین Form Feed تنها به‌اشتباه PASS گزارش شد.
+- نتیجهٔ قبلی «PASS» برای هر ۱۰ مورد **لغو و به NOT VERIFIED / false positive** تنزل داده می‌شود. هیچ‌یک، خروجی واقعی خطوط/بردار را ثابت نکرده‌اند. PASSهای queue creation در Run #364 نیز همان‌طور که ثبت شده بود فقط مربوط به ساخت صف و GDI خالی StartDoc هستند و به این اصلاح ربطی ندارند.
+- سه Root Variant قبلی در Run #364 و #365 دوباره از ابتدا بازطراحی نشده‌اند؛ Run #365 آزمون متفاوت GDI vector را اجرا کرد اما assertion آن ناکافی بود.
+- دو صف Compatibility با Production GPD و TTY INF نیز فقط یک Form Feed ثبت کردند؛ از این ماتریس نمی‌توان نتیجه گرفت include مربوط به MSxpsinc علت یا راه‌حل GDI است.
+- در صف اصلی V3، WPF/XPS همچنان **PASS** شد و فایل `WPF-XPS.pdl` به‌اندازهٔ 1445 بایت PDL معتبر دارد. رویداد PrintService شمارهٔ 307 برای Job 16، یک صفحه و 9884 بایت چاپ‌شده را ثبت کرده و Event 842 خطای print processor را صفر گزارش می‌کند.
+- کنترل GDI روی Generic / Text Only در این Run **PASS** بود، اما این کنترل اثبات چاپ برداری HC-630 نیست. کنترل CUSTOMSIZE روی Unidrv و مسیر Win32 GDI صف V3 **FAIL** ماندند.
+- در Artifact/گزارش Run #365، Event 824 یا HRESULT مرحله‌ای `0x80076A01–0x80076A0C` برای شکست Win32 GDI مشاهده نشد. در نتیجه هنوز علت شکست GDI به مرحلهٔ مشخص XPS filter نسبت داده نشده است.
+- ثبت صف V4 تولیدی و صف‌های تشخیصی Unidrv نیز مستقل از GDI همچنان با خطای ثبت/ساخت صف مواجه است: `AddPrinterW` خطای Win32 1003 / `0x800703EB` داد و PrintUIEntry با exit code صفر صف مورد انتظار را نساخت. این موضوع از PASS شدن Build/Verify بسته جداست.
+
+### اصلاح ابزار تست در Commit بعدی
+- Commit: `0995866e84b5c75f606aa3d7c3fbf0b363766992`.
+- پیام: `test: reject form-feed-only GDI captures`.
+- فایل: `driver-core/tests/XpsPipelineSmoke/Program.cs`؛ blob SHA جدید: `e5084411b05ca6146927a2a86f02376f5690d600`.
+- `RunGdiVectorFilePortSmoke` اکنون محتوای capture را می‌خواند و اگر فایل فقط از بایت‌های Form Feed (`0x0C`) تشکیل شده باشد، با پیام صریح FAIL می‌دهد. گزارش PASS فقط می‌گوید دادهٔ غیر-Form-Feed دریافت شده؛ نه اینکه هندسه/شکل یا HP-GL به‌طور قطعی تأیید شده باشد.
+- این patch فقط ابزار تست را تغییر داده است؛ هیچ GPD، INF، PrintTicket، queue/port یا منطق تولید PDL تغییر نکرده است.
+- Run اعتبارسنجی اصلاح: **#366**؛ ID: `47273465599`؛ SHA: `0995866e84b5c75f606aa3d7c3fbf0b363766992`؛ هنگام ثبت این بخش: **IN_PROGRESS**. تا پایان این Run هیچ نتیجهٔ تستی برای patch جدید اعلام نمی‌شود.
+
+### نقطهٔ ادامهٔ لازم
+1. ابتدا Run #366 و Artifact جدید آن را بررسی کن؛ نتایج قبلی Build/Sign و Core در #365 برای SHA قبلی PASS شده‌اند اما به SHA جدید تعمیم خودکار نده.
+2. انتظار می‌رود ۱۰ capture یک‌بایتی قدیمی دیگر PASS نشوند؛ نتیجه را فقط از گزارش و Artifact Run #366 تعیین کن.
+3. اگر ماتریس با assertion جدید FAIL شد، همان FAIL را به‌عنوان نتیجهٔ معتبر ثبت کن؛ root variants و empty StartDoc را دوباره اجرا نکن.
+4. برای اثبات واقعی GDI باید صف/درایور مرجع دارای قابلیت خروجی گرافیکی واقعی انتخاب شود و با capture محتوایی/PrintService event معتبر مقایسه گردد. صف TTY صرفاً Text-Only را بدون اثبات پشتیبانی Graphics به‌عنوان مرجع برداری قبول نکن.
+5. شکست GDI صف اصلی V3 را جدا از ماتریس TTY پیگیری کن؛ اگر PrintService و filter stage trace همچنان مرحلهٔ مشخص ندهند، مرحلهٔ بعدی instrument کردن مسیر GDI-to-XPS و بررسی اینکه Job اصلاً وارد XPS filter می‌شود یا نه است.
+6. هیچ اصلاح حدسی روی GPD تولیدی، MaxSize، printable origin/inset، MSxpsinc یا PageMirrorImage انجام نده.
+7. Setup نهایی 1.4.0 تا PASS معتبر مسیر WPF/XPS و GDI موردنیاز، نصب صف File-Port، نصب OEM UI و تست تنظیمات PrintTicket منتشر نشود.
+
+### ایمنی
+- Run #365 و ماتریس‌های آن فقط با Local File Port/NUL انجام شدند؛ هیچ COM واقعی باز نشد و هیچ فرمان حرکتی به HC-630 ارسال نشد.
+- هیچ تغییری روی صف واقعی کاربر، پورت COM9 یا PrintProcessor/Datatype صف‌های غیرمرتبط اعمال نشد.
