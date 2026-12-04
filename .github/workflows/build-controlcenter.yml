@@ -88,8 +88,9 @@ jobs:
             Write-Host "Running $argument"
             $process = Start-Process -FilePath $resolvedExe -ArgumentList $argument -Wait -PassThru
             Write-Host "Process exit code: $($process.ExitCode)"
-            if ($argument -eq '--verify-package') {
-              $details = Join-Path (Split-Path $resolvedExe -Parent) 'ci-package-verification.txt'
+            $reportName = if ($argument -eq '--verify-package') { 'ci-package-verification.txt' } elseif ($argument -eq '--verify-installer-ui') { 'ci-ui-verification.txt' } else { $null }
+            if ($reportName) {
+              $details = Join-Path (Split-Path $resolvedExe -Parent) $reportName
               if (Test-Path -LiteralPath $details) { Get-Content -LiteralPath $details | Write-Host }
             }
             if ($process.ExitCode -ne 0) { throw "Control Center verification failed for $argument (exit $($process.ExitCode))." }
