@@ -12,7 +12,7 @@ HOSACO Control Center is the independent Windows installation and control applic
 The application has five primary dashboard sections and an installation-status page:
 
 1. **Overview** — printer and queue status, selected material, media size, Mirror state, port, quick actions and version.
-2. **Material & Size** — select a workflow material profile, enter roll width and length in millimetres, register a Windows custom paper form, save the media profile and open the real Windows HOSACO Printer Preferences dialog.
+2. **Material & Size** — select a workflow material profile, set optional Control Center defaults, save the profile, and open the real Windows HOSACO per-document printer properties.
 3. **Print Preview** — proportional sheet and printable-boundary reference, media details, Mirror state and direct guidance to the real design-application preview.
 4. **Device & Port** — inspect the driver/queue, select the CH341 port, review certificate trust and run the safe Add-only installation/reuse flow.
 5. **About** — product version, developer and website.
@@ -21,19 +21,17 @@ The sixth page is the installation-status/progress view. The Control Center does
 
 ## Paper size and print preferences
 
-The Control Center registers a Windows custom paper form with a width from **30 to 630 mm** and a feed length from **30 to 4980 mm**. The resulting `HC630_<width>x<length>` form is available in the Windows paper-size list for applications such as FreeHand. Matching forms are reused only when their physical dimensions and imageable margins match; conflicting forms are not overwritten.
+Custom paper dimensions are defined after installation in the real Windows **Printer Properties / Document Properties** pages supplied by the HOSACO OEM driver plug-in. The **HOSACO Paper/Quality** page accepts paper width (30–630 mm) and feed length (30–4980 mm) in millimetres. These dimensions are attached to the current document's DEVMODE/PrintTicket and apply to that print job; the driver does **not** create a permanent Windows paper form and does not require the user to register a Windows Form or have administrator rights just to set a document size.
 
-The Control Center's **Material & Size** dashboard directly edits the material workflow label, roll width/length, and the saved Mirror default, and registers the corresponding Windows custom paper form. It deliberately does not pretend that every per-job driver option is an editable dashboard field. For the complete set of job settings, open the real **Printer Preferences** page from Material & Size or Print Preview.
+The Control Center's **Material & Size** dashboard can save optional workflow defaults (material label, width/length defaults and Mirror default). This is separate from the actual per-document dimensions. Saving this profile does not create a Windows form and does not replace setting the dimensions in the print dialog.
 
-The native HOSACO Printing Preferences page is part of the driver, not a decorative mock-up. It provides:
+The native HOSACO OEM property pages are part of the driver, not decorative mock-ups. They provide:
 
-- Media width and feed length (mm).
-- Safety margin (0–100 mm).
-- Horizontal X and feed Y offsets (±1000 mm).
-- Artwork rotation (0° or 90° clockwise).
-- Placement: Start edge, Center on sheet, or Fit to sheet.
-- Material workflow profile.
-- Mirror output (default ON).
+- **HOSACO Paper/Quality** — custom document width and feed length (mm), material workflow profile, Mirror output, and a proportional media preview. A note explicitly says the dimensions apply only to the current document and are not added to permanent Windows Forms.
+- **HOSACO Layout** — safety margin (0–100 mm), horizontal X and feed Y offsets (±1000 mm), artwork rotation (0° or 90° clockwise), and placement (Start edge, Center on sheet, or Fit to sheet).
+- **HOSACO Advanced** — speed and tool pressure remain disabled until the HC-630 command dialect, units and safe operating limits are verified.
+
+The Windows-standard **Layout** and **Paper/Quality** tabs remain available for the standard printer options. The HOSACO pages extend those capabilities for the HC-630.
 
 **Portrait/Landscape** is the standard Windows printer Layout/Orientation feature exposed by the V3 GPD. It is separate from the HOSACO OEM artwork-rotation control. The Control Center's Print Preview summary does not guess this Windows setting from the aspect ratio of the roll; use Windows Layout/Orientation for the actual page orientation.
 
@@ -49,10 +47,10 @@ For the actual artwork and its exact placement:
 
 1. In FreeHand, open **File > Print**.
 2. Select **HOSACO HC-630 (Independent V1.2)**.
-3. Select **Preview** for this non-PostScript printer — not X-Box or Keyline.
-4. Check the paper outline and dotted printable-area boundary.
-5. Use the Hand cursor to position the artwork in FreeHand's preview.
-6. Select the registered `HC630_...` custom paper form in Paper Size.
+3. Open **Properties** and select **HOSACO Paper/Quality**.
+4. Enter the custom paper width and feed length for this document. The values apply to this job and are not registered as permanent Windows paper forms.
+5. Return to the FreeHand print dialog and select **Preview** for this non-PostScript printer — not X-Box or Keyline.
+6. Check the paper outline and dotted printable-area boundary, then use the Hand cursor to position the artwork in FreeHand's preview.
 
 FreeHand's preview represents the design-app page and placement. The driver applies Mirror later in the print pipeline; do not apply a second mirror transform unless that is intentional.
 
@@ -67,7 +65,7 @@ FreeHand's preview represents the design-app page and placement. The driver appl
 - Trust of the locally issued driver-signing certificate requires explicit user consent. The package is test-signed with a local self-signed certificate; it is not WHQL-certified or signed by a commercially trusted certificate authority.
 - Speed and tool pressure are not offered.
 
-Run the Control Center with administrator rights when installing the driver or registering a Windows paper form. Opening the dashboard or reviewing media settings does not require a physical print.
+Run the Control Center with administrator rights when installing the driver or accepting its local test certificate. Setting a document's custom paper dimensions is performed later from the HOSACO Properties page and does not require creating a system-wide paper form.
 
 ## Supported scope and known limits
 
