@@ -3353,3 +3353,12 @@ Loader و Reader هر دو build شده‌اند، اما هنوز هیچ‌کد
   3. ساخت گواهی Self-Signed موقت فقط برای امضای CI — PASS
 - مرحلهٔ جاری در زمان این ثبت: Build فیلتر XPS، ساخت CAT و امضا — IN_PROGRESS.
 - هیچ نتیجه‌ای برای variantهای CUSTOMSIZE هنوز ثبت نشده است.
+
+ 
+### Run #364 — فیلتر XPS Build/Sign — PASS
+- Job: Build and sign XPS printer-driver test package.
+- Run: 47265516849؛ SHA: a0f0f1a4ecca218d9be0740c4b2c0ac30d4e9e4f.
+- مرحلهٔ Build XPS filter, create CAT and sign package: **SUCCESS**.
+- Gateهای Restore WDK/SDK، Locate Visual Studio و CI signing certificate که در ثبت قبلی آمده‌اند نیز PASS باقی می‌مانند.
+- مرحلهٔ جاری: Build and verify native HOSACO Printing Preferences plug-in — IN_PROGRESS.
+- هنوز هیچ نتیجه‌ای دربارهٔ سه variant جدید و GDI isolation نداریم.

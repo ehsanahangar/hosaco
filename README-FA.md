@@ -56,3 +56,5 @@ Run #360، SHA 7c032257f9f2b2a6211b8850e1a4a29cd235f782:
 - Job هسته Windows x64 و تست‌های آن PASS شده است.
 - WDK/SDK Restore، Locate Visual Studio و ایجاد گواهی موقت CI در Driver Job PASS شده‌اند.
 - Build/Sign فیلتر و سه CUSTOMSIZE diagnostic variant هنوز در حال اجرا هستند.
+
+- Run #364: WDK/SDK، VS/MSBuild و Build/Sign فیلتر XPS همگی PASS شده‌اند؛ OEM UI Verify در حال اجرا است.
