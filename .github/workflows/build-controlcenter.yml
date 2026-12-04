@@ -307,56 +307,6 @@ jobs:
             try { if (Test-Path -LiteralPath $capture) { Remove-Item -LiteralPath $capture -Force } } catch {}
           }
 
-      - name: Diagnostic experiment for Add-PrinterDriver fallback after package API failure
-        if: failure()
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $ciLog = '.\artifacts\HOSACO-ControlCenter\ci-install-test.log'
-          if (-not (Test-Path -LiteralPath $ciLog)) { throw 'No installer API log is available for fallback diagnosis.' }
-          $logText = Get-Content -LiteralPath $ciLog -Raw
-          $match = [regex]::Match($logText, 'INF=(?<inf>.+?); Driver=')
-          if (-not $match.Success) { throw 'Could not extract UploadPrinterDriverPackage destination INF from the installer log.' }
-          $inf = $match.Groups['inf'].Value.Trim()
-          if (-not (Test-Path -LiteralPath $inf -PathType Leaf)) { throw "Returned driver-store INF is missing: $inf" }
-
-          $driverName = 'HOSACO HC-630 Independent V1.2'
-          $queueName = 'HOSACO HC-630 (Add-PrinterDriver Fallback Experiment)'
-          $capture = [System.IO.Path]::GetFullPath((Join-Path $env:RUNNER_TEMP 'HOSACO-V1.3.1-AddPrinterDriver-Fallback.prn'))
-          if (Get-Printer -Name $queueName -ErrorAction SilentlyContinue) {
-            throw "Refusing fallback experiment because the isolated queue already exists: $queueName"
-          }
-          if (Test-Path -LiteralPath $capture) { Remove-Item -LiteralPath $capture -Force }
-          $createdPort = $false
-          try {
-            Write-Host "Testing Add-PrinterDriver with returned INF path: $inf"
-            $existing = Get-PrinterDriver -Name $driverName -PrinterEnvironment 'Windows x64' -ErrorAction SilentlyContinue
-            if (-not $existing) {
-              Add-PrinterDriver -Name $driverName -InfPath $inf -PrinterEnvironment 'Windows x64' -ErrorAction Stop
-            } else {
-              Write-Host 'The target driver was already registered by a previous test stage; verifying it without replacing it.'
-            }
-            $registered = Get-PrinterDriver -Name $driverName -PrinterEnvironment 'Windows x64' -ErrorAction Stop
-            if (-not $registered) { throw 'Add-PrinterDriver returned but Get-PrinterDriver could not verify the driver.' }
-
-            $existingPort = Get-PrinterPort -Name $capture -ErrorAction SilentlyContinue
-            if (-not $existingPort) {
-              Add-PrinterPort -Name $capture -ErrorAction Stop
-              $createdPort = $true
-            }
-            Add-Printer -Name $queueName -DriverName $driverName -PortName $capture -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop
-            $queue = Get-Printer -Name $queueName -ErrorAction Stop
-            if ($queue.DriverName -ne $driverName -or [System.IO.Path]::GetFullPath([string]$queue.PortName) -ine $capture -or $queue.PrintProcessor -ne 'WinPrint' -or $queue.Datatype -ne 'RAW') {
-              throw "Add-PrinterDriver fallback queue verification failed: $($queue | Format-List * | Out-String)"
-            }
-            Write-Host 'PASS: Add-PrinterDriver registered the signed driver and the isolated Local Port queue was created and verified.'
-            Write-Host 'Safety: temporary PRN file output only; no COM opened; no serial data sent; no physical plotter used.'
-          } finally {
-            try { Remove-Printer -Name $queueName -ErrorAction SilentlyContinue } catch {}
-            if ($createdPort) { try { Remove-PrinterPort -Name $capture -ErrorAction SilentlyContinue } catch {} }
-            try { if (Test-Path -LiteralPath $capture) { Remove-Item -LiteralPath $capture -Force } } catch {}
-          }
-
       - name: Upload actual Windows Printer Properties runtime evidence
         if: always()
         uses: actions/upload-artifact@v4

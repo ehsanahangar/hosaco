@@ -96,11 +96,18 @@ function Test-PropertySheet {
         [string[]]$ExpectedTabs
     )
     if ($Mode -eq 'Device') {
-        $arguments = 'printui.dll,PrintUIEntry /p /n "' + $QueueName + '"'
+        # Use the documented PrinterProperties API directly. PrintUIEntry /p is
+        # a shell command route and did not invoke DevicePropertySheets on the runner.
+        $helper = Join-Path $PSScriptRoot 'Open-NativePrinterProperties.ps1'
+        if (-not (Test-Path -LiteralPath $helper -PathType Leaf)) {
+            throw "Native PrinterProperties helper is missing: $helper"
+        }
+        $argumentLine = '-NoProfile -STA -ExecutionPolicy Bypass -File "' + $helper + '" -QueueName "' + $QueueName + '"'
+        $proc = Start-Process -FilePath (Join-Path $PSHOME 'pwsh.exe') -ArgumentList $argumentLine -PassThru
     } else {
         $arguments = 'printui.dll,PrintUIEntry /e /n "' + $QueueName + '"'
+        $proc = Start-Process -FilePath (Join-Path $env:WINDIR 'System32\rundll32.exe') -ArgumentList $arguments -PassThru
     }
-    $proc = Start-Process -FilePath (Join-Path $env:WINDIR 'System32\\rundll32.exe') -ArgumentList $arguments -PassThru
     $script:openedProcesses.Add($proc)
     $window = $null
     $modeMissing = New-Object System.Collections.Generic.List[string]
@@ -177,14 +184,14 @@ try {
         ('Queue: ' + $QueueName)
         ('OS: ' + [Environment]::OSVersion.VersionString)
         ('UTC: ' + [DateTime]::UtcNow.ToString('o'))
-        'The test opens PrintUIEntry device Properties and Printing Preferences.'
+        'The test opens native PrinterProperties API device Properties and PrintUIEntry Printing Preferences.'
         'No physical printer port, COM port, or serial command is used.'
     ) | Set-Content -LiteralPath $reportPath -Encoding UTF8
 
     Test-PropertySheet -Mode Device -ExpectedTabs @('HOSACO Device')
     Test-PropertySheet -Mode Document -ExpectedTabs @('HOSACO Paper/Quality','HOSACO Layout','HOSACO Advanced')
 
-    $pluginLog = Join-Path $env:ProgramData 'HOSACO\\HC-630\\Logs\\OEMUI-runtime.log'
+    $pluginLog = Join-Path $env:ProgramData 'HOSACO\HC-630\Logs\OEMUI-runtime.log'
     if (Test-Path -LiteralPath $pluginLog) {
         Add-Content -LiteralPath $reportPath -Value '--- OEM UI plug-in call trace ---'
         Get-Content -LiteralPath $pluginLog | Add-Content -LiteralPath $reportPath
