@@ -3025,23 +3025,63 @@ Loader و Reader هر دو build شده‌اند، اما هنوز هیچ‌کد
 
 ---
 
-## اصلاح گزارش خطای PowerShell نصب‌کننده — نسخهٔ 1.3.1 — در انتظار CI
+## اصلاح گزارش خطای PowerShell و انتشار Setup 1.3.1 — Run #346 — 2026-12-04
 
-### گزارش دریافتی کاربر
-- کاربر دو بار این خطا را از %ProgramData%\HOSACO\HC-630\Logs\ControlCenter.log ارسال کرد:
-  System.InvalidOperationException: #< CLIXML
-  و سپس stack trace مربوط به MainForm.InstallPackage.
-- این متن به‌تنهایی علت اصلی (مانند خطای pnputil، امضای بسته، Add-PrinterDriver یا permission) را ثابت نمی‌کند؛ #< CLIXML نشانهٔ serialization خروجی خطای PowerShell 5.1 در جریان stderr ریدایرکت‌شده است.
-- پاک‌ساز نسخهٔ 1.3.0 فقط اولین خط را انتخاب می‌کرد و ErrorRecord واقعی را پنهان می‌ساخت؛ به همین علت گزارش برای تعیین علت کافی نبود.
+### علت گزارش کاربر و محدودهٔ تشخیص
+- کاربر دو بار این پیام را از لاگ نصب ارسال کرد: `System.InvalidOperationException: #< CLIXML` و stack trace مربوط به `MainForm.InstallPackage`.
+- این متن به‌تنهایی علت اصلی شکست روی Windows کاربر را مشخص نمی‌کند؛ `#< CLIXML` نشانهٔ serialization خروجی خطای PowerShell 5.1 در جریان stderr ریدایرکت‌شده بود.
+- پاک‌ساز 1.3.0 فقط خط اول این ساختار را انتخاب می‌کرد؛ بنابراین پیام واقعی Windows/PowerShell گم می‌شد. با شواهد نسخهٔ 1.3.0 نمی‌توان نتیجه گرفت که علت عمیق‌تر حتماً امضا، دسترسی، Driver Store یا صف چاپگر بوده است.
 
 ### اصلاح نسخهٔ 1.3.1
-- در wrapper اجرای PowerShell، پیام caught exception به‌صورت HOSACO_ERROR: در StandardOutput نوشته می‌شود؛ stderr همچنان برای تشخیص native diagnostics جمع‌آوری می‌شود و دیگر عمداً از آن برای نوشتن پیام اصلی استفاده نمی‌کنیم.
-- اگر stderr نسخهٔ CLIXML داشته باشد، XML امن با DTD غیرفعال parse می‌شود و اولین خط واقعی Error استخراج می‌شود؛ متن خام #< CLIXML نباید به‌عنوان خطای نهایی نمایش داده شود.
-- خطای نصب اکنون نام مرحلهٔ جاری را در پیام و Exception inner chain ثبت می‌کند: certificate trust، Driver Store staging، resolution of published INF، printer driver/queue registration، یا media/settings.
-- سوییچ CI جدید --verify-powershell-error-decoder دو حالت plain-text و CLIXML را بدون نصب درایور، بازکردن COM یا تغییر صف تست می‌کند.
-- نسخهٔ Control Center/Setup به **1.3.1** افزایش می‌یابد؛ درایور واقعی **Independent V1.2 / V3 XPSDrv** ثابت می‌ماند.
-- صف‌های موجود، تنظیمات Port/Processor/Datatype، سایر صف‌ها و COM9 دست‌نخورده/مسدود می‌مانند.
+- wrapper اجرای PowerShell، پیام exception را با پیشوند ثابت `HOSACO_ERROR:` در StandardOutput می‌نویسد؛ دیگر پیام اصلی را عمداً روی StandardError نمی‌نویسد.
+- stdout و stderr همچنان به‌صورت جداگانه جمع‌آوری می‌شوند؛ برای exit code غیرصفر، پیام plain-text صریح در اولویت است.
+- CLIXML قدیمی به‌عنوان fallback با XmlReader امن (DTD ممنوع، محدودیت اندازهٔ سند) parse می‌شود و اولین متن Error قابل استفاده استخراج می‌شود.
+- مرحلهٔ دقیق نصب به exception اضافه می‌شود: local signing certificate validation، ثبت certificate در Windows trust stores، Driver Store staging، پیدا کردن published OEM INF، ثبت printer driver/queue یا ثبت media/settings.
+- آزمون خودکار جدید `--verify-powershell-error-decoder` دو ورودی کنترل‌شدهٔ CLIXML و plain-text را بررسی می‌کند؛ مرحلهٔ CI برای هر دو **PASS** شد.
+- نسخهٔ Setup/Control Center از **1.3.0** به **1.3.1** ارتقا یافت؛ Driver Identity و بستهٔ چاپ تغییر نکردند: **HOSACO HC-630 Independent V1.2 / production V3 XPSDrv**.
 
-### وضعیت
-- تغییر منبع و دروازهٔ آزمون CI اعمال شده‌اند؛ تا پایان Run جدید و دریافت Artifact، هیچ نسخهٔ دانلودی 1.3.1 اعلام نمی‌شود.
-- پس از CI، اگر خطای واقعی در مرحلهٔ خاصی بماند، گزارش جدید باید اکنون همان پیام Windows و مرحلهٔ دقیق را ثبت کند و بر اساس آن اصلاح بعدی انجام شود.
+### CI نهایی
+- Workflow: [HOSACO HC-630 Windows x64 validation — Run #346](https://github.com/ehsanahangar/hosaco/actions/runs/47252748617)
+- Commit اجراشده: `bd2c815e27e6dcc86a423bc8bc901c5f2d727ba1`
+- نتیجهٔ کل Workflow: **SUCCESS**؛ هر دو Job اصلی موفق شدند.
+- Job هسته: **SUCCESS**؛ ProtocolTests، XpsGeometryTests و XpsDirectWriteFontTests برابر ۳ از ۳ PASS و صفر تست ناموفق.
+- Job ساخت درایور و Setup: **SUCCESS**؛ WDK/SDK restore، V3 native filter build/sign، GPDCheck، تولید Setup، بررسی بسته، بررسی شش صفحهٔ Wizard و بررسی Error Decoder موفق شدند.
+- Smoke test ثبت native driver/queue: **PASS**.
+- نصب اصلی روی Local File Port و مسیرهای چاپ فایل‌محور: **PASS**.
+- آزمون نصب PathClip مجزا و file-port: **PASS**.
+- اجرای CI هیچ COM را باز نکرد و هیچ فرمان حرکتی سخت‌افزاری ارسال نکرد.
+
+### آزمون نصب مجدد و مسیر چاپ
+- گزارش `standalone-installer-smoke.txt`:
+  - Standalone installer setup file-port install test: **PASS**
+  - Repeated installer pass against existing queue (preserved port, processor and datatype): **PASS**
+  - Direct Path.Data/PathGeometry property-element XPS test: **PASS**
+  - Direct PathGeometry.Figures/PathFigure segment-collection XPS test: **PASS**
+  - Embedded-font XPS Glyphs سادهٔ BMP/LTR: **PASS**
+- گزارش نصب CI: `Existing HOSACO queue verified and reused without changes` و `ExitCode: 0`.
+- صف آزمایشی File Output: `HOSACO HC-630 (File Output Test V1.2)`؛ PrintProcessor=`winprint` و Datatype=`RAW`.
+- اندازهٔ PDL: GDI برابر ۷۶ بایت؛ WPF/XPS برابر ۱۳۰۹ بایت؛ Path.Data/PathGeometry برابر ۱۲۸۴ بایت؛ PathFigure/segments برابر ۷۰۶ بایت؛ Glyphs ساده برابر ۲۶۴۸ بایت.
+- مسیر ترکیبی تولیدی V3 XPSDrv برای GDI و WPF/XPS: **PASS**.
+
+### محدودیت‌های تشخیصی باقی‌مانده
+- `queue-smoke-test.txt` همچنان `HOSACO queue smoke test: FAIL` دارد؛ شکست‌های باقی‌مانده در ماتریس تشخیصی V4 و V3 Unidrv/custom-GPD است (از جمله چند حالت Add-Printer برای Generic/Minimal/No-HWID Unidrv).
+- در همان گزارش، صف اصلی V3 XPSDrv، مسیر GDI، مسیر WPF/XPS و مسیر ترکیبی تولیدی V3 همگی **PASS** هستند. این محدودیت تشخیصی نباید با شکست مسیر تولیدی V3 اشتباه گرفته شود.
+- متن Glyphs فقط برای متن سادهٔ BMP/LTR با فونت تعبیه‌شده تأیید شده است؛ shaping پیچیده، cluster mappings و متن non-BMP هنوز تأیید نشده‌اند. Raster/Brush/Resource و resource-based Path.Data هم تأیید نشده‌اند.
+
+### Artifact انتشار 1.3.1
+- Artifact: `HOSACO-HC630-Setup-Windows-x64`
+- Artifact ID: `15803297239`
+- ZIP size: **67,798,228 bytes**
+- ZIP SHA-256: `e9e43c11938d9978f6643a1498088e7c2e226629d53d5f6c553e0cb26cf6e557` — با digest ثبت‌شدهٔ GitHub برابر است.
+- EXE داخل ZIP: `HOSACO-HC630-Setup.exe`
+- EXE size: **162,580,250 bytes**
+- EXE SHA-256: `e9d3581f6f70ac4bb1d46b4da700be063d633d134097e58448e950fff154057b`
+- INSTALL-INFO هویت درایور Independent V1.2، Setup Wizard/Control Center 1.3.1، developer و website را ثبت می‌کند.
+- گواهی امضا self-signed محلی است؛ WHQL یا تجاری نیست. CI هدف Windows 10/11 x64 را تأیید می‌کند؛ Windows 8/8.1 تأیید نشده‌اند.
+
+### وضعیت نهایی
+- اصلاح CLIXML و Error Decoder در Setup 1.3.1 پیاده‌سازی و CI آن موفق شد.
+- Artifact جدید 1.3.1 آمادهٔ تحویل است؛ نسخهٔ 1.3.0 به‌عنوان انتشار قبلی حفظ می‌شود.
+- علت دقیق خطای اولیهٔ Windows کاربر تنها با گزارش خطای واقعی پس از اجرای 1.3.1 قابل تعیین است؛ نسخهٔ جدید مرحله و پیام خطا را نگه می‌دارد تا اصلاح بعدی هدفمند باشد.
+- نصب هیچ صف غیرمرتبطی را تغییر نمی‌دهد؛ صف موجود HOSACO فقط در صورت تطبیق کامل Driver/Port/WinPrint/RAW بدون تغییر reuse می‌شود و COM9 همچنان مسدود است.
+- پذیرش حرکت واقعی HC-630 همچنان صرفاً بر مبنای تست فیزیکی موفق قبلی کاربر است؛ CI هیچ تست حرکتی انجام نداده است.
