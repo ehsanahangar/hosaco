@@ -3683,3 +3683,208 @@ Loader و Reader هر دو build شده‌اند، اما هنوز هیچ‌کد
 - Commit شامل سه فایل با تغییرات فوق است؛ هیچ GPD/INF/Filter/PrintTicket تولیدی در سورس اصلی تغییر نکرده است.
 - Run: **#367**؛ ID: `47274624913`; هنگام ثبت: **IN_PROGRESS**؛ فقط Job هسته هنوز در وضعیت اجرا گزارش شده و Artifact فعالی دیده نمی‌شود. نتیجهٔ Build درایور و A/B هنوز تأیید نشده است.
 - پیش از تفسیر نتیجه، لاگ کامل Run #367، مرحلهٔ اجرای اسکریپت جدید و گزارش `GDI-AB-report.txt` را بررسی کن. اگر اسکریپت/بسته شکست خورد، آن را نتیجهٔ A/B محسوب نکن؛ مرحلهٔ بعد صرفاً syntax/package validation را اصلاح کن.
+
+
+---
+
+# CHECKPOINT: RESET TO USER-APPROVED CONTROL CENTER PRODUCTION — 2026-12-04
+
+## دستور الزام‌آور کاربر: هدف کار را عوض نکن
+
+کاربر صریحاً اعلام کرد که تولید و مسیر محصول را قبلاً تأیید کرده و دیگر نمی‌خواهد گفتگو دوباره در چرخهٔ بی‌پایان GDI/queue smoke/CI قرار گیرد. هدف جاری، **بازنویسی و تحویل برنامهٔ اجرایی HOSACO Control Center با UI تأییدشده** است. پاسخ قبلی دستیار بابت ادامهٔ تست‌های غیرمرتبط عذرخواهی کرد و باید این تصحیح مسیر دائمی بماند.
+
+### اولویت مطلق از این checkpoint به بعد
+
+1. ساخت و تحویل نسخهٔ اجرایی Windows x64 از HOSACO Control Center با UI جدیدی که کاربر در 2026-12-03 تأیید کرده است.
+2. اضافه‌کردن امکان ورود و ذخیرهٔ عرض و طول کاغذ/رول از پنجرهٔ تنظیمات چاپ؛ فرم کاغذ سفارشی باید در Windows و فهرست Paper Size برنامه‌هایی مثل FreeHand ثبت و قابل انتخاب باشد.
+3. امکان مشاهدهٔ پیش‌نمایش پیش از چاپ و تشخیص مرزهای صفحه/ناحیهٔ قابل چاپ، همراه با تعیین نحوه و محل قرارگیری طرح.
+4. UI باید به زبان انگلیسی (Latin) به‌صورت پیش‌فرض باز شود و سوییچ فارسی داشته باشد.
+5. نام توسعه‌دهنده: **Ehsan Ahangar / احسان آهنگر**؛ وب‌سایت: **https://ashkghalam.ir**.
+6. برنامه مستقل Windows Print driver/control center باشد؛ محصول نهایی متکی به Inkcut، plug-in آن، LibreCAD، HYCAD یا یک برنامهٔ طراحی دیگر نباشد. FreeHand و HyCAD و برنامه‌های مشابه باید بتوانند از مسیر عادی File > Print و Windows Print استفاده کنند.
+7. هدف تحویل، سورس به‌تنهایی یا وعدهٔ ساخت در آینده نیست: فایل اجرایی و بستهٔ نصب قابل دانلود باید ساخته و ارائه شود.
+
+## مراجع قطعی UI تأییدشده — پیدا شده در Library
+
+این تصاویر در Library موجودند و مرجع الزام‌آور UI هستند؛ در چت جدید دوباره از کاربر درخواست نشوند:
+
+- HOSACO-UI-Review-Board.png — file ID: file_00000000cfec8210b3fe5b2f5fc9780f
+- HOSACO-UI-01-Overview.png — file ID: file_000000004e08821086ca350c1085d9a1
+- HOSACO-UI-02-Material-Size.png — file ID: file_0000000090b08210972a58d2ce7b37d5
+- HOSACO-UI-03-Print-Preview.png — file ID: file_00000000290882109f4f363b923c332d
+- HOSACO-Install-Steps-Preview.png — file ID: file_00000000ed088210bcfef03ac6ec1493
+- HOSACO HC-630 Installer UI Overview.png — file ID: file_00000000e9288210a74d312a107cd4f7
+- نسخه‌های نمای Overview / Material & Size / Print Preview در Review Board همان اجزای سه فایل مستقل هستند. طرح نصب چهارمرحله‌ای نیز مرجع جداگانهٔ Installer است.
+
+### مفاد بصری و تعاملی طراحی تأییدشده
+
+- Header با نشان H و عنوان HOSACO HC-630 / Plotter Control Center، badge طراحی/وضعیت و دکمهٔ فارسی/English.
+- Sidebar تیره با پنج بخش: Overview، Material & Size، Print Preview، Device & Port، About. در پایین sidebar نام توسعه‌دهنده/وب‌سایت و وضعیت صف/دستگاه.
+- Overview: وضعیت صف/پروفایل، Material، Sheet Size، Output/Mirror، Device Port؛ Quick Actions و Release/Safety information.
+- Material & Size: Material profile؛ انتخاب preset؛ ورودی قابل ویرایش Width و Length به mm؛ امکان ذخیرهٔ preset؛ Output options شامل Mirror، Orientation (Portrait/Landscape) و Fit to sheet؛ Machine controls تا زمان تأیید فرمان‌ها غیرفعال بمانند.
+- Print Preview: نمای برگه با تناسب ابعاد واقعی و مرزهای آن؛ نمایش طرح/نمونه و وضعیت Job settings شامل Media size، Orientation، Mirror، Scale، Fit to page، Page bounds؛ اقدام PRINT و بازگشت به تنظیمات.
+- Device & Port: شناسایی صف/درایور، COM/CH341، تنظیمات و نصب درایور، نمایش ارتباط و هشدار ایمنی.
+- About: نسخه، توسعه‌دهنده و وب‌سایت.
+- Installer با مرحله‌های روشن Welcome، Driver package، Printer queue، Finish؛ انتخاب Safe file-output و نصب سخت‌افزاری باید شفاف و بدون ابهام باشند.
+- کنترل‌های سرعت/فشار تیغه تا وقتی پروتکل و بازه‌های امن مستند نشده‌اند Locked/Disabled بمانند.
+- Mirror به‌صورت پیش‌فرض On و در UI قابل تغییر باشد.
+
+## کشف مهم دربارهٔ Print Preview و جای‌گذاری
+
+کاربر دربارهٔ FreeHand پرسیده بود: وقتی تصویر را در FreeHand تولید و برای چاپ می‌فرستد، پنجرهٔ تنظیمات FreeHand دیده می‌شود؛ چگونه پیش‌نمایش قبل چاپ و محل قرارگیری روی صفحه را ببیند؟
+
+در پاسخ قبلی، دستورالعمل FreeHand ثبت شده: File > Print، انتخاب HOSACO HC-630، Preview برای non-PostScript printer، انتخاب Preview (نه X-Box یا Keyline)، کادر خاکستری برای کاغذ و ناحیهٔ نقطه‌چین برای ناحیهٔ قابل چاپ، و جابه‌جایی طرح با Hand cursor. کاربر این مسیر را تأیید کرد.
+
+**قانون صداقت Preview:** Control Center نباید نمونهٔ شماتیک را به‌عنوان محتوای واقعی سند FreeHand جا بزند. Preview داخل برنامه اگر صرفاً نمونه است باید با عبارت Schematic/Sample مشخص شود. محتوای واقعی سندی که در FreeHand باز است، فقط از preview واقعی FreeHand یا از print pipeline/spool capture قابل دسترسی است؛ اگر راه یکپارچهٔ واقعی در نسخهٔ هدف پیاده شد، باید خروجی document واقعی را نمایش دهد. تا آن زمان مسیر preview واقعی FreeHand و راهنمای جای‌گذاری ارائه شود. کاربر نباید یک preview جعلی را با preview سند واقعی اشتباه بگیرد.
+
+برای کنترل اندازه، چرخش، حاشیه، offset، محل شروع/مرکز، Fit to sheet و Mirror باید رابطی فراهم شود که پارامترها در تنظیمات واقعی صف HOSACO/PrintTicket/DEVMODE ذخیره و به مسیر درایور منتقل شوند؛ صرفاً تغییر متن یا نقاشی UI کفایت نمی‌کند. اگر یکی از این گزینه‌ها در provider فعلی پشتیبانی نمی‌شود، ابتدا آن را در source/INF/GPD/PrintTicket بررسی کن؛ گزینه را fake یا cosmetic نشان نده.
+
+## قوانین فنی دائمی کاربر و الزامات پروژه
+
+### روند و مدیریت checkpoint
+- **قبل از هر بررسی، تغییر کد، تست، prompt جدید یا ادامهٔ توسعه، آخرین driver-core/PROJECT-CHECKPOINT-FA.md در شاخهٔ hc630-standalone-driver-v1 را fetch و بخوان.** این الزام به‌معنی خواندن checkpoint واقعی GitHub است، نه اتکا به حافظه یا خلاصهٔ چت.
+- قبل از تغییر هر فایل GitHub، نسخهٔ فعلی و blob SHA همان فایل را fetch کن؛ از SHA معتبر در update استفاده کن. از overwrite نسخهٔ stale خودداری کن.
+- هر تغییر، یافته، نتیجهٔ آزمون، شکست، artifact، hash و تصمیم کاربر باید در همین checkpoint ثبت شود. دو README ریشه و driver-core نیز در صورت تغییر وضعیت نسخه/قابلیت باید هم‌خوان شوند.
+- از تکرار آزمون‌ها یا بازکردن مجدد مسئله‌ای که در checkpoint شواهد قطعی دارد خودداری کن. پیش از هر اجرای تازه، سؤال روشن این است: «این اقدام مستقیماً چه چیزی از محصول مورد درخواست کاربر را جلو می‌برد؟»
+- کاربر خواهان کار اجرایی و تحویل واقعی است، نه صرفاً پیشنهاد، فهرست برنامه یا گزارش وضعیت. از وعدهٔ کار در پس‌زمینه، زمان تخمینی آینده، یا گفتن «منتظر بمان» خودداری کن.
+- در هر گفتگوی جدید، checkpoint را بخوان و با یک جملهٔ کوتاه بگو هدف جاری چیست؛ از درخواست دوبارهٔ جزئیاتی که قبلاً تأیید شده‌اند خودداری کن.
+
+### معماری محصول
+- محصول هدف درایور مستقل Windows برای HOSACO HC-630 است، مسیر: Windows Print → XPS → HOSACOFilter.dll → HP-GL/PDL → صف/پورت.
+- از LibreCAD استفاده نشود. محصول نهایی به Inkcut یا plug-in آن وابسته نباشد؛ FreeHand/HyCAD و سایر نرم‌افزارها از Print عادی Windows استفاده کنند.
+- درایور تولیدی V1.2 / V3 XPSDrv از GPD/INF، HOSACOFilter.dll، OEMUI/PrintTicket Provider و Setup مستقل تشکیل شده است.
+- نام توسعه‌دهنده و وب‌سایت در About، Installer و metadata پروژه هماهنگ باشند.
+- Setup/Control Center نباید صف‌های چاپ یا پورت‌های غیرمرتبط را حذف، بازنویسی یا پیکربندی کند. صف HOSACO سازگار باید reuse شود؛ صف conflict با همان نام باید به‌جای overwrite، توضیح داده و نصب متوقف شود.
+- هیچ دستکاری خودکار در COM یا PrintProcessor/Datatype صف‌های نامرتبط انجام نشود.
+
+### ایمنی سخت‌افزار
+- هرگز COM9 یا دستگاه فیزیکی را برای آزمایش باز نکن و command حرکتی به پلاتر نفرست؛ تنها پس از اجازهٔ صریح کاربر و رعایت احتیاط قلم/تیغه، آزمایش فیزیکی ممکن است.
+- تست‌های CI باید از Local File Port یا NUL/queue clone استفاده کنند.
+- نصب‌کننده موقع install فرمان حرکت plotter نفرستد. تأیید explicit برای اعتماد به test certificate لازم است.
+- از نمایش دکمهٔ pen motion test در UI نهایی خودداری شود؛ کاربر قبلاً hardware acceptance را تأیید کرده است.
+- Speed و Tool pressure تا زمان اثبات فرمان، واحد و range امن، disabled باشند.
+
+### اعتبار تست و انتشار
+- Build موفق به معنی PASS قابلیت واقعی چاپ نیست.
+- ایجاد صف، رویداد PrintPage، فایل غیرخالی، یا Form Feed تنها (بایت 0x0C) موفقیت GDI vector نیست.
+- GDI vector فقط زمانی PASS است که capture دارای PDL/HP-GL معتبر و marker/sequence قابل تفسیر برای HC-630 باشد.
+- GDI و WPF/XPS باید جداگانه سنجیده و گزارش شوند. Generic/Text Only و TTY را بدون مدرک پشتیبانی Graphics، مرجع برداری HC-630 تلقی نکن.
+- هیچ تغییر حدسی روی GPD/INF/PrintTicket/Filter/queue production انجام نشود؛ علت باید با آزمایش تفکیکی و شواهد ثابت شود.
+- نتایج قدیمی تشخیصی را از gate محصول جدا کن. تست Setup/File-Port و PrintTicket روی صف نصب‌شده تنها وقتی گزارش PASS شوند که واقعاً اجرا شده باشند.
+- setup نهایی نسخهٔ قدیمی 1.4.0 تا gateهای معتبر GDI/XPS، File Port install، OEM UI installed و PrintTicket roundtrip روی صف نصب‌شده پاس نشده بود؛ این موضوع نباید مانع ابدی تحویل Control Center فعلی شود. در گفتگوی جدید، اولویت کار UI/Executable است و آزمون‌های درایور فقط در حد نیاز واقعی این deliverable انجام شوند.
+- تست‌های ضروری برنامه (compile/build، verify UI، package embedded resources، launch/startup و بررسی installer) با تست فیزیکی/چاپ GDI متفاوت‌اند. برای تحویل executable، ابتدا build واقعی .NET Windows x64 و ساخت artifact لازم است؛ تست‌های غیرمرتبط چاپ نباید آن را متوقف کنند.
+
+## سابقهٔ آزمون‌ها و یافته‌های تثبیت‌شده — حفظ کن، بی‌جهت تکرار نکن
+
+### Run #337 — شاهد معتبر موفقیت GDI
+- Run id 47148427352, SHA a284cdee795bd94d98eeb5a3e95a2c1d022a3173, نتیجهٔ workflow SUCCESS.
+- صف اصلی V3: GDI default control PASS، CUSTOMSIZE 300×400 PASS، GDI vector PASS با PDL معتبر 76 بایت؛ WPF/XPS PASS با PDL معتبر 1309 بایت.
+- PDL capture IN; PA0,0; PU...; PD...; PU0,0;!PG; را داشت.
+- کنترل مجزای CUSTOMSIZE/Unidrv diagnostic همچنان error 6 در OnStartPrint داشت و نباید با صف اصلی V3 یکی شود.
+- این Run موفقیت تاریخی واقعی GDI است، نه اثبات وضعیت کنونی.
+
+### Run #364 — سه geometry Root variant
+- سه variant: PAPERADD_ROOT_LEGACY، PAPERADD_ROOT_NEWBOUNDS_OLDINSET، PAPERADD_ROOT_OLDBOUNDS_ZERO_INSET.
+- GDI empty StartDoc geometry tests pass، اما این تست vector نبود.
+- GDI روی صف اصلی در StandardPrintController.OnEndPage با Win32Exception 0x80004005 fail شد؛ WPF/XPS pass.
+- Generic/Text Only control pass و HC630 Unidrv CUSTOMSIZE error 6 بود.
+- PageMirrorImage و TTY/Unidrv diagnostic queue issues بررسی شده‌اند.
+- این variantها و empty StartDoc بدون فرضیه/تغییر مشخص تکرار نشوند.
+
+### Run #365 — false positive
+- Run id 47269877694, SHA ae9138b7f4b6f43989294cbc2d5d7ac97da1be3c.
+- Build/Sign/UI/plugin/package/GPDCheck/installer build/verify موفق؛ GDI main V3 شکست خورد و WPF/XPS PDL معتبر 1445 byte تولید کرد.
+- ده capture در matrix هرکدام فقط یک بایت 0x0C Form Feed داشتند؛ بنابراین assertion قدیمی false-positive بود. هر ده PASS قبلی لغو شدند.
+- V4/Unidrv diagnostic queue ثبت/ساخت نیز با AddPrinterW 1003 / 0x800703EB و رفتار PrintUI نامطمئن همراه بود.
+- Event 824 و HRESULT مرحله‌ای در لاگ مشاهده نشد.
+
+### Run #366 — اصلاح Form Feed assertion
+- Run id 47273465599, SHA 0995866e84b5c75f606aa3d7c3fbf0b363766992.
+- Core 3/3 tests PASS؛ build packages passed.
+- ابزار capture اکنون Form-Feed-only را درست FAIL می‌کند؛ 10/10 matrix به‌درستی به علت فقط 0C شکست خوردند.
+- GDI اصلی V3 همچنان OnEndPage با Win32Exception 0x80004005 fail؛ WPF/XPS valid 1445 byte PDL pass.
+- نصب File Port و Setup smoke به علت release gate شکست‌خورده skip شد.
+
+### Run #367 — آخرین تست قدیمی/تشخیصی (تکمیل با FAIL)
+- Link: https://github.com/ehsanahangar/hosaco/actions/runs/47274624913
+- Run id 47274624913, run #367, source SHA 03cb0b33695512e3d25f0c0a518f594abfb1b7d2, overall conclusion FAIL.
+- Core job 144845269230 SUCCESS؛ ProtocolTests، XpsGeometryTests، XpsDirectWriteFontTests برابر 3/3 PASS.
+- Driver job 144845637423 FAIL در Gate نهایی.
+- WDK/SDK restore، XPS Filter build/sign، OEM UI build/verify، .NET 8 setup، smoke utility، build/packaging driver، GPDCheck و standalone installer Build/Verify، PathClip package preparation، queue smoke و artifact upload مراحل SUCCESS داشتند.
+- Queue smoke گزارش V4 و queue diagnostic failure داشت؛ نمونهٔ ثبت صف V4 با HRESULT 0x800703eb / Win32 1003 (Cannot complete this function) و PrintUIEntry بدون ایجاد صف مورد انتظار. مشخصات صف اصلی HC630 نیز در log تشخیصی آمده بود، ولی ایجاد/آمادگی صف آزمون‌شده موفقیت gate چاپ را ثابت نکرد.
+- مرحلهٔ جدید “Run isolated V3 GDI A/B probes for OEM UI and legacy CUSTOMSIZE” به‌عنوان یک action اجرا شد اما **هر دو variant اصلاً به A/B test واقعی نرسیدند**:
+  - OEMOFF: INF DriverVer expected exactly one match, found 0.
+  - LEGACYGPD: INF DriverVer expected exactly one match, found 0.
+  - بنابراین هیچ نتیجه‌ای برای فرضیه OEMUI یا geometry به دست نیامده؛ این تست‌ها NOT RUN / inconclusive هستند، نه PASS و نه fail فنی GDI.
+- آپلود artifact A/B فقط report 528 بایتی داشت، ID 15812711625, ZIP SHA256 3356332002763a919e1e85355bf0334688643bdda7313f5385de6fb2220fbcd5.
+- Artifact driver: ID 15813061196, حجم 2,213,314 bytes، ZIP SHA256 51aebc20391444d4e3ce8785e5ede72f0f28fa2bcf2a20a809f89e987416259b.
+- Gate نهایی step 28 FAIL کرد: “Neither the V4 path nor the V3 XPSDrv WPF/XPS plus GDI path passed.”
+- Setup File-Port install, PathClip installer smoke و standalone Setup artifact upload **SKIPPED** شدند. بنابراین Run #367 نسخهٔ اجرایی/نصب‌کنندهٔ نهایی نداد.
+- مهم: این workflow قبل از بازنویسی Control Center بوده و هیچ compile یا validation برای UI جدید انجام نداده است.
+
+## وضعیت واقعی بازنویسی برنامهٔ اجرایی — سورس موجود اما هنوز Build نشده
+
+### محل سورس
+Repository: ehsanahangar/hosaco  
+Branch: hc630-standalone-driver-v1
+
+سورس برنامهٔ اجرایی:
+- tools/HOSACO-ControlCenter/MainForm.cs
+- tools/HOSACO-ControlCenter/HOSACO.ControlCenter.csproj
+- tools/HOSACO-ControlCenter/Program.cs
+- tools/HOSACO-ControlCenter/WindowsMediaForm.cs
+- tools/HOSACO-ControlCenter/README.md
+
+### تغییرات جدید این گفتگو
+- Commit 004ff39635d3824a68cde2603261dd3bbd9ef6f1: شروع بازنویسی MainForm به داشبورد جدید.
+- Commit 964bfaeb07e3826ab2322785ca120fe421f1f710: اصلاح page host / layout / progress navigation.
+- Commit b43b99a3975984080039384a911b3ec8da5db727: نام فرم اجرایی به HOSACO Control Center 1.5.0 تغییر کرد.
+- Commit 01d1cd890fac2eedbe566bea6b0c547e57f3b0f2: AssemblyName شد HOSACO-ControlCenter؛ Version/FileVersion/AssemblyVersion برابر 1.5.0/1.5.0.0.
+- Commit 477e3d8fb373f6da0f91c587f4c2a60dc9c58a66: README برنامه برای UI و print workflow جدید بازنویسی شد.
+- آخرین ثبت سورس MainForm هنگام این checkpoint: blob 2494d81b348d226c88c2bd132f4b4304ec5e419c.
+- آخرین ثبت csproj: blob 92353c4cc384870e8b47287b9e270c3ff82907b8.
+- آخرین ثبت README: blob 9579adb2c700d67a342a47c9bf6604553f53de55.
+- آخرین branch HEAD هنگام نوشتن checkpoint: 477e3d8fb373f6da0f91c587f4c2a60dc9c58a66.
+
+### چیزی که تغییر کرده است
+- UI قدیمی Setup Wizard در MainForm با skeleton داشبورد پنج بخش Overview، Material & Size، Print Preview، Device & Port، About جایگزین شده است.
+- Side navigation، Header، کارت‌های Overview، Quick Actions، Material/Sizing controls، preview diagram و page settings panel ایجاد شده‌اند.
+- زبان فارسی/English toggle، developer/website metadata حفظ شده‌اند.
+- پنل Device & Port برای queue info، COM port، package inspection و installer actions استفاده می‌کند.
+- منطق اصلی نصب driver package، self-signed certificate consent، COM validation (COM9 blocked)، Add-only queue/reuse، settings file، WindowsMediaForm custom form registration، Mirror persistence و opening Printer Properties / Printer Preferences حفظ شده است.
+- Preview diagram فعلی شماتیک است و صریحاً به‌عنوان SAMPLE/SCHEMATIC برچسب می‌خورد؛ محتوای واقعی FreeHand را جعل نمی‌کند.
+- README توضیح داده که actual FreeHand preview و position باید از File > Print > Preview استفاده شود.
+
+### هشدارهای مهم در سورس جدید (حل‌نشده / باید اولین کار چت جدید باشد)
+- هنوز هیچ Windows .NET build پس از تغییرات UI جدید اجرا نشده است؛ بنابراین compile status نامعلوم است و executable جدید **وجود/تأیید نشده** است.
+- --verify-installer-ui قبلاً برای wizard قدیمی نوشته شده بود و باید با dashboard واقعی تطبیق داده شود؛ آزمون UI قدیمی را نباید بی‌دلیل حذف یا PASS فرض کرد.
+- wizardProgress و wizardStepInfo از منطق wizard قدیمی باقی مانده‌اند؛ مقداردهی اولیه/verification آن‌ها را با ساختار جدید مرور کن و dead control references را پاک‌سازی کن.
+- SetWizardPage برای صفحات 0..4 و progress page 5 طراحی شده؛ مطمئن شو تب پنجم About واقعاً accessible است و progress page به‌طور اتفاقی در navigation disabled نمی‌ماند.
+- مهم‌ترین بررسی layout: parent controls و docking در WinForms را verify کن. dashboardWorkspace.Controls.Add(wizardTabs) باید container درست باشد؛ dashboardBody.Controls.Add(wizardTabs) غلط است چون dashboardWorkspace در آنجا host مرکزی است. آخرین MainForm در commit b43... از dashboardWorkspace.Controls.Add(wizardTabs) استفاده می‌کند.
+- Page heading dock order باید درست باشد (heading top، محتوا fill)؛ در نسخهٔ فعلی headingPanel را در host کنار content گذاشته است. از screenshot واقعی build/run یا UI smoke test استفاده کن تا header/controls overlap نداشته باشند.
+- در نسخهٔ فعلی بعضی nav buttons disable شده‌اند وقتی page 5 نصب است؛ page 5 به navigation اصلی تعلق ندارد. بعد از نصب موفق کاربر باید به dashboard یا وضعیت completion قابل‌مشاهده بازگردد و navigation از کار نیفتد.
+- RequestInstall و InstallPackage باید هر دو progress tab/page 5 را درست نگه دارند؛ failure retry/back behavior نیز بررسی شود.
+- در Designer-less WinForms، FlowLayoutPanel.Dock، TableLayoutPanel و Panel child z-order ممکن است controls را پنهان کنند. صرف compile برای layout صحت کافی نیست.
+- previewSurface در صفحهٔ Preview یک sample schematic را رسم می‌کند؛ تناسب کاغذ باید با width/length قابل تغییر هم‌زمان update شود؛ Mirror visual preview فقط نشان‌دهندهٔ final orientation است و باید از تنظیمات واقعی driver mirror مطابقت کند.
+- صفحهٔ Material & Size هنوز تمام عناصر طراحی approved (preset controls, orientation choice, fit-to-sheet, margin/offset fields) را در UI فعال ندارد. این‌ها باید با PrintTicket/DEVMODE provider واقعی یا مسیر FreeHand/native preferences پیوند بخورند؛ از کنترل‌های تزئینی/بی‌اثر خودداری کن.
+- ورودی Width/Length موجود در MainForm به WindowsMediaForm.Register و WriteSettingsFile وصل است. محدودیت فعلی: عرض 30–630 mm و طول 30–4980 mm؛ اگر GPD/PrintTicket حدود دیگری دارد، mismatch را آشکار و امن کن، نه اینکه silent clamp بزند.
+- دکمهٔ Windows Printer Preferences باید dialog واقعی HOSACO را باز کند؛ provider باید اندازه/چرخش/offset/placement را واقعاً roundtrip کند. دکمه‌ای که فقط پنجره را باز می‌کند، خودش اثبات implement شدن controls جدید نیست.
+- README می‌گوید Native Preferences دارای margin/offset/rotation/placement/fit-to-sheet options است؛ این ادعا باید با کد واقعی OEM UI/PrintTicket provider تطبیق داده شود. **اگر provider فعلی این موارد را ندارد، README را اصلاح یا provider را پیاده‌سازی کن؛ قابلیت خیالی را مستند نکن.**
+- Review the UI’s 1360x900 minimum layout; verify 1920x1080 and 1366x768 minimum rendering, DPI scaling, Persian RTL and English LTR.
+- Check MainForm.cs code changes for duplicate event handlers, repeated Translation items, and package resources/assembly name mismatch.
+- Keep driver package version/identity consistent with V1.2 and do not bump printer driver identity just to version the Control Center app 1.5.0.
+
+## دستور شروع چت جدید — کار اجرایی، نه عیب‌یابی قبلی
+
+در چت جدید:
+1. ابتدا همین checkpoint را از branch fetch/read کن.
+2. هیچ سؤال تأییدی از کاربر نپرس؛ design refs و feature requirements در این checkpoint هستند.
+3. ابتدا سورس MainForm/CSProj/README و provider فعلی را بخوان؛ موارد open above را بدون دور زدن بررسی کن.
+4. فقط تست ضروری برای خود executable را اجرا کن: Windows x64 .NET build و UI smoke/screenshot verification، package-resource verification. هیچ GDI diagnostic matrix یا آزمایش صف/دستگاه را اجرا نکن، مگر یک blocker مستقیم و اثبات‌شده در بسته‌بندی executable وجود داشته باشد.
+5. compile/runtime issues را در سورس اصلاح کن؛ screenshotهای واقعی English/Persian را با مراجع تأییدشده مقایسه کن؛ منطق Width/Length و print settings را به مسیر واقعی درایور متصل کن.
+6. خروجی نهایی را به‌صورت executable single-file/self-contained Windows x64 و setup/archive قابل دانلود بساز. فایل را با ابزارهای در دسترس تولید کن و artifact یا repository release قابل دانلود واقعی تحویل بده.
+7. نتیجهٔ Build را با واقعیت گزارش کن: اگر فقط compile موفق است، آن را با functional preview/PrintTicket/physical print success یکی نکن.
+8. تمام تغییرات و تست‌های همین مرحله را در checkpoint، README و GitHub commit ذخیره کن.
+
+## قانون نهایی اولویت
+
+**درایور مشکل‌دار نباید باعث شود کار Control Center که کاربر تأیید کرده متوقف بماند.** کاربر از دستیار خواسته است برنامهٔ اجرایی با UI جدید و ورود ابعاد کاغذ/پنجرهٔ تنظیمات چاپ/پیش‌نمایش و چیدمان روی صفحه بازنویسی و تحویل شود. همهٔ گزارش‌های GDI فقط دانش تاریخی و شواهد فنی هستند؛ در چت جدید از آن‌ها برای جلوگیری از خطای قبلی استفاده کن، نه برای منحرف کردن کار از deliverable فعلی.
