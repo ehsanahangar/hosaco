@@ -3539,3 +3539,12 @@ Loader و Reader هر دو build شده‌اند، اما هنوز هیچ‌کد
 - افزونهٔ Native UI در این Gate همان آزمون HosacoVerifyPlugin و رفت‌وبرگشت DEVMODE/PrintTicket را اجرا کرده است؛ تست نصب افزونه در صف واقعی/ایزوله در این Gate نیست و هنوز باید بعد از Package/Queue Smoke انجام شود.
 - مرحلهٔ جاری هنگام ثبت: Build WPF XPS pipeline smoke utility — IN_PROGRESS.
 - مراحل PASSشدهٔ WDK/SDK restore، Locate Visual Studio، ساخت گواهی موقت، filter Build/Sign، OEM UI Build/Verify و .NET Setup برای همین SHA ثبت شدند؛ در ادامه دوباره از صفر ساخته یا تغییر داده نشوند مگر CI بعدی شکست یا تغییر وابسته را نشان دهد.
+
+ 
+### Run #365 — Installer Build/Verify وPathClip package — PASS
+- در همان Run #365 و SHA ae9138b7f4b6f43989294cbc2d5d7ac97da1be3c:
+  - Build and verify standalone HOSACO HC-630 V3 installer: **SUCCESS**.
+  - Prepare isolated PathClip Test driver package and installer: **SUCCESS**.
+- Gateهای قبلی همین Run نیز PASS هستند: WDK/SDK restore، Locate VS، گواهی موقت، XPS filter build/CAT/sign، OEM UI Build/Verify، .NET Setup، WPF/XPS utility، signed x64 package، diagnostic V4/V3 Unidrv packages و GPDCheck.
+- مرحلهٔ جاری هنگام ثبت: Smoke-test native driver registration and queue creation — IN_PROGRESS.
+- Artifact نصب Setup 1.4.0 هنوز آمادهٔ انتشار نیست؛ Build/Verify نصب‌کننده معادل نصب صف و File-Port/GDI smoke نیست.

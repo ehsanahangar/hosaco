@@ -92,3 +92,6 @@ Run #360، SHA 7c032257f9f2b2a6211b8850e1a4a29cd235f782:
 
  
 - Run #365: فیلتر XPS Build/CAT/sign، افزونهٔ Native HOSACO Printing Preferences Build/Verify (شامل DEVMODE/PrintTicket round-trip) و Setup .NET 8 همگی PASS شده‌اند. Build ابزار WPF/XPS Smoke هنوز در حال اجراست.
+
+ 
+- Run #365: Build/Verify نصب‌کنندهٔ مستقل V3 و آماده‌سازی بستهٔ PathClip Test هر دو PASS شدند. مرحلهٔ فعلی Smoke-test ثبت Native Driver و صف ایزوله است؛ هنوز GDI vector matrix و نصب File-Port تأیید نشده‌اند.
