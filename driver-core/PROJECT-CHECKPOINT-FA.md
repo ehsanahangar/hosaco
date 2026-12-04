@@ -3444,3 +3444,66 @@ Loader و Reader هر دو build شده‌اند، اما هنوز هیچ‌کد
 ### عدم تغییرات ایمنی
 - این Run و Artifact هیچ COM واقعی را باز نکردند و هیچ حرکت فیزیکی HC-630 رخ نداد.
 - صف‌های ایجادشده در CI ایزوله بوده‌اند. سیاست صف‌های واقعی کاربر، WinPrint/RAW و COM9 تغییر نمی‌کند.
+
+
+---
+
+## مرحلهٔ جدید — GDI Vector File-Port و HRESULT مرحله‌ای فیلتر — 2026-12-04
+
+### Commit کد
+- Branch: hc630-standalone-driver-v1
+- Commit: ae9138b7f4b6f43989294cbc2d5d7ac97da1be3c
+- Message: test: trace XPS filter stages and run GDI vector file-port matrix
+- Run خودکار: #365 — https://github.com/ehsanahangar/hosaco/actions/runs/47269877694
+- SHA اجراشده: ae9138b7f4b6f43989294cbc2d5d7ac97da1be3c
+- وضعیت هنگام ثبت: **QUEUED**؛ هیچ Gate این Commit هنوز PASS اعلام نشده است.
+
+### تغییرات جدید — هنوز منتظر CI
+1. فایل driver-core/tests/XpsPipelineSmoke/Program.cs:
+   - CLI جدید: --gdi-vector-smoke <printer-queue> <capture-file>
+   - حالت CUSTOMSIZE نیز با دو مقدار صدم اینچ پشتیبانی می‌شود: 300×400.
+   - قبل از چاپ، از Windows Print Queue بررسی می‌شود که PortName دقیقاً همان Local File Port خواسته‌شده باشد؛ ارسال به پورت دیگری پذیرفته نیست.
+   - PrintDocument یک مستطیل و خط واقعی با GDI رسم می‌کند، PrintPage را بررسی می‌کند و انتظار دارد فایل خروجی غیرخالی و پایدار شود.
+   - برای queueهای TTY/Unidrv صرفاً سلامت GDI drawing/spooling و وجود دادهٔ چاپی سنجیده می‌شود؛ خروجی به‌عنوان HP-GL یا PDL تولیدی HC-630 تفسیر نمی‌شود.
+
+2. فایل .github/workflows/build-windows.yml:
+   - helper موقت Invoke-GdiVectorFilePortDiagnostic برای ساخت صف clone، افزودن Local File Port، چاپ برداری و حذف صف/Port موقت اضافه شده است.
+   - سه variant دقیق Run #364 دوباره برای تست خالی StartDoc/custom-control اجرا نمی‌شوند؛ فقط تست جدید GDI Vector روی آن‌ها اجرا می‌شود:
+     - PAPERADD_ROOT_LEGACY
+     - PAPERADD_ROOT_NEWBOUNDS_OLDINSET
+     - PAPERADD_ROOT_OLDBOUNDS_ZERO_INSET
+   - برای هر variant دو حالت Default و CUSTOMSIZE 300×400 روی صف clone ایزوله با WinPrint/RAW و Local File Port اجرا می‌شود.
+   - در ماتریس Production GPD با known-good TTY INF، فقط FULL و NO_MSXPSINC دو حالت Default و CUSTOMSIZE vector را اجرا می‌کنند؛ WITH_PAGEMIRROR به‌دلیل شکست queue creation قبلی دوباره برای چاپ اجرا نمی‌شود.
+   - فایل‌های capture به artifacts/HOSACO-GDI-Vector-Diagnostics منتقل و در Artifact مستقل Workflow بارگذاری می‌شوند. Port/Queue clone فقط بعد از آزمون پاک می‌شود؛ فایل شواهد داخل Artifact باقی می‌ماند.
+   - خلاصهٔ queue-smoke-test.txt، status هر vector job را تفکیک می‌کند.
+
+3. فایل driver-core/windows-filter/HOSACOFilter.cpp:
+   - تابع FilterStageFailure کدهای diagnostic Win32 در بازهٔ 0x6A01 تا 0x6A0C تولید می‌کند. این کدها در HRESULTهای PrintService قابل تفکیک هستند و مرحلهٔ خطا را مشخص می‌کنند؛ Trace نیز HRESULT اصلی را قبل از تبدیل ثبت می‌کند.
+   - Stage 1/2: InitializeFilter RequestReader/RequestWriter.
+   - Stage 3: GetXpsPart.
+   - Stage 4/5/6: FixedPage GetStream / ReadMarkup / RenderFixedPage.
+   - Stage 7: Job-size limit.
+   - Stage 8: WriteAll.
+   - Stage 10: FlushData.
+   - Stage 11/12: no rendered pages / unsupported multi-page.
+   - شکست QueryInterface مربوط به IPrintWriteStreamFlush به‌عنوان خطای چاپ جدید تلقی نمی‌شود؛ رفتار قبلی حفظ شده و فقط Trace می‌شود.
+   - این کدها فقط تشخیص خطای فیلترند؛ اگر GDI پیش از ورود Job به XPS pipeline شکست بخورد، ممکن است هیچ کد stage-specific از فیلتر ثبت نشود.
+
+### مرحلهٔ قبل که تکرار نمی‌شود
+- نتایج Run #364 و سه empty GDI StartDoc/custom control آن‌ها در بخش قبلی checkpoint ثبت شده‌اند.
+- این مرحله دیگر همان empty StartDoc را برای سه variant تکرار نمی‌کند؛ GDI vector واقعی را با Local File Port می‌سنجد.
+- ماتریس سه variant همان ساختار اندازه/حاشیهٔ قبلی را حفظ می‌کند تا فقط نوع آزمون از empty به vector تغییر کند؛ تغییر تولیدی GPD انجام نشده است.
+- مراحل PASS قبلی Build/Sign، OEM UI Build/Verify، GPDCheck و core tests از صفر طراحی یا اصلاح نشده‌اند؛ Workflow همچنان آن‌ها را در Run تازه برای همان Commit build/validate می‌کند.
+
+### سیاست ایمنی
+- تمام صف‌های vector diagnostic موقت هستند؛ Port هر صف clone یک مسیر فایل محلی در RUNNER_TEMP است.
+- برای این تست‌ها COM باز نمی‌شود و هیچ فرمان حرکتی به HC-630 ارسال نمی‌شود.
+- صف‌های واقعی و غیرمرتبط کاربر، PortName، PrintProcessor=WinPrint، Datatype=RAW و COM9 دست‌نخورده می‌مانند.
+
+### نقطهٔ ادامه
+1. ابتدا Run #365 را تا پایان دنبال کن؛ قبل از تغییر کد، نتایج core test و driver build و دو ماتریس GDI vector را جداگانه بررسی کن.
+2. اگر Build برنامه یا فیلتر fail شد، فقط خطای تازهٔ همان Build را اصلاح کن.
+3. اگر root variants و TTY compatibility vectorها PASS شدند اما main V3 GDI fail ماند، از Event 824 و diagnostic HRESULTهای 0x80076A01–0x80076A0C برای تعیین مرز خطا استفاده کن.
+4. اگر همهٔ TTY vectorها Fail شدند، مسیر GDI/Unidrv/Local Port را مستقل از فیلتر XPS بررسی کن.
+5. مرحلهٔ diagnostic V3 queue با GPD known-good و همان filter/config/pipeline در صورت نیاز بعدی باقی است؛ هنوز پیاده‌سازی نشده است.
+6. Artifact نهایی Setup 1.4.0 تا PASS کامل GDI/XPS، نصب File-Port، نصب OEM UI و تست تنظیمات PrintTicket صادر نشود.

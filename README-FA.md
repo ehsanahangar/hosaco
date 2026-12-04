@@ -70,3 +70,12 @@ Run #360، SHA 7c032257f9f2b2a6211b8850e1a4a29cd235f782:
 - GDI روی صف اصلی V3 در StandardPrintController.OnEndPage با Win32Exception 0x80004005 شکست خورد؛ روی Generic/Text Only PASS است. HC-630 CUSTOMSIZE/Unidrv control در OnStartPrint با error 6 شکست خورد. WPF/XPS روی V3 PASS شد.
 - گام بعد: اجرای GDI vector با file capture روی سه variant و دو Production GPD compatibility queue، سپس trace مرحله‌ای فیلتر XPS برای HRESULT دقیق. سه variant خالی قبلی دوباره تکرار نشوند.
 - Artifact: Run #364 ID 15809455756؛ گزارش و GPDها در Artifact ثبت شده‌اند.
+
+
+## Run #365 — تشخیص GDI Vector با File Port و HRESULT مرحله‌ای
+- Commit کد: ae9138b7f4b6f43989294cbc2d5d7ac97da1be3c؛ Run #365 در صف اجراست و هنوز هیچ نتیجه‌ای برای آن تأیید نشده است.
+- ابزار Smoke حالت جدید --gdi-vector-smoke را اضافه کرده است؛ یک مستطیل/خط واقعی با GDI رسم می‌شود، Local File Port صف کنترل می‌شود و فایل خروجی باید غیرخالی و پایدار باشد. CUSTOMSIZE 300×400 نیز پشتیبانی می‌شود.
+- در Workflow فقط سه root variant قبلی و دو حالت Production GPD روی known-good TTY INF (FULL/NO_MSXPSINC) vector-test می‌شوند. empty StartDoc قبلی تکرار نمی‌شود. Captureها در HOSACO-GDI-Vector-Diagnostics نگه داشته می‌شوند.
+- فیلتر XPS خطاهای stage را با diagnostic HRESULTهای Win32 در بازهٔ 0x6A01–0x6A0C گزارش می‌کند تا PrintService Event 824 مرز شکست را مشخص کند.
+- تمام صف‌ها clone و موقت با WinPrint/RAW و Local File Port هستند؛ هیچ COM یا دستگاه واقعی استفاده نمی‌شود.
+- نقطهٔ ادامه: ابتدا Run #365 و Artifact آن بررسی شود؛ نتیجهٔ هر ماتریس جداگانه در checkpoint ثبت می‌شود. هیچ Artifact Setup نهایی هنوز تأیید نشده است.
