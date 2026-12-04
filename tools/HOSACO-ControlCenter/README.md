@@ -25,7 +25,7 @@ Custom paper dimensions are defined after installation in the real Windows **Pri
 
 The Control Center's **Material & Size** dashboard can save optional workflow defaults (material label, width/length defaults and Mirror default). This is separate from the actual per-document dimensions. Saving this profile does not create a Windows form and does not replace setting the dimensions in the print dialog.
 
-The native HOSACO OEM property pages are part of the driver, not decorative mock-ups. They provide:
+The native HOSACO OEM property pages are implemented in the driver plug-in and included in the V3 package. CI verifies DLL compilation, dialog resources and PrintTicket round-trip; the exact property-sheet appearance and loading behavior still require confirmation on the target Windows installation. The pages provide:
 
 - **HOSACO Paper/Quality** — custom document width and feed length (mm), material workflow profile, Mirror output, and a proportional media preview. A note explicitly says the dimensions apply only to the current document and are not added to permanent Windows Forms.
 - **HOSACO Layout** — safety margin (0–100 mm), horizontal X and feed Y offsets (±1000 mm), artwork rotation (0° or 90° clockwise), and placement (Start edge, Center on sheet, or Fit to sheet).
@@ -77,13 +77,17 @@ Run the Control Center with administrator rights when installing the driver or a
 
 ## Validation
 
-**Latest successful Windows x64 build: 4 December 2026 — Control Center workflow Run #13.** Source commit: `352c896e328de9035b10eb686406c15a56124eb6`. The self-contained single-file x64 executable was built successfully (162,817,830 bytes). The package verifier confirmed all eight embedded driver resources exist and extract correctly; the dashboard smoke test confirmed all six pages and five navigation items; the PowerShell error decoder passed; and the running application generated 12 real PNG captures (six pages × English/Persian). The latest pass also includes the shortened, clearer Print Preview summary labels. The workflow assembled and uploaded the executable, distribution ZIP and screenshot ZIP as artifact `HOSACO-HC630-ControlCenter-Windows-x64`.
+**Control Center release build: 4 December 2026 — Run #17.** Source commit: `63e9bae2f91ebbdd9ee40490f28d4f0d54372a66`. The self-contained Windows x64 executable was published (162,813,734 bytes), the embedded-package verifier passed, installer/dashboard UI verification and the PowerShell error decoder passed, and the running application generated 12 real screenshots (six Control Center pages × English/Persian). Artifact: `HOSACO-HC630-ControlCenter-Windows-x64`, ID `15822634904`, expires 3 January 2027.
 
-[Open successful Windows build and download its artifact](https://github.com/ehsanahangar/hosaco/actions/runs/47285494632). Artifact ID: `15817996435`; GitHub Actions retains it through 3 January 2027. SHA-256 of the EXE: `387b562294d20dbf4905639f646a3bd5ec79adcea37a46a2ac8cecdcf7ec5881`. SHA-256 of the distribution ZIP: `b9b6f4309832d7e19dc2d6843f3d140a751c3f2d783ba5857a3fc6f422279dd2`. SHA-256 of the 12-image screenshot ZIP: `33d490cae67bfab6a6653be313fd276959b7c820bd9e064efabf264203551c81`.
+[Open Control Center Run #17](https://github.com/ehsanahangar/hosaco/actions/runs/47299931470). SHA-256 of the EXE: `13ede12b3705b35177f6f7e08c1fe4a96fcf7e31ea85eceb672a87d82bcde7eb`. SHA-256 of the distribution ZIP: `dd724a8d7669b5c6a14ca94a1dba2ca0272ec0fa5f7e860aab5c82c5fa7a7a26`. SHA-256 of the 12-image screenshot ZIP: `f84a9e610315f3f6e448cf52b69582de388d80f3e3cde8881708999f117165f5`.
 
-A separate Persian installation guide is supplied as `HOSACO-Install-Guide-FA.txt` with the release handoff.
+**Native driver UI and package build: Run #378.** Source commit: `e2b629efc8cef30899ce0a6b844e4151cbc655b3`. The Windows build compiled the native `HOSACOUI.dll`, verified the three Paper/Quality, Layout and Advanced dialog resources, passed the OEM private DEVMODE/PrintTicket round-trip test using the maximum 4980 mm feed length, built and signed the V3 XPSDrv package and passed GPD validation. The driver package artifact was uploaded as `HOSACO-HC630-Driver-x64-Test`, ID `15823517065`, and was used by Control Center Run #17.
 
-The Control Center-only workflow does not run the older diagnostic GDI/queue matrix and does not perform physical plotter tests. A successful build, PrintTicket source/CI validation and dashboard screenshots are not evidence of physical device movement or acceptance testing. The package uses the locally self-signed driver certificate; it is not WHQL-certified or commercially signed.
+**Important CI limitation:** Run #378 did **not** pass its overall pipeline gate. The V3 WPF/XPS path passed, but the V3 Win32 GDI path failed: the Local File Port contained only a Form Feed byte (0x0C), with no graphics payload; some diagnostic queue creation attempts also failed. Therefore the current run is evidence of successful native UI compilation, resource checks, PrintTicket round-trip, V3 package assembly and WPF/XPS output only. It is not evidence that the full GDI print path, all application paths, or the user's PC have passed. The file-port installation/print test step was skipped after that gate. No physical plotter or COM port was used.
+
+A separate Persian installation guide is supplied as `HOSACO-Install-Guide-FA.txt`. It explains entering temporary width/feed length from FreeHand's Properties > HOSACO Paper/Quality and clarifies that no permanent Windows Form is created.
+
+The package uses a locally self-signed driver certificate; it is not WHQL-certified or commercially signed. Successful build, PrintTicket round-trip and screenshots do not prove physical device movement or acceptance testing.
 
 ## Build and UI capture (maintainers)
 
