@@ -32,7 +32,7 @@ internal sealed class MainForm : Form
     private const string PrinterName = "HOSACO HC-630 (Independent V1.2)";
     private const string FileTestPrinterName = "HOSACO HC-630 (File Output Test V1.2)";
     private const string DriverName = "HOSACO HC-630 Independent V1.2";
-    private const string PackageVersionDirectory = "1.3.0-independent-v1.3";
+    private const string PackageVersionDirectory = "1.3.1-independent-v1.3.1";
 #endif
     private const string ResourcePrefix = "Hosaco.Package.";
     private static readonly string PackageRoot = Path.Combine(
@@ -1543,8 +1543,8 @@ internal sealed class MainForm : Form
         quickPreviewAction.Text = fa ? "  پیش‌نمایش چاپ               ←" : "  Print Preview                    OPEN";
         quickDeviceAction.Text = fa ? "  دستگاه و پورت               ←" : "  Device & Port                    OPEN";
         aboutInfo.Text = fa
-            ? "HOSACO HC-630 V1.3 — مرکز کنترل مستقل چاپگر\n\nWindows 10/11 x64 • رابط و بستهٔ تنظیمات چاپ V1.3\n\nزبان پیش‌فرض انگلیسی است و رابط فارسی نیز در دسترس است.\n\nتوسعه‌دهنده: احسان آهنگر\nوب‌سایت: https://ashkghalam.ir\n\nهویت قدیمی نام درایور صف برای به‌روزرسانی امن حفظ می‌شود. ابعاد موقت هر سند از تب HOSACO Paper/Quality و پنجرهٔ Custom Media Size وارد می‌شود؛ فرم دائمی Windows ساخته نمی‌شود. تنظیمات Device Properties از تنظیمات همان سند جداست. پیش‌نمایش واقعی طرح و جای‌گذاری پیش از چاپ در FreeHand یا HyCAD انجام می‌شود."
-            : "HOSACO HC-630 V1.3 — Independent Printer Control Center\n\nWindows 10/11 x64 • V1.3 driver preferences and installation package\n\nEnglish is the default interface language. Persian is available from the language switch.\n\nDeveloper: Ehsan Ahangar\nWebsite: https://ashkghalam.ir\n\nThe existing spooler driver model name is retained for safe in-place package upgrade. Enter per-job dimensions in HOSACO Paper/Quality and the Custom Media Size dialog; no permanent Windows Form is created. Device Properties remain separate from per-document settings. Actual artwork preview and positioning remain in FreeHand or HyCAD.";
+            ? "HOSACO HC-630 V1.3.1 — مرکز کنترل مستقل چاپگر\n\nWindows 10/11 x64 • رابط و بستهٔ تنظیمات چاپ V1.3.1\n\nزبان پیش‌فرض انگلیسی است و رابط فارسی نیز در دسترس است.\n\nتوسعه‌دهنده: احسان آهنگر\nوب‌سایت: https://ashkghalam.ir\n\nهویت قدیمی نام درایور صف برای به‌روزرسانی امن حفظ می‌شود. ابعاد موقت هر سند از تب HOSACO Paper/Quality و پنجرهٔ Custom Media Size وارد می‌شود؛ فرم دائمی Windows ساخته نمی‌شود. تنظیمات Device Properties از تنظیمات همان سند جداست. پیش‌نمایش واقعی طرح و جای‌گذاری پیش از چاپ در FreeHand یا HyCAD انجام می‌شود."
+            : "HOSACO HC-630 V1.3.1 — Independent Printer Control Center\n\nWindows 10/11 x64 • V1.3.1 driver preferences and installation package\n\nEnglish is the default interface language. Persian is available from the language switch.\n\nDeveloper: Ehsan Ahangar\nWebsite: https://ashkghalam.ir\n\nThe existing spooler driver model name is retained for safe in-place package upgrade. Enter per-job dimensions in HOSACO Paper/Quality and the Custom Media Size dialog; no permanent Windows Form is created. Device Properties remain separate from per-document settings. Actual artwork preview and positioning remain in FreeHand or HyCAD.";
         attribution.Text = fa
             ? "توسعه‌دهنده: احسان آهنگر | وب‌سایت: https://ashkghalam.ir"
             : "Developer: Ehsan Ahangar | Website: https://ashkghalam.ir";
@@ -2037,7 +2037,7 @@ internal sealed class MainForm : Form
                 "  if ($existingQueue.PrintProcessor -ne 'WinPrint' -or $existingQueue.Datatype -ne 'RAW') { throw 'The existing HOSACO queue has a different print processor or datatype. It was left unchanged.' }; " +
                 "}; " +
                 "$existingDriver = Get-PrinterDriver -Name $driver -ErrorAction SilentlyContinue; " +
-                "if (-not ('HOSACOInstallerPackage' -as [type])) { Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class HOSACOInstallerPackage { [DllImport(\"spoolss.dll\", EntryPoint=\"InstallPrinterDriverFromPackageW\", CharSet=CharSet.Unicode, ExactSpelling=true)] public static extern int InstallPrinterDriverFromPackage(string server, string inf, string driver, string environment, uint flags); }' }; " +
+                "if (-not ('HOSACOInstallerPackage' -as [type])) { Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class HOSACOInstallerPackage { [DllImport(\"winspool.drv\", EntryPoint=\"InstallPrinterDriverFromPackageW\", CharSet=CharSet.Unicode, ExactSpelling=true)] public static extern int InstallPrinterDriverFromPackage(string server, string inf, string driver, string environment, uint flags); }' }; " +
                 "$driverInstallHResult = [HOSACOInstallerPackage]::InstallPrinterDriverFromPackage($null, $publishedInfPath, $driver, 'Windows x64', [uint32]1); " +
                 "if ($driverInstallHResult -ne 0) { throw ('InstallPrinterDriverFromPackage failed with HRESULT 0x' + $driverInstallHResult.ToString('X8')) }; " +
                 "if ($existingDriver) { Write-Output ('Existing HOSACO driver package updated in place: ' + $driver) } else { Write-Output ('New HOSACO driver package installed: ' + $driver) }; " +

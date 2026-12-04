@@ -1,3 +1,14 @@
+# آخرین وضعیت پروژه — HOSACO HC-630 V1.3.1 Hotfix
+
+**وضعیت:** اصلاح خطای نصب ثبت شده و در انتظار Windows CI برای ساخت بستهٔ جایگزین V1.3.1. بستهٔ قدیمی V1.3 نباید دوباره برای نصب اجرا شود.  
+**خطای گزارش‌شده:** EntryPointNotFoundException برای InstallPrinterDriverFromPackageW در spoolss.dll.  
+**اصلاح سورس:** P/Invoke اکنون winspool.drv را هدف می‌گیرد و workflow جدید با GetProcAddress وجود export را روی Windows runner بررسی می‌کند.  
+**نسخهٔ بسته:** 1.3.1-independent-v1.3.1؛ **DriverVer:** 1.3.1.0  
+**محافظت صف:** نام، پورت، processor و datatype صف موجود HOSACO باید حفظ شوند؛ هیچ صف یا پورت غیرمرتبطی تغییر نمی‌کند.  
+**مبنای فنی:** بستهٔ V1.3 قبلی پیش از خطا با pnputil به Driver Store مرحله‌بندی می‌شد؛ خطا هنگام بارگذاری API رخ داده و قبل از ایجاد/تغییر صف بوده است. هیچ فرمان سریال یا حرکتی به پلاتر ارسال نمی‌شود.
+
+---
+
 # آخرین وضعیت پروژه — HOSACO HC-630 V1.3
 
 **آخرین commit:** `163f2c94fb6e1fb909979feae65c3e0b0ada0102`  
@@ -4177,6 +4188,37 @@ Branch: hc630-standalone-driver-v1
 
 **درایور مشکل‌دار نباید باعث شود کار Control Center که کاربر تأیید کرده متوقف بماند.** کاربر از دستیار خواسته است برنامهٔ اجرایی با UI جدید و ورود ابعاد کاغذ/پنجرهٔ تنظیمات چاپ/پیش‌نمایش و چیدمان روی صفحه بازنویسی و تحویل شود. همهٔ گزارش‌های GDI فقط دانش تاریخی و شواهد فنی هستند؛ در چت جدید از آن‌ها برای جلوگیری از خطای قبلی استفاده کن، نه برای منحرف کردن کار از deliverable فعلی.
 
+
+# گزارش خطای نصب و Hotfix نسخهٔ HOSACO HC-630 V1.3.1 — 2026-12-04
+
+## حادثهٔ نصب V1.3
+- کاربر هنگام نصب گزارش داد:
+  Installation stage failed: registering the printer driver and creating or verifying the HOSACO queue. Exception calling InstallPrinterDriverFromPackage with 5 arguments: Unable to find an entry point named InstallPrinterDriverFromPackageW in DLL spoolss.dll.
+- علت: declaration مربوط به P/Invoke در MainForm.cs، export را از spoolss.dll درخواست می‌کرد؛ روی Windows کاربر این entry point در آن DLL در دسترس نبود.
+- اصلاح: declaration اکنون DllImport("winspool.drv", EntryPoint="InstallPrinterDriverFromPackageW", ...) است.
+- مستندات API، پنج پارامتر را تعریف می‌کند و flags مجاز را 0 یا IPDFP_COPY_ALL_FILES می‌داند؛ مقدار 1 استفاده‌شده معادل IPDFP_COPY_ALL_FILES است. این خطا مربوط به resolve کردن DLL/EntryPoint بود، نه تعداد آرگومان یا flags.
+- طبق ترتیب مراحل installer، گواهی محلی و staging با pnputil پیش از API رخ می‌دهند. خود API پیش از ایجاد صف یا تکمیل ثبت درایور فراخوانی می‌شود؛ بنابراین خطای اعلام‌شده نشان می‌دهد نصب در این مرحله متوقف شده است، نه اینکه صف جدید با موفقیت ایجاد شده باشد. وجود package در Driver Store و گواهی محلی ممکن است باقی مانده باشد و در صورت نیاز باید بررسی شوند؛ حذف خودکار انجام نشود.
+- نام، پورت، processor و datatype صف سازگار موجود قبل از فراخوانی API فقط بررسی می‌شوند؛ در صورت عدم تطابق، installer باید متوقف شود و چیزی را بازنویسی نکند.
+
+## تغییرات Hotfix
+1. نسخهٔ محصول به V1.3.1 ارتقا یافت؛ پوشهٔ استخراج بسته 1.3.1-independent-v1.3.1 است تا خروجی V1.3 با نسخهٔ جدید مخلوط نشود.
+2. مقدار INF DriverVer در زمان CI به 12/04/2026,1.3.1.0 تغییر می‌کند و catalog جدید ساخته و امضا می‌شود.
+3. P/Invoke به winspool.drv منتقل شد.
+4. workflow مرحلهٔ جدیدی دارد: بارگذاری winspool.drv و بررسی export با GetProcAddress("InstallPrinterDriverFromPackageW"). اگر export در Windows runner موجود نباشد، ساخت متوقف می‌شود و Artifact تحویل داده نمی‌شود.
+5. نام‌های خروجی جدید: HOSACO-HC630-V1.3.1-Setup.exe و HOSACO-HC630-V1.3.1-Windows-x64.zip.
+6. رابط، قابلیت‌ها، کنترل COM9، حذف Pen Test و محدودیت‌های نسخهٔ قبلی بدون تغییر باقی می‌مانند.
+
+## وضعیت آزمون Hotfix
+- قبل از اجرای Windows CI، فقط بازبینی ایستای سورس انجام شده است: DLL import اکنون winspool.drv است؛ هیچ reference قدیمی spoolss.dll برای این API باقی نمانده؛ نسخهٔ package directory و DriverVer به 1.3.1 تغییر کرده‌اند؛ مرحلهٔ preflight export اضافه شده است.
+- تا پیش از تکمیل CI، فایل V1.3.1 برای نصب آماده تلقی نمی‌شود.
+- آزمون بعدی: Windows CI باید Native UI را build کند، export واقعی را بیابد، installer را publish و verify کند، screenshot برنامه را ثبت و Artifact V1.3.1 را upload کند.
+- پس از ساخت، Artifact دریافت و ZIP، EXE، Native DLL، SHA-256 و گزارش ساخت را مستقل کنترل کن.
+- نصب واقعی و تأیید بارگذاری property sheetها روی Windows کاربر و چاپ GDI/فیزیکی همچنان آزمون‌های جداگانه و انجام‌نشده هستند.
+
+## وضعیت بستهٔ قبلی
+Artifact V1.3 با شناسهٔ 15831570140 و Run #18 همچنان مدرک build موفق نسخهٔ قبلی است، اما برای نصب مجدد پس از این حادثه توصیه نمی‌شود. برای رفع خطای کاربر فقط بستهٔ جدید V1.3.1 را ارائه کن.
+
+---
 
 # ثبت نهایی مرحلهٔ تولید HOSACO HC-630 V1.3 — 2026-12-04
 

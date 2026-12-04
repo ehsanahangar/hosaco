@@ -1,4 +1,4 @@
-name: HOSACO HC-630 V1.3 native UI and installer
+name: HOSACO HC-630 V1.3.1 native UI and installer
 
 on:
   workflow_dispatch:
@@ -19,7 +19,7 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 45
     steps:
-      - name: Checkout approved V1.3 source
+      - name: Checkout approved V1.3.1 source
         uses: actions/checkout@v4
 
       - name: Set up .NET 8
@@ -74,7 +74,7 @@ jobs:
               throw "Baseline V3 package is missing $relative"
             }
           }
-          Write-Host 'The existing XPS filter and GPD baseline are reused; the OEM UI DLL will be rebuilt from this V1.3 source.'
+          Write-Host 'The existing XPS filter and GPD baseline are reused; the OEM UI DLL will be rebuilt from this V1.3.1 source.'
 
       - name: Locate Visual Studio and create a local test-signing certificate
         id: signing
@@ -89,14 +89,14 @@ jobs:
           if (-not (Test-Path -LiteralPath $msbuild)) { throw 'MSBuild.exe was not found.' }
           "msbuild=$msbuild" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
-          $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=HOSACO HC-630 V1.3 CI Test Signing' -CertStoreLocation 'Cert:\CurrentUser\My' -HashAlgorithm SHA256 -NotAfter (Get-Date).AddYears(1)
+          $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=HOSACO HC-630 V1.3.1 CI Test Signing' -CertStoreLocation 'Cert:\CurrentUser\My' -HashAlgorithm SHA256 -NotAfter (Get-Date).AddYears(1)
           if (-not $cert -or -not $cert.Thumbprint) { throw 'Could not create an ephemeral test-signing certificate.' }
           $certPath = Join-Path $PWD 'artifacts\HOSACO-V3-XPSDrv-Serial\HOSACO-HC630-TestSigning.cer'
           Export-Certificate -Cert $cert -FilePath $certPath -Force | Out-Null
           "thumbprint=$($cert.Thumbprint)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           Write-Host 'Created a temporary self-signed CI certificate. This is not a WHQL or commercial publisher signature.'
 
-      - name: Build and verify the actual V1.3 Windows OEM property-sheet plug-in
+      - name: Build and verify the actual V1.3.1 Windows OEM property-sheet plug-in
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -116,9 +116,9 @@ jobs:
           $hr = [HOSACOUIProbe]::HosacoVerifyPlugin()
           if ($hr -ne 0) { throw ('Native UI resources / DEVMODE / PrintTicket verification failed: 0x{0:X8}' -f ($hr -band 0xffffffffL)) }
           Copy-Item -LiteralPath $uiDll -Destination '.\artifacts\HOSACO-V3-XPSDrv-Serial\HOSACOUI.dll' -Force
-          Write-Host 'V1.3 native UI DLL build and resource/PrintTicket verification: PASS'
+          Write-Host 'V1.3.1 native UI DLL build and resource/PrintTicket verification: PASS'
 
-      - name: Re-catalog and sign the V3 package with the V1.3 native UI
+      - name: Re-catalog and sign the V3 package with the V1.3.1 native UI
         shell: pwsh
         env:
           CERT_THUMBPRINT: ${{ steps.signing.outputs.thumbprint }}
@@ -129,7 +129,7 @@ jobs:
           $infText = Get-Content -LiteralPath $inf -Raw
           $matches = [regex]::Matches($infText, '(?im)^DriverVer=.*$')
           if ($matches.Count -ne 1) { throw "Expected one DriverVer in V3 INF; found $($matches.Count)." }
-          $infText = [regex]::Replace($infText, '(?im)^DriverVer=.*$', 'DriverVer=12/04/2026,1.3.0.0')
+          $infText = [regex]::Replace($infText, '(?im)^DriverVer=.*$', 'DriverVer=12/04/2026,1.3.1.0')
           [System.IO.File]::WriteAllText($inf, $infText, [System.Text.Encoding]::ASCII)
 
           $oldCatalogs = @(Get-ChildItem -LiteralPath $package -Filter '*.cat' -File)
@@ -145,7 +145,7 @@ jobs:
 
           $targets = '10_25H2_X64,10_GE_X64,10_NI_X64,10_CO_X64,10_VB_X64,10_19H1_X64,10_RS5_X64,10_RS4_X64,10_RS3_X64,10_RS2_X64,10_AU_X64,10_X64'
           & $inf2cat.FullName "/driver:$package" "/os:$targets"
-          if ($LASTEXITCODE -ne 0) { throw "Inf2Cat rejected the V1.3 package: $LASTEXITCODE" }
+          if ($LASTEXITCODE -ne 0) { throw "Inf2Cat rejected the V1.3.1 package: $LASTEXITCODE" }
           $catalog = Join-Path $package 'HOSACO-HC630-V3.cat'
           if (-not (Test-Path -LiteralPath $catalog)) { throw 'The V1.3 catalog was not generated.' }
           & $signtool.FullName sign /fd SHA256 /sha1 $env:CERT_THUMBPRINT $catalog
@@ -169,7 +169,39 @@ jobs:
           Get-Item -LiteralPath $exe | Select-Object FullName,Length
           Get-FileHash -LiteralPath $exe -Algorithm SHA256
 
-      - name: Verify the embedded V1.3 package and application UI
+      - name: Verify InstallPrinterDriverFromPackageW export in winspool.drv
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Add-Type -TypeDefinition @'
+          using System;
+          using System.Runtime.InteropServices;
+          public static class HOSACONativeExportProbe {
+              [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+              private static extern IntPtr LoadLibraryW(string fileName);
+              [DllImport("kernel32.dll", CharSet = CharSet.Ansi, ExactSpelling = true, SetLastError = true)]
+              private static extern IntPtr GetProcAddress(IntPtr module, string procedureName);
+              [DllImport("kernel32.dll", SetLastError = true)]
+              [return: MarshalAs(UnmanagedType.Bool)]
+              private static extern bool FreeLibrary(IntPtr module);
+              public static void Verify() {
+                  IntPtr module = LoadLibraryW("winspool.drv");
+                  if (module == IntPtr.Zero)
+                      throw new InvalidOperationException("Windows could not load winspool.drv (Win32 " + Marshal.GetLastWin32Error() + ").");
+                  try {
+                      IntPtr address = GetProcAddress(module, "InstallPrinterDriverFromPackageW");
+                      if (address == IntPtr.Zero)
+                          throw new EntryPointNotFoundException("winspool.drv does not export InstallPrinterDriverFromPackageW.");
+                  } finally {
+                      FreeLibrary(module);
+                  }
+              }
+          }
+          '@
+          [HOSACONativeExportProbe]::Verify()
+          Write-Host 'PASS: winspool.drv exports InstallPrinterDriverFromPackageW.'
+
+      - name: Verify the embedded V1.3.1 package and application UI
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -184,7 +216,7 @@ jobs:
           $embeddedFiles = @('HOSACO-HC630-V3.inf','HOSACO-HC630-V3.cat','HOSACO-HC630-V3.gpd','HOSACOUI.dll','HOSACO-HC630-TestSigning.cer','HOSACOFilter.dll')
           foreach ($file in $embeddedFiles) {
             if (-not (Get-ChildItem -LiteralPath '.\artifacts\HOSACO-V3-XPSDrv-Serial' -Filter $file -File -Recurse)) {
-              throw "A required V1.3 package component is missing: $file"
+              throw "A required V1.3.1 package component is missing: $file"
             }
           }
 
@@ -204,20 +236,20 @@ jobs:
           }
           Compress-Archive -Path (Join-Path $shots '*') -DestinationPath '.\artifacts\HOSACO-ControlCenter-Screenshots.zip' -Force
 
-      - name: Assemble V1.3 installation archive and integrity manifest
+      - name: Assemble V1.3.1 installation archive and integrity manifest
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $dist = '.\artifacts\HOSACO-HC630-V1.3-Windows-x64'
+          $dist = '.\artifacts\HOSACO-HC630-V1.3.1-Windows-x64'
           New-Item -ItemType Directory -Force -Path $dist | Out-Null
-          Copy-Item '.\artifacts\HOSACO-ControlCenter\HOSACO-ControlCenter.exe' (Join-Path $dist 'HOSACO-HC630-V1.3-Setup.exe') -Force
+          Copy-Item '.\artifacts\HOSACO-ControlCenter\HOSACO-ControlCenter.exe' (Join-Path $dist 'HOSACO-HC630-V1.3.1-Setup.exe') -Force
           Copy-Item '.\tools\HOSACO-ControlCenter\README.md' (Join-Path $dist 'README.md') -Force
           Copy-Item '.\artifacts\HOSACO-ControlCenter-Screenshots.zip' $dist -Force
           Copy-Item '.\artifacts\HOSACO-V3-XPSDrv-Serial' (Join-Path $dist 'DriverPackage') -Recurse -Force
 
           @"
-          HOSACO HC-630 V1.3 — Windows x64
-          Installer executable: HOSACO-HC630-V1.3-Setup.exe
+          HOSACO HC-630 V1.3.1 — Windows x64
+          Installer executable: HOSACO-HC630-V1.3.1-Setup.exe
           Native Printer Properties pages: Paper/Quality, Layout, Advanced
           Custom Media Size: Width 30–630 mm, Feed Length 30–4980 mm; per-job only
           Device Properties: separate HOSACO Device property page; queue metadata only; no online status query
@@ -228,27 +260,27 @@ jobs:
           Windows target: x64, Windows 10/11 package target
           Signing: ephemeral self-signed CI test certificate; not WHQL / not commercially trusted.
           Safety: COM9 blocked; this setup does not open or write to a serial port and has no physical motion-test command.
-          Print limitations: the last recorded V3 GDI validation (Run #378) failed with Form Feed-only output; WPF/XPS passed. This V1.3 UI build does not claim that GDI issue is resolved.
+          Print limitations: the last recorded V3 GDI validation (Run #378) failed with Form Feed-only output; WPF/XPS passed. This V1.3.1 UI build does not claim that GDI issue is resolved.
           Native property sheet runtime on a user's target Windows / FreeHand installation remains unverified unless separately captured and verified.
           "@ | Set-Content (Join-Path $dist 'BUILD-REPORT.txt') -Encoding UTF8
 
-          $exeHash = (Get-FileHash (Join-Path $dist 'HOSACO-HC630-V1.3-Setup.exe') -Algorithm SHA256).Hash
+          $exeHash = (Get-FileHash (Join-Path $dist 'HOSACO-HC630-V1.3.1-Setup.exe') -Algorithm SHA256).Hash
           $uiHash = (Get-FileHash '.\artifacts\HOSACO-V3-XPSDrv-Serial\HOSACOUI.dll' -Algorithm SHA256).Hash
           @"
-          SHA256  HOSACO-HC630-V1.3-Setup.exe  $exeHash
+          SHA256  HOSACO-HC630-V1.3.1-Setup.exe  $exeHash
           SHA256  DriverPackage/HOSACOUI.dll  $uiHash
           "@ | Set-Content (Join-Path $dist 'SHA256SUMS.txt') -Encoding ASCII
 
-          Compress-Archive -Path (Join-Path $dist '*') -DestinationPath '.\artifacts\HOSACO-HC630-V1.3-Windows-x64.zip' -Force
-          Get-FileHash '.\artifacts\HOSACO-HC630-V1.3-Windows-x64.zip' -Algorithm SHA256
+          Compress-Archive -Path (Join-Path $dist '*') -DestinationPath '.\artifacts\HOSACO-HC630-V1.3.1-Windows-x64.zip' -Force
+          Get-FileHash '.\artifacts\HOSACO-HC630-V1.3.1-Windows-x64.zip' -Algorithm SHA256
 
-      - name: Upload final V1.3 deliverables
+      - name: Upload final V1.3.1 deliverables
         uses: actions/upload-artifact@v4
         with:
-          name: HOSACO-HC630-V1.3-Windows-x64
+          name: HOSACO-HC630-V1.3.1-Windows-x64
           path: |
             artifacts/HOSACO-ControlCenter/HOSACO-ControlCenter.exe
-            artifacts/HOSACO-HC630-V1.3-Windows-x64.zip
+            artifacts/HOSACO-HC630-V1.3.1-Windows-x64.zip
             artifacts/HOSACO-ControlCenter-Screenshots.zip
             artifacts/HOSACO-V3-XPSDrv-Serial/HOSACOUI.dll
           if-no-files-found: error
