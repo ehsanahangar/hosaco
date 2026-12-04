@@ -79,3 +79,9 @@ Run #360، SHA 7c032257f9f2b2a6211b8850e1a4a29cd235f782:
 - فیلتر XPS خطاهای stage را با diagnostic HRESULTهای Win32 در بازهٔ 0x6A01–0x6A0C گزارش می‌کند تا PrintService Event 824 مرز شکست را مشخص کند.
 - تمام صف‌ها clone و موقت با WinPrint/RAW و Local File Port هستند؛ هیچ COM یا دستگاه واقعی استفاده نمی‌شود.
 - نقطهٔ ادامه: ابتدا Run #365 و Artifact آن بررسی شود؛ نتیجهٔ هر ماتریس جداگانه در checkpoint ثبت می‌شود. هیچ Artifact Setup نهایی هنوز تأیید نشده است.
+
+ 
+## Run #365 — Gate هسته
+- Job هسته روی Commit ae9138b7f4b6f43989294cbc2d5d7ac97da1be3c موفق شد.
+- ProtocolTests، XpsGeometryTests و XpsDirectWriteFontTests برابر 3/3 PASS و صفر شکست.
+- Job دوم ساخت/امضای درایور هنوز در حال اجراست؛ نتیجهٔ GDI vector و stage HRESULT هنوز تأیید نشده است.

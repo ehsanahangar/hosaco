@@ -3507,3 +3507,17 @@ Loader و Reader هر دو build شده‌اند، اما هنوز هیچ‌کد
 4. اگر همهٔ TTY vectorها Fail شدند، مسیر GDI/Unidrv/Local Port را مستقل از فیلتر XPS بررسی کن.
 5. مرحلهٔ diagnostic V3 queue با GPD known-good و همان filter/config/pipeline در صورت نیاز بعدی باقی است؛ هنوز پیاده‌سازی نشده است.
 6. Artifact نهایی Setup 1.4.0 تا PASS کامل GDI/XPS، نصب File-Port، نصب OEM UI و تست تنظیمات PrintTicket صادر نشود.
+
+ 
+### به‌روزرسانی Gate هسته — Run #365 — PASS
+- Run #365: https://github.com/ehsanahangar/hosaco/actions/runs/47269877694
+- Commit کد اجراشده: ae9138b7f4b6f43989294cbc2d5d7ac97da1be3c
+- Job «Build and test Windows core; package hardware test utility»: SUCCESS.
+- CMake/MSVC x64 build: SUCCESS.
+- ProtocolTests: PASS.
+- XpsGeometryTests: PASS.
+- XpsDirectWriteFontTests: PASS.
+- CTest: 3/3 tests passed, zero failures.
+- Artifact آزمون قلم نیز در همین Job ساخته و بارگذاری شد؛ این فقط بستهٔ ابزار آزمون است و هیچ تست فیزیکی یا COM در CI اجرا نشده است.
+- Job دوم «Build and sign XPS printer-driver test package» در زمان ثبت این append هنوز در حال اجرا بود؛ هیچ نتیجه‌ای برای آن ثبت نمی‌شود.
+- بنابراین Gate هسته برای SHA این Run تأیید شده است و تا تغییر وابسته‌ای که این تست‌ها را بشکند، نیازی به بازطراحی یا اصلاح هسته وجود ندارد.
