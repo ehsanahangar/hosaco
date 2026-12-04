@@ -214,7 +214,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $vswhere = Join-Path $env:ProgramFiles(x86) 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
           if (-not (Test-Path -LiteralPath $vswhere)) { throw 'vswhere.exe not found for HOSACO OEM UI plug-in build.' }
           $vs = & $vswhere -latest -products '*' -requires Microsoft.Component.MSBuild -property installationPath
           if (-not $vs) { throw 'Visual Studio with MSBuild is required to build HOSACOUI.dll.' }

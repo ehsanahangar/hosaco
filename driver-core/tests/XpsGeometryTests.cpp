@@ -315,7 +315,7 @@ int main() {
         require(pagePdl == expectedPagePdl, "FixedPage DIP conversion begins at the configured media origin");
 
         // Per-job offsets are applied before clipping and use X=width, Y=feed.
-        const auto offsetProbe = hosaco::xps::parsePathData("M0,0 L20,0");
+        const auto offsetProbe = hosaco::xps::parsePathData("M0,0 L75.5905511811,0");
         hosaco::xps::PageOptions offsetOptions;
         offsetOptions.mediaWidthMm = 40.0;
         offsetOptions.mediaLengthMm = 40.0;
@@ -343,7 +343,7 @@ int main() {
                 "Fit-to-sheet scales the artwork to the requested media");
 
         // A 90-degree artwork rotation swaps source axes but preserves physical media axes.
-        const auto rotationProbe = hosaco::xps::parsePathData("M0,0 L20,0");
+        const auto rotationProbe = hosaco::xps::parsePathData("M0,0 L75.5905511811,0");
         hosaco::xps::PageOptions rotationOptions;
         rotationOptions.mediaWidthMm = 40.0;
         rotationOptions.mediaLengthMm = 40.0;
