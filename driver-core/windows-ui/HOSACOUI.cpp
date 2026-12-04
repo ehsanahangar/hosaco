@@ -352,9 +352,9 @@ HRESULT AppendCustomMediaOption(IXMLDOMDocument2* document, IXMLDOMElement* feat
                                 DWORD widthMm, DWORD lengthMm) {
     if (!document || !feature) return E_POINTER;
     IXMLDOMElement* option = nullptr;
-    HRESULT hr = CreateElement(document, L"psf:Option", L"name", L"psk:Custom", nullptr, &option);
-    if (SUCCEEDED(hr)) hr = AppendScoredProperty(document, option, L"psk:MediaSizeWidth", std::to_wstring(widthMm * 100));
-    if (SUCCEEDED(hr)) hr = AppendScoredProperty(document, option, L"psk:MediaSizeHeight", std::to_wstring(lengthMm * 100));
+    HRESULT hr = CreateElement(document, L"psf:Option", L"name", L"psk:CustomMediaSize", nullptr, &option);
+    if (SUCCEEDED(hr)) hr = AppendScoredProperty(document, option, L"psk:MediaSizeWidth", std::to_wstring(widthMm * 1000));
+    if (SUCCEEDED(hr)) hr = AppendScoredProperty(document, option, L"psk:MediaSizeHeight", std::to_wstring(lengthMm * 1000));
     if (SUCCEEDED(hr)) hr = AppendChild(feature, option);
     if (option) option->Release();
     return hr;
@@ -459,8 +459,8 @@ bool ParseTicketMediaSize(IXMLDOMDocument2* document, DWORD& widthMm, DWORD& len
                                     scoreNode->Release();
                                 }
                                 if (widthHundredths && lengthHundredths) {
-                                    widthMm = (widthHundredths + 50) / 100;
-                                    lengthMm = (lengthHundredths + 50) / 100;
+                                    widthMm = (widthHundredths + 500) / 1000;
+                                    lengthMm = (lengthHundredths + 500) / 1000;
                                     found = true;
                                 }
                                 scores->Release();
@@ -917,8 +917,8 @@ public:
                 if (SUCCEEDED(hr)) {
                     IXMLDOMElement* option = nullptr;
                     hr = CreateElement(ticket, L"psf:Option", L"name", L"psk:Custom", nullptr, &option);
-                    if (SUCCEEDED(hr)) hr = AppendScoredProperty(ticket, option, L"psk:MediaSizeWidth", std::to_wstring(settings->mediaWidthMm * 100));
-                    if (SUCCEEDED(hr)) hr = AppendScoredProperty(ticket, option, L"psk:MediaSizeHeight", std::to_wstring(settings->mediaLengthMm * 100));
+                    if (SUCCEEDED(hr)) hr = AppendScoredProperty(ticket, option, L"psk:MediaSizeWidth", std::to_wstring(settings->mediaWidthMm * 1000));
+                    if (SUCCEEDED(hr)) hr = AppendScoredProperty(ticket, option, L"psk:MediaSizeHeight", std::to_wstring(settings->mediaLengthMm * 1000));
                     if (SUCCEEDED(hr)) hr = AppendChild(media, option);
                     if (option) option->Release();
                     if (SUCCEEDED(hr)) hr = AppendChild(root, media);
@@ -930,16 +930,10 @@ public:
         return hr;
     }
     HRESULT STDMETHODCALLTYPE CompletePrintCapabilities(IXMLDOMDocument2* ticket, IXMLDOMDocument2* capabilities) override {
-        DWORD width = kDefaultWidthMm, length = kDefaultLengthMm;
-        if (ticket) {
-            HOSACO_PRIVATE_DEVMODE settings;
-            SetDefaults(settings);
-            if (ReadPrivateTicketFeature(ticket, settings)) {
-                width = settings.mediaWidthMm;
-                length = settings.mediaLengthMm;
-            }
-        }
-        return EnsureCustomMediaCapability(capabilities, width, length);
+        UNREFERENCED_PARAMETER(ticket);
+        // The Unidrv GPD publishes its CUSTOMSIZE option and PageMediaSize
+        // parameters. Do not append a duplicate keyword option here.
+        return capabilities ? S_OK : E_POINTER;
     }
     HRESULT STDMETHODCALLTYPE ExpandIntentOptions(IXMLDOMDocument2*) override { return S_OK; }
     HRESULT STDMETHODCALLTYPE ValidatePrintTicket(IXMLDOMDocument2* ticket) override {

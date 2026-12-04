@@ -309,6 +309,7 @@ int main() {
         hosaco::xps::PageOptions pageOptions;
         pageOptions.mediaWidthMm = 40.0;
         pageOptions.mediaLengthMm = 40.0;
+        std::cout << "[LayoutTest] default media origin\n";
         const std::string pagePdl = hosaco::xps::buildPageJob(pageSquare, dip40, dip40, pageOptions);
         const std::string expectedPagePdl =
             "\r\n;IN;PA0,0;PU0,0;PD1600,0,1600,1600,0,1600,0,0;PU0,0;!PG;";
@@ -321,6 +322,7 @@ int main() {
         offsetOptions.mediaLengthMm = 40.0;
         offsetOptions.offsetXmm = 5.0;
         offsetOptions.offsetYmm = 7.0;
+        std::cout << "[LayoutTest] X/Y offsets\n";
         const auto offsetPdl = hosaco::xps::buildPageJob(offsetProbe, dip40, dip40, offsetOptions);
         require(offsetPdl == "\r\n;IN;PA0,0;PU200,280;PD1000,280;PU0,0;!PG;",
                 "Per-job X/Y offsets shift geometry in physical millimetres");
@@ -330,6 +332,7 @@ int main() {
         centerOptions.mediaWidthMm = 100.0;
         centerOptions.mediaLengthMm = 100.0;
         centerOptions.placementMode = 1;
+        std::cout << "[LayoutTest] center placement\n";
         const auto centerPdl = hosaco::xps::buildPageJob(offsetProbe, dip40, dip40, centerOptions);
         require(centerPdl == "\r\n;IN;PA0,0;PU1200,1200;PD2000,1200;PU0,0;!PG;",
                 "Center placement positions the source page at the physical sheet center");
@@ -338,6 +341,7 @@ int main() {
         fitOptions.mediaWidthMm = 30.0;
         fitOptions.mediaLengthMm = 30.0;
         fitOptions.placementMode = 2;
+        std::cout << "[LayoutTest] fit-to-sheet\n";
         const auto fitPdl = hosaco::xps::buildPageJob(offsetProbe, dip40, dip40, fitOptions);
         require(fitPdl == "\r\n;IN;PA0,0;PU0,0;PD600,0;PU0,0;!PG;",
                 "Fit-to-sheet scales the artwork to the requested media");
@@ -348,6 +352,7 @@ int main() {
         rotationOptions.mediaWidthMm = 40.0;
         rotationOptions.mediaLengthMm = 40.0;
         rotationOptions.rotationDegrees = 90;
+        std::cout << "[LayoutTest] 90-degree rotation\n";
         const auto rotationPdl = hosaco::xps::buildPageJob(rotationProbe, dip40, dip40, rotationOptions);
         require(rotationPdl == "\r\n;IN;PA0,0;PU1600,0;PD1600,800;PU0,0;!PG;",
                 "90-degree rotation is applied before media clipping");
@@ -357,12 +362,14 @@ int main() {
         hosaco::xps::PageOptions normalOptions;
         normalOptions.mediaWidthMm = 40.0;
         normalOptions.mediaLengthMm = 40.0;
+        std::cout << "[LayoutTest] normal origin and scale\n";
         const std::string normalProbePdl = hosaco::xps::buildPageJob(
             mirrorProbe, dip40, dip40, normalOptions);
         require(normalProbePdl == "\r\n;IN;PA0,0;PU0,0;PD800,0;PU0,0;!PG;",
                 "PageMirrorImage None preserves normal geometry");
         hosaco::xps::PageOptions mirrorOptions = normalOptions;
         mirrorOptions.mirrorWidth = true;
+        std::cout << "[LayoutTest] mirror width\n";
         const std::string mirrorProbePdl = hosaco::xps::buildPageJob(
             mirrorProbe, dip40, dip40, mirrorOptions);
         require(mirrorProbePdl == "\r\n;IN;PA0,0;PU1600,0;PD800,0;PU0,0;!PG;",
