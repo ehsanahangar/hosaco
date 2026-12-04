@@ -60,6 +60,19 @@ internal sealed class MainForm : Form
     private readonly FlowLayoutPanel wizardNavigation = new();
     private readonly Button backStep = new(), nextStep = new(), cancelStep = new(), doneProperties = new();
     private readonly GroupBox reviewGroup = new();
+
+    private readonly Button navOverview = new(), navMaterial = new(), navPreview = new(), navDevice = new(), navAbout = new();
+    private readonly Button quickMaterialAction = new(), quickPreviewAction = new(), quickDeviceAction = new();
+    private readonly Button previewPreferencesAction = new(), previewGuideAction = new();
+    private readonly Label appTitle = new(), appSubtitle = new(), designBadge = new();
+    private readonly Label sidebarDeviceTitle = new(), sidebarDeviceStatus = new();
+    private readonly Label overviewQueueStatus = new(), dashboardMaterialValue = new(), dashboardSheetValue = new();
+    private readonly Label dashboardMirrorValue = new(), dashboardPortValue = new();
+    private readonly Label previewSizeValue = new(), previewOrientationValue = new();
+    private readonly Label previewMirrorValue = new(), previewBoundsValue = new();
+    private readonly Label progressHeading = new(), aboutInfo = new();
+    private readonly Panel previewSurface = new(), dashboardBody = new(), dashboardSidebar = new(), dashboardWorkspace = new();
+    private readonly List<(Label Title, Label Subtitle, string EnTitle, string FaTitle, string EnSubtitle, string FaSubtitle)> pageHeadings = new();
     private bool fa = false, busy, ciInstallTestMode, suppressSettingsEvents, installFailed;
     private int wizardPageIndex;
     private string packageText = "", completionMessage = "";
@@ -369,6 +382,7 @@ internal sealed class MainForm : Form
                     Close();
                     return;
                 }
+                SetWizardPage(5);
                 await InstallPackage(captureFile!, fileCaptureTest: true);
             }
             else if (args.Contains("--install", StringComparer.OrdinalIgnoreCase))
@@ -448,188 +462,643 @@ internal sealed class MainForm : Form
         if (packageGroup.Controls.Count == 0 ||
             packageGroup.Controls[0] is not FlowLayoutPanel packageContent)
             throw new InvalidOperationException("The installer package panel was not initialized.");
-        packageContent.Controls.Remove(install);
 
         root.SuspendLayout();
         root.Controls.Clear();
+        root.FlowDirection = FlowDirection.TopDown;
+        root.WrapContents = false;
+        root.AutoScroll = true;
+        root.Padding = new Padding(0);
+        root.BackColor = Color.FromArgb(242, 245, 249);
 
+        header.SuspendLayout();
+        header.Controls.Clear();
+        header.FlowDirection = FlowDirection.LeftToRight;
+        header.WrapContents = false;
+        header.Padding = new Padding(18, 8, 18, 8);
+        header.Height = 66;
+        header.BackColor = Color.White;
+        header.Margin = new Padding(0);
+
+        var logo = new Label
+        {
+            Text = "H", Width = 42, Height = 42, TextAlign = ContentAlignment.MiddleCenter,
+            Font = new Font("Segoe UI", 19F, FontStyle.Bold), ForeColor = Color.White,
+            BackColor = Color.FromArgb(38, 103, 216), Margin = new Padding(0, 3, 10, 0)
+        };
+        var brand = new FlowLayoutPanel
+        {
+            FlowDirection = FlowDirection.TopDown, WrapContents = false, Width = 340, Height = 48,
+            Margin = new Padding(0), Padding = new Padding(0), BackColor = Color.White
+        };
+        appTitle.Text = "HOSACO HC-630";
+        appTitle.AutoSize = true;
+        appTitle.Font = new Font("Segoe UI", 15F, FontStyle.Bold);
+        appTitle.ForeColor = Color.FromArgb(24, 42, 64);
+        appTitle.Margin = new Padding(0);
+        appSubtitle.Text = "PLOTTER CONTROL CENTER";
+        appSubtitle.AutoSize = true;
+        appSubtitle.Font = new Font("Segoe UI", 7.5F, FontStyle.Bold);
+        appSubtitle.ForeColor = Color.FromArgb(105, 121, 142);
+        appSubtitle.Margin = new Padding(1, -2, 0, 0);
+        brand.Controls.Add(appTitle);
+        brand.Controls.Add(appSubtitle);
+        designBadge.Text = "DESIGN PREVIEW";
+        designBadge.AutoSize = true;
+        designBadge.Padding = new Padding(9, 6, 9, 6);
+        designBadge.ForeColor = Color.FromArgb(40, 100, 205);
+        designBadge.BackColor = Color.FromArgb(235, 243, 255);
+        designBadge.Font = new Font("Segoe UI", 8F, FontStyle.Bold);
+        designBadge.Margin = new Padding(0, 12, 12, 0);
+        var headerSpacer = new Panel { Width = 20, Height = 1, Margin = new Padding(0), BackColor = Color.White };
+        language.AutoSize = false;
+        language.Width = 104;
+        language.Height = 36;
+        language.FlatStyle = FlatStyle.Flat;
+        language.FlatAppearance.BorderColor = Color.FromArgb(220, 228, 238);
+        language.BackColor = Color.FromArgb(248, 250, 253);
+        language.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
+        language.Margin = new Padding(0, 7, 0, 0);
+        header.Controls.Add(logo);
+        header.Controls.Add(brand);
+        header.Controls.Add(headerSpacer);
+        header.Controls.Add(designBadge);
+        header.Controls.Add(language);
+        header.ResumeLayout(true);
+
+        dashboardBody.Controls.Clear();
+        dashboardBody.Dock = DockStyle.None;
+        dashboardBody.BackColor = Color.FromArgb(242, 245, 249);
+        dashboardSidebar.Controls.Clear();
+        dashboardSidebar.Dock = DockStyle.Left;
+        dashboardSidebar.Width = 232;
+        dashboardSidebar.BackColor = Color.FromArgb(20, 39, 62);
+        dashboardWorkspace.Controls.Clear();
+        dashboardWorkspace.Dock = DockStyle.Fill;
+        dashboardWorkspace.BackColor = Color.FromArgb(242, 245, 249);
+        dashboardBody.Controls.Add(dashboardWorkspace);
+        dashboardBody.Controls.Add(dashboardSidebar);
+
+        var sideStack = new Panel { Dock = DockStyle.Fill, Padding = new Padding(12, 24, 12, 16), BackColor = dashboardSidebar.BackColor };
+        var sideTitle = new Label
+        {
+            Text = fa ? "فضای کاری" : "WORKSPACE",
+            Dock = DockStyle.Top, Height = 26, ForeColor = Color.FromArgb(151, 169, 191),
+            Font = new Font("Segoe UI", 7.5F, FontStyle.Bold), Padding = new Padding(8, 4, 0, 0)
+        };
+        var sideNav = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Top, Height = 250, FlowDirection = FlowDirection.TopDown,
+            WrapContents = false, Padding = new Padding(0, 6, 0, 0), Margin = new Padding(0),
+            BackColor = dashboardSidebar.BackColor
+        };
+        ConfigureNavigationButton(navOverview);
+        ConfigureNavigationButton(navMaterial);
+        ConfigureNavigationButton(navPreview);
+        ConfigureNavigationButton(navDevice);
+        ConfigureNavigationButton(navAbout);
+        navOverview.Click += (_, _) => SetWizardPage(0);
+        navMaterial.Click += (_, _) => SetWizardPage(1);
+        navPreview.Click += (_, _) => SetWizardPage(2);
+        navDevice.Click += (_, _) => SetWizardPage(3);
+        navAbout.Click += (_, _) => SetWizardPage(4);
+        sideNav.Controls.AddRange(new Control[] { navOverview, navMaterial, navPreview, navDevice, navAbout });
+
+        var sideDivider = new Panel { Dock = DockStyle.Top, Height = 1, BackColor = Color.FromArgb(56, 76, 100), Margin = new Padding(0, 18, 0, 12) };
+        sidebarDeviceTitle.Text = "HOSACO HC-630";
+        sidebarDeviceTitle.Dock = DockStyle.Top;
+        sidebarDeviceTitle.Height = 28;
+        sidebarDeviceTitle.ForeColor = Color.White;
+        sidebarDeviceTitle.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
+        sidebarDeviceTitle.Padding = new Padding(7, 5, 0, 0);
+        sidebarDeviceStatus.Text = fa ? "در انتظار پیکربندی" : "READY TO CONFIGURE";
+        sidebarDeviceStatus.Dock = DockStyle.Top;
+        sidebarDeviceStatus.Height = 30;
+        sidebarDeviceStatus.ForeColor = Color.FromArgb(155, 238, 204);
+        sidebarDeviceStatus.Font = new Font("Segoe UI", 7.5F, FontStyle.Bold);
+        sidebarDeviceStatus.Padding = new Padding(7, 6, 0, 0);
+
+        var sideDeveloper = new Label
+        {
+            Dock = DockStyle.Bottom, Height = 44,
+            Text = "Ehsan Ahangar\nashkghalam.ir",
+            ForeColor = Color.FromArgb(176, 191, 209),
+            Font = new Font("Segoe UI", 8F), Padding = new Padding(7, 4, 0, 0)
+        };
+        sideStack.Controls.Add(sideDeveloper);
+        sideStack.Controls.Add(sidebarDeviceStatus);
+        sideStack.Controls.Add(sidebarDeviceTitle);
+        sideStack.Controls.Add(sideDivider);
+        sideStack.Controls.Add(sideNav);
+        sideStack.Controls.Add(sideTitle);
+        dashboardSidebar.Controls.Add(sideStack);
+
+        wizardTabs.SuspendLayout();
+        wizardTabs.TabPages.Clear();
         wizardTabs.Appearance = TabAppearance.FlatButtons;
         wizardTabs.SizeMode = TabSizeMode.Fixed;
         wizardTabs.ItemSize = new Size(0, 1);
         wizardTabs.Multiline = false;
         wizardTabs.Margin = new Padding(0);
         wizardTabs.Padding = new Point(0, 0);
-        wizardTabs.Height = 540;
+        wizardTabs.Dock = DockStyle.Fill;
+        wizardTabs.BackColor = Color.FromArgb(242, 245, 249);
 
-        var welcomePage = new TabPage("Welcome") { BackColor = Color.White, Padding = new Padding(8) };
-        var connectionPage = new TabPage("Connection") { BackColor = Color.White, Padding = new Padding(8) };
-        var mediaPage = new TabPage("Paper and print") { BackColor = Color.White, Padding = new Padding(8) };
-        var reviewPage = new TabPage("Review") { BackColor = Color.White, Padding = new Padding(8) };
-        var progressPage = new TabPage("Installing") { BackColor = Color.White, Padding = new Padding(8) };
-        var completePage = new TabPage("Complete") { BackColor = Color.White, Padding = new Padding(8) };
-        wizardTabs.TabPages.AddRange(new[] { welcomePage, connectionPage, mediaPage, reviewPage, progressPage, completePage });
+        var overviewPage = new TabPage("Overview") { BackColor = Color.FromArgb(242, 245, 249), Padding = new Padding(24, 18, 24, 18) };
+        var materialPage = new TabPage("Material & Size") { BackColor = Color.FromArgb(242, 245, 249), Padding = new Padding(24, 18, 24, 18) };
+        var previewPage = new TabPage("Print Preview") { BackColor = Color.FromArgb(242, 245, 249), Padding = new Padding(24, 18, 24, 18) };
+        var devicePage = new TabPage("Device & Port") { BackColor = Color.FromArgb(242, 245, 249), Padding = new Padding(24, 18, 24, 18) };
+        var aboutPage = new TabPage("About") { BackColor = Color.FromArgb(242, 245, 249), Padding = new Padding(24, 18, 24, 18) };
+        var progressPage = new TabPage("Installation") { BackColor = Color.FromArgb(242, 245, 249), Padding = new Padding(24, 18, 24, 18) };
+        wizardTabs.TabPages.AddRange(new[] { overviewPage, materialPage, previewPage, devicePage, aboutPage, progressPage });
+        wizardTabs.ResumeLayout(true);
 
-        foreach (var group in new[] { packageGroup, connectionGroup, pageSetupGroup })
+        Panel CreatePageContent(TabPage page, string enTitle, string faTitle, string enSubtitle, string faSubtitle)
         {
-            group.Dock = DockStyle.Fill;
-            group.Margin = new Padding(0);
-            if (group.Controls.Count > 0 && group.Controls[0] is FlowLayoutPanel content)
-                content.AutoScroll = true;
+            var content = new Panel { Dock = DockStyle.Fill, BackColor = page.BackColor, Padding = new Padding(0) };
+            var title = new Label
+            {
+                AutoSize = true, Font = new Font("Segoe UI", 20F, FontStyle.Bold),
+                ForeColor = Color.FromArgb(24, 42, 64), Location = new Point(0, 0)
+            };
+            var subtitle = new Label
+            {
+                AutoSize = true, Font = new Font("Segoe UI", 9.5F),
+                ForeColor = Color.FromArgb(107, 124, 146), Location = new Point(1, 42),
+                MaximumSize = new Size(980, 0)
+            };
+            pageHeadings.Add((title, subtitle, enTitle, faTitle, enSubtitle, faSubtitle));
+            var host = new Panel { Dock = DockStyle.Fill, Padding = new Padding(0, 0, 0, 0), BackColor = page.BackColor };
+            host.Controls.Add(content);
+            host.Controls.Add(subtitle);
+            host.Controls.Add(title);
+            page.Controls.Add(host);
+            return content;
         }
-        welcomePage.Controls.Add(packageGroup);
-        connectionPage.Controls.Add(connectionGroup);
-        mediaPage.Controls.Add(pageSetupGroup);
 
-        reviewGroup.Text = "Review and install";
-        reviewGroup.Dock = DockStyle.Fill;
-        reviewGroup.Padding = new Padding(16);
-        reviewGroup.BackColor = Color.White;
-        reviewGroup.ForeColor = Color.FromArgb(32, 56, 80);
-        reviewGroup.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
-        var reviewPanel = new FlowLayoutPanel
+        pageHeadings.Clear();
+        var overviewContent = CreatePageContent(
+            overviewPage, "Printer overview", "نمای کلی چاپگر",
+            "Manage your HOSACO HC-630 print queue and job settings.",
+            "صف چاپ HOSACO HC-630 و تنظیمات کار را مدیریت کنید.");
+        var materialContent = CreatePageContent(
+            materialPage, "Material & sheet size", "متریال و اندازهٔ صفحه",
+            "Choose the working material label and the actual sheet dimensions.",
+            "نوع متریال و ابعاد واقعی کاغذ یا رول را تعیین کنید.");
+        var previewContent = CreatePageContent(
+            previewPage, "Print preview", "پیش‌نمایش چاپ",
+            "Review the configured sheet and open the application's real print preview before sending a job.",
+            "اندازهٔ صفحه را بررسی کنید و پیش از ارسال کار، پیش‌نمایش واقعی نرم‌افزار طراحی را باز کنید.");
+        var deviceContent = CreatePageContent(
+            devicePage, "Device & port", "دستگاه و پورت",
+            "Install or reuse the independent HOSACO queue and review its connection.",
+            "صف مستقل HOSACO را نصب یا استفاده کنید و ارتباط آن را بررسی کنید.");
+        var aboutContent = CreatePageContent(
+            aboutPage, "About HOSACO", "دربارهٔ HOSACO",
+            "Product information, developer details and operating notes.",
+            "اطلاعات محصول، توسعه‌دهنده و نکات استفاده.");
+        var progressContent = CreatePageContent(
+            progressPage, "Installation status", "وضعیت نصب",
+            "Driver installation progress and the final result.",
+            "پیشرفت نصب درایور و نتیجهٔ نهایی.");
+
+        // OVERVIEW
+        overviewQueueStatus.AutoSize = false;
+        overviewQueueStatus.Dock = DockStyle.Top;
+        overviewQueueStatus.Height = 62;
+        overviewQueueStatus.Padding = new Padding(18, 13, 18, 10);
+        overviewQueueStatus.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
+        overviewQueueStatus.BackColor = Color.White;
+        overviewQueueStatus.ForeColor = Color.FromArgb(50, 105, 82);
+        overviewQueueStatus.Margin = new Padding(0, 6, 0, 12);
+
+        var cards = new FlowLayoutPanel
         {
-            Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown,
-            WrapContents = false, AutoScroll = true, Padding = new Padding(14),
-            BackColor = Color.White, Font = new Font("Segoe UI", 9.5F)
+            Dock = DockStyle.Top, Height = 145, WrapContents = false,
+            FlowDirection = FlowDirection.LeftToRight, Padding = new Padding(0, 4, 0, 4),
+            Margin = new Padding(0), BackColor = overviewContent.BackColor
         };
-        reviewSummary.AutoSize = true;
-        reviewSummary.MaximumSize = new Size(900, 0);
-        reviewSummary.Padding = new Padding(14);
-        reviewSummary.BackColor = Color.FromArgb(244, 247, 250);
-        reviewSummary.ForeColor = Color.FromArgb(36, 54, 72);
-        reviewSummary.Font = new Font("Segoe UI", 10F);
-        reviewSafety.AutoSize = true;
-        reviewSafety.MaximumSize = new Size(900, 0);
-        reviewSafety.Padding = new Padding(14);
-        reviewSafety.BackColor = Color.FromArgb(255, 246, 225);
-        reviewSafety.ForeColor = Color.FromArgb(112, 75, 20);
-        reviewSafety.Font = new Font("Segoe UI", 9.5F);
-        reviewPanel.Controls.Add(reviewSummary);
-        reviewPanel.Controls.Add(reviewSafety);
-        reviewGroup.Controls.Add(reviewPanel);
-        reviewPage.Controls.Add(reviewGroup);
+        Panel CreateSummaryCard(string caption, Label value, string note, Color accent)
+        {
+            var card = new Panel
+            {
+                Width = 205, Height = 122, BackColor = Color.White,
+                BorderStyle = BorderStyle.FixedSingle, Margin = new Padding(0, 0, 12, 0),
+                Padding = new Padding(14, 10, 12, 8)
+            };
+            var stripe = new Panel { Dock = DockStyle.Left, Width = 4, BackColor = accent };
+            var heading = new Label
+            {
+                Text = caption, Dock = DockStyle.Top, Height = 22,
+                ForeColor = Color.FromArgb(102, 119, 141), Font = new Font("Segoe UI", 7.8F, FontStyle.Bold)
+            };
+            value.Dock = DockStyle.Top;
+            value.Height = 34;
+            value.Font = new Font("Segoe UI", 12F, FontStyle.Bold);
+            value.ForeColor = Color.FromArgb(26, 47, 70);
+            var detail = new Label
+            {
+                Text = note, Dock = DockStyle.Fill, ForeColor = Color.FromArgb(127, 141, 160),
+                Font = new Font("Segoe UI", 7.5F), Padding = new Padding(0, 3, 0, 0)
+            };
+            card.Controls.Add(detail);
+            card.Controls.Add(value);
+            card.Controls.Add(heading);
+            card.Controls.Add(stripe);
+            return card;
+        }
+        cards.Controls.Add(CreateSummaryCard("MATERIAL", dashboardMaterialValue, "Saved job profile", Color.FromArgb(42, 103, 216)));
+        cards.Controls.Add(CreateSummaryCard("SHEET SIZE", dashboardSheetValue, "Custom dimensions", Color.FromArgb(21, 143, 151)));
+        cards.Controls.Add(CreateSummaryCard("OUTPUT MODE", dashboardMirrorValue, "Default for new jobs", Color.FromArgb(126, 87, 194)));
+        cards.Controls.Add(CreateSummaryCard("DEVICE PORT", dashboardPortValue, "Serial connection", Color.FromArgb(194, 110, 30)));
 
+        var lower = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, BackColor = overviewContent.BackColor,
+            Padding = new Padding(0, 4, 0, 0), Margin = new Padding(0)
+        };
+        lower.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 52F));
+        lower.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 48F));
+        var quickPanel = CreateWhitePanel("Quick actions");
+        var quickStack = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false,
+            Padding = new Padding(12), BackColor = Color.White
+        };
+        ConfigureActionButton(quickMaterialAction);
+        ConfigureActionButton(quickPreviewAction);
+        ConfigureActionButton(quickDeviceAction);
+        quickMaterialAction.Click += (_, _) => SetWizardPage(1);
+        quickPreviewAction.Click += (_, _) => SetWizardPage(2);
+        quickDeviceAction.Click += (_, _) => SetWizardPage(3);
+        quickStack.Controls.Add(quickMaterialAction);
+        quickStack.Controls.Add(quickPreviewAction);
+        quickStack.Controls.Add(quickDeviceAction);
+        quickPanel.Controls.Add(quickStack);
+        var releasePanel = CreateWhitePanel("Release information");
+        var releaseText = new Label
+        {
+            Dock = DockStyle.Fill, AutoSize = false, Padding = new Padding(14),
+            Font = new Font("Segoe UI", 9F), ForeColor = Color.FromArgb(63, 81, 102),
+            Text = "HOSACO HC-630 Independent V1.2\nWindows 10/11 x64  •  English interface by default\n\nSafety\nExisting printer queues and ports are not modified. Hardware output is enabled only after selecting the device port."
+        };
+        releasePanel.Controls.Add(releaseText);
+        lower.Controls.Add(quickPanel, 0, 0);
+        lower.Controls.Add(releasePanel, 1, 0);
+        overviewContent.Controls.Add(lower);
+        overviewContent.Controls.Add(cards);
+        overviewContent.Controls.Add(overviewQueueStatus);
+
+        // MATERIAL & SIZE
+        pageSetupGroup.Dock = DockStyle.Fill;
+        pageSetupGroup.Margin = new Padding(0);
+        pageSetupGroup.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
+        if (pageSetupGroup.Controls.Count > 0 && pageSetupGroup.Controls[0] is FlowLayoutPanel materialControls)
+        {
+            materialControls.Dock = DockStyle.Fill;
+            materialControls.AutoScroll = true;
+            materialControls.Padding = new Padding(18);
+            materialProfile.Width = 270;
+            materialWidth.Width = 160;
+            materialLength.Width = 160;
+            foreach (var row in materialControls.Controls.OfType<FlowLayoutPanel>())
+                row.Width = 900;
+        }
+        materialContent.Controls.Add(pageSetupGroup);
+
+        // PRINT PREVIEW — a layout reference, never a fake capture of a FreeHand document.
+        var previewLayout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1,
+            BackColor = previewContent.BackColor, Padding = new Padding(0, 3, 0, 0)
+        };
+        previewLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 64F));
+        previewLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 36F));
+        var artworkPanel = CreateWhitePanel("Artwork preview • layout reference");
+        previewSurface.Dock = DockStyle.Fill;
+        previewSurface.BackColor = Color.FromArgb(234, 240, 248);
+        previewSurface.Margin = new Padding(14);
+        previewSurface.Paint -= PreviewSurfacePaint;
+        previewSurface.Paint += PreviewSurfacePaint;
+        var previewCaption = new Label
+        {
+            Dock = DockStyle.Bottom, Height = 42, Padding = new Padding(12, 8, 12, 4),
+            Text = "Schematic sample only — the actual artwork remains in FreeHand.",
+            ForeColor = Color.FromArgb(106, 123, 145), Font = new Font("Segoe UI", 8.5F)
+        };
+        artworkPanel.Controls.Add(previewSurface);
+        artworkPanel.Controls.Add(previewCaption);
+
+        var jobPanel = CreateWhitePanel("Job settings");
+        var jobStack = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false,
+            Padding = new Padding(18), BackColor = Color.White, AutoScroll = true
+        };
+        Label AddJobValue(string label, Label value)
+        {
+            var header = new Label
+            {
+                Text = label, AutoSize = true, ForeColor = Color.FromArgb(112, 128, 148),
+                Font = new Font("Segoe UI", 8F, FontStyle.Bold), Margin = new Padding(0, 8, 0, 2)
+            };
+            value.AutoSize = true;
+            value.Font = new Font("Segoe UI", 11F, FontStyle.Bold);
+            value.ForeColor = Color.FromArgb(28, 48, 72);
+            value.Margin = new Padding(0, 0, 0, 8);
+            jobStack.Controls.Add(header);
+            jobStack.Controls.Add(value);
+            return value;
+        }
+        AddJobValue("MEDIA SIZE", previewSizeValue);
+        AddJobValue("ORIENTATION", previewOrientationValue);
+        AddJobValue("MIRROR OUTPUT", previewMirrorValue);
+        AddJobValue("PAGE BOUNDS", previewBoundsValue);
+        previewBoundsValue.MaximumSize = new Size(300, 0);
+        previewPreferencesAction.Text = "Open Printer Preferences";
+        previewPreferencesAction.AutoSize = true;
+        previewPreferencesAction.Click += (_, _) => OpenPrintingPreferences();
+        previewGuideAction.Text = "FreeHand preview and placement guide";
+        previewGuideAction.AutoSize = true;
+        previewGuideAction.Click += (_, _) => ShowFreeHandPreviewGuide();
+        jobStack.Controls.Add(previewPreferencesAction);
+        jobStack.Controls.Add(previewGuideAction);
+        jobPanel.Controls.Add(jobStack);
+        previewLayout.Controls.Add(artworkPanel, 0, 0);
+        previewLayout.Controls.Add(jobPanel, 1, 0);
+        previewContent.Controls.Add(previewLayout);
+
+        // DEVICE & PORT
+        packageGroup.Dock = DockStyle.Fill;
+        connectionGroup.Dock = DockStyle.Fill;
+        packageGroup.Margin = new Padding(0, 0, 8, 0);
+        connectionGroup.Margin = new Padding(0, 0, 8, 0);
+        var deviceLayout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1,
+            BackColor = deviceContent.BackColor, Padding = new Padding(0, 4, 0, 0)
+        };
+        deviceLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 49F));
+        deviceLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 51F));
+        deviceLayout.Controls.Add(connectionGroup, 0, 0);
+        deviceLayout.Controls.Add(packageGroup, 1, 0);
+        deviceContent.Controls.Add(deviceLayout);
+
+        // ABOUT
+        aboutInfo.AutoSize = false;
+        aboutInfo.Dock = DockStyle.Top;
+        aboutInfo.Height = 310;
+        aboutInfo.Padding = new Padding(24);
+        aboutInfo.BackColor = Color.White;
+        aboutInfo.Font = new Font("Segoe UI", 10F);
+        aboutInfo.ForeColor = Color.FromArgb(47, 66, 88);
+        aboutInfo.Text =
+            "HOSACO HC-630 Independent Printer Control Center\n\n" +
+            "Windows x64 • V3 XPSDrv print queue\n" +
+            "English is the default interface language. Persian is available from the language switch.\n\n" +
+            "Developer: Ehsan Ahangar\n" +
+            "Website: https://ashkghalam.ir\n\n" +
+            "The Control Center registers custom Windows paper forms and opens the native printer preferences. " +
+            "FreeHand remains responsible for previewing and positioning the actual artwork before printing.";
+        aboutContent.Controls.Add(aboutInfo);
+
+        // INSTALLATION PROGRESS
+        progressHeading.Text = "Installation progress";
+        progressHeading.AutoSize = true;
+        progressHeading.Font = new Font("Segoe UI", 11F, FontStyle.Bold);
+        progressHeading.ForeColor = Color.FromArgb(32, 54, 80);
         status.AutoSize = false;
         status.Dock = DockStyle.Top;
         status.Height = 54;
         status.Padding = new Padding(14);
+        status.TextAlign = ContentAlignment.MiddleLeft;
+        status.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
+        status.ForeColor = Color.FromArgb(31, 65, 98);
+        status.BackColor = Color.FromArgb(228, 239, 249);
         installProgress.Dock = DockStyle.Top;
         installProgress.Height = 14;
         installProgress.Style = ProgressBarStyle.Blocks;
-        installProgress.Margin = new Padding(8, 8, 8, 14);
+        installProgress.Margin = new Padding(6, 12, 6, 14);
         logGroup.Dock = DockStyle.Fill;
-        logGroup.Margin = new Padding(6);
+        logGroup.Margin = new Padding(0, 8, 0, 8);
         logPanel.Dock = DockStyle.Fill;
-        progressPage.Controls.Add(logGroup);
-        progressPage.Controls.Add(installProgress);
-        progressPage.Controls.Add(status);
-
-        var completionPanel = new FlowLayoutPanel
-        {
-            Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown,
-            WrapContents = false, AutoScroll = true, Padding = new Padding(28),
-            BackColor = Color.White
-        };
-        completionInfo.AutoSize = true;
-        completionInfo.MaximumSize = new Size(880, 0);
-        completionInfo.Font = new Font("Segoe UI", 13F, FontStyle.Bold);
+        completionInfo.AutoSize = false;
+        completionInfo.Dock = DockStyle.Top;
+        completionInfo.Height = 64;
+        completionInfo.Font = new Font("Segoe UI", 11F, FontStyle.Bold);
         completionInfo.ForeColor = Color.FromArgb(32, 112, 78);
-        completionInfo.Padding = new Padding(8, 12, 8, 18);
         doneProperties.AutoSize = true;
         doneProperties.Click += (_, _) => OpenPrinterProperties();
-        completionPanel.Controls.Add(completionInfo);
-        completionPanel.Controls.Add(doneProperties);
-        completePage.Controls.Add(completionPanel);
+        var progressLayout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5, BackColor = progressContent.BackColor,
+            Padding = new Padding(0)
+        };
+        progressLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
+        progressLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 56));
+        progressLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
+        progressLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 66));
+        progressLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+        progressLayout.Controls.Add(progressHeading, 0, 0);
+        progressLayout.Controls.Add(status, 0, 1);
+        progressLayout.Controls.Add(installProgress, 0, 2);
+        progressLayout.Controls.Add(completionInfo, 0, 3);
+        progressLayout.Controls.Add(logGroup, 0, 4);
+        progressContent.Controls.Add(progressLayout);
+        var progressFooter = new Panel { Dock = DockStyle.Bottom, Height = 42, BackColor = progressContent.BackColor };
+        progressFooter.Controls.Add(doneProperties);
+        doneProperties.Location = new Point(4, 4);
+        progressContent.Controls.Add(progressFooter);
 
-        wizardStepInfo.AutoSize = false;
-        wizardStepInfo.Height = 28;
-        wizardStepInfo.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
-        wizardStepInfo.ForeColor = Color.FromArgb(32, 56, 80);
-        wizardStepInfo.TextAlign = ContentAlignment.MiddleLeft;
-        wizardProgress.Minimum = 1;
-        wizardProgress.Maximum = 4;
-        wizardProgress.Value = 1;
-        wizardProgress.Style = ProgressBarStyle.Continuous;
-        wizardProgress.Height = 9;
-        wizardProgress.Margin = new Padding(0, 0, 0, 6);
-
-        wizardNavigation.Width = 1080;
-        wizardNavigation.Height = 48;
-        wizardNavigation.WrapContents = false;
-        wizardNavigation.FlowDirection = FlowDirection.LeftToRight;
-        wizardNavigation.Margin = new Padding(0, 8, 0, 0);
-        backStep.AutoSize = false;
-        backStep.Width = 112;
-        backStep.Height = 34;
-        nextStep.AutoSize = false;
-        nextStep.Width = 148;
-        nextStep.Height = 34;
-        cancelStep.AutoSize = false;
-        cancelStep.Width = 112;
-        cancelStep.Height = 34;
-        backStep.Click += (_, _) => GoBackWizard();
-        nextStep.Click += async (_, _) => await AdvanceWizard();
-        cancelStep.Click += (_, _) => Close();
-        wizardNavigation.Controls.Add(backStep);
-        wizardNavigation.Controls.Add(nextStep);
-        wizardNavigation.Controls.Add(cancelStep);
-
+        attribution.AutoSize = true;
+        attribution.Margin = new Padding(20, 6, 20, 6);
+        attribution.ForeColor = Color.FromArgb(92, 111, 133);
+        dashboardBody.Controls.Add(wizardTabs);
         root.Controls.Add(header);
-        root.Controls.Add(wizardStepInfo);
-        root.Controls.Add(wizardProgress);
-        root.Controls.Add(wizardTabs);
-        root.Controls.Add(wizardNavigation);
+        root.Controls.Add(dashboardBody);
         root.Controls.Add(attribution);
-        root.ResumeLayout(true);
 
+        wizardStepInfo.Visible = false;
+        wizardProgress.Visible = false;
+        wizardNavigation.Visible = false;
+        wizardNavigation.Controls.Clear();
         root.SizeChanged += (_, _) => ResizeWizardLayout(root, header, logGroup, logPanel);
+        root.ResumeLayout(true);
         ResizeWizardLayout(root, header, logGroup, logPanel);
         SetWizardPage(0);
+        UpdateDashboardSummaries();
+    }
+
+    private static void ConfigureNavigationButton(Button button)
+    {
+        button.Width = 202;
+        button.Height = 42;
+        button.Margin = new Padding(0, 3, 0, 3);
+        button.Padding = new Padding(12, 0, 8, 0);
+        button.TextAlign = ContentAlignment.MiddleLeft;
+        button.FlatStyle = FlatStyle.Flat;
+        button.FlatAppearance.BorderSize = 0;
+        button.BackColor = Color.FromArgb(20, 39, 62);
+        button.ForeColor = Color.FromArgb(202, 214, 229);
+        button.Font = new Font("Segoe UI", 9F);
+        button.Cursor = Cursors.Hand;
+    }
+
+    private static void ConfigureActionButton(Button button)
+    {
+        button.Width = 370;
+        button.Height = 54;
+        button.Margin = new Padding(0, 4, 0, 5);
+        button.TextAlign = ContentAlignment.MiddleLeft;
+        button.Padding = new Padding(14, 0, 10, 0);
+        button.FlatStyle = FlatStyle.Flat;
+        button.FlatAppearance.BorderColor = Color.FromArgb(224, 231, 240);
+        button.BackColor = Color.FromArgb(248, 250, 253);
+        button.ForeColor = Color.FromArgb(31, 54, 80);
+        button.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
+        button.Cursor = Cursors.Hand;
+    }
+
+    private static Panel CreateWhitePanel(string title)
+    {
+        var panel = new Panel
+        {
+            Dock = DockStyle.Fill, BackColor = Color.White,
+            BorderStyle = BorderStyle.FixedSingle, Margin = new Padding(0, 0, 10, 0),
+            Padding = new Padding(12)
+        };
+        var heading = new Label
+        {
+            Text = title, Dock = DockStyle.Top, Height = 32,
+            ForeColor = Color.FromArgb(30, 50, 74), Font = new Font("Segoe UI", 10F, FontStyle.Bold),
+            Padding = new Padding(2, 2, 0, 0)
+        };
+        panel.Controls.Add(heading);
+        return panel;
+    }
+
+    private void PreviewSurfacePaint(object? sender, PaintEventArgs e)
+    {
+        DrawPagePreview(e.Graphics, previewSurface.ClientRectangle);
+    }
+
+    private void DrawPagePreview(Graphics graphics, Rectangle bounds)
+    {
+        graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        graphics.Clear(Color.FromArgb(234, 240, 248));
+        if (bounds.Width < 100 || bounds.Height < 100) return;
+
+        var width = Math.Max(1m, materialWidth.Value);
+        var length = Math.Max(1m, materialLength.Value);
+        var aspect = (float)(width / length);
+        var maxWidth = Math.Max(80, bounds.Width - 100);
+        var maxHeight = Math.Max(100, bounds.Height - 84);
+        var sheetHeight = Math.Min(maxHeight, maxWidth / Math.Max(0.08f, aspect));
+        var sheetWidth = sheetHeight * aspect;
+        if (sheetWidth > maxWidth)
+        {
+            sheetWidth = maxWidth;
+            sheetHeight = sheetWidth / Math.Max(0.08f, aspect);
+        }
+        var sheet = new RectangleF(
+            bounds.Left + (bounds.Width - sheetWidth) / 2f,
+            bounds.Top + (bounds.Height - sheetHeight) / 2f,
+            sheetWidth, sheetHeight);
+
+        using var paperBrush = new SolidBrush(Color.White);
+        using var paperPen = new Pen(Color.FromArgb(158, 177, 201), 1.4F);
+        graphics.FillRectangle(paperBrush, sheet);
+        graphics.DrawRectangle(paperPen, sheet.X, sheet.Y, sheet.Width, sheet.Height);
+
+        var inner = RectangleF.Inflate(sheet, -sheet.Width * 0.045F, -sheet.Height * 0.035F);
+        using var boundaryPen = new Pen(Color.FromArgb(133, 166, 215), 1.1F)
+        {
+            DashStyle = System.Drawing.Drawing2D.DashStyle.Dash
+        };
+        graphics.DrawRectangle(boundaryPen, inner.X, inner.Y, inner.Width, inner.Height);
+
+        var centerX = sheet.X + sheet.Width / 2f;
+        var centerY = sheet.Y + sheet.Height / 2f;
+        var unit = Math.Min(sheet.Width, sheet.Height);
+        var state = graphics.Save();
+        if (mirrorOutput.Checked)
+        {
+            graphics.TranslateTransform(centerX * 2f, 0);
+            graphics.ScaleTransform(-1f, 1f);
+        }
+        using (var bluePen = new Pen(Color.FromArgb(42, 103, 216), Math.Max(2.2F, unit * 0.018F)))
+        using (var tealPen = new Pen(Color.FromArgb(20, 145, 151), Math.Max(2.0F, unit * 0.014F)))
+        using (var violetBrush = new SolidBrush(Color.FromArgb(126, 87, 194)))
+        using (var orangeBrush = new SolidBrush(Color.FromArgb(194, 110, 30)))
+        using (var blueBrush = new SolidBrush(Color.FromArgb(42, 103, 216)))
+        {
+            var circle = new RectangleF(centerX - unit * 0.31F, centerY - unit * 0.32F, unit * 0.40F, unit * 0.40F);
+            graphics.DrawArc(bluePen, circle, 28, 292);
+            var smallCircle = new RectangleF(centerX + unit * 0.08F, centerY - unit * 0.23F, unit * 0.25F, unit * 0.25F);
+            graphics.DrawArc(tealPen, smallCircle, 35, 285);
+            graphics.FillRectangle(violetBrush, centerX - unit * 0.28F, centerY + unit * 0.19F, unit * 0.24F, unit * 0.22F);
+            graphics.FillEllipse(orangeBrush, centerX + unit * 0.20F, centerY + unit * 0.13F, unit * 0.07F, unit * 0.07F);
+            graphics.FillEllipse(blueBrush, centerX + unit * 0.25F, centerY + unit * 0.26F, unit * 0.04F, unit * 0.04F);
+        }
+        graphics.Restore(state);
+
+        using var labelFont = new Font("Segoe UI", Math.Max(7F, Math.Min(9F, unit * 0.025F)), FontStyle.Bold);
+        using var labelBrush = new SolidBrush(Color.FromArgb(92, 112, 137));
+        var label = "SAMPLE VECTOR • NOT THE ACTIVE FREEHAND DOCUMENT";
+        var size = graphics.MeasureString(label, labelFont);
+        graphics.DrawString(label, labelFont, labelBrush,
+            bounds.Left + Math.Max(8, (bounds.Width - size.Width) / 2f),
+            bounds.Bottom - size.Height - 8);
     }
 
     private void ResizeWizardLayout(
         FlowLayoutPanel root, FlowLayoutPanel header, GroupBox logGroup, FlowLayoutPanel logPanel)
     {
-        var availableWidth = Math.Max(760,
-            root.ClientSize.Width - root.Padding.Horizontal - SystemInformation.VerticalScrollBarWidth - 12);
+        var availableWidth = Math.Max(960,
+            root.ClientSize.Width - root.Padding.Horizontal - SystemInformation.VerticalScrollBarWidth - 8);
+        var availableHeight = Math.Max(560, root.ClientSize.Height - root.Padding.Vertical - header.Height - attribution.Height - 20);
         header.Width = availableWidth;
-        wizardStepInfo.Width = availableWidth;
-        wizardProgress.Width = availableWidth;
-        wizardTabs.Width = availableWidth;
-        wizardTabs.Height = Math.Max(420, Math.Min(580, root.ClientSize.Height - 250));
-        wizardNavigation.Width = availableWidth;
-        reviewGroup.Width = Math.Max(700, availableWidth - 20);
-        reviewGroup.Height = Math.Max(380, wizardTabs.Height - 32);
+        dashboardBody.Width = availableWidth;
+        dashboardBody.Height = availableHeight;
+        dashboardSidebar.Width = 232;
+        dashboardSidebar.Height = availableHeight;
+        dashboardWorkspace.Width = Math.Max(700, availableWidth - dashboardSidebar.Width);
+        dashboardWorkspace.Height = availableHeight;
+        wizardTabs.Width = dashboardWorkspace.ClientSize.Width;
+        wizardTabs.Height = dashboardWorkspace.ClientSize.Height;
 
-        foreach (TabPage page in wizardTabs.TabPages)
+        var pageWidth = Math.Max(700, wizardTabs.ClientSize.Width - 52);
+        foreach (var group in new[] { packageGroup, connectionGroup, pageSetupGroup, reviewGroup, logGroup })
         {
-            foreach (var group in page.Controls.OfType<GroupBox>())
+            group.Width = pageWidth;
+            if (group.Controls.Count > 0 && group.Controls[0] is FlowLayoutPanel content)
             {
-                group.Width = Math.Max(700, availableWidth - 28);
-                group.Height = Math.Max(380, wizardTabs.Height - 30);
-                if (group.Controls.Count > 0 && group.Controls[0] is FlowLayoutPanel content)
+                content.Width = Math.Max(620, pageWidth - 28);
+                foreach (Control child in content.Controls)
                 {
-                    content.Width = Math.Max(660, group.ClientSize.Width - 24);
-                    foreach (Control child in content.Controls)
-                    {
-                        if (child is FlowLayoutPanel row)
-                            row.Width = Math.Max(620, content.ClientSize.Width - 18);
-                        else if (child is Label label && label.AutoSize)
-                            label.MaximumSize = new Size(Math.Max(580, content.ClientSize.Width - 34), 0);
-                    }
+                    if (child is FlowLayoutPanel row)
+                        row.Width = Math.Max(600, content.ClientSize.Width - 18);
+                    else if (child is Label label && label.AutoSize)
+                        label.MaximumSize = new Size(Math.Max(520, content.ClientSize.Width - 34), 0);
                 }
             }
         }
 
-        logGroup.Width = Math.Max(700, availableWidth - 28);
-        logPanel.Width = Math.Max(660, logGroup.ClientSize.Width - 24);
+        foreach (var panel in new[] { packageGroup, connectionGroup, pageSetupGroup })
+            if (panel.Controls.Count > 0 && panel.Controls[0] is FlowLayoutPanel contentPanel)
+                contentPanel.AutoScroll = true;
+
+        var mainWidth = Math.Max(760, dashboardWorkspace.ClientSize.Width - 48);
+        overviewQueueStatus.Width = mainWidth;
+        dashboardPortValue.MaximumSize = new Size(180, 0);
+        previewBoundsValue.MaximumSize = new Size(Math.Max(220, mainWidth * 0.30), 0);
+        previewSurface.MinimumSize = new Size(280, 300);
+
+        logGroup.Height = Math.Max(180, wizardTabs.ClientSize.Height - 225);
+        logPanel.Width = Math.Max(600, pageWidth - 28);
         foreach (Control child in logPanel.Controls)
             if (child is TextBox textBox)
-                textBox.Width = Math.Max(620, logPanel.ClientSize.Width - 20);
-
-        reviewSummary.MaximumSize = new Size(Math.Max(580, availableWidth - 100), 0);
-        reviewSafety.MaximumSize = new Size(Math.Max(580, availableWidth - 100), 0);
-        completionInfo.MaximumSize = new Size(Math.Max(580, availableWidth - 100), 0);
+                textBox.Width = Math.Max(560, logPanel.ClientSize.Width - 20);
     }
 
     private void SetWizardPage(int page)
@@ -637,47 +1106,38 @@ internal sealed class MainForm : Form
         if (wizardTabs.TabPages.Count != 6) return;
         wizardPageIndex = Math.Clamp(page, 0, 5);
         wizardTabs.SelectedIndex = wizardPageIndex;
-        wizardProgress.Value = Math.Clamp(Math.Min(wizardPageIndex + 1, 4), 1, 4);
-        wizardNavigation.FlowDirection = fa ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
-        wizardStepInfo.Text = wizardPageIndex switch
+        wizardProgress.Value = Math.Clamp(wizardPageIndex < 4 ? wizardPageIndex + 1 : 4, 1, 4);
+        var isDashboardPage = wizardPageIndex <= 4;
+        foreach (var button in new[] { navOverview, navMaterial, navPreview, navDevice, navAbout })
         {
-            0 => fa ? "مرحلهٔ ۱ از ۴ — خوش‌آمدگویی و بررسی بسته" : "Step 1 of 4 — Welcome and package check",
-            1 => fa ? "مرحلهٔ ۲ از ۴ — اتصال چاپگر" : "Step 2 of 4 — Printer connection",
-            2 => fa ? "مرحلهٔ ۳ از ۴ — اندازهٔ کاغذ و تنظیمات چاپ" : "Step 3 of 4 — Paper and print settings",
-            3 => fa ? "مرحلهٔ ۴ از ۴ — مرور نهایی و نصب" : "Step 4 of 4 — Review and install",
-            4 => fa ? "در حال نصب درایور و آماده‌سازی صف چاپ..." : "Installing the driver and preparing the printer queue...",
-            _ => fa ? "نصب با موفقیت پایان یافت" : "Installation completed successfully"
-        };
-        backStep.Text = fa ? "بازگشت" : "Back";
-        cancelStep.Text = fa ? (wizardPageIndex == 4 ? "بستن" : "لغو") : "Cancel";
-        nextStep.Text = wizardPageIndex switch
-        {
-            0 or 1 => fa ? "مرحلهٔ بعد" : "Next",
-            2 => fa ? "مرور نهایی" : "Review",
-            3 => fa ? "نصب درایور" : "Install driver",
-            _ => fa ? "پایان" : "Finish"
-        };
-        backStep.Visible = (wizardPageIndex > 0 && wizardPageIndex < 4) ||
-                           (wizardPageIndex == 4 && installFailed && !busy);
-        nextStep.Visible = wizardPageIndex <= 3 || wizardPageIndex == 5;
-        cancelStep.Visible = wizardPageIndex <= 3 ||
-                             (wizardPageIndex == 4 && installFailed && !busy);
-        backStep.Enabled = !busy;
-        nextStep.Enabled = !busy;
-        cancelStep.Enabled = !busy;
-        if (wizardPageIndex == 4 && !installFailed)
-        {
-            backStep.Visible = false;
-            nextStep.Visible = false;
-            cancelStep.Visible = false;
+            button.Enabled = isDashboardPage;
+            button.BackColor = Color.FromArgb(20, 39, 62);
+            button.ForeColor = Color.FromArgb(202, 214, 229);
         }
+        var active = wizardPageIndex switch
+        {
+            0 => navOverview,
+            1 => navMaterial,
+            2 => navPreview,
+            3 => navDevice,
+            4 => navAbout,
+            _ => null
+        };
+        if (active != null)
+        {
+            active.BackColor = Color.FromArgb(45, 83, 133);
+            active.ForeColor = Color.White;
+        }
+        wizardStepInfo.Text = wizardPageIndex == 5
+            ? (fa ? "وضعیت نصب" : "Installation status")
+            : (fa ? "فضای کاری HOSACO" : "HOSACO workspace");
         if (wizardPageIndex == 5)
-        {
-            backStep.Visible = false;
-            cancelStep.Visible = false;
-            nextStep.Visible = true;
-            nextStep.Text = fa ? "پایان" : "Finish";
-        }
+            progressHeading.Text = fa ? "نصب درایور و آماده‌سازی صف چاپ" : "Driver installation and printer queue setup";
+        wizardNavigation.Visible = false;
+        backStep.Visible = false;
+        nextStep.Visible = false;
+        cancelStep.Visible = false;
+        UpdateDashboardSummaries();
     }
 
     private async Task AdvanceWizard()
@@ -794,6 +1254,7 @@ internal sealed class MainForm : Form
             WriteLog(ex.Message);
         }
         UpdateReviewSummary();
+        UpdateDashboardSummaries();
     }
 
     private static void ResizeMainLayout(FlowLayoutPanel root, FlowLayoutPanel header, GroupBox logGroup, FlowLayoutPanel logPanel)
@@ -851,6 +1312,37 @@ internal sealed class MainForm : Form
     {
         RightToLeft = fa ? RightToLeft.Yes : RightToLeft.No;
         RightToLeftLayout = false;
+        headerlessRightToLeftUpdate();
+        void headerlessRightToLeftUpdate()
+        {
+            dashboardSidebar.RightToLeft = fa ? RightToLeft.Yes : RightToLeft.No;
+            dashboardWorkspace.RightToLeft = fa ? RightToLeft.Yes : RightToLeft.No;
+            foreach (var button in new[] { navOverview, navMaterial, navPreview, navDevice, navAbout })
+            {
+                button.RightToLeft = fa ? RightToLeft.Yes : RightToLeft.No;
+                button.TextAlign = fa ? ContentAlignment.MiddleRight : ContentAlignment.MiddleLeft;
+            }
+        }
+
+        appTitle.Text = "HOSACO HC-630";
+        appSubtitle.Text = fa ? "مرکز کنترل پلاتر" : "PLOTTER CONTROL CENTER";
+        designBadge.Text = fa ? "پیش‌نمایش طراحی" : "DESIGN PREVIEW";
+        language.Text = fa ? "English" : "فارسی";
+        navOverview.Text = fa ? "  ۰۱   نمای کلی" : "  01   Overview";
+        navMaterial.Text = fa ? "  ۰۲   متریال و اندازه" : "  02   Material & Size";
+        navPreview.Text = fa ? "  ۰۳   پیش‌نمایش چاپ" : "  03   Print Preview";
+        navDevice.Text = fa ? "  ۰۴   دستگاه و پورت" : "  04   Device & Port";
+        navAbout.Text = fa ? "  ۰۵   درباره" : "  05   About";
+        sidebarDeviceTitle.Text = "HOSACO HC-630";
+        sidebarDeviceStatus.Text = fa ? "آمادهٔ پیکربندی" : "READY TO CONFIGURE";
+        foreach (var heading in pageHeadings)
+        {
+            heading.Title.Text = fa ? heading.FaTitle : heading.EnTitle;
+            heading.Subtitle.Text = fa ? heading.FaSubtitle : heading.EnSubtitle;
+            heading.Title.TextAlign = fa ? ContentAlignment.MiddleRight : ContentAlignment.MiddleLeft;
+            heading.Subtitle.TextAlign = fa ? ContentAlignment.MiddleRight : ContentAlignment.MiddleLeft;
+        }
+
         packageGroup.RightToLeft = fa ? RightToLeft.Yes : RightToLeft.No;
         connectionGroup.RightToLeft = fa ? RightToLeft.Yes : RightToLeft.No;
         pageSetupGroup.RightToLeft = fa ? RightToLeft.Yes : RightToLeft.No;
@@ -864,18 +1356,16 @@ internal sealed class MainForm : Form
                     row.FlowDirection = fa ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
                 }
             }
-        packageGroup.Text = fa ? "نصب درایور" : "Driver installation";
+
+        packageGroup.Text = fa ? "نصب و بستهٔ درایور" : "Driver package and installation";
         connectionGroup.Text = fa ? "اتصال چاپگر" : "Printer connection";
-        pageSetupGroup.Text = fa ? "تنظیمات صفحه و چاپ" : "Page layout and print settings";
+        pageSetupGroup.Text = fa ? "تنظیمات متریال و صفحه" : "Material and sheet settings";
         reviewGroup.Text = fa ? "مرور نهایی نصب" : "Review and install";
         doneProperties.Text = fa ? "ویژگی‌های چاپگر و پورت سریال" : "Printer properties and serial port";
-        completionInfo.Text = fa
-            ? "نصب کامل شد. صف HOSACO آماده است؛ برای دیدن پورت و تنظیمات ارتباطی می‌توانید ویژگی‌های چاپگر را باز کنید."
-            : "Setup is complete. The HOSACO queue is ready. Open Printer Properties to review its port and serial communication settings.";
         pageSetupInfo.Text = fa
-            ? "اندازه‌های استاندارد در FreeHand قابل انتخاب‌اند. برای اندازهٔ دلخواه، عرض و طول را اینجا ثبت کنید تا به فرم کاغذ ویندوز اضافه شود؛ سپس همان نام را در Paper Size نرم‌افزار انتخاب کنید. پیش‌نمایش و جابه‌جایی طرح در خود FreeHand انجام می‌شود."
-            : "Standard sizes are available to FreeHand. Register a custom width and length here as a Windows paper form, then select that form by name in FreeHand Paper Size. Preview and artwork placement stay in FreeHand.";
-        mirrorOutput.Text = fa ? "چاپ آینه‌ای (پیش‌فرض روشن)" : "Mirror output (enabled by default)";
+            ? "عرض و طول واقعی کاغذ یا رول را به میلی‌متر وارد کنید. اندازهٔ سفارشی در فهرست Paper Size ویندوز ثبت می‌شود. برای تنظیم مستقیم در پنجرهٔ تنظیمات چاپگر نیز از «Advanced Printer Preferences» استفاده کنید."
+            : "Enter the actual paper or roll width and length in millimetres. The custom size is registered in the Windows Paper Size list. Use Advanced Printer Preferences to edit the dimensions directly in the printer's own settings dialog.";
+        mirrorOutput.Text = fa ? "خروجی آینه‌ای" : "Mirror output";
         materialLabel.Text = fa ? "نوع متریال:" : "Material profile:";
         widthLabel.Text = fa ? "عرض (میلی‌متر):" : "Width (mm):";
         lengthLabel.Text = fa ? "طول (میلی‌متر):" : "Length (mm):";
@@ -886,12 +1376,19 @@ internal sealed class MainForm : Form
             : new object[] { "General", "Vinyl", "Paper", "Heat transfer", "Other" });
         materialProfile.SelectedIndex = Math.Min(selectedMaterialIndex, materialProfile.Items.Count - 1);
         materialNote.Text = fa
-            ? "نام متریال برای ذخیرهٔ پروفایل کاری است؛ فرمان سرعت و فشار تا زمان تأیید پروتکل به دستگاه ارسال نمی‌شود. اندازهٔ سفارشی پس از ثبت در ویندوز، در فهرست Paper Size برنامه‌هایی مانند FreeHand ظاهر می‌شود."
-            : "Material names are saved as workflow profiles only. No speed or pressure command is sent until the controller protocol is verified. A registered custom size appears in the Windows Paper Size list used by applications such as FreeHand.";
+            ? "پروفایل متریال فقط برای دسته‌بندی کار ذخیره می‌شود؛ فرمان سرعت و فشار تا زمان تأیید پروتکل دستگاه ارسال نمی‌شود. ابعاد کاغذ و گزینه‌های چرخش/جای‌گذاری از طریق تنظیمات واقعی چاپگر اعمال می‌شوند."
+            : "Material profiles are workflow labels only. No speed or pressure command is sent until the plotter protocol is verified. Paper dimensions and rotation/placement options are applied through the printer's native preferences.";
         saveMediaProfile.Text = fa ? "ثبت و ذخیرهٔ اندازهٔ سفارشی در ویندوز" : "Register and save custom paper size";
         previewGuide.Text = fa ? "راهنمای پیش‌نمایش و جای‌گذاری در FreeHand" : "FreeHand preview and placement guide";
-        openPreferences.Text = fa ? "تنظیمات پیشرفتهٔ چاپگر ویندوز" : "Advanced Windows printer preferences";
-        language.Text = fa ? "English" : "فارسی";
+        openPreferences.Text = fa ? "تنظیمات چاپگر (اندازه، چرخش و جای‌گذاری)" : "Printer Preferences (size, rotation and placement)";
+        previewPreferencesAction.Text = fa ? "باز کردن تنظیمات چاپگر" : "Open Printer Preferences";
+        previewGuideAction.Text = fa ? "راهنمای پیش‌نمایش و جابه‌جایی طرح در FreeHand" : "FreeHand preview and artwork placement guide";
+        quickMaterialAction.Text = fa ? "  متریال و اندازهٔ صفحه     ←" : "  Material & Size                 OPEN";
+        quickPreviewAction.Text = fa ? "  پیش‌نمایش چاپ               ←" : "  Print Preview                    OPEN";
+        quickDeviceAction.Text = fa ? "  دستگاه و پورت               ←" : "  Device & Port                    OPEN";
+        aboutInfo.Text = fa
+            ? "HOSACO HC-630 — مرکز کنترل مستقل چاپگر\n\nWindows 10/11 x64 • درایور مستقل V1.2\n\nزبان پیش‌فرض انگلیسی است و رابط فارسی نیز در دسترس است.\n\nتوسعه‌دهنده: احسان آهنگر\nوب‌سایت: https://ashkghalam.ir\n\nControl Center فرم‌های کاغذ سفارشی ویندوز را ثبت و پنجرهٔ تنظیمات واقعی چاپگر را باز می‌کند. پیش‌نمایش واقعی طرح و جای‌گذاری آن پیش از چاپ در FreeHand انجام می‌شود."
+            : "HOSACO HC-630 — Independent Printer Control Center\n\nWindows 10/11 x64 • Independent V1.2 driver\n\nEnglish is the default interface language. Persian is available from the language switch.\n\nDeveloper: Ehsan Ahangar\nWebsite: https://ashkghalam.ir\n\nThe Control Center registers custom Windows paper forms and opens the printer's native preferences. Actual artwork preview and positioning before printing remain in FreeHand.";
         attribution.Text = fa
             ? "توسعه‌دهنده: احسان آهنگر | وب‌سایت: https://ashkghalam.ir"
             : "Developer: Ehsan Ahangar | Website: https://ashkghalam.ir";
@@ -900,10 +1397,11 @@ internal sealed class MainForm : Form
         var websiteStart = attribution.Text.IndexOf(website, StringComparison.OrdinalIgnoreCase);
         if (websiteStart >= 0)
             attribution.Links.Add(websiteStart, website.Length, website);
-        inspect.Text = fa ? "بررسی فایل‌های نصب" : "Inspect install package";
+
+        inspect.Text = fa ? "بررسی بستهٔ درایور" : "Inspect driver package";
         install.Text = safeFileOutput.Checked
             ? (fa ? "ایجاد صف خروجی فایل" : "Create offline file-output queue")
-            : (fa ? "نصب / استفاده از صف HOSACO" : "Install / use existing HOSACO queue");
+            : (fa ? "نصب / استفاده از صف HOSACO" : "Install / use HOSACO queue");
         trust.Text = fa
             ? "اعتماد به گواهی امضای محلی برای نصب در این ویندوز"
             : "Trust the local driver-signing certificate on this Windows PC";
@@ -913,7 +1411,7 @@ internal sealed class MainForm : Form
         safeFileOutput.Text = fa
             ? "ذخیرهٔ خروجی چاپ در فایل (بدون اتصال دستگاه)"
             : "Save print output to a file (no physical device connection)";
-        portLabel.Text = fa ? "پورت CH341 متصل به HC-630 (فقط در حالت سخت‌افزاری):" : "CH341 COM port connected to HC-630 (hardware mode only):";
+        portLabel.Text = fa ? "پورت CH341 متصل به HC-630:" : "CH341 COM port connected to HC-630:";
         portLabel.Enabled = !safeFileOutput.Checked;
         ports.Enabled = !safeFileOutput.Checked;
         refresh.Enabled = !safeFileOutput.Checked;
@@ -926,22 +1424,62 @@ internal sealed class MainForm : Form
         send.Enabled = !safeFileOutput.Checked;
         updatePort.Text = fa ? "راهنمای تنظیم دستی پورت صف مستقل" : "Manual port setup guide for standalone queue";
         openProperties.Text = fa ? "ویژگی‌های چاپگر و تنظیمات سریال" : "Printer properties and serial settings";
-        openPreferences.Text = fa ? "تنظیمات پیشرفتهٔ چاپگر ویندوز" : "Advanced Windows printer preferences";
         portHelp.Text = fa ? "راهنمای تغییر COM و تنظیمات سریال" : "COM change and serial settings guide";
         blade.Text = fa ? "تیغه خارج شده و قلم نصب است" : "Blade removed; pen installed";
         paper.Text = fa ? "کاغذ ثابت است و مسیر هد خالی است" : "Paper secured; head travel area is clear";
         online.Text = fa ? "دستگاه روشن و ONLINE است" : "Plotter is powered on and ONLINE";
         send.Text = fa ? "ارسال مربع ۴۰×۴۰ میلی‌متر با قلم" : "Send 40 x 40 mm pen test";
-        status.Text = fa ? "آماده — مراحل نصب در این بخش نمایش داده می‌شود." : "Ready — installation stages will be shown here.";
+        status.Text = fa ? "آماده — برای نصب به بخش Device & Port بروید." : "Ready — open Device & Port to install or configure the queue.";
         status.TextAlign = fa ? ContentAlignment.MiddleRight : ContentAlignment.MiddleLeft;
-        wizardStepInfo.TextAlign = fa ? ContentAlignment.MiddleRight : ContentAlignment.MiddleLeft;
-        reviewSummary.TextAlign = fa ? ContentAlignment.MiddleRight : ContentAlignment.MiddleLeft;
-        reviewSafety.TextAlign = fa ? ContentAlignment.MiddleRight : ContentAlignment.MiddleLeft;
+        overviewQueueStatus.TextAlign = fa ? ContentAlignment.MiddleRight : ContentAlignment.MiddleLeft;
+        progressHeading.Text = fa ? "نصب درایور و آماده‌سازی صف چاپ" : "Driver installation and printer queue setup";
         completionInfo.TextAlign = fa ? ContentAlignment.MiddleRight : ContentAlignment.MiddleLeft;
-        wizardNavigation.FlowDirection = fa ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+        aboutInfo.TextAlign = fa ? ContentAlignment.MiddleRight : ContentAlignment.MiddleLeft;
         packageInfo.Text = packageText;
         SetWizardPage(wizardPageIndex);
+        UpdateDashboardSummaries();
         RefreshPrinterQueueStatus();
+    }
+
+    private void UpdateDashboardSummaries()
+    {
+        if (wizardTabs.TabPages.Count != 6) return;
+        var materialIndex = Math.Clamp(materialProfile.SelectedIndex, 0, MaterialKeys.Length - 1);
+        var materialEn = MaterialKeys[materialIndex] switch
+        {
+            "Vinyl" => "Vinyl",
+            "Paper" => "Paper",
+            "HeatTransfer" => "Heat transfer",
+            "Other" => "Other",
+            _ => "General"
+        };
+        var materialFa = MaterialKeys[materialIndex] switch
+        {
+            "Vinyl" => "وینیل",
+            "Paper" => "کاغذ",
+            "HeatTransfer" => "ترانسفر حرارتی",
+            "Other" => "سایر",
+            _ => "عمومی"
+        };
+        dashboardMaterialValue.Text = fa ? materialFa : materialEn;
+        dashboardSheetValue.Text = materialWidth.Value.ToString("0") + " × " + materialLength.Value.ToString("0") + " mm";
+        dashboardMirrorValue.Text = mirrorOutput.Checked ? (fa ? "روشن" : "Mirror ON") : (fa ? "خاموش" : "Mirror OFF");
+        var selectedPort = ports.SelectedItem?.ToString();
+        dashboardPortValue.Text = string.IsNullOrWhiteSpace(selectedPort) ? (fa ? "تنظیم نشده" : "Not set") : selectedPort;
+        previewSizeValue.Text = dashboardSheetValue.Text;
+        previewOrientationValue.Text = materialWidth.Value >= materialLength.Value
+            ? (fa ? "افقی" : "Landscape")
+            : (fa ? "عمودی" : "Portrait");
+        previewMirrorValue.Text = dashboardMirrorValue.Text;
+        previewBoundsValue.Text = fa
+            ? "نمای شماتیک؛ محدودهٔ قابل چاپ واقعی در پیش‌نمایش FreeHand مشخص می‌شود."
+            : "Schematic view. The actual printable bounds are shown in FreeHand Print Preview.";
+        overviewQueueStatus.Text = queueInfo.Text;
+        overviewQueueStatus.ForeColor = queueInfo.ForeColor;
+        sidebarDeviceStatus.Text = string.IsNullOrWhiteSpace(selectedPort)
+            ? (fa ? "آمادهٔ پیکربندی" : "READY TO CONFIGURE")
+            : (fa ? "پورت شناسایی شد" : "PORT DETECTED");
+        previewSurface.Invalidate();
     }
 
     private static void ConfigureMillimetres(NumericUpDown control, decimal initialValue, decimal maximum)
@@ -977,6 +1515,7 @@ internal sealed class MainForm : Form
             materialProfile.SelectedIndex = index < 0 ? 0 : index;
         }
         finally { suppressSettingsEvents = false; }
+        UpdateDashboardSummaries();
     }
 
     private static (bool Mirror, string Material, decimal Width, decimal Length, string FormName) ReadSettingsValues()
@@ -1042,6 +1581,7 @@ internal sealed class MainForm : Form
                 throw new InvalidOperationException(fa ? "ابتدا درایور را نصب کنید تا فایل تنظیمات ایجاد شود." : "Install the driver first so its shared settings file can be created.");
             var values = ReadSettingsValues();
             WriteSettingsFile(mirrorOutput.Checked, values.Material, values.Width, values.Length, values.FormName);
+            UpdateDashboardSummaries();
             SetStatus(fa
                 ? (mirrorOutput.Checked ? "آینه‌سازی برای چاپ‌های بعدی روشن شد." : "آینه‌سازی برای چاپ‌های بعدی خاموش شد.")
                 : (mirrorOutput.Checked ? "Mirror is enabled for subsequent print jobs." : "Mirror is disabled for subsequent print jobs."));
@@ -1212,6 +1752,7 @@ internal sealed class MainForm : Form
             WriteLog((fa ? "مبدل CH341 شناسایی شد: " : "CH341 adapter detected: ") + ch341[0]);
         else if (ch341.Count > 1)
             WriteLog((fa ? "چند مبدل CH341 یافت شد؛ پورت مربوط به پلاتر را انتخاب کنید." : "Several CH341 adapters found; select the one connected to the plotter."));
+        UpdateDashboardSummaries();
     }
 
     private static List<string> FindCh341Ports()
@@ -1275,19 +1816,24 @@ internal sealed class MainForm : Form
         }
 
         installFailed = false;
-        SetWizardPage(4);
+        SetWizardPage(5);
+        doneProperties.Visible = false;
+        completionInfo.Text = "";
         var installed = await InstallPackage(selected!, fileCaptureTest: fileCaptureTest);
         if (installed)
         {
             completionInfo.Text = (fa
                 ? "نصب با موفقیت کامل شد.\n\n"
                 : "Installation completed successfully.\n\n") + completionMessage;
+            doneProperties.Visible = true;
             SetWizardPage(5);
         }
         else
         {
             installFailed = true;
-            SetWizardPage(4);
+            doneProperties.Visible = false;
+            completionInfo.Text = fa ? "نصب کامل نشد. جزئیات در گزارش زیر ثبت شده است." : "Installation did not complete. Review the log below.";
+            SetWizardPage(5);
         }
     }
 
