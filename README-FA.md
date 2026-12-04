@@ -105,3 +105,13 @@ Run #360، SHA 7c032257f9f2b2a6211b8850e1a4a29cd235f782:
 - **تصحیح مهم:** ۱۰ فایل ماتریس GDI Vector در Artifact فقط یک بایت `0x0C` (Form Feed) دارند. PASS ثبت‌شده برای آن‌ها مثبت کاذب بود و اکنون به‌عنوان خروجی برداری تأییدشده محسوب نمی‌شوند. صف TTY نیز بدون اثبات قابلیت Graphics، مرجع معتبر GDI Vector نیست.
 - ابزار تست در Commit `0995866e84b5c75f606aa3d7c3fbf0b363766992` اصلاح شد تا captureهای فقط Form Feed را FAIL کند. Run #366 با همین SHA برای اعتبارسنجی اصلاح در حال اجراست؛ نتیجه تا پایان Run اعلام نمی‌شود.
 - چک‌پوینت مرجع و سوابق کامل: [driver-core/PROJECT-CHECKPOINT-FA.md](driver-core/PROJECT-CHECKPOINT-FA.md)
+
+
+## Run #366 — نتیجهٔ اصلاح GDI Capture و مقایسه با Run #337
+- Run #366: https://github.com/ehsanahangar/hosaco/actions/runs/47273465599 — SHA `0995866e84b5c75f606aa3d7c3fbf0b363766992` — نتیجهٔ کلی **FAIL**؛ تست‌های هسته **3/3 PASS**.
+- اصلاح ابزار تست موفق بود: هر ۱۰ آزمون GDI vector روی Root Variantها و Production GPD/TTY INF به‌جای PASS کاذب، اکنون درست FAIL می‌شوند؛ فایل مقصد فقط Form Feed با بایت `0x0C` داشت.
+- روی صف اصلی V3، GDI همچنان در `StandardPrintController.OnEndPage` با `0x80004005` شکست می‌خورد؛ WPF/XPS همچنان PASS و PDL معتبر 1445 بایتی تولید می‌کند. Setup نهایی و File-Port installer smoke همچنان منتشر/اجرا نشده‌اند.
+- **مرجع بازگشت GDI:** Run #337 (SHA `a284cdee795bd94d98eeb5a3e95a2c1d022a3173`) روی صف اصلی V3 GDI default و CUSTOMSIZE را PASS کرد و فایل معتبر 76 بایتی HC-630 PDL تولید کرد.
+- دو تفاوت اصلی بین Run #337 و #365 برای A/B مستقل ثبت شده‌اند: (1) تغییر هندسهٔ CUSTOMSIZE از MaxSize=28819 و inset 473/473 به MaxSize=29764 و مبدأ صفر؛ (2) اضافه شدن `HOSACO-HC630-V3.ini` و `OEMConfigFile1=HOSACOUI.dll` برای Native OEM UI/PrintTicket Provider.
+- هیچ‌یک از این دو عامل هنوز علت اثبات‌شده نیست. گام بعد دو پکیج تشخیصی جداگانه است: OEM UI Off با GPD فعلی، و Legacy CUSTOMSIZE GPD با OEM UI فعلی؛ هر دو فقط روی queue/Local File Port موقت. تغییر Production تا نتیجهٔ تفکیکی انجام نمی‌شود.
+- چک‌پوینت مرجع: [driver-core/PROJECT-CHECKPOINT-FA.md](driver-core/PROJECT-CHECKPOINT-FA.md)
