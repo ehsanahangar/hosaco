@@ -1167,11 +1167,28 @@ public:
 
     HRESULT STDMETHODCALLTYPE GetInfo(DWORD mode, PVOID buffer, DWORD size, PDWORD needed) override {
         if (!needed) return E_POINTER;
+
+        DWORD value = 0;
+        switch (mode) {
+        case OEMGI_GETSIGNATURE:
+            value = kSignature;
+            break;
+        case OEMGI_GETVERSION:
+            value = kVersion;
+            break;
+        default:
+            *needed = 0;
+            return E_NOTIMPL;
+        }
+
         *needed = sizeof(DWORD);
-        if (!buffer || size < sizeof(DWORD)) return HRESULT_FROM_WIN32(ERROR_INSUFFICIENT_BUFFER);
-        if (mode == OEMGI_GETSIGNATURE) *static_cast<DWORD*>(buffer) = kSignature;
-        else if (mode == OEMGI_GETVERSION) *static_cast<DWORD*>(buffer) = kVersion;
-        else { *needed = 0; return E_NOTIMPL; }
+        // Unidrv can first query the required byte count with a null buffer.
+        // Microsoft specifies S_OK for this size-query call; returning
+        // ERROR_INSUFFICIENT_BUFFER here can prevent the OEM UI plug-in loading.
+        if (!buffer) return S_OK;
+        if (size < sizeof(DWORD)) return E_FAIL;
+
+        *static_cast<DWORD*>(buffer) = value;
         return S_OK;
     }
 
@@ -1503,6 +1520,21 @@ extern "C" __declspec(dllexport) HRESULT WINAPI HosacoVerifyPlugin() {
     IPrintOemUI* ui = nullptr;
     hr = factory->CreateInstance(nullptr, IID_IPrintOemUI, reinterpret_cast<void**>(&ui));
     if (SUCCEEDED(hr) && ui) {
+        // Exercise the exact GetInfo size-query contract used by Unidrv before
+        // trusting only the class factory/resource checks.
+        DWORD required = 0;
+        hr = ui->GetInfo(OEMGI_GETSIGNATURE, nullptr, 0, &required);
+        if (SUCCEEDED(hr) && required != sizeof(DWORD)) hr = E_FAIL;
+        DWORD signature = 0;
+        if (SUCCEEDED(hr)) hr = ui->GetInfo(OEMGI_GETSIGNATURE, &signature, sizeof(signature), &required);
+        if (SUCCEEDED(hr) && (required != sizeof(DWORD) || signature != kSignature)) hr = E_FAIL;
+        required = 0;
+        DWORD version = 0;
+        if (SUCCEEDED(hr)) hr = ui->GetInfo(OEMGI_GETVERSION, nullptr, 0, &required);
+        if (SUCCEEDED(hr) && required != sizeof(DWORD)) hr = E_FAIL;
+        if (SUCCEEDED(hr)) hr = ui->GetInfo(OEMGI_GETVERSION, &version, sizeof(version), &required);
+        if (SUCCEEDED(hr) && (required != sizeof(DWORD) || version != kVersion)) hr = E_FAIL;
+
         OEMDMPARAM param{};
         HOSACO_PRIVATE_DEVMODE settings{};
         param.cbBufSize = sizeof(settings);

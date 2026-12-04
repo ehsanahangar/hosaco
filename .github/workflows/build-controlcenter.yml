@@ -274,6 +274,13 @@ jobs:
                 $queue.PrintProcessor -ne 'WinPrint' -or $queue.Datatype -ne 'RAW') {
               throw "Installer API smoke queue did not match the expected isolated configuration: $($queue | Format-List * | Out-String)"
             }
+
+            # Mandatory release gate: open the actual Windows property sheets and
+            # prove that Unidrv loaded the OEM UI plugin and exposed all four pages.
+            $runtimeEvidence = '.\artifacts\PrinterPropertiesRuntime'
+            New-Item -ItemType Directory -Force -Path $runtimeEvidence | Out-Null
+            & '.\tools\HOSACO-ControlCenter\Verify-PrinterProperties.ps1' -QueueName $queueName -OutputDirectory $runtimeEvidence
+
             $ciLogText = if (Test-Path -LiteralPath $ciLog) { Get-Content -LiteralPath $ciLog -Raw } else { '' }
             if ($ciLogText -match 'Add-PrinterDriver fallback registered and verified') {
               $installRoute = 'PASS: InstallPrinterDriverFromPackage ERROR_INVALID_NAME was handled by Add-PrinterDriver fallback.'
@@ -350,6 +357,15 @@ jobs:
             try { if (Test-Path -LiteralPath $capture) { Remove-Item -LiteralPath $capture -Force } } catch {}
           }
 
+      - name: Upload actual Windows Printer Properties runtime evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: HOSACO-PrinterProperties-Runtime-Test
+          path: artifacts/PrinterPropertiesRuntime/
+          if-no-files-found: warn
+          retention-days: 30
+
       - name: Capture actual Control Center screenshots in English and Persian
         shell: pwsh
         run: |
@@ -377,12 +393,18 @@ jobs:
           Copy-Item '.\tools\HOSACO-ControlCenter\HOSACO-Install-Guide-FA.txt' (Join-Path $dist 'HOSACO-Install-Guide-FA.txt') -Force
           Copy-Item '.\artifacts\Installer-API-Smoke\installer-api-smoke.txt' (Join-Path $dist 'INSTALL-API-TEST.txt') -Force
           Copy-Item '.\artifacts\HOSACO-ControlCenter-Screenshots.zip' $dist -Force
+          $runtimeEvidence = '.\artifacts\PrinterPropertiesRuntime'
+          if (-not (Test-Path -LiteralPath (Join-Path $runtimeEvidence 'printer-properties-runtime-test.txt'))) {
+            throw 'Real Windows Printer Properties runtime evidence is missing; refusing to package a release.'
+          }
+          Compress-Archive -Path (Join-Path $runtimeEvidence '*') -DestinationPath (Join-Path $dist 'PrinterProperties-Runtime-Proof.zip') -Force
           Copy-Item '.\artifacts\HOSACO-V3-XPSDrv-Serial' (Join-Path $dist 'DriverPackage') -Recurse -Force
 
           @"
           HOSACO HC-630 V1.3.1 — Windows x64
           Installer executable: HOSACO-HC630-V1.3.1-Setup.exe
           Native Printer Properties pages: Paper/Quality, Layout, Advanced
+          Runtime proof: real Windows Printer Properties / Printing Preferences windows opened; four tab screenshots captured and verified by UI Automation.
           Custom Media Size: Width 30–630 mm, Feed Length 30–4980 mm; per-job only
           Device Properties: separate HOSACO Device property page; queue metadata only; no online status query
           Driver model identity remains HOSACO HC-630 Independent V1.2 to avoid an unsafe queue rename.
@@ -416,6 +438,7 @@ jobs:
             artifacts/HOSACO-ControlCenter/HOSACO-ControlCenter.exe
             artifacts/HOSACO-HC630-V1.3.1-Windows-x64.zip
             artifacts/HOSACO-ControlCenter-Screenshots.zip
+            artifacts/PrinterPropertiesRuntime/
             artifacts/HOSACO-V3-XPSDrv-Serial/HOSACOUI.dll
           if-no-files-found: error
           retention-days: 30
