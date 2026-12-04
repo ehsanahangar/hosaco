@@ -1,6 +1,72 @@
+# وضعیت اجرایی جدید — ابعاد سفارشی موقت در Properties
+تاریخ به‌روزرسانی: 2026-12-04
+شاخه: `hc630-standalone-driver-v1`
+وضعیت: **پیاده‌سازی و بسته‌بندی UI انجام شد؛ build برنامه موفق است؛ اعتبارسنجی کامل مسیر چاپ GDI هنوز باز است.**
+
+## تصمیم‌های قطعی محصول (مبنای ادامهٔ کار)
+- ابعاد دلخواه پس از نصب، از طریق Properties در پنجرهٔ چاپ برنامهٔ طراحی تنظیم می‌شود؛ مسیر هدف کاربر در FreeHand: `File > Print > HOSACO HC-630 > Properties > HOSACO Paper/Quality`.
+- صفحهٔ HOSACO Paper/Quality دارای دو ورودی عددی مستقیم است: `Paper width (X)` و `Feed length (Y)` برحسب میلی‌متر.
+- اندازه به DEVMODE/PrintTicket همان سند/Job منتقل می‌شود. رفتار در نظرگرفته‌شده **موقت و job-specific** است؛ هیچ Windows Form ثبت نمی‌شود، در فهرست دائمی Paper Size اضافه نمی‌شود و تعریف اندازه جزو Installer یا ساخت صف نیست.
+- فعلاً ذخیرهٔ نام‌دار اندازهٔ سفارشی در خود Properties پیاده‌سازی نشده است. گزینهٔ Save در Control Center صرفاً پروفایل پایه/کاری را ذخیره می‌کند و Windows Form یا اندازهٔ نام‌دار ایجاد نمی‌کند. اگر بعداً ذخیرهٔ اندازه لازم شد باید به‌شکل انتخابی و جدا از فرم‌های دائمی Windows طراحی شود.
+- رابط بومی به سه صفحه تقسیم شده: **HOSACO Paper/Quality**, **HOSACO Layout**, **HOSACO Advanced**. Paper/Quality صفحهٔ آغازین انتخاب می‌شود.
+- Layout شامل margin، X/Y offsets، rotation و placement است. Advanced شامل Speed و Tool pressure است که تا تأیید پروتکل/واحد/محدودهٔ امن غیرفعال می‌مانند.
+- این صفحات در مسیر **Document Properties** و تنظیمات Job افزوده شده‌اند تا ورودی همان سند را کنترل کنند؛ این کار به معنای تکمیل Device Properties سراسری در Control Panel یا صفحهٔ مستقل تنظیمات صف نیست.
+- سرعت و فشار و هرگونه فرمان حرکتی دستگاه در محدودهٔ این تغییر نیستند. COM9 مسدود باقی می‌ماند و هیچ تست فیزیکی انجام نشده است.
+
+## فایل‌ها و تغییرات انجام‌شده
+- `driver-core/windows-ui/resource.h`: منابع سه صفحهٔ Paper، Layout و Advanced.
+- `driver-core/windows-ui/HOSACOUI.rc`: سه صفحهٔ واقعی dialog resource با برچسب‌های انگلیسی و دکمهٔ تغییر زبان فارسی؛ توضیح موقت بودن ابعاد در Paper/Quality.
+- `driver-core/windows-ui/HOSACOUI.cpp`:
+  - اضافه‌شدن `HOSACO_PAGE_KIND` و context جداگانه برای هر تب، درحالی‌که هر سه صفحه روی private DEVMODE مشترک کار می‌کنند.
+  - Paper/Quality فقط width/length/material/mirror را اعمال می‌کند؛ Layout فقط margin/offset/rotation/placement را اعمال می‌کند؛ Advanced کنترل سرعت/فشار را غیرفعال نگه می‌دارد.
+  - `DocumentPropertySheets` سه صفحه را با عنوان‌های HOSACO اضافه می‌کند و با `CPSFUNC_SET_HSTARTPAGE` صفحهٔ Paper/Quality را نقطهٔ شروع انتخاب می‌کند.
+  - `HosacoVerifyPlugin` وجود منابع هر سه صفحه را بررسی می‌کند و تبدیل DEVMODE/PrintTicket را با طول رول **4980 mm** (حد بالای مجاز) round-trip می‌کند.
+  - برای طول‌های بیش از ظرفیت DEVMODE عمومی، اندازهٔ کامل باید در PrintTicket microns باقی بماند؛ نباید به‌صورت خاموش truncate یا clamp شود.
+- `driver-core/package-template/HOSACO-HC630.gpd`: گزینهٔ `PaperSize/CUSTOMSIZE` و بازهٔ فعلی 30–630 × 30–4980 mm حفظ شده است. با `MasterUnits=1200`، MinSize/MaxSize موجود با این بازه تطبیق دارد؛ این بخش نیاز به ثبت Windows Form ندارد.
+- `tools/HOSACO-ControlCenter/MainForm.cs`:
+  - مسیرهای قبلی `WindowsMediaForm.Register/AddForm` از ذخیرهٔ اندازه و نصب/ساخت صف حذف شدند.
+  - راهنمای FreeHand اکنون ابتدا Properties > HOSACO Paper/Quality را برای ابعاد توضیح می‌دهد و سپس Preview را.
+  - دکمهٔ داشبورد اکنون «Save Control Center defaults» است، نه ثبت فرم یا ذخیرهٔ اندازهٔ دائمی.
+- فایل قدیمی `tools/HOSACO-ControlCenter/WindowsMediaForm.cs` حذف شده و جستجوی مخزن هیچ ارجاع فعالی به `WindowsMediaForm` باقی نگذاشته است.
+- README و راهنمای فارسی نیز با رفتار سندمحور به‌روزرسانی شدند.
+
+## Build و آزمون‌های واقعی CI
+### Native driver UI — Run #378
+- لینک: https://github.com/ehsanahangar/hosaco/actions/runs/47299281750
+- commit سورس: `e2b629efc8cef30899ce0a6b844e4151cbc655b3`
+- **موفق:** کامپایل `HOSACOUI.dll`، ساخت منابع سه صفحه، بررسی منابع dialog، آزمون DEVMODE/PrintTicket با feed length برابر 4980mm، ساخت پکیج V3 XPSDrv و اعتبارسنجی GPD.
+- Artifact پکیج درایور: `HOSACO-HC630-Driver-x64-Test`، شناسهٔ `15823517065`؛ فایل DLL جدید در مسیر `HOSACO-V3-XPSDrv-Serial/HOSACOUI.dll` موجود است.
+- **محدودیت/شکست CI:** نتیجهٔ کلی Run #378 شکست خورد. WPF/XPS path در V3 PASS بود، ولی Win32 GDI path FAIL شد؛ Local File Port فقط byte فرم‌فید `0x0C` داشت و payload گرافیکی نداشت. بعضی ایجاد صف‌های تشخیصی نیز با خطای Win32/CIM شکست خوردند. به همین علت گیت نهایی مسیر چاپ رد شد و آزمون نصب/چاپ فایل‌محور بعدی Skip شد. این شکست را به قابلیت Properties نسبت نمی‌دهیم و علت قطعی آن نیز در این چک‌پوینت اثبات نشده است. از تکرار ماتریس قبلی خودداری شود مگر فرضیهٔ مشخص جدیدی وجود داشته باشد.
+### Control Center bundle — Run #17
+- لینک: https://github.com/ehsanahangar/hosaco/actions/runs/47299931470
+- commit: `63e9bae2f91ebbdd9ee40490f28d4f0d54372a66`
+- نتیجه: **SUCCESS**؛ دانلود artifact درایور Run #378، stage/embed بستهٔ V3 و OEM UI، publish self-contained Windows x64 EXE، package verification، installer UI smoke، PowerShell error decoder و capture دوازده تصویر واقعی از شش صفحهٔ Control Center در انگلیسی و فارسی موفق شدند.
+- Artifact: `HOSACO-HC630-ControlCenter-Windows-x64`، شناسهٔ `15822634904`.
+- خروجی EXE: 162,813,734 bytes؛ SHA-256:
+  `13ede12b3705b35177f6f7e08c1fe4a96fcf7e31ea85eceb672a87d82bcde7eb`
+- خروجی ZIP: SHA-256 `dd724a8d7669b5c6a14ca94a1dba2ca0272ec0fa5f7e860aab5c82c5fa7a7a26`
+- Screenshot ZIP: SHA-256 `f84a9e610315f3f6e448cf52b69582de388d80f3e3cde8881708999f117165f5`
+- EXE/ZIP/12 screenshots دریافت و checksum و integrity محلی بررسی شدند.
+
+## مواردی که هنوز نباید انجام‌شده تلقی شوند
+1. نمایش واقعی صفحات HOSACO در پنجرهٔ Properties پس از نصب درایور روی رایانهٔ کاربر (و به‌خصوص فراخوانی از FreeHand) هنوز روی سیستم واقعی کاربر تأیید نشده است. CI، DLL و منابع و round-trip را تأیید کرده اما screenshot از خود Property Sheet نساخته است.
+2. مسیر GDI خروجی معتبر در Run #378 ندارد؛ WPF/XPS آزمون‌شده PASS بوده ولی گیت ترکیبی چاپ شکست خورده است.
+3. هیچ چاپ فیزیکی، اتصال COM9، حرکت پلاتر یا اعتبارسنجی سرعت/فشار انجام نشده است.
+4. امکان ذخیرهٔ نام‌دار preset از داخل تب Paper/Quality در نسخهٔ فعلی وجود ندارد؛ ابعاد موقت سندی اجرا شده‌اند.
+5. نسخهٔ Control Center هنوز شامل داشبورد شش صفحه‌ای است؛ صفحه‌های چندتب در Properties بومی درایور قرار دارند و screenshotهای Run #17 مربوط به Control Center هستند، نه تصویر تب‌های Properties.
+
+## ترتیب ادامهٔ کار
+1. روی یک Windows 10/11 x64 آزمایشی، بستهٔ جدید را نصب/ثبت و از FreeHand > Print > Properties وجود سه تب HOSACO و مقدار شروع Paper/Quality را بررسی کن؛ پیش از ارسال خروجی به پلاتر، فقط مشاهده و تنظیم Properties.
+2. ابتدا custom sizeهای 30×30، عرض 630، طول 3276 و طول 4980 را در UI/PrintTicket/file-capture بررسی کن؛ برای طول‌های بلند تضمین شود DEVMODE عمومی overflow نمی‌شود.
+3. فقط با فرضیهٔ دقیق و بدون حرکت دستگاه، ایراد GDI/File Port را بررسی کن؛ مسیر WPF/XPS را که PASS شده بی‌جهت دستکاری نکن.
+4. در صورت درخواست ذخیرهٔ preset، آن را به‌شکل انتخابی در HOSACO profile طراحی کن؛ از Windows Forms دائمی استفاده نکن.
+5. Speed/Pressure همچنان قفل بماند تا پروتکل و حدود امن مستند شوند.
+
+---
+
 # چک‌پوینت جدید — تنظیم اندازهٔ سفارشی در Printer Properties
 تاریخ ثبت: 2026-12-04
-وضعیت: تصمیم محصول و یافته‌های مهندسی ثبت شد؛ پیاده‌سازی نهایی و تأییدشدهٔ این قابلیت هنوز انجام نشده است.
+وضعیت هنگام ثبت اولیه: تصمیم محصول و یافته‌های مهندسی ثبت شد؛ پیاده‌سازی در آن مقطع هنوز انجام نشده بود. این بخش اکنون به‌عنوان سابقهٔ تصمیم و پژوهش نگهداری می‌شود؛ وضعیت اجرایی جدید در ابتدای فایل آمده است.
 
 ## خواستهٔ قطعی کاربر در این مرحله
 1. کاربر باید پس از نصب درایور، در پنجرهٔ استاندارد **Printer Properties / Printing Preferences / Document Properties** به قابلیت‌های HC-630 دسترسی داشته باشد؛ نه در مرحلهٔ نصب.
