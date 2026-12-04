@@ -1630,12 +1630,12 @@ internal sealed class MainForm : Form
         dashboardPortValue.Text = string.IsNullOrWhiteSpace(selectedPort) ? (fa ? "تنظیم نشده" : "Not set") : selectedPort;
         previewSizeValue.Text = dashboardSheetValue.Text;
         previewOrientationValue.Text = fa
-            ? "از طریق تنظیمات Layout ویندوز"
-            : "Set in Windows Page Setup";
+            ? "Layout ویندوز"
+            : "Windows Layout";
         previewMirrorValue.Text = dashboardMirrorValue.Text;
         previewBoundsValue.Text = fa
-            ? "نمای شماتیک است؛ جهت صفحه در Windows Layout و حاشیه، Offset و Fit/Placement در Preferences چاپگر تنظیم می‌شوند."
-            : "Schematic only. Set page orientation in Windows Layout; set margin, offsets and Fit/Placement in HOSACO Preferences.";
+            ? "شماتیک؛ طرح واقعی را در FreeHand ببینید."
+            : "Schematic; view actual artwork in FreeHand.";
         overviewQueueStatus.Text = queueInfo.Text;
         overviewQueueStatus.ForeColor = queueInfo.ForeColor;
         sidebarDeviceStatus.Text = string.IsNullOrWhiteSpace(selectedPort)
