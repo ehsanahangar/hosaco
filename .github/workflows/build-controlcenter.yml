@@ -103,8 +103,12 @@ jobs:
           $exe = '.\artifacts\HOSACO-ControlCenter\HOSACO-ControlCenter.exe'
           $shots = Join-Path $PWD 'artifacts\HOSACO-ControlCenter-Screenshots'
           New-Item -ItemType Directory -Force -Path $shots | Out-Null
-          & $exe --capture-ui-screenshots --screenshots-dir $shots
-          if ($LASTEXITCODE -ne 0) { throw "Control Center screenshot capture failed: $LASTEXITCODE" }
+          $resolvedExe = (Resolve-Path -LiteralPath $exe).Path
+          $capture = Start-Process -FilePath $resolvedExe -ArgumentList @('--capture-ui-screenshots','--screenshots-dir',$shots) -Wait -PassThru
+          Write-Host "Screenshot process exit code: $($capture.ExitCode)"
+          $report = Join-Path $shots 'ci-screenshot-capture.txt'
+          if (Test-Path -LiteralPath $report) { Get-Content -LiteralPath $report | Write-Host }
+          if ($capture.ExitCode -ne 0) { throw "Control Center screenshot capture failed (exit $($capture.ExitCode))." }
           $images = @(Get-ChildItem -LiteralPath $shots -Filter '*.png' -File)
           if ($images.Count -ne 12) { throw "Expected 12 real UI screenshots (6 pages × 2 languages); found $($images.Count)." }
           foreach ($image in $images) {
