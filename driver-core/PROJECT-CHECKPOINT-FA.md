@@ -1,23 +1,23 @@
 # چک‌پوینت مرجع پروژه HOSACO HC-630
-تاریخ به‌روزرسانی: 2026-12-01
+تاریخ به‌روزرسانی: 2026-12-04
 زبان مرجع: فارسی
 
 > ## وضعیت قطعی Control Center — به‌روزرسانی 2026-12-04
 >
-> این بخش جدیدترین وضعیت اجرایی را ثبت می‌کند و تمام یادداشت‌های قدیمی‌تر که Build یا UI جدید را «آزمایش‌نشده» می‌دانند، از نظر وضعیت Build با این نتیجه جایگزین می‌شوند. تاریخچهٔ قدیمی تست‌ها برای دانش فنی حفظ شده است.
+> این بخش جدیدترین وضعیت اجرایی را ثبت می‌کند و یادداشت‌های قدیمی‌تر که Build یا UI جدید را «آزمایش‌نشده» می‌دانند، از نظر وضعیت Build با این نتیجه جایگزین می‌شوند. تاریخچهٔ قدیمی تست‌ها برای دانش فنی حفظ شده است.
 >
 > ### Build و Artifact موفق
 > - شاخه: `hc630-standalone-driver-v1`
-> - Commit سورس و README تحویل‌شده: `29f0478322a649ccee3e66f8db48d07e9f5d7109`
-> - Windows x64 Workflow: Run #7 — [47283050252](https://github.com/ehsanahangar/hosaco/actions/runs/47283050252)
+> - Commit سورس اجرایی ساخته‌شده: `223b469439641be2dd9e6cbd8fdd78d741de7b9c`
+> - Windows x64 Workflow: Run #11 — [47284563572](https://github.com/ehsanahangar/hosaco/actions/runs/47284563572)
 > - نتیجهٔ Workflow: **SUCCESS**
-> - Artifact: `HOSACO-HC630-ControlCenter-Windows-x64`، شناسهٔ `15815659207`، زمان انقضا: 2027-01-03
-> - EXE: تک‌فایل، self-contained، اندازهٔ 162,813,734 bytes
-> - SHA-256 EXE: `ce62c2fdd4db6c4e98bee57d5b3155556c6bd7cadf1d3223b0df0b5ec683596e`
-> - ZIP توزیع: `HOSACO-HC630-ControlCenter-1.5.0-Windows-x64.zip`، SHA-256: `452d49ccdf97a5170e496c7490b6184a9bc40ca4464e97a32bd05436e99df1cf`
-> - ZIP تصاویر واقعی: `HOSACO-ControlCenter-Screenshots.zip`، SHA-256: `43be59ff97209712f07c119596f285babb8a16c7cc29638150b855cc91e5f54f`
+> - Artifact: `HOSACO-HC630-ControlCenter-Windows-x64`، شناسهٔ `15817008447`، زمان انقضا: 2027-01-03
+> - EXE: تک‌فایل، self-contained، PE32+ x86-64، اندازهٔ 162,817,830 bytes
+> - SHA-256 EXE: `a3123e69707a1bee938f4575a44f86fa4d90baeb9cf85f889560852e4f19704a`
+> - ZIP توزیع: `HOSACO-HC630-ControlCenter-1.5.0-Windows-x64.zip`، SHA-256: `ecfff93757efc17eda6cfc083a35706ca408f63d66a1a3c13648e097aa8902b5`
+> - ZIP تصاویر واقعی: `HOSACO-ControlCenter-Screenshots.zip`، SHA-256: `7b957ed40d1ee60bbad8099a000c099b10c2673361f0a411676012709366eb2e`
 >
-> ### موارد PASS در Run #7
+> ### موارد PASS در Run #11
 > 1. `dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true`: PASS.
 > 2. `--verify-package`: PASS؛ هر ۸ منبع INF، CAT، GPD، pipelineconfig، INI، HOSACOUI.dll، گواهی محلی و HOSACOFilter.dll به‌درستی به‌صورت Embedded Resource موجود و در مسیر محلی استخراج شدند.
 > 3. `--verify-installer-ui`: PASS؛ شش صفحهٔ Overview، Material & Size، Print Preview، Device & Port، About و Installation؛ پنج دکمهٔ ناوبری؛ صفحهٔ شروع Overview؛ کنترل واقعی Install Progress؛ و مخفی بودن گزینهٔ داخلی File Output تأیید شد.
@@ -37,8 +37,8 @@
 > - Build، استخراج بسته، smoke test ساختار UI، اجرای رمزگشای خطا و ساخت screenshots موفق‌اند.
 > - این Workflow هیچ نصب روی رایانهٔ کاربر، چاپ فیزیکی، حرکت پلاتر یا تست صف واقعی انجام نداده است. این نتایج را با پذیرش فیزیکی یکی ندان.
 > - گواهی درایور self-signed محلی است؛ بسته WHQL یا امضای تجاری ندارد و کاربر باید آگاهانه به گواهی اعتماد کند.
+> - مسیر نصب فعلی از صفحهٔ Device & Port و صفحهٔ Installation status انجام می‌شود؛ Wizard چهارمرحله‌ای جداگانهٔ کارت‌محور در تصویر مرجع هنوز پیاده‌سازی نشده است.
 > - اگر ادامهٔ کار لازم شد، فقط اختلاف‌های مشخص باقی‌ماندهٔ UI/تجربهٔ کاربر و ارزیابی نصب روی Windows هدف را پیگیری کن؛ ماتریس تشخیصی قدیمی GDI/صف را بدون فرضیهٔ جدید تکرار نکن.
->
 > ---
 
 این سند مرجع رسمی ادامهٔ پروژه در چت‌های جدید است. هدف پروژه در طول به‌روزرسانی‌ها ثابت می‌ماند. **هر چت جدید باید ابتدا این سند و سپس وضعیت واقعی شاخه و آخرین CI را بررسی کند و از اولین کار بازِ ثبت‌شده ادامه دهد.** نتیجهٔ آزمایش‌نشده نباید موفق فرض شود.
