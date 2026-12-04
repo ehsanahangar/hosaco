@@ -21,7 +21,7 @@ The sixth page is the installation-status/progress view. The Control Center does
 
 ## V1.3.1 installer API hotfix
 
-The package installer binds `InstallPrinterDriverFromPackageW` from **`winspool.drv`** (not `spoolss.dll`). Windows CI checks that the named export exists before assembling the release. The prior V1.3.0 installer contained the incorrect DLL binding and must not be used for installation; use the V1.3.1 hotfix package.
+The installer stages the signed package, resolves the published INF to a canonical absolute path, and calls `InstallPrinterDriverFromPackageW`. Windows CI exercises the actual API with a temporary Local Port queue and verifies driver registration and queue configuration. No COM port or physical plotter is involved in this automated test.
 
 ## Paper size and print preferences
 

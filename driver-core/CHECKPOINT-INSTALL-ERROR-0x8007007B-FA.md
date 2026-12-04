@@ -1,0 +1,36 @@
+# چک‌پوینت رفع HRESULT 0x8007007B — HOSACO HC-630 V1.3.1
+تاریخ: 2026-12-04
+وضعیت: مسیر INF در سورس canonical شده و آزمون واقعی API نصب به Windows CI اضافه شده است؛ انتشار فقط پس از PASS این تست مجاز است.
+
+## خطای گزارش‌شده
+کاربر هنگام ثبت درایور و ساخت/بررسی صف HOSACO مقدار HRESULT 0x8007007B را دریافت کرده است؛ این کد به ERROR_INVALID_NAME اشاره می‌کند.
+مسیر log کاربر: C:\ProgramData\HOSACO\HC-630\Logs\ControlCenter.log
+
+## یافتهٔ سورس
+سورس پیشین مسیر INF منتشرشده را در PowerShell با Join-Path و رشتهٔ ('INF\\' + 'oemNN.inf') می‌ساخت. در PowerShell، backslash در single-quoted string escape نیست؛ بنابراین دو backslash پشت سر هم به API می‌رسید. Test-Path می‌تواند چنین مسیری را resolve کند، ولی API ممکن است همان رشتهٔ خام را رد کند.
+این نقص واقعی در ساخت مسیر است و با ERROR_INVALID_NAME سازگار است؛ هنوز برای نسبت‌دادن قطعی خطای کاربر به همین مورد، نتیجهٔ نصب API در CI و در صورت نیاز log کاربر لازم است.
+
+## اصلاح انجام‌شده
+- مسیر منتشرشده اکنون با Path.GetFullPath(Path.Combine(WindowsDirectory, "INF", publishedInf)) در C# ساخته می‌شود.
+- فایل، canonical بودن و نبود separator تکراری پیش از فراخوانی API کنترل می‌شوند.
+- مسیر INF، DriverName، Environment و flags در لاگ ثبت می‌شوند.
+- HRESULT به Win32 code و پیام سیستمی decode می‌شود تا خطای بعدی مبهم نباشد.
+- binding فعلی winspool.drv حفظ شده، چون نسخهٔ قبلی روی رایانهٔ کاربر با spoolss.dll خطای EntryPointNotFound داده و نسخهٔ جاری به API رسیده و HRESULT برگشتی دریافت کرده است.
+
+## آزمون واقعی جدید
+- Windows CI خود Setup تولیدشده را با --ci-file-install-test روی یک Local Port فایل موقت اجرا می‌کند.
+- تست signed INF را stage می‌کند، API را صدا می‌زند، صف file-output مجزا را ایجاد و DriverName/PortName/PrintProcessor/Datatype را بررسی می‌کند.
+- فقط صف و Port موقت همان CI در finally حذف می‌شوند.
+- هیچ COM، SerialPort یا دستگاه فیزیکی باز/استفاده نمی‌شود؛ خروجی به فایل PRN موقت محدود است.
+- نتیجهٔ تست در فایل INSTALL-API-TEST.txt بستهٔ release ثبت می‌شود. در صورت شکست، workflow نباید نسخهٔ release را upload کند.
+
+## منابع فنی
+https://learn.microsoft.com/en-us/windows/win32/printdocs/installprinterdriverfrompackage
+https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-par/8c7c8847-8400-4a28-847f-b8a898b422d1
+
+## محدودیت و ایمنی
+- نسخهٔ V1.3.1 قبلی را دوباره اجرا نکنید.
+- certificate و package ممکن است از تلاش قبلی در Windows کاربر باقی مانده باشند؛ بدون log شواهد، حذف یا reset دستی پیشنهاد نمی‌شود.
+- COM9، serial write، motion test و چاپ فیزیکی ممنوع است.
+- اگر API با مسیر canonical هم در CI شکست بخورد، ci-install-test.log و PrintService/Operational eventها بررسی می‌شوند؛ بدون شواهد فرضیهٔ بعدی مطرح نمی‌شود.
+- log واقعی کاربر در صورت نیاز برای تحلیل نهایی لازم است.

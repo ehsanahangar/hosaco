@@ -239,6 +239,54 @@ jobs:
             }
           }
 
+      - name: Exercise printer package registration API and isolated file-output queue
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = (Resolve-Path '.\artifacts\HOSACO-ControlCenter\HOSACO-ControlCenter.exe').Path
+          $capture = Join-Path $env:RUNNER_TEMP 'HOSACO-V1.3.1-Installer-API-Smoke.prn'
+          $queueName = 'HOSACO HC-630 (File Output Test V1.2)'
+          $portName = [System.IO.Path]::GetFullPath($capture)
+          if (Get-Printer -Name $queueName -ErrorAction SilentlyContinue) {
+            throw "Refusing installer API smoke test because its isolated queue already exists: $queueName"
+          }
+          if (Test-Path -LiteralPath $capture) { Remove-Item -LiteralPath $capture -Force }
+          $logDir = '.\artifacts\Installer-API-Smoke'
+          New-Item -ItemType Directory -Force -Path $logDir | Out-Null
+          try {
+            $process = Start-Process -FilePath $exe -ArgumentList @('--ci-file-install-test','--capture-file',$capture) -Wait -PassThru
+            $ciLog = Join-Path (Split-Path -Parent $exe) 'ci-install-test.log'
+            if (Test-Path -LiteralPath $ciLog) {
+              Get-Content -LiteralPath $ciLog | Write-Host
+              Copy-Item -LiteralPath $ciLog -Destination (Join-Path $logDir 'ci-install-test.log') -Force
+            }
+            if ($process.ExitCode -ne 0) {
+              throw "The production installer API/file-output smoke test failed (exit $($process.ExitCode))."
+            }
+            $queue = Get-Printer -Name $queueName -ErrorAction Stop
+            if ($queue.DriverName -ne 'HOSACO HC-630 Independent V1.2' -or
+                [System.IO.Path]::GetFullPath([string]$queue.PortName) -ine $portName -or
+                $queue.PrintProcessor -ne 'WinPrint' -or $queue.Datatype -ne 'RAW') {
+              throw "Installer API smoke queue did not match the expected isolated configuration: $($queue | Format-List * | Out-String)"
+            }
+            @(
+              'PASS: signed package was staged by pnputil.'
+              'PASS: InstallPrinterDriverFromPackage returned S_OK.'
+              'PASS: isolated printer queue was created and verified.'
+              "Driver: $($queue.DriverName)"
+              "Port: $($queue.PortName)"
+              "PrintProcessor: $($queue.PrintProcessor)"
+              "Datatype: $($queue.Datatype)"
+              'Safety: Local Port file capture only; no COM opened; no serial data sent; no physical plotter used.'
+            ) | Set-Content -LiteralPath (Join-Path $logDir 'installer-api-smoke.txt') -Encoding UTF8
+            Write-Host 'PASS: actual installer API smoke test and isolated Local Port queue verification.'
+          } finally {
+            # Remove only the queue and Local Port created by this disposable CI test.
+            try { Remove-Printer -Name $queueName -ErrorAction SilentlyContinue } catch {}
+            try { Remove-PrinterPort -Name $portName -ErrorAction SilentlyContinue } catch {}
+            try { if (Test-Path -LiteralPath $capture) { Remove-Item -LiteralPath $capture -Force } } catch {}
+          }
+
       - name: Capture actual Control Center screenshots in English and Persian
         shell: pwsh
         run: |
@@ -264,6 +312,7 @@ jobs:
           Copy-Item '.\artifacts\HOSACO-ControlCenter\HOSACO-ControlCenter.exe' (Join-Path $dist 'HOSACO-HC630-V1.3.1-Setup.exe') -Force
           Copy-Item '.\tools\HOSACO-ControlCenter\README.md' (Join-Path $dist 'README.md') -Force
           Copy-Item '.\tools\HOSACO-ControlCenter\HOSACO-Install-Guide-FA.txt' (Join-Path $dist 'HOSACO-Install-Guide-FA.txt') -Force
+          Copy-Item '.\artifacts\Installer-API-Smoke\installer-api-smoke.txt' (Join-Path $dist 'INSTALL-API-TEST.txt') -Force
           Copy-Item '.\artifacts\HOSACO-ControlCenter-Screenshots.zip' $dist -Force
           Copy-Item '.\artifacts\HOSACO-V3-XPSDrv-Serial' (Join-Path $dist 'DriverPackage') -Recurse -Force
 
@@ -275,6 +324,7 @@ jobs:
           Device Properties: separate HOSACO Device property page; queue metadata only; no online status query
           Driver model identity remains HOSACO HC-630 Independent V1.2 to avoid an unsafe queue rename.
           Persian installation guide: HOSACO-Install-Guide-FA.txt
+          Installer API: executed by Windows CI against an isolated Local Port queue; no COM or physical plotter used.
           Developer: Ehsan Ahangar
           Website: https://ashkghalam.ir
           Build commit: $env:GITHUB_SHA
