@@ -70,10 +70,13 @@ struct HOSACO_PRIVATE_DEVMODE {
     DWORD mirrorWidth;
 };
 
+enum class HOSACO_PAGE_KIND { Paper, Layout, Advanced };
+
 struct PAGE_CONTEXT {
     HOSACO_PRIVATE_DEVMODE* settings;
     PDEVMODE publicSettings;
     bool persian;
+    HOSACO_PAGE_KIND kind;
 };
 
 void EnsureBrushes() {
@@ -579,28 +582,39 @@ void SetControlText(HWND dialog, int id, const wchar_t* text) {
     if (control) SetWindowTextW(control, text);
 }
 
-void UpdateLanguage(HWND dialog, bool persian) {
-    SetControlText(dialog, IDC_BRAND, persian ? L"استودیو چاپ HOSACO" : L"HOSACO PRINT STUDIO");
-    SetControlText(dialog, IDC_MEDIA_HEADER, persian ? L"رسانه و جانمایی" : L"MEDIA & PLACEMENT");
-    SetControlText(dialog, IDC_WIDTH_LABEL, persian ? L"عرض رول (X) · میلی‌متر" : L"Roll width (X) · mm");
-    SetControlText(dialog, IDC_LENGTH_LABEL, persian ? L"طول رول (Y) · میلی‌متر" : L"Roll length (Y) · mm");
-    SetControlText(dialog, IDC_MATERIAL_LABEL, persian ? L"نوع متریال" : L"Material");
-    SetControlText(dialog, IDC_MARGIN_LABEL, persian ? L"حاشیه (میلی‌متر)" : L"Safety margin (mm)");
-    SetControlText(dialog, IDC_XOFFSET_LABEL, persian ? L"جابجایی افقی X" : L"Horizontal offset X");
-    SetControlText(dialog, IDC_YOFFSET_LABEL, persian ? L"جابجایی طولی Y" : L"Feed offset Y");
-    SetControlText(dialog, IDC_ROTATION_LABEL, persian ? L"چرخش طرح" : L"Artwork rotation");
-    SetControlText(dialog, IDC_PLACEMENT_LABEL, persian ? L"جایگذاری" : L"Placement");
-    SetControlText(dialog, IDC_MIRROR, persian ? L"چاپ آینه‌ای" : L"Mirror output");
-    SetControlText(dialog, IDC_PREVIEW_TITLE, persian ? L"پیش‌نمایش رسانه و مبدأ" : L"MEDIA & ORIGIN PREVIEW");
-    SetControlText(dialog, IDC_TOOL_HEADER, persian ? L"ابزار و متریال" : L"TOOL & MATERIAL");
-    SetControlText(dialog, IDC_SPEED_LABEL, persian ? L"سرعت — پروتکل تأیید نشده" : L"Speed — controller protocol unverified");
-    SetControlText(dialog, IDC_FORCE_LABEL, persian ? L"فشار — پروتکل تأیید نشده" : L"Pressure — controller protocol unverified");
-    SetControlText(dialog, IDC_PROTOCOL_NOTE, persian
-        ? L"سرعت و فشار تا تأیید حالت HPGL/DMPL و بازهٔ امن دستگاه غیرفعال هستند."
-        : L"Speed and pressure stay disabled until the HC-630 command dialect and safe range are verified.");
-    SetControlText(dialog, IDC_PREVIEW_NOTE, persian
-        ? L"این نما اندازهٔ رول، حاشیه، مبدأ و جانمایی را نشان می‌دهد؛ پیش‌نمایش خود طرح در برنامهٔ مبدأ انجام می‌شود."
-        : L"Media layout only. Use the source application's Print Preview for the actual artwork.");
+void UpdateLanguage(HWND dialog, bool persian, HOSACO_PAGE_KIND kind) {
+    SetControlText(dialog, IDC_BRAND, persian
+        ? L"HOSACO HC-630  |  تنظیمات چاپگر"
+        : L"HOSACO HC-630  |  PRINT PROPERTIES");
+
+    if (kind == HOSACO_PAGE_KIND::Paper) {
+        SetControlText(dialog, IDC_MEDIA_HEADER, persian ? L"کاغذ و کیفیت" : L"PAPER / QUALITY");
+        SetControlText(dialog, IDC_WIDTH_LABEL, persian ? L"عرض کاغذ (X) · میلی‌متر" : L"Paper width (X) · mm");
+        SetControlText(dialog, IDC_LENGTH_LABEL, persian ? L"طول تغذیه (Y) · میلی‌متر" : L"Feed length (Y) · mm");
+        SetControlText(dialog, IDC_MATERIAL_LABEL, persian ? L"پروفایل متریال" : L"Material profile");
+        SetControlText(dialog, IDC_MIRROR, persian ? L"خروجی آینه‌ای" : L"Mirror output");
+        SetControlText(dialog, IDC_PREVIEW_TITLE, persian ? L"پیش‌نمایش ابعاد کاغذ" : L"PAPER SIZE PREVIEW");
+        SetControlText(dialog, IDC_PREVIEW_NOTE, persian
+            ? L"ابعاد سفارشی فقط برای همین سند اعمال می‌شوند و به فرم‌های دائمی Windows اضافه نمی‌شوند."
+            : L"Custom dimensions apply to this document only. They are not added to permanent Windows Forms.");
+    } else if (kind == HOSACO_PAGE_KIND::Layout) {
+        SetControlText(dialog, IDC_MEDIA_HEADER, persian ? L"چیدمان و جایگذاری" : L"LAYOUT & PLACEMENT");
+        SetControlText(dialog, IDC_MARGIN_LABEL, persian ? L"حاشیهٔ ایمنی · میلی‌متر" : L"Safety margin · mm");
+        SetControlText(dialog, IDC_XOFFSET_LABEL, persian ? L"جابجایی افقی X · میلی‌متر" : L"Horizontal offset X · mm");
+        SetControlText(dialog, IDC_YOFFSET_LABEL, persian ? L"جابجایی طولی Y · میلی‌متر" : L"Feed offset Y · mm");
+        SetControlText(dialog, IDC_ROTATION_LABEL, persian ? L"چرخش طرح" : L"Artwork rotation");
+        SetControlText(dialog, IDC_PLACEMENT_LABEL, persian ? L"جایگذاری" : L"Placement");
+        SetControlText(dialog, IDC_PREVIEW_NOTE, persian
+            ? L"تنظیمات چیدمان همراه همین کار چاپ ذخیره و اعمال می‌شوند."
+            : L"Layout and placement values are stored with this print job.");
+    } else {
+        SetControlText(dialog, IDC_TOOL_HEADER, persian ? L"تنظیمات پیشرفتهٔ دستگاه" : L"ADVANCED DEVICE SETTINGS");
+        SetControlText(dialog, IDC_SPEED_LABEL, persian ? L"سرعت برش" : L"Cutting speed");
+        SetControlText(dialog, IDC_FORCE_LABEL, persian ? L"فشار / نیروی ابزار" : L"Tool pressure / force");
+        SetControlText(dialog, IDC_PROTOCOL_NOTE, persian
+            ? L"این کنترل‌ها تا تأیید فرمان دستگاه، واحدها و محدودهٔ ایمن غیرفعال می‌مانند."
+            : L"These controls remain disabled until the HC-630 command, units and safe operating range are verified.");
+    }
     SetControlText(dialog, IDC_LANGUAGE, persian ? L"English" : L"فارسی");
 }
 
@@ -675,25 +689,33 @@ void DrawPreview(const DRAWITEMSTRUCT* item, HWND dialog) {
     DeleteObject(paperBrush);
 }
 
-bool ReadSettingsFromDialog(HWND dialog, HOSACO_PRIVATE_DEVMODE& s) {
-    LONG width = 0, length = 0, margin = 0, offsetX = 0, offsetY = 0;
-    if (!ParseInteger(dialog, IDC_WIDTH, width) ||
-        !ParseInteger(dialog, IDC_LENGTH, length) ||
-        !ParseInteger(dialog, IDC_MARGIN, margin) ||
-        !ParseInteger(dialog, IDC_XOFFSET, offsetX, true) ||
-        !ParseInteger(dialog, IDC_YOFFSET, offsetY, true))
-        return false;
-    s.mediaWidthMm = static_cast<DWORD>(width);
-    s.mediaLengthMm = static_cast<DWORD>(length);
-    s.marginMm = static_cast<DWORD>(margin);
-    s.offsetXmm = offsetX;
-    s.offsetYmm = offsetY;
-    s.rotationDegrees = static_cast<DWORD>(SendDlgItemMessageW(dialog, IDC_ROTATION, CB_GETCURSEL, 0, 0) == 1 ? 90 : 0);
-    const LRESULT place = SendDlgItemMessageW(dialog, IDC_PLACEMENT, CB_GETCURSEL, 0, 0);
-    s.placementMode = static_cast<DWORD>(std::max<LRESULT>(0, place));
-    const LRESULT material = SendDlgItemMessageW(dialog, IDC_MATERIAL, CB_GETCURSEL, 0, 0);
-    s.materialProfile = static_cast<DWORD>(std::max<LRESULT>(0, material));
-    s.mirrorWidth = IsDlgButtonChecked(dialog, IDC_MIRROR) == BST_CHECKED ? 1u : 0u;
+bool ReadSettingsFromDialog(HWND dialog, HOSACO_PRIVATE_DEVMODE& s, HOSACO_PAGE_KIND kind) {
+    if (kind == HOSACO_PAGE_KIND::Paper) {
+        LONG width = 0, length = 0;
+        if (!ParseInteger(dialog, IDC_WIDTH, width) || !ParseInteger(dialog, IDC_LENGTH, length))
+            return false;
+        const LRESULT material = SendDlgItemMessageW(dialog, IDC_MATERIAL, CB_GETCURSEL, 0, 0);
+        if (material < 0) return false;
+        s.mediaWidthMm = static_cast<DWORD>(width);
+        s.mediaLengthMm = static_cast<DWORD>(length);
+        s.materialProfile = static_cast<DWORD>(material);
+        s.mirrorWidth = IsDlgButtonChecked(dialog, IDC_MIRROR) == BST_CHECKED ? 1u : 0u;
+    } else if (kind == HOSACO_PAGE_KIND::Layout) {
+        LONG margin = 0, offsetX = 0, offsetY = 0;
+        if (!ParseInteger(dialog, IDC_MARGIN, margin) ||
+            !ParseInteger(dialog, IDC_XOFFSET, offsetX, true) ||
+            !ParseInteger(dialog, IDC_YOFFSET, offsetY, true))
+            return false;
+        const LRESULT rotation = SendDlgItemMessageW(dialog, IDC_ROTATION, CB_GETCURSEL, 0, 0);
+        const LRESULT placement = SendDlgItemMessageW(dialog, IDC_PLACEMENT, CB_GETCURSEL, 0, 0);
+        if (rotation < 0 || placement < 0 || placement > 2) return false;
+        s.marginMm = static_cast<DWORD>(margin);
+        s.offsetXmm = offsetX;
+        s.offsetYmm = offsetY;
+        s.rotationDegrees = rotation == 1 ? 90u : 0u;
+        s.placementMode = static_cast<DWORD>(placement);
+    }
+
     s.header.dwSize = sizeof(s);
     s.header.dwSignature = kSignature;
     s.header.dwVersion = kVersion;
@@ -708,61 +730,55 @@ INT_PTR CALLBACK HOSACOPageProc(HWND dialog, UINT message, WPARAM wParam, LPARAM
         auto* page = reinterpret_cast<PROPSHEETPAGEW*>(lParam);
         context = page ? reinterpret_cast<PAGE_CONTEXT*>(page->lParam) : nullptr;
         SetWindowLongPtrW(dialog, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(context));
-        const wchar_t* materials[] = {L"General", L"Vinyl", L"Paper", L"Heat transfer", L"Other"};
-        const wchar_t* rotations[] = {L"0° · Width X / Feed Y", L"90° clockwise"};
-        const wchar_t* placements[] = {L"Start edge (head-stop origin)", L"Center on sheet", L"Fit to sheet"};
-        FillCombo(dialog, IDC_MATERIAL, materials, _countof(materials), context && context->settings ? static_cast<int>(context->settings->materialProfile) : 0);
-        FillCombo(dialog, IDC_ROTATION, rotations, _countof(rotations), context && context->settings && context->settings->rotationDegrees == 90 ? 1 : 0);
-        FillCombo(dialog, IDC_PLACEMENT, placements, _countof(placements), context && context->settings ? static_cast<int>(context->settings->placementMode) : 0);
+
         HOSACO_PRIVATE_DEVMODE defaults;
         SetDefaults(defaults);
-        const auto& s = context && context->settings ? *context->settings : defaults;
-        SetDlgItemInt(dialog, IDC_WIDTH, s.mediaWidthMm, FALSE);
-        SetDlgItemInt(dialog, IDC_LENGTH, s.mediaLengthMm, FALSE);
-        SetDlgItemInt(dialog, IDC_MARGIN, s.marginMm, FALSE);
-        SetDlgItemInt(dialog, IDC_XOFFSET, static_cast<UINT>(s.offsetXmm), TRUE);
-        SetDlgItemInt(dialog, IDC_YOFFSET, static_cast<UINT>(s.offsetYmm), TRUE);
-        CheckDlgButton(dialog, IDC_MIRROR, s.mirrorWidth ? BST_CHECKED : BST_UNCHECKED);
-        EnableWindow(GetDlgItem(dialog, IDC_SPEED), FALSE);
-        EnableWindow(GetDlgItem(dialog, IDC_FORCE), FALSE);
-        UpdateLanguage(dialog, context ? context->persian : false);
+        const auto& settings = context && context->settings ? *context->settings : defaults;
+
+        if (context && context->kind == HOSACO_PAGE_KIND::Paper) {
+            const wchar_t* materials[] = {L"General", L"Vinyl", L"Paper", L"Heat transfer", L"Other"};
+            FillCombo(dialog, IDC_MATERIAL, materials, _countof(materials),
+                static_cast<int>(settings.materialProfile));
+            SetDlgItemInt(dialog, IDC_WIDTH, settings.mediaWidthMm, FALSE);
+            SetDlgItemInt(dialog, IDC_LENGTH, settings.mediaLengthMm, FALSE);
+            CheckDlgButton(dialog, IDC_MIRROR, settings.mirrorWidth ? BST_CHECKED : BST_UNCHECKED);
+        } else if (context && context->kind == HOSACO_PAGE_KIND::Layout) {
+            const wchar_t* rotations[] = {L"0° · Width X / Feed Y", L"90° clockwise"};
+            const wchar_t* placements[] = {L"Start edge (head-stop origin)", L"Center on sheet", L"Fit to sheet"};
+            FillCombo(dialog, IDC_ROTATION, rotations, _countof(rotations),
+                settings.rotationDegrees == 90 ? 1 : 0);
+            FillCombo(dialog, IDC_PLACEMENT, placements, _countof(placements),
+                static_cast<int>(settings.placementMode));
+            SetDlgItemInt(dialog, IDC_MARGIN, settings.marginMm, FALSE);
+            SetDlgItemInt(dialog, IDC_XOFFSET, static_cast<UINT>(settings.offsetXmm), TRUE);
+            SetDlgItemInt(dialog, IDC_YOFFSET, static_cast<UINT>(settings.offsetYmm), TRUE);
+        } else {
+            EnableWindow(GetDlgItem(dialog, IDC_SPEED), FALSE);
+            EnableWindow(GetDlgItem(dialog, IDC_FORCE), FALSE);
+        }
+
+        UpdateLanguage(dialog, context ? context->persian : false,
+            context ? context->kind : HOSACO_PAGE_KIND::Paper);
         return TRUE;
     }
     case WM_COMMAND:
         if (LOWORD(wParam) == IDC_LANGUAGE && HIWORD(wParam) == BN_CLICKED && context) {
             context->persian = !context->persian;
-            UpdateLanguage(dialog, context->persian);
+            UpdateLanguage(dialog, context->persian, context->kind);
             InvalidateRect(GetDlgItem(dialog, IDC_PREVIEW), nullptr, TRUE);
             return TRUE;
         }
-        if ((LOWORD(wParam) >= IDC_WIDTH && LOWORD(wParam) <= IDC_YOFFSET) ||
-            LOWORD(wParam) == IDC_MIRROR || LOWORD(wParam) == IDC_ROTATION ||
-            LOWORD(wParam) == IDC_PLACEMENT) {
-            InvalidateRect(GetDlgItem(dialog, IDC_PREVIEW), nullptr, TRUE);
+        if (LOWORD(wParam) == IDC_WIDTH || LOWORD(wParam) == IDC_LENGTH ||
+            LOWORD(wParam) == IDC_MARGIN || LOWORD(wParam) == IDC_XOFFSET ||
+            LOWORD(wParam) == IDC_YOFFSET || LOWORD(wParam) == IDC_MIRROR ||
+            LOWORD(wParam) == IDC_ROTATION || LOWORD(wParam) == IDC_PLACEMENT) {
+            HWND preview = GetDlgItem(dialog, IDC_PREVIEW);
+            if (preview) InvalidateRect(preview, nullptr, TRUE);
         }
         break;
     case WM_DRAWITEM:
         if (wParam == IDC_PREVIEW) {
             DrawPreview(reinterpret_cast<const DRAWITEMSTRUCT*>(lParam), dialog);
-            return TRUE;
-        }
-        if (wParam == IDC_HEADERBAR || wParam == IDC_SIDEBAR) {
-            const auto* item = reinterpret_cast<const DRAWITEMSTRUCT*>(lParam);
-            if (item && item->hDC) {
-                const bool header = wParam == IDC_HEADERBAR;
-                FillRect(item->hDC, &item->rcItem, g_navyBrush ? g_navyBrush : GetSysColorBrush(COLOR_WINDOW));
-                SetBkMode(item->hDC, TRANSPARENT);
-                SetTextColor(item->hDC, RGB(255,255,255));
-                RECT textRect = item->rcItem;
-                if (header) {
-                    DrawTextW(item->hDC, L"HOSACO  /  PRINT STUDIO", -1, &textRect, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-                    textRect.top += 20;
-                    DrawTextW(item->hDC, L"HC-630  ·  INDEPENDENT V1.2", -1, &textRect, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-                } else {
-                    const wchar_t* nav = L"  OVERVIEW\r\n\r\n  MEDIA & SIZE\r\n\r\n  PLACEMENT\r\n\r\n  TOOL\r\n\r\n  PREVIEW";
-                    DrawTextW(item->hDC, nav, -1, &textRect, DT_LEFT | DT_TOP);
-                }
-            }
             return TRUE;
         }
         break;
@@ -785,30 +801,29 @@ INT_PTR CALLBACK HOSACOPageProc(HWND dialog, UINT message, WPARAM wParam, LPARAM
         SetBkColor(dc, RGB(247, 250, 253));
         return reinterpret_cast<INT_PTR>(g_editBrush ? g_editBrush : GetSysColorBrush(COLOR_WINDOW));
     }
-    case WM_NOTIFY:
-        if (reinterpret_cast<NMHDR*>(lParam)->code == PSN_APPLY) {
+    case WM_NOTIFY: {
+        auto* notification = reinterpret_cast<NMHDR*>(lParam);
+        if (notification && notification->code == PSN_APPLY) {
             if (!context || !context->settings) {
                 SetWindowLongPtrW(dialog, DWLP_MSGRESULT, PSNRET_INVALID_NOCHANGEPAGE);
                 return TRUE;
             }
             HOSACO_PRIVATE_DEVMODE candidate = *context->settings;
-            if (!ReadSettingsFromDialog(dialog, candidate)) {
+            if (!ReadSettingsFromDialog(dialog, candidate, context->kind)) {
                 MessageBoxW(dialog,
-                    L"Check media width (30–630 mm), feed length (30–4980 mm), margin (0–100 mm), and offsets (±1000 mm).",
-                    L"HOSACO Print Studio", MB_OK | MB_ICONWARNING);
+                    L"Check custom media (width 30–630 mm, feed length 30–4980 mm), margin (0–100 mm), and offsets (±1000 mm).",
+                    L"HOSACO Printer Properties", MB_OK | MB_ICONWARNING);
                 SetWindowLongPtrW(dialog, DWLP_MSGRESULT, PSNRET_INVALID_NOCHANGEPAGE);
                 return TRUE;
             }
             *context->settings = candidate;
-            if (context->publicSettings) {
+            if (context->kind == HOSACO_PAGE_KIND::Paper && context->publicSettings) {
                 if (candidate.mediaWidthMm <= 3276 && candidate.mediaLengthMm <= 3276) {
                     context->publicSettings->dmFields |= DM_PAPERWIDTH | DM_PAPERLENGTH;
                     context->publicSettings->dmPaperSize = DMPAPER_USER;
                     context->publicSettings->dmPaperWidth = static_cast<SHORT>(candidate.mediaWidthMm * 10);
                     context->publicSettings->dmPaperLength = static_cast<SHORT>(candidate.mediaLengthMm * 10);
                 } else {
-                    // Longer HC-630 rolls exceed DEVMODE's 16-bit tenths-of-mm size.
-                    // The PrintTicket provider stores the full dimensions as micron parameters.
                     context->publicSettings->dmFields &= ~(DM_PAPERWIDTH | DM_PAPERLENGTH);
                 }
             }
@@ -816,6 +831,7 @@ INT_PTR CALLBACK HOSACOPageProc(HWND dialog, UINT message, WPARAM wParam, LPARAM
             return TRUE;
         }
         break;
+    }
     case WM_DESTROY:
         if (context) {
             delete context;
@@ -892,29 +908,47 @@ public:
             if (!params || !params->pOEMDM || !info->pfnComPropSheet) return E_POINTER;
             auto* settings = reinterpret_cast<HOSACO_PRIVATE_DEVMODE*>(params->pOEMDM);
             if (settings->header.dwSignature != kSignature) SetDefaults(*settings);
-            auto* context = new (std::nothrow) PAGE_CONTEXT{settings, params->pPublicDM, false};
-            if (!context) return E_OUTOFMEMORY;
-            PROPSHEETPAGEW page{};
-            page.dwSize = sizeof(page);
-            page.dwFlags = PSP_USETITLE;
-            page.hInstance = g_instance;
-            page.pszTemplate = MAKEINTRESOURCEW(IDD_HOSACO_STUDIO);
-            page.pszTitle = L"HOSACO Print Studio";
-            page.pfnDlgProc = HOSACOPageProc;
-            page.lParam = reinterpret_cast<LPARAM>(context);
-            const LONG_PTR added = info->pfnComPropSheet(info->hComPropSheet,
-                CPSFUNC_ADD_PROPSHEETPAGE, reinterpret_cast<LPARAM>(&page), 0);
-            if (!added) {
-                delete context;
-                return E_FAIL;
+
+            struct PAGE_DEFINITION {
+                UINT templateId;
+                const wchar_t* title;
+                HOSACO_PAGE_KIND kind;
+            };
+            const PAGE_DEFINITION pages[] = {
+                {IDD_HOSACO_PAPER, L"HOSACO Paper/Quality", HOSACO_PAGE_KIND::Paper},
+                {IDD_HOSACO_LAYOUT, L"HOSACO Layout", HOSACO_PAGE_KIND::Layout},
+                {IDD_HOSACO_ADVANCED, L"HOSACO Advanced", HOSACO_PAGE_KIND::Advanced}
+            };
+
+            LONG_PTR lastAdded = 0;
+            for (const auto& definition : pages) {
+                auto* context = new (std::nothrow) PAGE_CONTEXT{
+                    settings, params->pPublicDM, false, definition.kind};
+                if (!context) return E_OUTOFMEMORY;
+
+                PROPSHEETPAGEW page{};
+                page.dwSize = sizeof(page);
+                page.dwFlags = PSP_USETITLE;
+                page.hInstance = g_instance;
+                page.pszTemplate = MAKEINTRESOURCEW(definition.templateId);
+                page.pszTitle = const_cast<LPWSTR>(definition.title);
+                page.pfnDlgProc = HOSACOPageProc;
+                page.lParam = reinterpret_cast<LPARAM>(context);
+
+                lastAdded = info->pfnComPropSheet(info->hComPropSheet,
+                    CPSFUNC_ADD_PROPSHEETPAGE, reinterpret_cast<LPARAM>(&page), 0);
+                if (!lastAdded) {
+                    delete context;
+                    return E_FAIL;
+                }
             }
-            info->Result = added;
+            info->Result = lastAdded;
             return S_OK;
         }
         case PROPSHEETUI_REASON_GET_INFO_HEADER: {
             auto* header = reinterpret_cast<PPROPSHEETUI_INFO_HEADER>(lParam);
             if (header) {
-                header->pTitle = const_cast<LPWSTR>(L"HOSACO Print Studio");
+                header->pTitle = const_cast<LPWSTR>(L"HOSACO HC-630");
                 info->Result = TRUE;
                 return S_OK;
             }
