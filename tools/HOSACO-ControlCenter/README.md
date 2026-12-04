@@ -23,7 +23,9 @@ The sixth page is the installation-status/progress view. The Control Center does
 
 The Control Center registers a Windows custom paper form with a width from **30 to 630 mm** and a feed length from **30 to 4980 mm**. The resulting `HC630_<width>x<length>` form is available in the Windows paper-size list for applications such as FreeHand. Matching forms are reused only when their physical dimensions and imageable margins match; conflicting forms are not overwritten.
 
-For per-job print settings, open **Printer Preferences** from Material & Size. The native HOSACO Printing Preferences page is part of the driver, not a decorative Control Center mock-up. It provides:
+The Control Center's **Material & Size** dashboard directly edits the material workflow label, roll width/length, and the saved Mirror default, and registers the corresponding Windows custom paper form. It deliberately does not pretend that every per-job driver option is an editable dashboard field. For the complete set of job settings, open the real **Printer Preferences** page from Material & Size or Print Preview.
+
+The native HOSACO Printing Preferences page is part of the driver, not a decorative mock-up. It provides:
 
 - Media width and feed length (mm).
 - Safety margin (0–100 mm).
@@ -33,7 +35,7 @@ For per-job print settings, open **Printer Preferences** from Material & Size. T
 - Material workflow profile.
 - Mirror output (default ON).
 
-Windows' normal printer page setup also exposes the driver's Portrait/Landscape orientation feature. The artwork-rotation control in HOSACO preferences is separate from that standard page orientation.
+**Portrait/Landscape** is the standard Windows printer Layout/Orientation feature exposed by the V3 GPD. It is separate from the HOSACO OEM artwork-rotation control. The Control Center's Print Preview summary does not guess this Windows setting from the aspect ratio of the roll; use Windows Layout/Orientation for the actual page orientation.
 
 These settings are carried in the OEM private DEVMODE and HOSACO PrintTicket feature. Media dimensions are also carried as PrintTicket PageMediaSize parameters in microns, avoiding the 16-bit DEVMODE size limit for long rolls. The native plug-in converts between PrintTicket and DEVMODE; the XPS filter reads the job settings and the vector converter applies rotation, fitting, centering, margin, offsets, clipping and Mirror before generating HC-630 output.
 
@@ -77,9 +79,11 @@ Run the Control Center with administrator rights when installing the driver or r
 
 ## Validation
 
-The native OEM Preferences DLL and its PrintTicket/DEVMODE round-trip verifier built and passed in Windows x64 CI Run #371. The same run reached the Control Center publish step but exposed a C# build error in the dashboard layout; that error has been corrected in the current branch. A dedicated Control Center workflow now builds the self-contained Windows x64 executable, checks the embedded driver package and UI structure, and captures the real running dashboard pages in English and Persian. Its package verifier records each embedded resource and extraction result in `ci-package-verification.txt`, and CI checks process exit codes directly. Do not treat the executable as released until that dedicated Windows workflow passes and publishes its artifacts.
+**Latest successful Windows x64 build: 4 December 2026 — Control Center workflow Run #7.** Source commit: `29f0478322a649ccee3e66f8db48d07e9f5d7109`. The self-contained single-file executable was built successfully (162,813,734 bytes). The package verifier confirmed all eight embedded driver resources exist and extract correctly; the dashboard smoke test confirmed all six pages and five navigation items; the PowerShell error decoder passed; and the running application generated 12 real PNG captures (six pages × English/Persian). The workflow then assembled and uploaded the executable, distribution ZIP and screenshot ZIP as artifact `HOSACO-HC630-ControlCenter-Windows-x64`.
 
-The older diagnostic GDI/queue matrix is not part of the Control Center-only workflow. No physical plotter tests are performed by this workflow.
+[Open successful Windows build and download its artifact](https://github.com/ehsanahangar/hosaco/actions/runs/47283050252). The artifact is retained by GitHub Actions for 30 days from 4 December 2026. SHA-256 of the EXE: `ce62c2fdd4db6c4e98bee57d5b3155556c6bd7cadf1d3223b0df0b5ec683596e`. SHA-256 of the distribution ZIP: `452d49ccdf97a5170e496c7490b6184a9bc40ca4464e97a32bd05436e99df1cf`. SHA-256 of the 12-image screenshot ZIP: `43be59ff97209712f07c119596f285babb8a16c7cc29638150b855cc91e5f54f`.
+
+The Control Center-only workflow does not run the older diagnostic GDI/queue matrix and does not perform physical plotter tests. A successful build, PrintTicket source/CI validation and dashboard screenshots are not evidence of physical device movement or acceptance testing. The package uses the locally self-signed driver certificate; it is not WHQL-certified or commercially signed.
 
 ## Build and UI capture (maintainers)
 
