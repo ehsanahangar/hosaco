@@ -1525,8 +1525,8 @@ internal sealed class MainForm : Form
         reviewGroup.Text = fa ? "مرور نهایی نصب" : "Review and install";
         doneProperties.Text = fa ? "ویژگی‌های چاپگر و پورت سریال" : "Printer properties and serial port";
         pageSetupInfo.Text = fa
-            ? "عرض و طول واقعی کاغذ یا رول را به میلی‌متر وارد کنید. اندازهٔ سفارشی در فهرست Paper Size ویندوز ثبت می‌شود. برای تنظیم مستقیم در پنجرهٔ تنظیمات چاپگر نیز از «Advanced Printer Preferences» استفاده کنید."
-            : "Enter the actual paper or roll width and length in millimetres. The custom size is registered in the Windows Paper Size list. Use Advanced Printer Preferences to edit the dimensions directly in the printer's own settings dialog.";
+            ? "عرض و طول واقعی کاغذ یا رول را به میلی‌متر وارد کنید؛ اندازهٔ سفارشی در فهرست Paper Size ویندوز ثبت می‌شود. جهت Portrait/Landscape در Layout ویندوز است. حاشیهٔ امن، جابه‌جایی X/Y، چرخش طرح و جای‌گذاری Start/Center/Fit را در تنظیمات واقعی HOSACO تعیین کنید."
+            : "Enter the actual paper or roll dimensions in millimetres; the custom form is registered in Windows Paper Size. Portrait/Landscape is set in Windows Layout. Set safety margin, X/Y offsets, artwork rotation and Start/Center/Fit placement in the real HOSACO Printer Preferences dialog.";
         mirrorOutput.Text = fa ? "خروجی آینه‌ای" : "Mirror output";
         materialLabel.Text = fa ? "نوع متریال:" : "Material profile:";
         widthLabel.Text = fa ? "عرض (میلی‌متر):" : "Width (mm):";
@@ -1538,11 +1538,11 @@ internal sealed class MainForm : Form
             : new object[] { "General", "Vinyl", "Paper", "Heat transfer", "Other" });
         materialProfile.SelectedIndex = Math.Min(selectedMaterialIndex, materialProfile.Items.Count - 1);
         materialNote.Text = fa
-            ? "پروفایل متریال فقط برای دسته‌بندی کار ذخیره می‌شود؛ فرمان سرعت و فشار تا زمان تأیید پروتکل دستگاه ارسال نمی‌شود. ابعاد کاغذ و گزینه‌های چرخش/جای‌گذاری از طریق تنظیمات واقعی چاپگر اعمال می‌شوند."
-            : "Material profiles are workflow labels only. No speed or pressure command is sent until the plotter protocol is verified. Paper dimensions and rotation/placement options are applied through the printer's native preferences.";
+            ? "پروفایل متریال فقط برچسب گردش‌کار است؛ فرمان سرعت یا فشار ارسال نمی‌شود. حاشیهٔ ۰ تا ۱۰۰ میلی‌متر، Offset افقی/عمودی ±۱۰۰۰ میلی‌متر، چرخش ۰/۹۰ درجه و جای‌گذاری Start edge / Center / Fit to sheet در پنجرهٔ واقعی Printer Preferences ذخیره و از مسیر PrintTicket به فیلتر چاپ منتقل می‌شوند."
+            : "Material profiles are workflow labels only; no speed or pressure command is sent. The real Printer Preferences page stores 0–100 mm margin, ±1000 mm X/Y offsets, 0°/90° artwork rotation and Start edge / Center / Fit to sheet placement, then carries them through PrintTicket to the print filter.";
         saveMediaProfile.Text = fa ? "ثبت و ذخیرهٔ اندازهٔ سفارشی در ویندوز" : "Register and save custom paper size";
         previewGuide.Text = fa ? "راهنمای پیش‌نمایش و جای‌گذاری در FreeHand" : "FreeHand preview and placement guide";
-        openPreferences.Text = fa ? "تنظیمات چاپگر (اندازه، چرخش و جای‌گذاری)" : "Printer Preferences (size, rotation and placement)";
+        openPreferences.Text = fa ? "تنظیمات پیشرفتهٔ چاپ (حاشیه، Offset و جای‌گذاری)" : "Advanced HOSACO print settings (margin, offsets, placement)";
         previewPreferencesAction.Text = fa ? "باز کردن تنظیمات چاپگر" : "Open Printer Preferences";
         previewGuideAction.Text = fa ? "راهنمای پیش‌نمایش FreeHand" : "FreeHand Preview Guide";
         quickMaterialAction.Text = fa ? "  متریال و اندازهٔ صفحه     ←" : "  Material & Size                 OPEN";
@@ -1629,13 +1629,13 @@ internal sealed class MainForm : Form
         var selectedPort = ports.SelectedItem?.ToString();
         dashboardPortValue.Text = string.IsNullOrWhiteSpace(selectedPort) ? (fa ? "تنظیم نشده" : "Not set") : selectedPort;
         previewSizeValue.Text = dashboardSheetValue.Text;
-        previewOrientationValue.Text = materialWidth.Value >= materialLength.Value
-            ? (fa ? "افقی" : "Landscape")
-            : (fa ? "عمودی" : "Portrait");
+        previewOrientationValue.Text = fa
+            ? "از طریق تنظیمات Layout ویندوز"
+            : "Set in Windows Page Setup";
         previewMirrorValue.Text = dashboardMirrorValue.Text;
         previewBoundsValue.Text = fa
-            ? "نمای شماتیک؛ محدودهٔ قابل چاپ واقعی در پیش‌نمایش FreeHand مشخص می‌شود."
-            : "Schematic view. The actual printable bounds are shown in FreeHand Print Preview.";
+            ? "مرزها شماتیک هستند. جهت Portrait/Landscape در تنظیمات Layout ویندوز و حاشیه، جابه‌جایی X/Y و جای‌گذاری Start/Center/Fit در تنظیمات واقعی HOSACO تعیین می‌شوند."
+            : "Schematic bounds only. Set Portrait/Landscape in Windows Page Setup; set margin, X/Y offsets and Start/Center/Fit placement in HOSACO Printer Preferences."
         overviewQueueStatus.Text = queueInfo.Text;
         overviewQueueStatus.ForeColor = queueInfo.ForeColor;
         sidebarDeviceStatus.Text = string.IsNullOrWhiteSpace(selectedPort)
