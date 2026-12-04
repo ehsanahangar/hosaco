@@ -983,7 +983,7 @@ internal sealed class MainForm : Form
     {
         var mirror = true;
         var material = "General";
-        decimal width = 610m, length = 1000m;
+        decimal width = 630m, length = 1000m;
         var form = "";
         if (!File.Exists(SettingsFile)) return (mirror, material, width, length, form);
         var section = "";
