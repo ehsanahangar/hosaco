@@ -3310,3 +3310,34 @@ Loader و Reader هر دو build شده‌اند، اما هنوز هیچ‌کد
 - هر صف فقط NUL/File Port و مستقل است؛ تست‌های GDI default و explicit CUSTOMSIZE 300×400 اجرا می‌شوند. هیچ COM واقعی و فرمان حرکتی وجود ندارد.
 - در زمان ثبت این الحاقیه، Run #361 در حال اجراست و هیچ نتیجه‌ای برای این سه variant PASS یا FAIL اعلام نشده است.
 - گام بعد از پایان Run: بر اساس ماتریس واقعی فقط یک تغییر در GPD تولیدی انتخاب و با Build/GPDCheck/Smoke دوباره تأیید شود. هیچ مرحلهٔ PASSشدهٔ Run #360 از صفر تکرار نمی‌شود.
+
+ 
+---
+
+## اصلاح Workflow تشخیصی و Run #364 — 2026-12-04
+
+### تصحیح و بستن Runهای نامعتبر #362 و #363
+- Run #362 (SHA f4a824a593062612c970f4175bbeb5c85af9a7ee) و Run #363 (SHA 77172cb60d366507bc87ff34186c078ba69d9ac0) هر دو با conclusion=FAILURE و بدون حتی یک Job ثبت شدند (jobs total_count=0).
+- علت، YAML/GitHub workflow ساختار نامعتبر بود: متن بخشی از اسکریپت PowerShell از انتهای Workflow و بیرون run block سرریز کرده بود. در کنار آن، یک خط جایگزینی CUSTOMSIZE نیز ناقص مانده بود.
+- این Runها هیچ build/test/queue/print انجام ندادند؛ از آن‌ها هیچ نتیجهٔ سخت‌افزاری، GDI یا CUSTOMSIZE استخراج نمی‌شود و نباید دوباره بررسی محتوایی شوند.
+- Run #361 نیز با SHA bbb11b8444624319df78edc3f0bcff298ee6894b روی نسخه‌ای اجرا شد که سه variant سفارشی جدید را به اجرای واقعی وصل نکرده بود؛ بنابراین نتایج آن Run برای سه variant جدید معتبر نیست.
+
+### بازسازی Workflow — Commit a0f0f1a4...
+- HEAD کد/Workflow جدید: a0f0f1a4ecca218d9be0740c4b2c0ac30d4e9e4f
+- Workflow از نسخهٔ سالم 8a51fb0d613ffaf6172d75a4ea6e396b246ba8b6 (3985 lines) بازسازی شد؛ فایل به 4055 خط رسید و fragmentهای خارج از YAML حذف شدند.
+- بلوک PowerShell جایگزینی فرمان IN; کامل است.
+- هر سه variant در آرایهٔ اجرایی قرار گرفته‌اند، برای هرکدام GPD مستقل ساخته می‌شود، سپس همان root Production اعمال می‌شود، فیلدهای CUSTOMSIZE assert می‌شوند و دو تست GDI اجرا می‌شوند.
+- برای مقایسهٔ فیزیکی درست، کاغذهای استاندارد inbox TTY که روی MasterUnits=600 تعریف شده‌اند در variantهای تشخیصی به 1200 MasterUnits تبدیل می‌شوند.
+- Variantها:
+  1. PAPERADD_ROOT_LEGACY: MaxSize قدیمی 28819، حاشیه/printable inset قدیمی 473/946.
+  2. PAPERADD_ROOT_NEWBOUNDS_OLDINSET: MaxSize جدید 29764، printable inset قدیمی 473/946.
+  3. PAPERADD_ROOT_OLDBOUNDS_ZERO_INSET: MaxSize قدیمی 28819، مبدأ صفر و full printable size.
+- هر variant با MasterUnits=1200، ResourceDLL=unires.dll، PrinterType=TTY و MaxCopies=1 ساخته می‌شود و فقط در NUL/File Port آزمایش می‌شود؛ GDI default و explicit 300x400 اجرا می‌شوند.
+
+### Run #364 — اجرای معتبر در جریان
+- Run: https://github.com/ehsanahangar/hosaco/actions/runs/47265516849
+- SHA: a0f0f1a4ecca218d9be0740c4b2c0ac30d4e9e4f
+- GitHub اکنون دو Job را تشکیل داده است؛ Job هسته شروع شده و در Configure x64 build قرار دارد.
+- هنوز نتیجه‌ای از سه variant نداریم. نتیجه فقط پس از اجرا و انتشار گزارش Smoke ثبت می‌شود.
+- مراحل PASS قبلی که کدشان تغییر نکرده: هستهٔ 3/3 در Run #360؛ OEM UI Build/Verify در Run #360 و #359؛ V3 Build/Sign، GPDCheck و native queue registration در Run #360. CI جدید ممکن است به‌دلیل اجرای کامل Workflow آن‌ها را دوباره اجرا کند، اما از نظر پیاده‌سازی/طراحی Gateهای PASSشده تکرار نمی‌شوند مگر Fail شوند.
+- نقطهٔ ادامه: Run #364 را دنبال کن و پس از تولید Artifact، فقط جدول سه variant و گزارش GDI را بررسی کن. اگر YAML/Job/variant setup fail شود، همان علت ثبت و اصلاح می‌شود؛ هیچ مقدار GPD بدون خروجی آزمایش تغییر production نمی‌کند.

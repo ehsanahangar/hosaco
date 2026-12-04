@@ -46,3 +46,8 @@ Run #360، SHA 7c032257f9f2b2a6211b8850e1a4a29cd235f782:
 - مقایسهٔ Run #346 و Run #360، تفاوت Production GPD را در CUSTOMSIZE (MaxSize و printable origin/size) مشخص کرد.
 - Run #361 سه variant را در همان ریشهٔ Production آزمایش می‌کند تا اثر هر فیلد جدا شود: https://github.com/ehsanahangar/hosaco/actions/runs/47264595730
 - تا پایان این تست، Setup 1.4.0 Artifact نهایی محسوب نمی‌شود.
+
+## تصحیح Workflow تشخیصی
+- Runهای #362 و #363 به علت ساختار نامعتبر فایل Workflow قبل از ایجاد Job متوقف شدند؛ هیچ تستی در آن‌ها اجرا نشد.
+- Workflow از نسخهٔ سالم بازسازی و سه CUSTOMSIZE isolation variant را به حلقهٔ واقعی اجرای صف/File Port متصل کرد.
+- Run #364 با SHA a0f0f1a4ecca218d9be0740c4b2c0ac30d4e9e4f اولین اجرای معتبر این نسخه است و هنوز نتیجهٔ variantها در دست نیست: https://github.com/ehsanahangar/hosaco/actions/runs/47265516849
