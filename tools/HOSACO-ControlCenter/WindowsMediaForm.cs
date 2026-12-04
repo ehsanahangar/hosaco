@@ -138,10 +138,10 @@ internal static class WindowsMediaForm
 
     private static FormInfo1 BuildForm(decimal widthMm, decimal lengthMm)
     {
-        if (widthMm < 30m || widthMm > 610m || lengthMm < 30m || lengthMm > 4980m ||
+        if (widthMm < 30m || widthMm > 630m || lengthMm < 30m || lengthMm > 4980m ||
             decimal.Truncate(widthMm) != widthMm || decimal.Truncate(lengthMm) != lengthMm)
             throw new ArgumentOutOfRangeException(nameof(widthMm),
-                "Paper dimensions must be whole millimetres: width 30–610 mm, length 30–4980 mm.");
+                "Paper dimensions must be whole millimetres: width 30–630 mm, length 30–4980 mm.");
 
         var width = checked((int)(widthMm * 1000m));
         var height = checked((int)(lengthMm * 1000m));

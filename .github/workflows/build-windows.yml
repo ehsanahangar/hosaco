@@ -210,6 +210,35 @@ jobs:
           }
           Get-FileHash $dll,$cat -Algorithm SHA256 | Format-Table -AutoSize | Out-String | Set-Content .\artifacts\native-package-hashes.txt -Encoding UTF8
 
+      - name: Build and verify native HOSACO Printing Preferences plug-in
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vswhere = Join-Path $env:ProgramFiles(x86) 'Microsoft Visual Studio\Installer\vswhere.exe'
+          if (-not (Test-Path -LiteralPath $vswhere)) { throw 'vswhere.exe not found for HOSACO OEM UI plug-in build.' }
+          $vs = & $vswhere -latest -products '*' -requires Microsoft.Component.MSBuild -property installationPath
+          if (-not $vs) { throw 'Visual Studio with MSBuild is required to build HOSACOUI.dll.' }
+          $msbuild = Join-Path $vs.Trim() 'MSBuild\Current\Bin\MSBuild.exe'
+          $solution = '.\driver-core\windows-ui\HOSACOUI.sln'
+          & $msbuild $solution /m /t:Build /p:Configuration=Release /p:Platform=x64 /v:minimal
+          if ($LASTEXITCODE -ne 0) { throw "HOSACO Printing Preferences plug-in build failed: $LASTEXITCODE" }
+          $uiDll = '.\driver-core\windows-ui\bin\Release\HOSACOUI.dll'
+          if (-not (Test-Path -LiteralPath $uiDll)) { throw 'HOSACOUI.dll was not produced.' }
+          $env:PATH = (Split-Path -Parent (Resolve-Path $uiDll).Path) + ';' + $env:PATH
+          Add-Type -TypeDefinition @'
+          using System.Runtime.InteropServices;
+          public static class HOSACOUIProbe {
+              [DllImport("HOSACOUI.dll", CallingConvention = CallingConvention.StdCall)]
+              public static extern int HosacoVerifyPlugin();
+          }
+          '@
+          $hr = [HOSACOUIProbe]::HosacoVerifyPlugin()
+          if ($hr -ne 0) { throw ('HOSACO UI/PrintTicket round-trip verification failed: 0x{0:X8}' -f ($hr -band 0xffffffffL)) }
+          New-Item -ItemType Directory -Force -Path '.\artifacts\HOSACO-PrintStudio' | Out-Null
+          Copy-Item -LiteralPath $uiDll -Destination '.\artifacts\HOSACO-PrintStudio\HOSACOUI.dll' -Force
+          Get-FileHash $uiDll -Algorithm SHA256 | Format-List | Out-File '.\artifacts\HOSACO-PrintStudio\SHA256.txt' -Encoding utf8
+          Write-Host 'HOSACO OEM UI build and private DEVMODE/PrintTicket round-trip: PASS'
+
       - name: Set up .NET 8 for the self-contained HOSACO installer
         uses: actions/setup-dotnet@v4
         with:
@@ -510,6 +539,9 @@ jobs:
 
           Copy-Item -LiteralPath (Join-Path $source 'HOSACO-HC630-pipelineconfig.xml') -Destination $diagDir -Force
           Copy-Item -LiteralPath (Join-Path $source 'HOSACO-HC630-TestSigning.cer') -Destination $diagDir -Force
+          Copy-Item -LiteralPath (Join-Path $source 'HOSACO-HC630-V3.ini') -Destination $diagDir -Force
+          Copy-Item -LiteralPath '.\artifacts\HOSACO-PrintStudio\HOSACOUI.dll' -Destination $diagDir -Force
+
 
           # Build the V3 XPSDrv GPD from the real, inbox Generic / Text Only
           # TTY GPD. Only replace PaperSize with the HC-630 CUSTOMSIZE block.
@@ -701,7 +733,9 @@ jobs:
           [HOSACO_V3_FILES]
           HOSACO-HC630-V3.gpd
           HOSACO-HC630-pipelineconfig.xml
+          HOSACO-HC630-V3.ini
           HOSACOFilter.dll
+          HOSACOUI.dll
 
           [SourceDisksNames.amd64]
           1=%DiskName%,,,
@@ -713,6 +747,8 @@ jobs:
           [SourceDisksFiles]
           HOSACO-HC630-V3.gpd=1
           HOSACO-HC630-pipelineconfig.xml=1
+          HOSACO-HC630-V3.ini=1
+          HOSACOUI.dll=1
           HOSACOFilter.dll=2
 
           [PrinterPackageInstallation.amd64]

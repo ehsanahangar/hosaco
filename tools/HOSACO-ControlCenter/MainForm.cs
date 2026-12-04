@@ -65,7 +65,7 @@ internal sealed class MainForm : Form
     private string packageText = "", completionMessage = "";
     private bool packageReady;
     private const decimal MinimumMediaMm = 30m;
-    private const decimal MaximumMediaWidthMm = 610m;
+    private const decimal MaximumMediaWidthMm = 630m;
     private const decimal MaximumMediaLengthMm = 4980m;
     private static readonly string SettingsDirectory = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "HOSACO", "HC-630");
@@ -78,13 +78,15 @@ internal sealed class MainForm : Form
         (ResourcePrefix + "HOSACO-HC630-V3.cat", "HOSACO-HC630-V3.cat"),
         (ResourcePrefix + "HOSACO-HC630-V3.gpd", "HOSACO-HC630-V3.gpd"),
         (ResourcePrefix + "HOSACO-HC630-pipelineconfig.xml", "HOSACO-HC630-pipelineconfig.xml"),
+        (ResourcePrefix + "HOSACO-HC630-V3.ini", "HOSACO-HC630-V3.ini"),
+        (ResourcePrefix + "HOSACOUI.dll", "HOSACOUI.dll"),
         (ResourcePrefix + "HOSACO-HC630-TestSigning.cer", "HOSACO-HC630-TestSigning.cer"),
         (ResourcePrefix + "HOSACOFilter.dll", Path.Combine("amd64", "HOSACOFilter.dll"))
     };
 
     public MainForm(string[] args)
     {
-        Text = "HOSACO HC-630 Printer Driver | Setup Wizard 1.3.1";
+        Text = "HOSACO HC-630 Printer Driver | Setup Wizard 1.4.0";
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(980, 740);
         Size = new Size(1180, 900);
@@ -112,7 +114,7 @@ internal sealed class MainForm : Form
         });
         header.Controls.Add(new Label
         {
-            Text = "Independent Driver Setup Wizard  |  Version 1.3.1",
+            Text = "Independent Driver Setup Wizard  |  Version 1.4.0",
             AutoSize = true, ForeColor = Color.FromArgb(92, 105, 121),
             Margin = new Padding(0, 18, 20, 0)
         });
@@ -200,7 +202,7 @@ internal sealed class MainForm : Form
         };
         widthLabel.AutoSize = true; widthLabel.Margin = new Padding(3, 8, 5, 0);
         sizeRow.Controls.Add(widthLabel);
-        ConfigureMillimetres(materialWidth, 610m, MaximumMediaWidthMm);
+        ConfigureMillimetres(materialWidth, 630m, MaximumMediaWidthMm);
         sizeRow.Controls.Add(materialWidth);
         lengthLabel.AutoSize = true; lengthLabel.Margin = new Padding(10, 8, 5, 0);
         sizeRow.Controls.Add(lengthLabel);
@@ -734,8 +736,8 @@ internal sealed class MainForm : Form
             ? $"درایور: HOSACO HC-630 Independent V1.2\nصف چاپ: {PrinterName}\nپورت انتخابی: {selectedPort}\n\nوضعیت صف فعلی:\n{queueInfo.Text}\n\nاقدام نصب: ثبت بستهٔ V3 در Driver Store و ایجاد صف مستقل فقط در صورت نبود صف سازگار."
             : $"Driver: HOSACO HC-630 Independent V1.2\nPrinter queue: {PrinterName}\nSelected port: {selectedPort}\n\nCurrent queue status:\n{queueInfo.Text}\n\nInstallation action: stage the V3 package in the Driver Store and create a separate queue only when no matching queue exists.";
         reviewSafety.Text = fa
-            ? "ایمنی و حفظ تنظیمات: هنگام نصب هیچ فرمان حرکتی به پلاتر ارسال نمی‌شود. اگر صف HOSACO با همین درایور، پورت و WinPrint/RAW موجود باشد، بدون تغییر استفاده می‌شود؛ اگر مشخصات صف هم‌نام متفاوت باشد، نصب متوقف می‌شود. صف‌ها و پورت‌های دیگر دست‌نخورده می‌مانند. چاپی که بعداً به پورت COM انتخابی ارسال شود ممکن است دستگاه واقعی را حرکت دهد."
-            : "Safety and preservation: installation sends no motion command to the plotter. A matching HOSACO queue using this driver, the same port and WinPrint/RAW is reused unchanged; a same-name queue with conflicting settings stops the install. Other queues and ports remain untouched. A print job later sent to the selected COM port may move the physical machine.";
+            ? "نصب فرمان حرکتی ارسال نمی‌کند؛ چاپ روی پورت COM واقعی می‌تواند هد را حرکت دهد."
+            : "Installation sends no motion command. Printing to a real COM port may move the plotter head.";
     }
 
     private static string? ArgumentValue(string[] args, string name)

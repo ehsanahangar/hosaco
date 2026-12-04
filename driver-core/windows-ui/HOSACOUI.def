@@ -1,0 +1,5 @@
+LIBRARY HOSACOUI
+EXPORTS
+    DllGetClassObject PRIVATE
+    DllCanUnloadNow PRIVATE
+    HosacoVerifyPlugin PRIVATE
