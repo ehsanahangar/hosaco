@@ -102,7 +102,8 @@ function Test-PropertySheet {
         if (-not (Test-Path -LiteralPath $helper -PathType Leaf)) {
             throw "Native PrinterProperties helper is missing: $helper"
         }
-        $argumentLine = '-NoProfile -STA -ExecutionPolicy Bypass -File "' + $helper + '" -QueueName "' + $QueueName + '"'
+        $helperDiagnostic = Join-Path $OutputDirectory 'native-printer-properties-helper.log'
+        $argumentLine = '-NoProfile -STA -ExecutionPolicy Bypass -File "' + $helper + '" -QueueName "' + $QueueName + '" -DiagnosticPath "' + $helperDiagnostic + '"'
         $proc = Start-Process -FilePath (Join-Path $PSHOME 'pwsh.exe') -ArgumentList $argumentLine -PassThru
     } else {
         $arguments = 'printui.dll,PrintUIEntry /e /n "' + $QueueName + '"'
@@ -112,9 +113,41 @@ function Test-PropertySheet {
     $window = $null
     $modeMissing = New-Object System.Collections.Generic.List[string]
     try {
-        $window = Find-PropertyDialog -QueueName $QueueName -Deadline (Get-Date).AddSeconds(35)
+        $deadline = (Get-Date).AddSeconds(35)
+        do {
+            foreach ($candidateWindow in (Get-DesktopWindows)) {
+                try {
+                    $candidateName = [string]$candidateWindow.Current.Name
+                    if ($candidateName -and (
+                        $candidateName.IndexOf($QueueName, [StringComparison]::OrdinalIgnoreCase) -ge 0 -or
+                        $candidateName -match '(?i)printer properties|printing preferences')) {
+                        $window = $candidateWindow
+                        break
+                    }
+                } catch {}
+            }
+            if ($null -ne $window) { break }
+            if ($Mode -eq 'Device' -and $proc.HasExited) {
+                Start-Sleep -Milliseconds 300
+                break
+            }
+            Start-Sleep -Milliseconds 400
+        } while ((Get-Date) -lt $deadline)
+
         if ($null -eq $window) {
-            $script:failures.Add("The real $Mode property sheet did not appear.")
+            if ($Mode -eq 'Device') {
+                $childState = if ($proc.HasExited) { 'exited; exit code=' + $proc.ExitCode } else { 'still running after 35 seconds' }
+                $script:failures.Add("The native Device property sheet did not appear; helper process $childState.")
+                if (Test-Path -LiteralPath $helperDiagnostic) {
+                    Add-Content -LiteralPath $reportPath -Value '--- Native PrinterProperties helper diagnostic ---'
+                    Get-Content -LiteralPath $helperDiagnostic | Add-Content -LiteralPath $reportPath
+                    Copy-Item -LiteralPath $helperDiagnostic -Destination $OutputDirectory -Force
+                } else {
+                    Add-Content -LiteralPath $reportPath -Value 'Native PrinterProperties helper produced no diagnostic log.'
+                }
+            } else {
+                $script:failures.Add("The real $Mode property sheet did not appear.")
+            }
             return
         }
 
