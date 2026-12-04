@@ -14,6 +14,8 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using System.Xml;
+using System.Xml.Linq;
 
 namespace Hosaco.ControlCenter;
 
@@ -82,7 +84,7 @@ internal sealed class MainForm : Form
 
     public MainForm(string[] args)
     {
-        Text = "HOSACO HC-630 Printer Driver | Setup Wizard 1.3.0";
+        Text = "HOSACO HC-630 Printer Driver | Setup Wizard 1.3.1";
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(980, 740);
         Size = new Size(1180, 900);
@@ -110,7 +112,7 @@ internal sealed class MainForm : Form
         });
         header.Controls.Add(new Label
         {
-            Text = "Independent Driver Setup Wizard  |  Version 1.3.0",
+            Text = "Independent Driver Setup Wizard  |  Version 1.3.1",
             AutoSize = true, ForeColor = Color.FromArgb(92, 105, 121),
             Margin = new Padding(0, 18, 20, 0)
         });
@@ -281,6 +283,15 @@ internal sealed class MainForm : Form
                 WriteLog(valid
                     ? "Installer wizard UI structure: PASS (welcome, connection, media, review, progress, completion)."
                     : "Installer wizard UI structure: FAIL.");
+                Environment.ExitCode = valid ? 0 : 1;
+                Close();
+            }
+            else if (args.Contains("--verify-powershell-error-decoder", StringComparer.OrdinalIgnoreCase))
+            {
+                var valid = VerifyPowerShellErrorDecoder();
+                WriteLog(valid
+                    ? "PowerShell plain-text and CLIXML error decoding: PASS."
+                    : "PowerShell plain-text and CLIXML error decoding: FAIL.");
                 Environment.ExitCode = valid ? 0 : 1;
                 Close();
             }
@@ -1308,16 +1319,19 @@ internal sealed class MainForm : Form
             installProgress.MarqueeAnimationSpeed = 24;
             SetWizardPage(4);
         }
+        var installStage = fa ? "اعتبارسنجی گواهی امضای محلی" : "local signing certificate validation";
         try
         {
             var certPath = Path.Combine(PackageRoot, "HOSACO-HC630-TestSigning.cer");
             using var cert = new X509Certificate2(certPath);
             if (cert.HasPrivateKey || cert.Subject != cert.Issuer)
                 throw new InvalidDataException("Unexpected public self-signed test certificate.");
+            installStage = fa ? "ثبت گواهی در مخازن اعتماد Windows" : "registering the certificate in Windows trust stores";
             AddCertificate(StoreName.Root, cert);
             AddCertificate(StoreName.TrustedPublisher, cert);
             WriteLog(fa ? "گواهی آزمایشی در مخازن محلی ثبت شد." : "Test certificate added to local trust stores.");
 
+            installStage = fa ? "ثبت بستهٔ درایور در Driver Store" : "staging the signed driver package in Driver Store";
             SetStatus(fa ? "در حال ثبت بسته V3 در Driver Store..." : "Staging V3 package in Driver Store...");
             var inf = Path.Combine(PackageRoot, "HOSACO-HC630-V3.inf");
             var stage = await RunPowerShell(
@@ -1330,6 +1344,7 @@ internal sealed class MainForm : Form
                 throw new InvalidOperationException("Windows could not stage the signed driver package. " + CleanCommandOutput(stage.Output, fa));
             WriteLog(fa ? "بستهٔ امضاشدهٔ درایور در Driver Store ثبت شد." : "Signed driver package staged in the Windows Driver Store.");
 
+            installStage = fa ? "شناسایی شناسهٔ منتشرشدهٔ INF در ویندوز" : "resolving the published Driver Store INF";
             var publishedInf = FindPublishedInf(inf);
             if (publishedInf == null)
                 throw new InvalidOperationException("The signed package was staged, but its published oem INF could not be identified safely.");
@@ -1364,6 +1379,7 @@ internal sealed class MainForm : Form
                 "}; " +
                 "if ($q.DriverName -ne $driver -or $q.PortName -ne $port -or $q.PrintProcessor -ne 'WinPrint' -or $q.Datatype -ne 'RAW') { throw 'Queue verification failed.' }; " +
                 "$q | Format-List Name,DriverName,PortName,PrintProcessor,Datatype | Out-String | Write-Output";
+            installStage = fa ? "ثبت درایور چاپ و ایجاد یا شناسایی صف HOSACO" : "registering the printer driver and creating or verifying the HOSACO queue";
             var registered = await RunPowerShell(script);
             if (registered.ExitCode != 0)
                 throw new InvalidOperationException(CleanCommandOutput(registered.Output, fa));
@@ -1372,6 +1388,7 @@ internal sealed class MainForm : Form
                 ? (fa ? "صف موجود HOSACO با تنظیمات فعلی و بدون تغییر دوباره استفاده شد." : "Existing HOSACO queue verified and reused without changes.")
                 : (fa ? "صف مستقل HOSACO ایجاد شد." : "Independent HOSACO queue created."));
 
+            installStage = fa ? "ذخیرهٔ تنظیمات و ثبت اندازهٔ کاغذ" : "saving settings and registering the Windows paper form";
             await EnsureSettingsAccessAsync();
             if (!File.Exists(SettingsFile))
                 WriteSettingsFile(true, "General", 610m, 1000m, "");
@@ -1404,14 +1421,17 @@ internal sealed class MainForm : Form
         }
         catch (Exception ex)
         {
+            var contextualError = new InvalidOperationException(
+                (fa ? "مرحلهٔ نصب ناموفق بود: " : "Installation stage failed: ") +
+                installStage + ". " + ex.Message, ex);
             if (ciTest)
             {
-                WriteLog(ex.ToString());
+                WriteLog(contextualError.ToString());
                 SetStatus("CI installer installation test failed.");
             }
             else
             {
-                ShowError(ex);
+                ShowError(contextualError);
             }
             return false;
         }
@@ -1525,8 +1545,13 @@ internal sealed class MainForm : Form
     private static async Task<(int ExitCode, string Output)> RunPowerShell(string script)
     {
         var guardedScript =
-            "$ErrorActionPreference='Stop'; try { " + script +
-            " } catch { $message = $_.Exception.Message; if ([string]::IsNullOrWhiteSpace($message)) { $message = 'Windows returned an unspecified PowerShell error.' }; [Console]::Error.WriteLine($message); exit 1 }";
+            "$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; try { " + script +
+            " } catch { $record = $_; $message = [string]$record.Exception.Message; " +
+            "if ([string]::IsNullOrWhiteSpace($message)) { $message = 'Windows returned an unspecified PowerShell error.' }; " +
+            "[Console]::Out.WriteLine('HOSACO_ERROR: ' + $message); " +
+            "$errorId = [string]$record.FullyQualifiedErrorId; " +
+            "if (-not [string]::IsNullOrWhiteSpace($errorId)) { [Console]::Out.WriteLine('HOSACO_ERROR_ID: ' + $errorId) }; " +
+            "[Console]::Out.Flush(); exit 1 }";
         var encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(guardedScript));
         using var process = new Process();
         process.StartInfo = new ProcessStartInfo("powershell.exe")
@@ -1540,25 +1565,113 @@ internal sealed class MainForm : Form
         var stdout = process.StandardOutput.ReadToEndAsync();
         var stderr = process.StandardError.ReadToEndAsync();
         await process.WaitForExitAsync();
-        var output = (await stdout) + Environment.NewLine + (await stderr);
-        return (process.ExitCode, process.ExitCode == 0 ? output.Trim() : CleanCommandOutput(output));
+        var standardOutput = await stdout;
+        var standardError = await stderr;
+        if (process.ExitCode == 0)
+            return (0, standardOutput.Trim());
+        var combined = standardOutput + Environment.NewLine + standardError;
+        return (process.ExitCode, CleanCommandOutput(combined));
     }
+
+    private static bool VerifyPowerShellErrorDecoder()
+    {
+        const string clixml =
+            "#< CLIXML\r\n" +
+            "<Objs Version=\"1.1.0.1\" xmlns=\"http://schemas.microsoft.com/powershell/2004/04\">" +
+            "<S S=\"Error\">Add-PrinterDriver : Access is denied while registering the printer driver.</S>" +
+            "<S S=\"Error\">CategoryInfo : PermissionDenied</S>" +
+            "<S S=\"Error\">FullyQualifiedErrorId : HRESULT 0x80070005</S>" +
+            "</Objs>";
+        const string plainText =
+            "pnputil returned output.\r\n" +
+            "HOSACO_ERROR: pnputil exit code: 5\r\n" +
+            "HOSACO_ERROR_ID: NativeCommandError";
+        var fromClixml = CleanCommandOutput(clixml);
+        var fromPlainText = CleanCommandOutput(plainText);
+        return fromClixml.Contains("Add-PrinterDriver : Access is denied", StringComparison.OrdinalIgnoreCase) &&
+               !fromClixml.Contains("CLIXML", StringComparison.OrdinalIgnoreCase) &&
+               fromPlainText.StartsWith("pnputil exit code: 5", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string? ExtractClixmlError(string output)
+    {
+        var xmlStart = output.IndexOf("<Objs", StringComparison.OrdinalIgnoreCase);
+        if (xmlStart < 0) return null;
+        const string closingTag = "</Objs>";
+        var xmlEnd = output.IndexOf(closingTag, xmlStart, StringComparison.OrdinalIgnoreCase);
+        if (xmlEnd < 0) return null;
+        var xml = output.Substring(xmlStart, xmlEnd + closingTag.Length - xmlStart);
+        try
+        {
+            var settings = new XmlReaderSettings
+            {
+                DtdProcessing = DtdProcessing.Prohibit,
+                XmlResolver = null,
+                MaxCharactersInDocument = 1024 * 1024
+            };
+            using var input = new StringReader(xml);
+            using var reader = XmlReader.Create(input, settings);
+            var document = XDocument.Load(reader);
+            var messages = document.Descendants()
+                .Where(element => element.Name.LocalName == "S" &&
+                    string.Equals((string?)element.Attribute("S"), "Error", StringComparison.OrdinalIgnoreCase))
+                .Select(element => element.Value.Trim())
+                .Where(line => !string.IsNullOrWhiteSpace(line))
+                .ToArray();
+            return messages.FirstOrDefault(line => !IsPowerShellDiagnosticNoise(line)) ??
+                   messages.FirstOrDefault();
+        }
+        catch (XmlException)
+        {
+            return null;
+        }
+    }
+
+    private static bool IsPowerShellDiagnosticNoise(string line) =>
+        line.StartsWith("At line:", StringComparison.OrdinalIgnoreCase) ||
+        line.StartsWith("+", StringComparison.Ordinal) ||
+        line.StartsWith("CategoryInfo", StringComparison.OrdinalIgnoreCase) ||
+        line.StartsWith("FullyQualifiedErrorId", StringComparison.OrdinalIgnoreCase) ||
+        line.StartsWith("PSComputerName", StringComparison.OrdinalIgnoreCase);
 
     private static string CleanCommandOutput(string? output, bool persian = false)
     {
         if (string.IsNullOrWhiteSpace(output))
             return persian ? "Windows یک خطای نامشخص گزارش کرد." : "Windows returned an unspecified error.";
+
         var lines = output.Replace("\r", "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var explicitError = lines.FirstOrDefault(line =>
+            line.StartsWith("HOSACO_ERROR:", StringComparison.OrdinalIgnoreCase));
+        if (explicitError != null)
+        {
+            var message = explicitError["HOSACO_ERROR:".Length..].Trim();
+            if (!string.IsNullOrWhiteSpace(message)) return LimitErrorMessage(message);
+        }
+
+        var decodedClixml = ExtractClixmlError(output);
+        if (!string.IsNullOrWhiteSpace(decodedClixml))
+            return LimitErrorMessage(decodedClixml);
+
         var useful = lines.Where(line =>
-            !line.StartsWith("At line:", StringComparison.OrdinalIgnoreCase) &&
-            !line.StartsWith("+", StringComparison.Ordinal) &&
-            !line.StartsWith("CategoryInfo", StringComparison.OrdinalIgnoreCase) &&
-            !line.StartsWith("FullyQualifiedErrorId", StringComparison.OrdinalIgnoreCase) &&
-            !line.StartsWith("PSComputerName", StringComparison.OrdinalIgnoreCase)).ToArray();
-        var result = useful.FirstOrDefault(line => !line.StartsWith("The term", StringComparison.OrdinalIgnoreCase)) ?? lines.FirstOrDefault() ?? "";
-        if (result.Length > 420) result = result[..420] + "…";
-        return result;
+            !IsPowerShellDiagnosticNoise(line) &&
+            !line.StartsWith("#< CLIXML", StringComparison.OrdinalIgnoreCase) &&
+            !line.StartsWith("<Objs", StringComparison.OrdinalIgnoreCase) &&
+            !line.StartsWith("</Objs>", StringComparison.OrdinalIgnoreCase) &&
+            !line.StartsWith("HOSACO_ERROR_ID:", StringComparison.OrdinalIgnoreCase)).ToArray();
+        var result = useful.FirstOrDefault(line => !line.StartsWith("The term", StringComparison.OrdinalIgnoreCase)) ??
+                     useful.FirstOrDefault();
+        if (string.IsNullOrWhiteSpace(result))
+        {
+            var flattened = Regex.Replace(output, @"(?is)#<\s*CLIXML\s*|<[^>]+>", " ");
+            flattened = System.Net.WebUtility.HtmlDecode(flattened).Trim();
+            result = flattened.Length > 0 ? flattened : null;
+        }
+        return LimitErrorMessage(result ??
+            (persian ? "Windows یک خطای نامشخص گزارش کرد." : "Windows returned an unspecified error."));
     }
+
+    private static string LimitErrorMessage(string message) =>
+        message.Length > 420 ? message[..420] + "…" : message;
 
     private static string? FindPublishedInf(string sourceInf)
     {
