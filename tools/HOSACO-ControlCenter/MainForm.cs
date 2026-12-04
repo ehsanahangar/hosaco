@@ -783,6 +783,14 @@ internal sealed class MainForm : Form
         cards.Controls.Add(CreateSummaryCard("SHEET SIZE", dashboardSheetValue, "Custom dimensions", Color.FromArgb(21, 143, 151)));
         cards.Controls.Add(CreateSummaryCard("OUTPUT MODE", dashboardMirrorValue, "Default for new jobs", Color.FromArgb(126, 87, 194)));
         cards.Controls.Add(CreateSummaryCard("DEVICE PORT", dashboardPortValue, "Serial connection", Color.FromArgb(194, 110, 30)));
+        void ResizeSummaryCards()
+        {
+            var cardWidth = Math.Clamp((cards.ClientSize.Width - 48) / 4, 150, 205);
+            foreach (Control card in cards.Controls)
+                card.Width = cardWidth;
+        }
+        cards.SizeChanged += (_, _) => ResizeSummaryCards();
+        ResizeSummaryCards();
 
         var lower = new TableLayoutPanel
         {
@@ -806,6 +814,14 @@ internal sealed class MainForm : Form
         quickStack.Controls.Add(quickMaterialAction);
         quickStack.Controls.Add(quickPreviewAction);
         quickStack.Controls.Add(quickDeviceAction);
+        void ResizeQuickActions()
+        {
+            var actionWidth = Math.Max(220, quickStack.ClientSize.Width - quickStack.Padding.Horizontal - 4);
+            foreach (var button in new[] { quickMaterialAction, quickPreviewAction, quickDeviceAction })
+                button.Width = actionWidth;
+        }
+        quickStack.SizeChanged += (_, _) => ResizeQuickActions();
+        ResizeQuickActions();
         quickPanel.Controls.Add(quickStack);
         var releasePanel = CreateWhitePanel("Release information");
         var releaseText = new Label
@@ -887,12 +903,28 @@ internal sealed class MainForm : Form
         AddJobValue("MIRROR OUTPUT", previewMirrorValue);
         AddJobValue("PAGE BOUNDS", previewBoundsValue);
         previewBoundsValue.MaximumSize = new Size(300, 0);
+        foreach (var action in new[] { previewPreferencesAction, previewGuideAction })
+        {
+            action.AutoSize = false;
+            action.Height = 36;
+            action.FlatStyle = FlatStyle.Flat;
+            action.FlatAppearance.BorderColor = Color.FromArgb(220, 228, 238);
+            action.BackColor = Color.FromArgb(248, 250, 253);
+            action.ForeColor = Color.FromArgb(31, 54, 80);
+            action.Font = new Font("Segoe UI", 8.5F, FontStyle.Bold);
+        }
         previewPreferencesAction.Text = "Open Printer Preferences";
-        previewPreferencesAction.AutoSize = true;
         previewPreferencesAction.Click += (_, _) => OpenPrintingPreferences();
-        previewGuideAction.Text = "FreeHand preview and placement guide";
-        previewGuideAction.AutoSize = true;
+        previewGuideAction.Text = "FreeHand Preview Guide";
         previewGuideAction.Click += (_, _) => ShowFreeHandPreviewGuide();
+        void ResizeJobActions()
+        {
+            var actionWidth = Math.Max(170, jobStack.ClientSize.Width - jobStack.Padding.Horizontal - 4);
+            previewPreferencesAction.Width = actionWidth;
+            previewGuideAction.Width = actionWidth;
+        }
+        jobStack.SizeChanged += (_, _) => ResizeJobActions();
+        ResizeJobActions();
         jobStack.Controls.Add(previewPreferencesAction);
         jobStack.Controls.Add(previewGuideAction);
         jobPanel.Controls.Add(jobStack);
@@ -1141,16 +1173,22 @@ internal sealed class MainForm : Form
         var pageWidth = Math.Max(700, wizardTabs.ClientSize.Width - 52);
         foreach (var group in new[] { packageGroup, connectionGroup, pageSetupGroup, reviewGroup, logGroup })
         {
-            group.Width = pageWidth;
+            var splitDeviceColumn = group == packageGroup || group == connectionGroup;
+            if (!splitDeviceColumn)
+                group.Width = pageWidth;
+
+            var hostWidth = splitDeviceColumn
+                ? (group.ClientSize.Width > 0 ? group.ClientSize.Width : Math.Max(280, (pageWidth - 12) / 2))
+                : pageWidth;
             if (group.Controls.Count > 0 && group.Controls[0] is FlowLayoutPanel content)
             {
-                content.Width = Math.Max(620, pageWidth - 28);
+                content.Width = Math.Max(splitDeviceColumn ? 260 : 620, hostWidth - 28);
                 foreach (Control child in content.Controls)
                 {
                     if (child is FlowLayoutPanel row)
-                        row.Width = Math.Max(600, content.ClientSize.Width - 18);
+                        row.Width = Math.Max(splitDeviceColumn ? 240 : 600, content.ClientSize.Width - 18);
                     else if (child is Label label && label.AutoSize)
-                        label.MaximumSize = new Size(Math.Max(520, content.ClientSize.Width - 34), 0);
+                        label.MaximumSize = new Size(Math.Max(splitDeviceColumn ? 220 : 520, content.ClientSize.Width - 34), 0);
                 }
             }
         }
@@ -1506,7 +1544,7 @@ internal sealed class MainForm : Form
         previewGuide.Text = fa ? "راهنمای پیش‌نمایش و جای‌گذاری در FreeHand" : "FreeHand preview and placement guide";
         openPreferences.Text = fa ? "تنظیمات چاپگر (اندازه، چرخش و جای‌گذاری)" : "Printer Preferences (size, rotation and placement)";
         previewPreferencesAction.Text = fa ? "باز کردن تنظیمات چاپگر" : "Open Printer Preferences";
-        previewGuideAction.Text = fa ? "راهنمای پیش‌نمایش و جابه‌جایی طرح در FreeHand" : "FreeHand preview and artwork placement guide";
+        previewGuideAction.Text = fa ? "راهنمای پیش‌نمایش FreeHand" : "FreeHand Preview Guide";
         quickMaterialAction.Text = fa ? "  متریال و اندازهٔ صفحه     ←" : "  Material & Size                 OPEN";
         quickPreviewAction.Text = fa ? "  پیش‌نمایش چاپ               ←" : "  Print Preview                    OPEN";
         quickDeviceAction.Text = fa ? "  دستگاه و پورت               ←" : "  Device & Port                    OPEN";
