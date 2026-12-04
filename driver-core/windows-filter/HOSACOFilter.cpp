@@ -46,6 +46,22 @@ constexpr size_t kMaxJobBytes = 128u * 1024u * 1024u;
 
 void Trace(const char* message) noexcept { OutputDebugStringA("HOSACO HC-630 filter: "); OutputDebugStringA(message); OutputDebugStringA("\n"); }
 
+// The XPSDrv GDI failure may surface as a generic EndPage error. Encode the
+// native filter boundary into a Win32 HRESULT so PrintService Event 824 can
+// distinguish initialization, document-part acquisition, XPS parsing, render,
+// PDL write and final flush without a debugger attached to spoolsv.
+constexpr DWORD kFilterDiagnosticBase = 0x6A00;
+HRESULT FilterStageFailure(HRESULT original, unsigned stage, const char* operation) noexcept {
+    if (SUCCEEDED(original)) return original;
+    char diagnostic[384]{};
+    sprintf_s(diagnostic, sizeof(diagnostic),
+        "XPS filter stage %u (%s) failed with original HRESULT 0x%08X; reporting diagnostic Win32 code 0x%04X.",
+        stage, operation ? operation : "unknown", static_cast<unsigned>(original),
+        static_cast<unsigned>(kFilterDiagnosticBase + stage));
+    Trace(diagnostic);
+    return HRESULT_FROM_WIN32(kFilterDiagnosticBase + stage);
+}
+
 std::string Narrow(const wchar_t* text) {
     if (!text || !*text) return {};
     const int needed = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, text, -1, nullptr, 0, nullptr, nullptr);
@@ -1232,12 +1248,12 @@ public:
         pipeline_ = control;
         void* in = nullptr;
         HRESULT hr = ifc->RequestReader(&in);
-        if (FAILED(hr)) return hr;
+        if (FAILED(hr)) return FilterStageFailure(hr, 1, "InitializeFilter.RequestReader");
         if (!in) return E_NOINTERFACE;
         provider_.Attach(static_cast<IXpsDocumentProvider*>(in));
         void* out = nullptr;
         hr = ifc->RequestWriter(&out);
-        if (FAILED(hr)) return hr;
+        if (FAILED(hr)) return FilterStageFailure(hr, 2, "InitializeFilter.RequestWriter");
         if (!out) return E_NOINTERFACE;
         writer_.Attach(static_cast<IPrintWriteStream*>(out));
         return S_OK;
@@ -1257,7 +1273,10 @@ public:
         while (!shutdown_.load()) {
             ComPtr<IUnknown> part;
             hr = provider_->GetXpsPart(part.GetAddressOf());
-            if (FAILED(hr)) break;
+            if (FAILED(hr)) {
+                hr = FilterStageFailure(hr, 3, "StartOperation.GetXpsPart");
+                break;
+            }
             if (!part) break;
 
             ComPtr<IFixedDocumentSequence> fixedSequence;
@@ -1288,14 +1307,26 @@ public:
 
                 ComPtr<IPrintReadStream> input;
                 hr = fixedPage->GetStream(input.GetAddressOf());
-                if (FAILED(hr)) break;
+                if (FAILED(hr)) {
+                    hr = FilterStageFailure(hr, 4, "FixedPage.GetStream");
+                    break;
+                }
                 std::string markup;
                 hr = ReadMarkup(input.Get(), markup);
-                if (FAILED(hr)) break;
+                if (FAILED(hr)) {
+                    hr = FilterStageFailure(hr, 5, "FixedPage.ReadMarkup");
+                    break;
+                }
                 std::string pdl;
                 hr = RenderFixedPage(fixedPage.Get(), markup, pdl, pageSettings);
-                if (FAILED(hr)) break;
-                if (wholeJob.size() + pdl.size() > kMaxJobBytes) { hr = HRESULT_FROM_WIN32(ERROR_FILE_TOO_LARGE); break; }
+                if (FAILED(hr)) {
+                    hr = FilterStageFailure(hr, 6, "FixedPage.RenderFixedPage");
+                    break;
+                }
+                if (wholeJob.size() + pdl.size() > kMaxJobBytes) {
+                    hr = FilterStageFailure(HRESULT_FROM_WIN32(ERROR_FILE_TOO_LARGE), 7, "StartOperation.JobSizeLimit");
+                    break;
+                }
                 wholeJob += pdl;
                 ++pages;
             }
@@ -1303,24 +1334,46 @@ public:
 
         if (SUCCEEDED(hr) && !shutdown_.load()) {
             if (!pages || wholeJob.empty()) {
-                hr = HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
+                hr = FilterStageFailure(HRESULT_FROM_WIN32(ERROR_NOT_FOUND), 11, "StartOperation.NoRenderedPages");
             } else if (pages != 1) {
                 Trace("Multi-page XPS jobs are not enabled until page advance and per-page origin are hardware-verified.");
-                hr = HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+                hr = FilterStageFailure(HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED), 12, "StartOperation.MultiPageNotSupported");
             } else {
                 hr = WriteAll(writer_.Get(), wholeJob);
+                if (FAILED(hr))
+                    hr = FilterStageFailure(hr, 8, "StartOperation.WriteAll");
             }
         }
         if (writer_) {
             ComPtr<IPrintWriteStreamFlush> flush;
-            if (SUCCEEDED(hr) && SUCCEEDED(writer_.As(&flush))) {
-                hr = flush->FlushData();
+            if (SUCCEEDED(hr)) {
+                const HRESULT queryFlush = writer_.As(&flush);
+                // Keep the original optional-interface behavior: failure to query
+                // IPrintWriteStreamFlush is not itself a print failure.
+                if (SUCCEEDED(queryFlush) && flush) {
+                    hr = flush->FlushData();
+                    if (FAILED(hr))
+                        hr = FilterStageFailure(hr, 10, "StartOperation.FlushData");
+                } else if (FAILED(queryFlush)) {
+                    char diagnostic[192]{};
+                    sprintf_s(diagnostic, sizeof(diagnostic),
+                        "Optional IPrintWriteStreamFlush interface unavailable: HRESULT 0x%08X.",
+                        static_cast<unsigned>(queryFlush));
+                    Trace(diagnostic);
+                }
             }
             // IPrintWriteStream::Close returns void; FlushData is the
             // HRESULT-bearing completion check for this pipeline stream.
             writer_->Close();
         }
-        if (FAILED(hr) && pipeline_) pipeline_->RequestShutdown(hr, nullptr);
+        if (FAILED(hr)) {
+            char diagnostic[160]{};
+            sprintf_s(diagnostic, sizeof(diagnostic),
+                "StartOperation completed with HRESULT 0x%08X; shutting down the XPS print pipeline.",
+                static_cast<unsigned>(hr));
+            Trace(diagnostic);
+            if (pipeline_) pipeline_->RequestShutdown(hr, nullptr);
+        }
         if (pipeline_) pipeline_->FilterFinished();
         return hr;
     }

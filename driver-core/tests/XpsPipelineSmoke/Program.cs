@@ -33,6 +33,37 @@ if (args.Length == 2 && args[0].Equals("--gdi-control-only", StringComparison.Or
     }
 }
 
+if ((args.Length == 3 || args.Length == 5) &&
+    args[0].Equals("--gdi-vector-smoke", StringComparison.OrdinalIgnoreCase))
+{
+    int? customWidth = null;
+    int? customHeight = null;
+    if (args.Length == 5)
+    {
+        if (!int.TryParse(args[3], out var width) ||
+            !int.TryParse(args[4], out var height) ||
+            width <= 0 || height <= 0)
+        {
+            Console.Error.WriteLine("Usage: HOSACO-XpsPipelineSmoke.exe --gdi-vector-smoke <printer-queue> <capture-file> [width-hundredths-inch height-hundredths-inch]");
+            return 2;
+        }
+        customWidth = width;
+        customHeight = height;
+    }
+
+    try
+    {
+        RunGdiVectorFilePortSmoke(args[1], args[2], customWidth, customHeight);
+        return 0;
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine("GDI vector File-Port diagnostic: FAIL");
+        Console.Error.WriteLine(ex);
+        return 1;
+    }
+}
+
 if (args.Length == 4 && args[0].Equals("--gdi-custom-control", StringComparison.OrdinalIgnoreCase))
 {
     if (!int.TryParse(args[2], out var customWidth) ||
@@ -1040,8 +1071,11 @@ static void PrintGdiStartDocControl(string printerName)
         throw new InvalidOperationException("GDI control returned without reaching PrintPage.");
 }
 
-static void PrintGdiVector(string printerName)
+static void PrintGdiVector(string printerName, int? widthHundredthsInch = null, int? heightHundredthsInch = null)
 {
+    if (widthHundredthsInch.HasValue != heightHundredthsInch.HasValue)
+        throw new ArgumentException("Both custom GDI media dimensions must be supplied together.");
+
     using var document = new PrintDocument();
     document.PrinterSettings.PrinterName = printerName;
     if (!document.PrinterSettings.IsValid)
@@ -1050,16 +1084,83 @@ static void PrintGdiVector(string printerName)
     document.DocumentName = "HOSACO HC-630 GDI vector pipeline smoke";
     document.PrintController = new StandardPrintController();
     document.DefaultPageSettings.Margins = new Margins(0, 0, 0, 0);
+    if (widthHundredthsInch.HasValue && heightHundredthsInch.HasValue)
+    {
+        document.DefaultPageSettings.PaperSize = new PaperSize(
+            "HC-630 GDI vector diagnostic",
+            widthHundredthsInch.Value,
+            heightHundredthsInch.Value);
+    }
+
+    var pageEventReached = false;
     document.PrintPage += (_, e) =>
     {
+        // A visible vector is intentionally drawn. For inbox TTY diagnostic queues,
+        // output bytes prove only that GDI reached the Local File Port; they are not
+        // interpreted as HC-630 HP-GL PDL.
         using var pen = new DrawingPen(DrawingColor.Black, 1.5f);
         e.Graphics.DrawRectangle(pen, 96, 96, 96, 96);
+        e.Graphics.DrawLine(pen, 96, 96, 192, 192);
+        pageEventReached = true;
         e.HasMorePages = false;
     };
 
-    // This uses the ordinary Win32 GDI printing API. The selected XPSDrv
-    // print queue is expected to route the resulting job through its filter pipeline.
     document.Print();
+    if (!pageEventReached)
+        throw new InvalidOperationException("GDI vector job completed without reaching PrintPage.");
+}
+
+static void RunGdiVectorFilePortSmoke(
+    string printerName,
+    string capturePath,
+    int? widthHundredthsInch,
+    int? heightHundredthsInch)
+{
+    var fullCapturePath = System.IO.Path.GetFullPath(capturePath);
+    using (var server = new LocalPrintServer())
+    using (var queue = server.GetPrintQueue(printerName))
+    {
+        queue.Refresh();
+        var configuredPort = System.IO.Path.GetFullPath(queue.QueuePort.Name);
+        if (!string.Equals(configuredPort, fullCapturePath, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                "Refusing GDI vector diagnostic because the queue does not target the requested Local File Port. Queue port: " +
+                configuredPort + "; requested capture: " + fullCapturePath);
+        }
+    }
+
+    PrepareCapturePath(fullCapturePath);
+    PrintGdiVector(printerName, widthHundredthsInch, heightHundredthsInch);
+
+    long previousLength = -1;
+    var stableReads = 0;
+    for (var attempt = 0; attempt < 100; attempt++)
+    {
+        if (File.Exists(fullCapturePath))
+        {
+            var length = new FileInfo(fullCapturePath).Length;
+            if (length > 0 && length == previousLength)
+                stableReads++;
+            else
+                stableReads = 0;
+            if (stableReads >= 3)
+                break;
+            previousLength = length;
+        }
+        Thread.Sleep(200);
+    }
+
+    if (!File.Exists(fullCapturePath) || new FileInfo(fullCapturePath).Length == 0)
+        throw new IOException("GDI vector diagnostic did not produce non-empty data on the selected Local File Port.");
+    if (stableReads < 3)
+        throw new IOException("GDI vector Local File Port capture did not become stable before the diagnostic timeout.");
+
+    var bytes = new FileInfo(fullCapturePath).Length;
+    var mode = widthHundredthsInch.HasValue
+        ? "CUSTOMSIZE " + widthHundredthsInch.Value + " x " + heightHundredthsInch!.Value + " hundredths-inch"
+        : "default media";
+    Console.WriteLine("GDI vector-only: PASS (" + mode + "; " + bytes + " bytes; File Port capture only, no HC-630 PDL assertion).");
 }
 
 static void PrepareCapturePath(string path)

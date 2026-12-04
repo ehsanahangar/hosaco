@@ -1949,9 +1949,58 @@ jobs:
               if ($inboxMirrorDriverDetails) { Write-Host $inboxMirrorDriverDetails }
             }
 
+            function Invoke-GdiVectorFilePortDiagnostic {
+              param(
+                [Parameter(Mandatory)][string]$DriverName,
+                [Parameter(Mandatory)][string]$QueuePrefix,
+                [Parameter(Mandatory)][ValidateSet('DEFAULT','CUSTOM300X400')][string]$Mode,
+                [Parameter(Mandatory)][string]$SmokePath
+              )
+              $printer = "$QueuePrefix-$Mode"
+              $capture = Join-Path $env:RUNNER_TEMP "$QueuePrefix-$Mode.prn"
+              $portCreated = $false
+              try {
+                if (Get-Printer -Name $printer -ErrorAction SilentlyContinue) { throw "Temporary queue already exists: $printer" }
+                if (Get-PrinterPort -Name $capture -ErrorAction SilentlyContinue) { throw "Temporary Local Port already exists: $capture" }
+                if (Test-Path -LiteralPath $capture) { Remove-Item -LiteralPath $capture -Force }
+                Add-PrinterPort -Name $capture -ErrorAction Stop | Out-Null
+                $portCreated = $true
+                Add-Printer -Name $printer -DriverName $DriverName -PortName $capture -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop | Out-Null
+                $queue = Get-Printer -Name $printer -ErrorAction Stop
+                $actualPort = [System.IO.Path]::GetFullPath([string]$queue.PortName)
+                $expectedPort = [System.IO.Path]::GetFullPath($capture)
+                if ($queue.DriverName -ne $DriverName -or $actualPort -ine $expectedPort -or $queue.PrintProcessor -ne 'WinPrint' -or $queue.Datatype -ne 'RAW') {
+                  throw "Temporary GDI vector queue has unexpected settings: $($queue | Format-List * | Out-String)"
+                }
+                if ($Mode -eq 'CUSTOM300X400') {
+                  $output = @(& $SmokePath '--gdi-vector-smoke' $printer $capture 300 400 2>&1)
+                } else {
+                  $output = @(& $SmokePath '--gdi-vector-smoke' $printer $capture 2>&1)
+                }
+                $exitCode = $LASTEXITCODE
+                $output | ForEach-Object { Write-Host $_ }
+                if ($exitCode -ne 0) { throw "GDI vector File-Port probe exited with code $exitCode." }
+                if (-not (Test-Path -LiteralPath $capture)) { throw 'GDI vector File-Port probe did not create its capture file.' }
+                $captureBytes = (Get-Item -LiteralPath $capture).Length
+                if ($captureBytes -le 0) { throw 'GDI vector File-Port probe created an empty capture.' }
+                $evidenceDirectory = Join-Path $PWD 'artifacts\HOSACO-GDI-Vector-Diagnostics'
+                New-Item -ItemType Directory -Force -Path $evidenceDirectory | Out-Null
+                $evidenceName = "$QueuePrefix-$Mode.prn"
+                Copy-Item -LiteralPath $capture -Destination (Join-Path $evidenceDirectory $evidenceName) -Force
+                return "PASS: $Mode vector GDI job captured $captureBytes bytes using WinPrint/RAW on Local File Port; evidence=$evidenceName; no HP-GL assertion."
+              } catch {
+                return "FAIL: $Mode vector GDI job for '$DriverName': $($_.Exception.Message)"
+              } finally {
+                try { Remove-Printer -Name $printer -ErrorAction SilentlyContinue | Out-Null } catch {}
+                if ($portCreated) { try { Remove-PrinterPort -Name $capture -ErrorAction SilentlyContinue | Out-Null } catch {} }
+                try { Remove-Item -LiteralPath $capture -Force -ErrorAction SilentlyContinue } catch {}
+              }
+            }
+
             # Compare the exact production GPD under the known-good inbox TTY INF layout.
             # Each variant removes one XPS-specific component independently; NO_XPS_MIRROR is the combined control.
             $gpdCompatibilityStatuses = [System.Collections.Generic.List[string]]::new()
+            $gpdCompatibilityVectorStatuses = [System.Collections.Generic.List[string]]::new()
             if ($inboxMirrorQueueStatus -like 'PASS:*' -and $inboxMirrorInfText -and $inboxMirrorSourceDir) {
               $productionGpdPath = Join-Path (Split-Path -Parent $v3Inf) 'HOSACO-HC630-V3.gpd'
               if (Test-Path -LiteralPath $productionGpdPath) {
@@ -2105,6 +2154,16 @@ jobs:
                       $compatQueue = Get-Printer -Name $compatPrinterName -ErrorAction Stop
                       if ($compatQueue.DriverName -ne $compatDriverName -or $compatQueue.PortName -ne $portName) {
                         throw "Compatibility queue verification mismatch for $compatKey."
+                      }
+                      if ($compatKey -in @('FULL','NO_MSXPSINC')) {
+                        $compatSmoke = Join-Path $PWD 'artifacts\HOSACO-XpsPipelineSmoke\HOSACO-XpsPipelineSmoke.exe'
+                        if (Test-Path -LiteralPath $compatSmoke) {
+                          $compatVectorPrefix = 'HCI-CV-' + $compatKey
+                          $gpdCompatibilityVectorStatuses.Add((Invoke-GdiVectorFilePortDiagnostic -DriverName $compatDriverName -QueuePrefix $compatVectorPrefix -Mode 'DEFAULT' -SmokePath $compatSmoke))
+                          $gpdCompatibilityVectorStatuses.Add((Invoke-GdiVectorFilePortDiagnostic -DriverName $compatDriverName -QueuePrefix $compatVectorPrefix -Mode 'CUSTOM300X400' -SmokePath $compatSmoke))
+                        } else {
+                          $gpdCompatibilityVectorStatuses.Add("SKIPPED: XpsPipelineSmoke is missing for $compatKey.")
+                        }
                       }
                       $compatStatus = "PASS: $($compat.Description); queue created through known-good TTY INF layout."
                       Write-Host $compatStatus -ForegroundColor Green
@@ -2300,6 +2359,7 @@ jobs:
             # Root-attribute matrix: start from the Run #75 known-good TTY GPD with the
             # HC-630 CUSTOMSIZE PaperSize block; change exactly one root attribute per case.
             $rootVariantStatuses = [System.Collections.Generic.List[string]]::new()
+            $rootVectorStatuses = [System.Collections.Generic.List[string]]::new()
             if ($inboxMirrorQueueStatus -like 'PASS:*' -and $inboxMirrorSourceGpd -and $inboxMirrorInfText -and $inboxMirrorInf2Cat -and $inboxMirrorSignTool) {
               try {
                 $rootBaseGpd = Get-Content -LiteralPath $inboxMirrorSourceGpd -Raw
@@ -2455,32 +2515,18 @@ jobs:
                 $rootBaseGpd = $rootBaseGpd.Replace($rootTtyPaper,$rootHosacoPaper)
                 if ($rootBaseGpd.Contains($rootTtyPaper)) { throw 'Root matrix: the HC-630 PaperSize feature was not inserted.' }
 
+                # Run #364 already tested these three root variants for queue creation plus empty
+                # StartDoc. This pass narrows the matrix to only those exact three GPDs
+                # and replaces the old empty probe with visible default/custom GDI vector jobs.
                 $rootVariants = @(
-                  @{ Name='PAPERSIZE'; Description='HC-630 PaperSize only, CUSTOMSIZE is the default'; Template='PAPER' }
-                  @{ Name='PAPERADD_EMPTY'; Description='HC-630 CUSTOMSIZE added to standard papers, default LETTER, empty command'; Template='PAPERADD_EMPTY' }
-                  @{ Name='PAPERADD_IN'; Description='HC-630 CUSTOMSIZE added to standard papers, default LETTER, HP-GL IN command and USER_DEFINED_SIZE_DISPLAY'; Template='PAPERADD_IN' }
-                  @{ Name='CUSTOMONLY_IN'; Description='CUSTOMSIZE only, with USER_DEFINED_SIZE_DISPLAY and HP-GL IN command'; Template='CUSTOMONLY_IN' }
-                  @{ Name='MASTERUNITS'; Description='MasterUnits only + HC-630 PaperSize'; Template='PAPER'; Old='*MasterUnits: PAIR(600, 600)'; New='*MasterUnits: PAIR(1200, 1200)' }
-                  @{ Name='RESOURCEDLL'; Description='ResourceDLL only + HC-630 PaperSize'; Template='PAPER'; Old='*ResourceDLL: "ttyres.dll"'; New='*ResourceDLL: "unires.dll"' }
-                  @{ Name='MAXCOPIES'; Description='MaxCopies only + HC-630 PaperSize'; Template='PAPER'; Old='*PrinterType: TTY'; New='*PrinterType: TTY' + [Environment]::NewLine + '*MaxCopies: 1' }
-                  @{ Name='ROOTCOMBO'; Description='MasterUnits + ResourceDLL + MaxCopies only'; Template='PLAIN' }
-                  @{ Name='PRINTERTYPE'; Description='PrinterType PAGE only + HC-630 PaperSize'; Template='PAPER'; Old='*PrinterType: TTY'; New='*PrinterType: PAGE' }
-                  @{ Name='PAPERADD_ROOT_LEGACY'; Description='Production root + Run 346 CUSTOMSIZE bounds and 10mm inset'; Template='PAPERADD_ROOT_LEGACY' }
-                  @{ Name='PAPERADD_ROOT_NEWBOUNDS_OLDINSET'; Description='Production root + 630mm width with legacy 10mm inset'; Template='PAPERADD_ROOT_NEWBOUNDS_OLDINSET' }
-                  @{ Name='PAPERADD_ROOT_OLDBOUNDS_ZERO_INSET'; Description='Production root + 610mm width and zero inset'; Template='PAPERADD_ROOT_OLDBOUNDS_ZERO_INSET' }
+                  @{ Name='PAPERADD_ROOT_LEGACY'; Description='Production root + legacy 610mm bounds and 10mm inset'; Template='PAPERADD_ROOT_LEGACY' }
+                  @{ Name='PAPERADD_ROOT_NEWBOUNDS_OLDINSET'; Description='Production root + 630mm bounds with legacy 10mm inset'; Template='PAPERADD_ROOT_NEWBOUNDS_OLDINSET' }
+                  @{ Name='PAPERADD_ROOT_OLDBOUNDS_ZERO_INSET'; Description='Production root + legacy 610mm bounds and zero inset'; Template='PAPERADD_ROOT_OLDBOUNDS_ZERO_INSET' }
                 )
                 $rootGdiProbe = Join-Path $PWD 'artifacts\HOSACO-XpsPipelineSmoke\HOSACO-XpsPipelineSmoke.exe'
-                $rootBaselineGdiStatus = 'NOT RUN'
-                if ($inboxMirrorQueueStatus -like 'PASS:*' -and (Test-Path -LiteralPath $rootGdiProbe)) {
-                  $baselineGdiOutput = @(& $rootGdiProbe '--gdi-control-only' $inboxMirrorPrinterName 2>&1)
-                  $baselineGdiExit = $LASTEXITCODE
-                  $baselineGdiOutput | ForEach-Object { Write-Host $_ }
-                  $rootBaselineGdiStatus = if ($baselineGdiExit -eq 0 -and (($baselineGdiOutput -join [Environment]::NewLine) -match 'GDI control-only:\s*PASS')) { 'PASS' } else { 'FAIL' }
-                } elseif ($inboxMirrorQueueStatus -notlike 'PASS:*') {
-                  $rootBaselineGdiStatus = 'SKIPPED: inbox TTY mirror queue unavailable.'
-                } else {
-                  $rootBaselineGdiStatus = 'SKIPPED: GDI control probe unavailable.'
-                }
+                # Run #364 already completed the empty baseline StartDoc probe. Do not repeat it;
+                # the new diagnostic is a visible GDI vector rendered into a per-test Local File Port.
+                $rootBaselineGdiStatus = 'NOT REPEATED (empty StartDoc already recorded in Run #364)'
                 $rootVariantStatuses.Add("BASELINE (original inbox TTY GPD mirror): GDI StartDoc=$rootBaselineGdiStatus")
                 $rootVariantIndex = 0
                 foreach ($variant in $rootVariants) {
@@ -2607,22 +2653,19 @@ jobs:
                     if ($variantQueue.DriverName -ne $variantDriverName -or $variantQueue.PortName -ne $portName) {
                       throw "Root matrix queue verification mismatch for $variantKey."
                     }
-                    $variantGdiStatus = 'SKIPPED'
-                    $variantCustomGdiStatus = 'SKIPPED'
-                    if (Test-Path -LiteralPath $rootGdiProbe) {
-                      $variantGdiOutput = @(& $rootGdiProbe '--gdi-control-only' $variantPrinterName 2>&1)
-                      $variantGdiExit = $LASTEXITCODE
-                      $variantGdiOutput | ForEach-Object { Write-Host $_ }
-                      $variantGdiStatus = if ($variantGdiExit -eq 0 -and (($variantGdiOutput -join [Environment]::NewLine) -match 'GDI control-only:\s*PASS')) { 'PASS' } else { 'FAIL' }
-
-                      if ($variantKey -in @('PAPERADD_EMPTY','PAPERADD_IN','CUSTOMONLY_IN','PAPERADD_ROOT_LEGACY','PAPERADD_ROOT_NEWBOUNDS_OLDINSET','PAPERADD_ROOT_OLDBOUNDS_ZERO_INSET')) {
-                        $variantCustomOutput = @(& $rootGdiProbe '--gdi-custom-control' $variantPrinterName 300 400 2>&1)
-                        $variantCustomExit = $LASTEXITCODE
-                        $variantCustomOutput | ForEach-Object { Write-Host $_ }
-                        $variantCustomGdiStatus = if ($variantCustomExit -eq 0 -and (($variantCustomOutput -join [Environment]::NewLine) -match 'GDI CUSTOMSIZE control:\s*PASS')) { 'PASS' } else { 'FAIL' }
-                      }
+                    $variantVectorDefaultStatus = 'NOT RUN'
+                    $variantVectorCustomStatus = 'NOT RUN'
+                    if ($variantKey -in @('PAPERADD_ROOT_LEGACY','PAPERADD_ROOT_NEWBOUNDS_OLDINSET','PAPERADD_ROOT_OLDBOUNDS_ZERO_INSET') -and (Test-Path -LiteralPath $rootGdiProbe)) {
+                      $vectorPrefix = 'HCI-RV-' + $variantKey
+                      $variantVectorDefaultStatus = Invoke-GdiVectorFilePortDiagnostic -DriverName $variantDriverName -QueuePrefix $vectorPrefix -Mode 'DEFAULT' -SmokePath $rootGdiProbe
+                      $variantVectorCustomStatus = Invoke-GdiVectorFilePortDiagnostic -DriverName $variantDriverName -QueuePrefix $vectorPrefix -Mode 'CUSTOM300X400' -SmokePath $rootGdiProbe
+                      $rootVectorStatuses.Add("$variantKey :: $variantVectorDefaultStatus")
+                      $rootVectorStatuses.Add("$variantKey :: $variantVectorCustomStatus")
+                    } else {
+                      $variantVectorDefaultStatus = 'SKIPPED: GDI vector probe unavailable.'
+                      $variantVectorCustomStatus = 'SKIPPED: GDI vector probe unavailable.'
                     }
-                    $rootVariantStatuses.Add("$variantKey ($($variant.Description)): QUEUE PASS; GDI default=$variantGdiStatus; GDI explicit 300x400=$variantCustomGdiStatus")
+                    $rootVariantStatuses.Add("$variantKey ($($variant.Description)): QUEUE PASS; vector GDI default=$variantVectorDefaultStatus; vector GDI 300x400=$variantVectorCustomStatus")
                   } catch {
                     $variantException = $_.Exception
                     $rootVariantStatuses.Add("$variantKey ($($variant.Description)): FAIL at $variantPhase; $($variantException.Message)")
@@ -3706,6 +3749,8 @@ jobs:
             'Production GPD on known-good TTY INF compatibility matrix:' + [Environment]::NewLine + ($gpdCompatibilityStatuses -join [Environment]::NewLine)
             'HC-630 CUSTOMSIZE PaperSize isolation driver details:' + [Environment]::NewLine + $gpdCompareDriverDetails
             'HC-630 root-attribute isolation matrix:' + [Environment]::NewLine + ($rootVariantStatuses -join [Environment]::NewLine)
+            'Production-root GDI vector File-Port matrix:' + [Environment]::NewLine + ($rootVectorStatuses -join [Environment]::NewLine)
+            'Production-GPD TTY-INF GDI vector File-Port matrix:' + [Environment]::NewLine + ($gpdCompatibilityVectorStatuses -join [Environment]::NewLine)
             'Inbox TTY GPD mirror V3 queue: ' + $inboxMirrorQueueStatus
             'Inbox TTY GPD mirror driver details:' + [Environment]::NewLine + $inboxMirrorDriverDetails
             'Inbox Generic / Text Only Unidrv control queue: ' + $inboxUnidrvQueueStatus
@@ -3729,6 +3774,14 @@ jobs:
           "v3_gdi_pipeline_status=$v3GdiPipelineStatus" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           "v3_wpf_pipeline_status=$v3WpfPipelineStatus" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           Get-Content -LiteralPath $report | Write-Host
+
+      - name: Upload isolated GDI vector diagnostic evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: HOSACO-GDI-Vector-Diagnostics
+          path: artifacts/HOSACO-GDI-Vector-Diagnostics/**
+          if-no-files-found: warn
 
       - name: Exercise the standalone installer and file-capture print path
         if: steps.queue-smoke.outputs.v3_xps_pipeline_passed == 'true'
