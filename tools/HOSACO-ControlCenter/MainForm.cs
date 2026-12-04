@@ -2036,7 +2036,7 @@ internal sealed class MainForm : Form
                 "$sourceInf='" + PsQuote(inf) + "'; $publishedInfPath='" + PsQuote(publishedInfPath) + "'; " +
                 "if (!(Test-Path -LiteralPath $sourceInf -PathType Leaf)) { throw ('Original package INF missing: ' + $sourceInf) }; " +
                 "if (!(Test-Path -LiteralPath $publishedInfPath -PathType Leaf)) { throw ('Published Driver Store INF missing: ' + $publishedInfPath) }; " +
-                "if ($publishedInfPath.Contains('\\')) { throw ('Published Driver Store INF path contains a doubled separator: ' + $publishedInfPath) }; " +
+                "if ($publishedInfPath.Contains([string]::Concat([char]92, [char]92))) { throw ('Published Driver Store INF path contains a doubled separator: ' + $publishedInfPath) }; " +
                 "if ([System.IO.Path]::GetFullPath($publishedInfPath) -cne $publishedInfPath) { throw ('Published Driver Store INF path is not canonical: ' + $publishedInfPath) }; " +
                 "Write-Output ('Install API INF: ' + $publishedInfPath); Write-Output ('Install API Driver: ' + $driver + '; Environment: Windows x64; Flags: 1'); " +
                 "if (!(Test-Path -LiteralPath $sourceInf)) { throw ('Original package INF missing: ' + $sourceInf) }; " +

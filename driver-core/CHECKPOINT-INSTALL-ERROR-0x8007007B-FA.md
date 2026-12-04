@@ -34,3 +34,8 @@ https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-par/8c7c8847-84
 - COM9، serial write، motion test و چاپ فیزیکی ممنوع است.
 - اگر API با مسیر canonical هم در CI شکست بخورد، ci-install-test.log و PrintService/Operational eventها بررسی می‌شوند؛ بدون شواهد فرضیهٔ بعدی مطرح نمی‌شود.
 - log واقعی کاربر در صورت نیاز برای تحلیل نهایی لازم است.
+
+## نتیجهٔ اجرای اول تست جدید پس از canonical کردن مسیر
+- Run #47347207372 تا مرحلهٔ نصب بسته و یافتن INF پیش رفت؛ log مسیر سالم C:\Windows\INF\oem13.inf را نشان داد.
+- آزمون پیش از فراخوانی API به‌علت escape نادرست شرط بررسی دو backslash در PowerShell متوقف شد؛ این failure متعلق به guard خود تست است، نه نتیجهٔ API نصب.
+- guard اصلاح شد تا دو کاراکتر backslash را با String.Concat([char]92,[char]92) بسازد؛ اجرای بعدی باید به فراخوانی واقعی InstallPrinterDriverFromPackage برسد.
