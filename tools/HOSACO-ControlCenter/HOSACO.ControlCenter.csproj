@@ -15,9 +15,9 @@
     <Description>Independent HOSACO HC-630 printer driver and setup utility. Developer: Ehsan Ahangar. Website: https://ashkghalam.ir</Description>
     <PackageProjectUrl>https://ashkghalam.ir</PackageProjectUrl>
     <RootNamespace>Hosaco.ControlCenter</RootNamespace>
-    <Version>1.3.0</Version>
-    <FileVersion>1.3.0.0</FileVersion>
-    <AssemblyVersion>1.3.0.0</AssemblyVersion>
+    <Version>1.3.1</Version>
+    <FileVersion>1.3.1.0</FileVersion>
+    <AssemblyVersion>1.3.1.0</AssemblyVersion>
   </PropertyGroup>
   <PropertyGroup Condition="'$(HosacoPathClipTestBuild)' == 'true'">
     <DefineConstants>$(DefineConstants);HOSACO_PATHCLIP_TEST_BUILD</DefineConstants>
