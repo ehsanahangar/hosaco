@@ -2,6 +2,45 @@
 تاریخ به‌روزرسانی: 2026-12-01
 زبان مرجع: فارسی
 
+> ## وضعیت قطعی Control Center — به‌روزرسانی 2026-12-04
+>
+> این بخش جدیدترین وضعیت اجرایی را ثبت می‌کند و تمام یادداشت‌های قدیمی‌تر که Build یا UI جدید را «آزمایش‌نشده» می‌دانند، از نظر وضعیت Build با این نتیجه جایگزین می‌شوند. تاریخچهٔ قدیمی تست‌ها برای دانش فنی حفظ شده است.
+>
+> ### Build و Artifact موفق
+> - شاخه: `hc630-standalone-driver-v1`
+> - Commit سورس و README تحویل‌شده: `29f0478322a649ccee3e66f8db48d07e9f5d7109`
+> - Windows x64 Workflow: Run #7 — [47283050252](https://github.com/ehsanahangar/hosaco/actions/runs/47283050252)
+> - نتیجهٔ Workflow: **SUCCESS**
+> - Artifact: `HOSACO-HC630-ControlCenter-Windows-x64`، شناسهٔ `15815659207`، زمان انقضا: 2027-01-03
+> - EXE: تک‌فایل، self-contained، اندازهٔ 162,813,734 bytes
+> - SHA-256 EXE: `ce62c2fdd4db6c4e98bee57d5b3155556c6bd7cadf1d3223b0df0b5ec683596e`
+> - ZIP توزیع: `HOSACO-HC630-ControlCenter-1.5.0-Windows-x64.zip`، SHA-256: `452d49ccdf97a5170e496c7490b6184a9bc40ca4464e97a32bd05436e99df1cf`
+> - ZIP تصاویر واقعی: `HOSACO-ControlCenter-Screenshots.zip`، SHA-256: `43be59ff97209712f07c119596f285babb8a16c7cc29638150b855cc91e5f54f`
+>
+> ### موارد PASS در Run #7
+> 1. `dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true`: PASS.
+> 2. `--verify-package`: PASS؛ هر ۸ منبع INF، CAT، GPD، pipelineconfig، INI، HOSACOUI.dll، گواهی محلی و HOSACOFilter.dll به‌درستی به‌صورت Embedded Resource موجود و در مسیر محلی استخراج شدند.
+> 3. `--verify-installer-ui`: PASS؛ شش صفحهٔ Overview، Material & Size، Print Preview، Device & Port، About و Installation؛ پنج دکمهٔ ناوبری؛ صفحهٔ شروع Overview؛ کنترل واقعی Install Progress؛ و مخفی بودن گزینهٔ داخلی File Output تأیید شد.
+> 4. `--verify-powershell-error-decoder`: PASS.
+> 5. `--capture-ui-screenshots`: PASS؛ دوازده PNG واقعی از اجرای WinForms، شش صفحه در انگلیسی و فارسی، هرکدام بیش از 10 KB. گزارش `ci-screenshot-capture.txt` داخل ZIP موجود است.
+> 6. Assemble و Upload فایل اجرایی، ZIP توزیع و ZIP تصاویر: PASS.
+>
+> ### وضعیت واقعی تنظیمات چاپ
+> - Material & Size در Control Center مستقیماً پروفایل کاری، عرض/طول رول، Mirror پیش‌فرض و ثبت Windows Custom Paper Form را مدیریت می‌کند.
+> - گزینه‌های پیشرفته به‌صورت کنترل‌های واقعی در صفحهٔ OEM بومی HOSACO Print Preferences وجود دارند: عرض/طول، Margin از 0 تا 100 mm، Offset X/Y از ±1000 mm، Artwork Rotation برابر 0 یا 90 درجه، Placement برابر Start edge / Center / Fit to sheet و Mirror.
+> - این مقادیر در private DEVMODE و HOSACO PrintTicket ذخیره می‌شوند؛ فیلتر آن‌ها را می‌خواند و مبدل برداری Rotation، Fit/Center، Margin، Offset، clipping و Mirror را روی مسیر خروجی اعمال می‌کند. آزمون round-trip مربوط به OEM PrintTicket/DEVMODE در Run #371 قبلاً PASS شده است.
+> - Portrait/Landscape استاندارد ویندوز در Feature مربوط به Orientation در GPD تعریف شده و از Windows Layout/Page Setup انتخاب می‌شود؛ این گزینه از Artwork Rotation اختصاصی HOSACO جداست.
+> - **محدودیت UI باقی‌مانده:** Control Center هنوز تمام گزینه‌های advanced را به‌صورت فیلدهای مستقل داخل داشبورد نشان نمی‌دهد؛ برای Margin، Offset، Rotation و Placement باید دکمهٔ Printer Preferences را باز کرد. این موضوع در README و متن UI شفاف شده است؛ کنترل نمایشی/بی‌اثر به برنامه اضافه نشده است.
+> - Print Preview داخل Control Center یک مرجع شماتیک رسانه/چیدمان است، نه تصویر سند جاری FreeHand. پیش‌نمایش واقعی و جابه‌جایی طرح در FreeHand با File > Print > HOSACO HC-630 > Preview انجام می‌شود. در صفحهٔ Preview، Orientation از روی نسبت رول حدس زده نمی‌شود و به Windows Layout ارجاع می‌دهد.
+>
+> ### محدودهٔ پذیرش و کار باز
+> - Build، استخراج بسته، smoke test ساختار UI، اجرای رمزگشای خطا و ساخت screenshots موفق‌اند.
+> - این Workflow هیچ نصب روی رایانهٔ کاربر، چاپ فیزیکی، حرکت پلاتر یا تست صف واقعی انجام نداده است. این نتایج را با پذیرش فیزیکی یکی ندان.
+> - گواهی درایور self-signed محلی است؛ بسته WHQL یا امضای تجاری ندارد و کاربر باید آگاهانه به گواهی اعتماد کند.
+> - اگر ادامهٔ کار لازم شد، فقط اختلاف‌های مشخص باقی‌ماندهٔ UI/تجربهٔ کاربر و ارزیابی نصب روی Windows هدف را پیگیری کن؛ ماتریس تشخیصی قدیمی GDI/صف را بدون فرضیهٔ جدید تکرار نکن.
+>
+> ---
+
 این سند مرجع رسمی ادامهٔ پروژه در چت‌های جدید است. هدف پروژه در طول به‌روزرسانی‌ها ثابت می‌ماند. **هر چت جدید باید ابتدا این سند و سپس وضعیت واقعی شاخه و آخرین CI را بررسی کند و از اولین کار بازِ ثبت‌شده ادامه دهد.** نتیجهٔ آزمایش‌نشده نباید موفق فرض شود.
 
 ## 1) هدف قطعی پروژه — غیرقابل تغییر مگر با درخواست صریح کاربر
