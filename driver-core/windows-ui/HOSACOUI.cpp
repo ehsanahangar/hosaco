@@ -921,6 +921,7 @@ public:
             };
 
             LONG_PTR lastAdded = 0;
+            LONG_PTR firstAdded = 0;
             for (const auto& definition : pages) {
                 auto* context = new (std::nothrow) PAGE_CONTEXT{
                     settings, params->pPublicDM, false, definition.kind};
@@ -941,7 +942,12 @@ public:
                     delete context;
                     return E_FAIL;
                 }
+                if (!firstAdded) firstAdded = lastAdded;
             }
+            // Open document properties on the HOSACO custom media page so a user can
+            // enter the temporary sheet size without hunting through the tabs.
+            info->pfnComPropSheet(info->hComPropSheet,
+                CPSFUNC_SET_HSTARTPAGE, firstAdded, 0);
             info->Result = lastAdded;
             return S_OK;
         }
