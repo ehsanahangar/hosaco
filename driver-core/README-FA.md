@@ -70,3 +70,12 @@
 - ابزار `tests/XpsPipelineSmoke/Program.cs` در Commit `0995866e84b5c75f606aa3d7c3fbf0b363766992` اصلاح شد تا capture فاقد هر بایت غیر Form-Feed را FAIL کند. این اصلاح فقط تست را تغییر می‌دهد، نه GPD/INF یا مسیر تولید را.
 - Run #366 با SHA اصلاح‌شده در حال اجراست؛ تا پایان آن نتیجهٔ تازه‌ای تأیید نشده است.
 - برای ادامه، ابتدا [چک‌پوینت پروژه](PROJECT-CHECKPOINT-FA.md) را بخوانید؛ گام بعد پس از Run #366 اثبات مسیر GDI با یک صف مرجع واقعاً Graphics-capable و سپس جداسازی GDI-to-XPS از خود فیلتر است.
+
+
+## Run #366 — نتیجهٔ معتبر GDI smoke
+- Run #366، SHA `0995866e84b5c75f606aa3d7c3fbf0b363766992`: Core tests برابر **3/3 PASS**؛ Job درایور در Gate نهایی چاپ **FAIL**.
+- اصلاح assertion، ده PASS کاذب Run #365 را رفع کرد: هر ۱۰ فایل ماتریس فقط `0x0C` (Form Feed) داشتند و اکنون FAIL صریح ثبت می‌کنند.
+- GDI روی صف اصلی V3 همچنان در OnEndPage با `0x80004005` شکست می‌خورد؛ WPF/XPS با PDL معتبر 1445 بایتی PASS می‌ماند.
+- Run #337 مرجع معتبر قبلی است: GDI صف V3 موفق و PDL 76 بایتی تولید کرده بود.
+- دو A/B بعدی: حذف فقط OEM UI/PrintTicket از پکیج تشخیصی فعلی؛ و جداگانه برگرداندن فقط CUSTOMSIZE block به نسخهٔ Run337. هیچ تغییر Production تا مشخص شدن علت انجام نشود.
+- جزئیات و SHA/Artifactها در [چک‌پوینت پروژه](PROJECT-CHECKPOINT-FA.md) ثبت شده‌اند.
