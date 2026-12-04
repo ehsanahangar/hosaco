@@ -1,5 +1,5 @@
 name: HOSACO HC-630 Windows x64 validation
-# Final V1.2 release metadata records user-confirmed hardware acceptance; CI itself remains File-Port-only.
+# Driver-core validation is reserved for filter/GPD/protocol changes. UI-only V1.3 builds are handled by build-controlcenter.yml to avoid rerunning the old GDI diagnostic matrix.
 
 on:
   workflow_dispatch:
@@ -7,6 +7,7 @@ on:
     branches: [ main, master, hosaco-standalone-driver-v0.5, hc630-standalone-driver-v1 ]
     paths-ignore:
       - 'driver-core/PROJECT-CHECKPOINT-FA.md'
+      - 'driver-core/windows-ui/**'
       - 'tools/HOSACO-ControlCenter/**'
       - '.github/workflows/build-windows.yml'
       - '.github/workflows/build-controlcenter.yml'

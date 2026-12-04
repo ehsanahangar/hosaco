@@ -1,11 +1,11 @@
-# HOSACO HC-630 Control Center 1.5.0
+# HOSACO HC-630 V1.3 — Control Center 1.5.0
 
 **Windows target:** Windows 10/11 x64  
 **Driver:** HOSACO HC-630 Independent V1.2 (production V3 XPSDrv)  
 **Developer:** Ehsan Ahangar (احسان آهنگر)  
 **Website:** https://ashkghalam.ir
 
-HOSACO Control Center is the independent Windows installation and control application for the HC-630. It does not depend on Inkcut, LibreCAD, or a separate design application. The executable contains the V1.2 driver package and opens in English (LTR) with a Persian (RTL) language switch.
+HOSACO Control Center is the independent Windows installation and control application for the HC-630. It does not depend on Inkcut, LibreCAD, or a separate design application. The V1.3 executable embeds the updated V3 package and native OEM UI, and opens in English (LTR) with a Persian (RTL) language switch. The spooler model/queue identity is intentionally retained as Independent V1.2 for safe in-place upgrade.
 
 ## Approved interface
 
@@ -17,15 +17,15 @@ The application has five primary dashboard sections and an installation-status p
 4. **Device & Port** — inspect the driver/queue, select the CH341 port, review certificate trust and run the safe Add-only installation/reuse flow.
 5. **About** — product version, developer and website.
 
-The sixth page is the installation-status/progress view. The Control Center does not expose a plotter motion-test button.
+The sixth page is the installation-status/progress view. The Control Center does not expose a plotter motion-test button and does not open or write to a serial port to test hardware.
 
 ## Paper size and print preferences
 
-Custom paper dimensions are defined after installation in the real Windows **Printer Properties / Document Properties** pages supplied by the HOSACO OEM driver plug-in. The **HOSACO Paper/Quality** page accepts paper width (30–630 mm) and feed length (30–4980 mm) in millimetres. These dimensions are attached to the current document's DEVMODE/PrintTicket and apply to that print job; the driver does **not** create a permanent Windows paper form and does not require the user to register a Windows Form or have administrator rights just to set a document size.
+The Windows GPD continues to supply its supported standard media-size choices in the standard Windows paper-size control. The HOSACO **Paper/Quality** OEM page adds the custom roll-size action without inventing additional standard forms. Custom paper dimensions are defined after installation in the real Windows **Printer Properties / Document Properties** pages supplied by the HOSACO OEM driver plug-in. The **HOSACO Paper/Quality** page accepts paper width (30–630 mm) and feed length (30–4980 mm) in millimetres. These dimensions are attached to the current document's DEVMODE/PrintTicket and apply to that print job; the driver does **not** create a permanent Windows paper form and does not require the user to register a Windows Form or have administrator rights just to set a document size.
 
 The Control Center's **Material & Size** dashboard can save optional workflow defaults (material label, width/length defaults and Mirror default). This is separate from the actual per-document dimensions. Saving this profile does not create a Windows form and does not replace setting the dimensions in the print dialog.
 
-The native HOSACO OEM property pages are implemented in the driver plug-in and included in the V3 package. CI verifies DLL compilation, dialog resources and PrintTicket round-trip; the exact property-sheet appearance and loading behavior still require confirmation on the target Windows installation. The pages provide:
+The native HOSACO OEM property pages are implemented in the V3 driver plug-in. The V1.3 design adds a separate Custom Media Size dialog and a Device Properties page. The Device page reads only Windows queue metadata; it does not query whether the physical plotter is online. Native plugin compilation, resource checks and PrintTicket round-trip are CI-verifiable; exact rendering/loading in an installed Windows Printer Properties sheet and from FreeHand still require a real Windows target check and must not be inferred from resource verification alone. The pages provide:
 
 - **HOSACO Paper/Quality** — custom document width and feed length (mm), material workflow profile, Mirror output, and a proportional media preview. A note explicitly says the dimensions apply only to the current document and are not added to permanent Windows Forms.
 - **HOSACO Layout** — safety margin (0–100 mm), horizontal X and feed Y offsets (±1000 mm), artwork rotation (0° or 90° clockwise), and placement (Start edge, Center on sheet, or Fit to sheet).
@@ -58,6 +58,7 @@ FreeHand's preview represents the design-app page and placement. The driver appl
 
 - The executable contains the production V3 XPSDrv package, OEM preferences plug-in, XPS filter, INF/GPD, catalogue and local test certificate.
 - The installer reuses a matching existing HOSACO queue without changing its port or WinPrint/RAW settings.
+- The installer stages the signed V1.3 package and calls Windows `InstallPrinterDriverFromPackage` to install or update the package with the existing driver model identity. A matching existing HOSACO queue retains its queue name, port, processor and datatype; a same-name queue conflict still stops before queue changes. Unrelated queues and ports are not rewritten.
 - If the queue is absent, it creates a separate Add-only HOSACO queue.
 - If a same-named queue has conflicting driver, port, processor or datatype details, installation stops and reports the conflict.
 - Unrelated printer queues and their ports are not removed or rewritten.
@@ -66,6 +67,10 @@ FreeHand's preview represents the design-app page and placement. The driver appl
 - Speed and tool pressure are not offered.
 
 Run the Control Center with administrator rights when installing the driver or accepting its local test certificate. Setting a document's custom paper dimensions is performed later from the HOSACO Properties page and does not require creating a system-wide paper form.
+
+## Device Properties distinction
+
+The proposed `HOSACO Device` page is a new V1.3 device-level property sheet, separate from the three per-job Document Properties tabs. It reports model, queue name, installed driver, product version, queue port, developer and website using locally available metadata. It explicitly does not report online/offline state because no validated controller status query is performed. Standard Windows tabs remain Windows-owned. The `Printing Preferences...` action opens the per-job HOSACO document settings.
 
 ## Supported scope and known limits
 
@@ -77,11 +82,11 @@ Run the Control Center with administrator rights when installing the driver or a
 
 ## Validation
 
-**Control Center release build: 4 December 2026 — Run #17.** Source commit: `63e9bae2f91ebbdd9ee40490f28d4f0d54372a66`. The self-contained Windows x64 executable was published (162,813,734 bytes), the embedded-package verifier passed, installer/dashboard UI verification and the PowerShell error decoder passed, and the running application generated 12 real screenshots (six Control Center pages × English/Persian). Artifact: `HOSACO-HC630-ControlCenter-Windows-x64`, ID `15822634904`, expires 3 January 2027.
+**Previous Control Center release build: 4 December 2026 — Run #17 (V1.2 package base).** Source commit: `63e9bae2f91ebbdd9ee40490f28d4f0d54372a66`. The self-contained Windows x64 executable was published (162,813,734 bytes), the embedded-package verifier passed, installer/dashboard UI verification and the PowerShell error decoder passed, and the running application generated 12 real screenshots (six Control Center pages × English/Persian). Artifact: `HOSACO-HC630-ControlCenter-Windows-x64`, ID `15822634904`, expires 3 January 2027.
 
 [Open Control Center Run #17](https://github.com/ehsanahangar/hosaco/actions/runs/47299931470). SHA-256 of the EXE: `13ede12b3705b35177f6f7e08c1fe4a96fcf7e31ea85eceb672a87d82bcde7eb`. SHA-256 of the distribution ZIP: `dd724a8d7669b5c6a14ca94a1dba2ca0272ec0fa5f7e860aab5c82c5fa7a7a26`. SHA-256 of the 12-image screenshot ZIP: `f84a9e610315f3f6e448cf52b69582de388d80f3e3cde8881708999f117165f5`.
 
-**Native driver UI and package build: Run #378.** Source commit: `e2b629efc8cef30899ce0a6b844e4151cbc655b3`. The Windows build compiled the native `HOSACOUI.dll`, verified the three Paper/Quality, Layout and Advanced dialog resources, passed the OEM private DEVMODE/PrintTicket round-trip test using the maximum 4980 mm feed length, built and signed the V3 XPSDrv package and passed GPD validation. The driver package artifact was uploaded as `HOSACO-HC630-Driver-x64-Test`, ID `15823517065`, and was used by Control Center Run #17.
+**Previous native driver UI and package build: Run #378 (V1.2 package base).** Source commit: `e2b629efc8cef30899ce0a6b844e4151cbc655b3`. The Windows build compiled the native `HOSACOUI.dll`, verified the three Paper/Quality, Layout and Advanced dialog resources, passed the OEM private DEVMODE/PrintTicket round-trip test using the maximum 4980 mm feed length, built and signed the V3 XPSDrv package and passed GPD validation. The driver package artifact was uploaded as `HOSACO-HC630-Driver-x64-Test`, ID `15823517065`, and was used by Control Center Run #17.
 
 **Important CI limitation:** Run #378 did **not** pass its overall pipeline gate. The V3 WPF/XPS path passed, but the V3 Win32 GDI path failed: the Local File Port contained only a Form Feed byte (0x0C), with no graphics payload; some diagnostic queue creation attempts also failed. Therefore the current run is evidence of successful native UI compilation, resource checks, PrintTicket round-trip, V3 package assembly and WPF/XPS output only. It is not evidence that the full GDI print path, all application paths, or the user's PC have passed. The file-port installation/print test step was skipped after that gate. No physical plotter or COM port was used.
 

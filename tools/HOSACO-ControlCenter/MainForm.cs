@@ -32,10 +32,8 @@ internal sealed class MainForm : Form
     private const string PrinterName = "HOSACO HC-630 (Independent V1.2)";
     private const string FileTestPrinterName = "HOSACO HC-630 (File Output Test V1.2)";
     private const string DriverName = "HOSACO HC-630 Independent V1.2";
-    private const string PackageVersionDirectory = "1.2.0-independent-v1.2";
+    private const string PackageVersionDirectory = "1.3.0-independent-v1.3";
 #endif
-    private const string PenCommand =
-        "\r\n;IN;PA0,0;PU1000,1000;PD2600,1000;PD2600,2600;PD1000,2600;PD1000,1000;PU0,0;!PG;";
     private const string ResourcePrefix = "Hosaco.Package.";
     private static readonly string PackageRoot = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -45,10 +43,10 @@ internal sealed class MainForm : Form
     private readonly LinkLabel attribution = new();
     private readonly TextBox log = new();
     private readonly ComboBox ports = new();
-    private readonly CheckBox trust = new(), safeFileOutput = new(), blade = new(), paper = new(), online = new();
+    private readonly CheckBox trust = new(), safeFileOutput = new();
     private readonly Button language = new(), inspect = new(), install = new(), refresh = new();
-    private readonly Button updatePort = new(), openProperties = new(), openPreferences = new(), portHelp = new(), send = new();
-    private readonly GroupBox packageGroup = new(), connectionGroup = new(), pageSetupGroup = new(), testGroup = new();
+    private readonly Button updatePort = new(), openProperties = new(), openPreferences = new(), portHelp = new();
+    private readonly GroupBox packageGroup = new(), connectionGroup = new(), pageSetupGroup = new();
     private readonly Label pageSetupInfo = new(), materialLabel = new(), widthLabel = new(), lengthLabel = new(), materialNote = new();
     private readonly ComboBox materialProfile = new();
     private readonly NumericUpDown materialWidth = new(), materialLength = new();
@@ -1545,8 +1543,8 @@ internal sealed class MainForm : Form
         quickPreviewAction.Text = fa ? "  پیش‌نمایش چاپ               ←" : "  Print Preview                    OPEN";
         quickDeviceAction.Text = fa ? "  دستگاه و پورت               ←" : "  Device & Port                    OPEN";
         aboutInfo.Text = fa
-            ? "HOSACO HC-630 — مرکز کنترل مستقل چاپگر\n\nWindows 10/11 x64 • درایور مستقل V1.2\n\nزبان پیش‌فرض انگلیسی است و رابط فارسی نیز در دسترس است.\n\nتوسعه‌دهنده: احسان آهنگر\nوب‌سایت: https://ashkghalam.ir\n\nControl Center فقط پروفایل‌های پایه را ذخیره می‌کند؛ ابعاد موقت هر سند از تب HOSACO Paper/Quality در Printer Properties وارد می‌شود و نیازی به فرم دائمی ویندوز نیست. پیش‌نمایش واقعی طرح و جای‌گذاری آن پیش از چاپ در FreeHand انجام می‌شود."
-            : "HOSACO HC-630 — Independent Printer Control Center\n\nWindows 10/11 x64 • Independent V1.2 driver\n\nEnglish is the default interface language. Persian is available from the language switch.\n\nDeveloper: Ehsan Ahangar\nWebsite: https://ashkghalam.ir\n\nThe Control Center saves optional workflow defaults and opens the printer's native preferences. Enter each document's temporary media dimensions in the HOSACO Paper/Quality driver tab; no permanent Windows form is created. Actual artwork preview and positioning before printing remain in FreeHand.";
+            ? "HOSACO HC-630 V1.3 — مرکز کنترل مستقل چاپگر\n\nWindows 10/11 x64 • رابط و بستهٔ تنظیمات چاپ V1.3\n\nزبان پیش‌فرض انگلیسی است و رابط فارسی نیز در دسترس است.\n\nتوسعه‌دهنده: احسان آهنگر\nوب‌سایت: https://ashkghalam.ir\n\nهویت قدیمی نام درایور صف برای به‌روزرسانی امن حفظ می‌شود. ابعاد موقت هر سند از تب HOSACO Paper/Quality و پنجرهٔ Custom Media Size وارد می‌شود؛ فرم دائمی Windows ساخته نمی‌شود. تنظیمات Device Properties از تنظیمات همان سند جداست. پیش‌نمایش واقعی طرح و جای‌گذاری پیش از چاپ در FreeHand یا HyCAD انجام می‌شود."
+            : "HOSACO HC-630 V1.3 — Independent Printer Control Center\n\nWindows 10/11 x64 • V1.3 driver preferences and installation package\n\nEnglish is the default interface language. Persian is available from the language switch.\n\nDeveloper: Ehsan Ahangar\nWebsite: https://ashkghalam.ir\n\nThe existing spooler driver model name is retained for safe in-place package upgrade. Enter per-job dimensions in HOSACO Paper/Quality and the Custom Media Size dialog; no permanent Windows Form is created. Device Properties remain separate from per-document settings. Actual artwork preview and positioning remain in FreeHand or HyCAD.";
         attribution.Text = fa
             ? "توسعه‌دهنده: احسان آهنگر | وب‌سایت: https://ashkghalam.ir"
             : "Developer: Ehsan Ahangar | Website: https://ashkghalam.ir";
@@ -1576,17 +1574,9 @@ internal sealed class MainForm : Form
         updatePort.Enabled = !safeFileOutput.Checked;
         openProperties.Enabled = !safeFileOutput.Checked;
         portHelp.Enabled = !safeFileOutput.Checked;
-        blade.Enabled = !safeFileOutput.Checked;
-        paper.Enabled = !safeFileOutput.Checked;
-        online.Enabled = !safeFileOutput.Checked;
-        send.Enabled = !safeFileOutput.Checked;
         updatePort.Text = fa ? "راهنمای تنظیم دستی پورت صف مستقل" : "Manual port setup guide for standalone queue";
         openProperties.Text = fa ? "ویژگی‌های چاپگر و تنظیمات سریال" : "Printer properties and serial settings";
         portHelp.Text = fa ? "راهنمای تغییر COM و تنظیمات سریال" : "COM change and serial settings guide";
-        blade.Text = fa ? "تیغه خارج شده و قلم نصب است" : "Blade removed; pen installed";
-        paper.Text = fa ? "کاغذ ثابت است و مسیر هد خالی است" : "Paper secured; head travel area is clear";
-        online.Text = fa ? "دستگاه روشن و ONLINE است" : "Plotter is powered on and ONLINE";
-        send.Text = fa ? "ارسال مربع ۴۰×۴۰ میلی‌متر با قلم" : "Send 40 x 40 mm pen test";
         status.Text = fa ? "آماده — برای نصب به بخش Device & Port بروید." : "Ready — open Device & Port to install or configure the queue.";
         status.TextAlign = fa ? ContentAlignment.MiddleRight : ContentAlignment.MiddleLeft;
         overviewQueueStatus.TextAlign = fa ? ContentAlignment.MiddleRight : ContentAlignment.MiddleLeft;
@@ -1934,8 +1924,8 @@ internal sealed class MainForm : Form
                 ? $"صف مستقل «{FileTestPrinterName}» برای آزمون خروجی فایل ساخته می‌شود. خروجی چاپ فقط در این فایل ذخیره می‌شود:\n{selected}\nهیچ پورت COM یا دستگاه فیزیکی استفاده نمی‌شود. صف‌های قبلی تغییر نمی‌کنند. ادامه؟"
                 : $"A separate '{FileTestPrinterName}' queue will be created for file-output testing. Print output will be saved only to:\n{selected}\nNo COM port or physical device will be used. Existing queues will not be changed. Continue?")
             : (fa
-                ? $"صف هدف «{PrinterName}» با پورت {selected} بررسی و آماده می‌شود. اگر صف سازگار وجود نداشته باشد، یک صف مستقل ایجاد خواهد شد؛ صف هم‌نام با مشخصات متفاوت بدون تغییر باقی می‌ماند و باعث توقف نصب می‌شود. هنگام نصب هیچ فرمان حرکتی ارسال نمی‌شود، اما چاپ بعدی از این پورت ممکن است دستگاه واقعی را حرکت دهد. فقط با قلم نصب‌شده و تیغهٔ خارج‌شده ادامه دهید. صف‌های دیگر دست‌نخورده می‌مانند. ادامه؟"
-                : $"The '{PrinterName}' queue will be checked and prepared for {selected}. A separate queue is created only if no matching queue exists; a same-name queue with conflicting settings is left untouched and stops installation. Setup sends no motion command, but a later print to this port may move the physical plotter. Continue only with a pen installed and the blade removed. Other queues remain untouched. Continue?");
+                ? $"صف هدف «{PrinterName}» با پورت {selected} بررسی و آماده می‌شود. در صورت نبود صف سازگار، صف مستقل ایجاد خواهد شد؛ صف هم‌نام با مشخصات متفاوت بدون تغییر می‌ماند و نصب متوقف می‌شود. نصب هیچ فرمانی به دستگاه نمی‌فرستد و پورت COM را برای آزمون باز نمی‌کند. چاپ بعدی از این صف روی پورت واقعی ممکن است هد را حرکت دهد. صف‌های دیگر دست‌نخورده می‌مانند. ادامه؟"
+                : $"The '{PrinterName}' queue will be checked and prepared for {selected}. A separate queue is created only if no matching queue exists; a same-name queue with conflicting settings is left untouched and stops installation. Setup sends no device command and does not open the COM port for testing. A later print to this queue on a real serial port may move the plotter head. Other queues remain untouched. Continue?");
         if (!skipHardwareConfirmation &&
             MessageBox.Show(this, prompt, "HOSACO HC-630", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
             return;
@@ -2047,11 +2037,13 @@ internal sealed class MainForm : Form
                 "  if ($existingQueue.PrintProcessor -ne 'WinPrint' -or $existingQueue.Datatype -ne 'RAW') { throw 'The existing HOSACO queue has a different print processor or datatype. It was left unchanged.' }; " +
                 "}; " +
                 "$existingDriver = Get-PrinterDriver -Name $driver -ErrorAction SilentlyContinue; " +
-                "if ($existingDriver) { Write-Output ('Existing HOSACO V3 driver preserved: ' + $driver) } " +
-                "else { Add-PrinterDriver -Name $driver -InfPath $publishedInfPath -PrinterEnvironment 'Windows x64' -ErrorAction Stop }; " +
+                "if (-not ('HOSACOInstallerPackage' -as [type])) { Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class HOSACOInstallerPackage { [DllImport(\"spoolss.dll\", EntryPoint=\"InstallPrinterDriverFromPackageW\", CharSet=CharSet.Unicode, ExactSpelling=true)] public static extern int InstallPrinterDriverFromPackage(string server, string inf, string driver, string environment, uint flags); }' }; " +
+                "$driverInstallHResult = [HOSACOInstallerPackage]::InstallPrinterDriverFromPackage($null, $publishedInfPath, $driver, 'Windows x64', [uint32]1); " +
+                "if ($driverInstallHResult -ne 0) { throw ('InstallPrinterDriverFromPackage failed with HRESULT 0x' + $driverInstallHResult.ToString('X8')) }; " +
+                "if ($existingDriver) { Write-Output ('Existing HOSACO driver package updated in place: ' + $driver) } else { Write-Output ('New HOSACO driver package installed: ' + $driver) }; " +
                 "if ($existingQueue) { " +
                 "  $q = $existingQueue; " +
-                "  Write-Output ('Existing HOSACO queue reused without changes: ' + $printer + ' [' + $port + ']'); " +
+                "  Write-Output ('Existing HOSACO queue reused with its name, port, processor and datatype preserved: ' + $printer + ' [' + $port + ']'); " +
                 "} else { " +
                 "  if (!(Get-PrinterPort -Name $port -ErrorAction SilentlyContinue)) { Add-PrinterPort -Name $port -ErrorAction Stop }; " +
                 "  Add-Printer -Name $printer -DriverName $driver -PortName $port -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop; " +
@@ -2066,7 +2058,7 @@ internal sealed class MainForm : Form
                 throw new InvalidOperationException(CleanCommandOutput(registered.Output, fa));
             var reusedQueue = registered.Output.Contains("Existing HOSACO queue reused", StringComparison.OrdinalIgnoreCase);
             WriteLog(reusedQueue
-                ? (fa ? "صف موجود HOSACO با تنظیمات فعلی و بدون تغییر دوباره استفاده شد." : "Existing HOSACO queue verified and reused without changes.")
+                ? (fa ? "صف موجود HOSACO با نام، پورت و تنظیمات صف حفظ شد؛ بستهٔ درایور به نسخهٔ فعلی به‌روزرسانی شد." : "Existing HOSACO queue reused; its name, port and queue settings were preserved while the driver package was updated.")
                 : (fa ? "صف مستقل HOSACO ایجاد شد." : "Independent HOSACO queue created."));
 
             installStage = fa ? "ذخیرهٔ تنظیمات پایهٔ Control Center" : "saving Control Center defaults";
@@ -2176,46 +2168,6 @@ internal sealed class MainForm : Form
               "When the COM number changes, configure only the separate HOSACO HC-630 (Standalone) queue manually in this dialog. This tool never changes a queue port automatically. COM9 is blocked in this tool.";
         MessageBox.Show(this, message, fa ? "راهنمای پورت سریال" : "Serial port guide",
             MessageBoxButtons.OK, MessageBoxIcon.Information);
-    }
-
-    private async Task SendTest()
-    {
-        if (busy) return;
-        if (!blade.Checked || !paper.Checked || !online.Checked)
-        {
-            MessageBox.Show(this, fa ? "هر سه مورد ایمنی باید تأیید شوند." : "Confirm all three safety checks first.", "Safety check");
-            return;
-        }
-        var selected = ports.SelectedItem?.ToString();
-        if (!IsValidPort(selected))
-        {
-            MessageBox.Show(this, fa ? "ابتدا پورت COM دستگاه را انتخاب کنید." : "Select the plotter COM port first.");
-            return;
-        }
-        var prompt = fa
-            ? $"مربع ۴۰×۴۰ میلی‌متر از نقطهٔ ۲۵،۲۵ روی {selected} ارسال می‌شود. فقط با قلم نصب‌شده ادامه دهید. ارسال؟"
-            : $"Send a 40 x 40 mm square from 25,25 mm to {selected}? Continue only with a pen installed.";
-        if (MessageBox.Show(this, prompt, "Final safety check", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
-
-        busy = true; send.Enabled = false;
-        try
-        {
-            SetStatus(fa ? "در حال ارسال مربع آزمایشی..." : "Sending pen test square...");
-            await Task.Run(() =>
-            {
-                using var serial = new SerialPort(selected!, 9600, Parity.None, 8, StopBits.One)
-                {
-                    Handshake = Handshake.XOnXOff,
-                    DtrEnable = false, RtsEnable = false, WriteTimeout = 5000
-                };
-                serial.Open();
-                serial.Write(PenCommand);
-                serial.BaseStream.Flush();
-            });
-            SetStatus(fa ? "فرمان ارسال شد؛ حرکت دستگاه را زیر نظر بگیرید." : "Command sent; supervise plotter movement.");
-        }
-        catch (Exception ex) { ShowError(ex); }
-        finally { busy = false; send.Enabled = true; }
     }
 
     private static async Task<(int ExitCode, string Output)> RunPowerShell(string script)
