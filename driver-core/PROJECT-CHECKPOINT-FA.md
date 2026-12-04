@@ -3597,3 +3597,71 @@ Loader و Reader هر دو build شده‌اند، اما هنوز هیچ‌کد
 ### ایمنی
 - Run #365 و ماتریس‌های آن فقط با Local File Port/NUL انجام شدند؛ هیچ COM واقعی باز نشد و هیچ فرمان حرکتی به HC-630 ارسال نشد.
 - هیچ تغییری روی صف واقعی کاربر، پورت COM9 یا PrintProcessor/Datatype صف‌های غیرمرتبط اعمال نشد.
+
+
+---
+
+## نتیجهٔ نهایی Run #366 و مقایسه با آخرین GDI موفق Run #337 — 2026-12-04
+
+### Run #366 — اعتبارسنجی اصلاح Form Feed — FAIL معتبر
+- Run: **#366**؛ ID: `47273465599`؛ لینک: https://github.com/ehsanahangar/hosaco/actions/runs/47273465599
+- SHA اجرایی: `0995866e84b5c75f606aa3d7c3fbf0b363766992`.
+- نتیجهٔ کلی: **FAIL** در Job درایور؛ Job هسته **SUCCESS**.
+- Core: CMake/MSVC x64 موفق؛ ProtocolTests، XpsGeometryTests و XpsDirectWriteFontTests همگی PASS؛ CTest برابر **3/3** و صفر شکست.
+- Job درایور:
+  - WDK/SDK restore، Locate VS، گواهی موقت، XPS filter Build/CAT/sign، Native OEM UI Build/Verify، .NET 8 setup، ابزار WPF/XPS، بستهٔ x64، بسته‌های تشخیصی V4/V3، GPDCheck، Setup Build/Verify و PathClip package preparation: **SUCCESS**.
+  - Smoke ثبت درایور/صف اجرا شد؛ ماتریس GDI و Gate نهایی چاپ **FAIL**.
+  - نصب‌کنندهٔ File-Port، PathClip installer smoke و انتشار Setup نهایی به علت Gate شکست‌خورده **SKIPPED**.
+- Artifact اصلی: ID `15812990713`؛ حجم 2,213,297 بایت؛ SHA256 ZIP: `5058c8b3b2999906290b84510f0b99af69e552c2a2c0ff4a4b2f17284d1b736f`.
+- گزارش `queue-smoke-test.txt`: SHA256 `dbb80a23c8ec5355f2c1e49ac9bd0f8772b3c671c957c7c4cfea262a59457524`.
+- Artifact مجزای GDI Vector به دلیل اینکه همهٔ تست‌ها به‌درستی FAIL شدند تولید نشد؛ گزارش کامل ده FAIL در Artifact اصلی موجود است.
+
+### اثبات رفع مثبت کاذب — 10/10 ماتریس اکنون FAIL درست
+- patch در `driver-core/tests/XpsPipelineSmoke/Program.cs`، Commit `0995866e84b5c75f606aa3d7c3fbf0b363766992` و blob `e5084411b05ca6146927a2a86f02376f5690d600` اجرا شد.
+- هر ۱۰ تست قبلیِ Run #365 اکنون از همان نقطهٔ assertion به‌درستی **FAIL** می‌شوند: فایل مقصد فقط `0C` (Form Feed) دارد؛ هیچ payload گرافیکی غیر-Form-Feed ثبت نشده است.
+- شش تست روی سه Root Variant قبلی (Default و CUSTOM300X400) و چهار تست روی Production GPD/TTY INF (FULL و NO_MSXPSINC) همگی با همین علت FAIL شدند.
+- صف‌های Root Variant و دو صف Compatibility ساخته شدند (queue creation موفق)، اما خروجی برداری از هیچ‌کدام اثبات نشد. نتایج queue creation را از GDI result جدا نگه دار.
+- این نتیجه نشان می‌دهد اشکال assertion در Run #365 رفع شد؛ **به معنی رفع GDI یا اثبات خرابی خود GPDهای TTY نیست**.
+- Run #366 روی صف اصلی V3: GDI control و GDI vector همچنان در `StandardPrintController.OnEndPage` با Win32Exception `0x80004005` / پیام «The operation completed successfully» **FAIL**؛ WPF/XPS **PASS** و مسیر PDL آن سالم باقی ماند.
+- کنترل Generic/Text Only فقط کنترل سلامت پایهٔ صف/StartDoc است؛ از آن نباید پشتیبانی برداری HC-630 استنتاج شود.
+- هیچ Event 824 یا HRESULT مرحله‌ای `0x80076A01–0x80076A0C` برای شکست GDI در شواهد Run #366 ثبت نشد؛ هنوز ورود Job GDI به XPS filter اثبات نشده است.
+- فایل/گزارش ثابت نمی‌کند COM یا دستگاه واقعی استفاده شده باشد؛ این تست‌ها صرفاً CI و Local File Port بوده‌اند.
+
+### مرجع بازگشت قابلیت GDI — Run #337 موفق
+- Run: **#337**؛ ID: `47148427352`؛ SHA: `a284cdee795bd94d98eeb5a3e95a2c1d022a3173`.
+- نتیجهٔ Workflow: **SUCCESS**؛ Job هسته و Job درایور هر دو SUCCESS.
+- در صف اصلی V3 در همان Run:
+  - GDI خالی/default control: PASS.
+  - GDI explicit CUSTOMSIZE 300×400 control: PASS.
+  - Win32 GDI vector: **PASS** و فایل معتبر 76 بایتی HC-630 PDL تولید شد.
+  - WPF/XPS: PASS و 1309 بایت PDL تولید شد.
+  - کنترل جداگانهٔ CUSTOMSIZE/Unidrv diagnostic همچنان error 6 در OnStartPrint داشت؛ آن شکست را با صف اصلی V3 یکی نکن.
+- Artifact درایور Run337: ID `15747278691`; فایل `HOSACO-V3-XPSDrv-PDL-Capture/Win32-GDI.pdl` دارای 76 بایت HP-GL معتبر بود:
+  `IN; PA0,0; PU...; PD...; PU0,0;!PG;`
+- تفسیر: **Run #337 شاهد معتبر عملکرد GDI روی صف اصلی V3 است**؛ Runهای #365 و #366 پسرفت واقعی در همان مسیر را نشان می‌دهند. اینکه workflow #337 SUCCESS بود به معنی PASS شدن تمام صف‌های V4/Unidrv تشخیصی نیست؛ گزارش Queue Smoke آن Run همچنان شکست‌های جداگانهٔ تشخیصی داشت.
+
+### اختلاف‌های مستند بین Run #337 و #365 — دو متغیر اصلی برای جداسازی
+1. **GPD / CUSTOMSIZE geometry**
+   - Run337: `*MaxSize: PAIR(28819, 235276)`؛ printable origin برابر 473/473 و printable size برابر PhysPaperWidth/Length منهای 946؛ حاشیهٔ renderer حدود 10mm.
+   - Run365: `*MaxSize: PAIR(29764, 235276)`؛ printable origin صفر/صفر و printable size برابر کل PhysPaperWidth/Length.
+   - اختلاف فعلی در GPD به محدودهٔ CUSTOMSIZE محدود است؛ هنوز ثابت نشده این تغییر علت GDI failure باشد.
+2. **OEM UI / PrintTicket Provider**
+   - در V3 INF مربوط به Run337، `OEMConfigFile1=HOSACOUI.dll` و فایل `HOSACO-HC630-V3.ini` وجود نداشت.
+   - در Run365، INF فایل‌های `HOSACO-HC630-V3.ini` و `HOSACOUI.dll` را به DependentFiles/CopyFiles اضافه کرد و INI، `OEMConfigFile1=HOSACOUI.dll` را به Unidrv معرفی می‌کند.
+   - افزونهٔ جدید هر دو interface `IPrintOemUI` و `IPrintOemPrintTicketProvider` را پیاده‌سازی می‌کند و `ConvertDevModeToPrintTicket`، `ConvertPrintTicketToDevMode` و `SetPageMediaSizeTicket` را اجرا می‌کند.
+   - CI، `HosacoVerifyPlugin` و round-trip داخلی DEVMODE/PrintTicket را PASS کرده است؛ اما این تست مستقل، رفتار provider در صف نصب‌شده و تعاملش با GDI واقعی را نمی‌سنجد.
+   - بنابراین OEM UI/PrintTicket یک **فرضیهٔ تشخیصی مهم** است، نه علت اثبات‌شده.
+- کد اصلی `PrintGdiVector` در #337 و #365 تقریباً همان مسیر `PrintDocument + StandardPrintController + DrawRectangle` را دارد؛ نسخهٔ #365 خط مورب و optional CUSTOMSIZE نیز اضافه کرده است. در آزمون default، media size صریح ارسال نمی‌شود؛ پس تغییر رسم به‌تنهایی توضیح کافی برای شکست حتی GDI empty control نیست.
+
+### نقطهٔ ادامه — دو تست A/B جداگانه، بدون تغییر Production
+1. **A/B شمارهٔ 1 — OEM UI Off:** یک پکیج تشخیصی clone از GPD/Filter/INF فعلی بساز که فقط [OEMFiles] / `OEMConfigFile1=HOSACOUI.dll` و dependent OEM UI را در clone غیرفعال کند؛ سایر فایل‌ها و GPD فعلی بدون تغییر بمانند. روی Local File Port همان GDI empty/default، CUSTOMSIZE و vector را اجرا کن. نسخهٔ اصلی با OEM UI روشن فقط برای کنترل مقایسه شود.
+2. **A/B شمارهٔ 2 — Legacy CUSTOMSIZE GPD:** با OEM UI و Filter فعلی، فقط بلوک PaperSize/CUSTOMSIZE را از نسخهٔ Run337 به clone تشخیصی GPD برگردان؛ باقی GPD، INF و DLLها عین نسخهٔ فعلی بماند. همان سه GDI probe را روی Local File Port اجرا کن.
+3. برای هر A/B، ابتدا تأیید کن صف دقیقاً DriverName/GPD/ConfigFile/DependentFiles مدنظر را بارگذاری کرده است؛ بعد PrintService Eventها، JobId، تعداد صفحات، PrintTicket و فایل capture را ثبت کن. PASS فقط وقتی است که payload واقعی و قابل‌تفسیر HC-630 PDL از صف V3 حاصل شده باشد؛ صرف ساخت صف یا Form Feed کافی نیست.
+4. نتیجه‌های دو متغیر را به‌صورت مستقل ثبت کن؛ در یک commit هر دو را با هم عوض نکن و تا نتیجهٔ تفکیکی، کد تولیدی را دست نزن.
+5. اگر OEM UI Off GDI را برگرداند، مسئله را به INI/OEM PrintTicket Provider محدود کن و بعد متدهای provider را مرحله‌ای برگردان. اگر Legacy GPD نتیجه را برگرداند، تغییرات CUSTOMSIZE را جزءبه‌جزء تحلیل کن. اگر هیچ‌کدام تفاوتی نداشت، trace مسیر GDI-to-XPS و ورود واقعی job به filter مرحلهٔ بعد است.
+6. Artifact نهایی Setup 1.4.0 تا Gateهای معتبر GDI/XPS، File-Port install، OEM UI نصب‌شده و PrintTicket round-trip روی صف نصب‌شده PASS نشوند منتشر نشود.
+
+### وضعیت ایمنی
+- Run #366 و Run #337 فقط CI/File Port/NUL بودند؛ هیچ COM واقعی باز نشده و فرمان حرکتی ارسال نشده است.
+- صف واقعی کاربر، COM9 و صف‌های غیرمرتبط تغییر نکرده‌اند.
+- تمام A/Bهای بعدی باید روی queue/port clone و بدون دستگاه واقعی اجرا شوند.
