@@ -312,17 +312,30 @@ internal sealed class MainForm : Form
             }
             else if (args.Contains("--verify-installer-ui", StringComparer.OrdinalIgnoreCase))
             {
-                var valid = wizardTabs.TabPages.Count == 6 &&
-                            pageHeadings.Count == 6 &&
-                            wizardTabs.SelectedIndex == 0 &&
-                            wizardProgress.Maximum == 4 &&
-                            wizardProgress.Value == 1 &&
+                var expectedPages = new[] { "Overview", "Material & Size", "Print Preview", "Device & Port", "About", "Installation" };
+                var actualPages = wizardTabs.TabPages.Cast<TabPage>().Select(page => page.Text).ToArray();
+                var expectedHeadings = new[] { "Printer overview", "Material & sheet size", "Print preview", "Device & port", "About HOSACO", "Installation status" };
+                var actualHeadings = pageHeadings.Select(page => page.EnTitle).ToArray();
+                var valid = wizardTabs.TabPages.Count == expectedPages.Length &&
+                            actualPages.SequenceEqual(expectedPages, StringComparer.Ordinal) &&
+                            actualHeadings.SequenceEqual(expectedHeadings, StringComparer.Ordinal) &&
+                            wizardTabs.SelectedIndex == 0 && wizardPageIndex == 0 &&
                             navOverview.Enabled && navMaterial.Enabled &&
                             navPreview.Enabled && navDevice.Enabled && navAbout.Enabled &&
-                            !safeFileOutput.Visible;
-                WriteLog(valid
-                    ? "Control Center dashboard structure: PASS (Overview, Material & Size, Print Preview, Device & Port, About, and installation status)."
-                    : "Control Center dashboard structure: FAIL.");
+                            !safeFileOutput.Visible &&
+                            installProgress.Style == ProgressBarStyle.Blocks &&
+                            progressHeading.AutoSize;
+
+                var report = new StringBuilder()
+                    .AppendLine("Dashboard verification: " + (valid ? "PASS" : "FAIL"))
+                    .AppendLine("Tabs: " + string.Join(" | ", actualPages))
+                    .AppendLine("Headings: " + string.Join(" | ", actualHeadings))
+                    .AppendLine("Initial page: " + wizardTabs.SelectedIndex)
+                    .AppendLine("Navigation: " + string.Join(", ", new[] { navOverview, navMaterial, navPreview, navDevice, navAbout }.Select(button => button.Enabled ? "enabled" : "disabled")))
+                    .AppendLine("Internal File Output hidden: " + !safeFileOutput.Visible)
+                    .AppendLine("Dedicated installation progress control: " + (installProgress.Style == ProgressBarStyle.Blocks && progressHeading.AutoSize));
+                try { File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "ci-ui-verification.txt"), report.ToString(), Encoding.UTF8); } catch { }
+                WriteLog(report.ToString());
                 Environment.ExitCode = valid ? 0 : 1;
                 Close();
             }
