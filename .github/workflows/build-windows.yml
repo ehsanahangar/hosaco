@@ -2474,6 +2474,24 @@ jobs:
                       }
                       $variantGpd = $variantGpd.Replace([string]$variant.Old,[string]$variant.New)
                     }
+                    switch ($variantKey) {
+                      'PAPERADD_ROOT_LEGACY' {
+                        foreach ($required in @('*MaxSize: PAIR(28819, 235276)','*CustPrintableOriginX: %d{473}','*CustPrintableOriginY: %d{473}','*CustPrintableSizeX: %d{PhysPaperWidth-946}','*CustPrintableSizeY: %d{PhysPaperLength-946}')) {
+                          if (-not $variantGpd.Contains($required)) { throw "LEGACY_CUSTOM variant missing expected field: $required" }
+                        }
+                      }
+                      'PAPERADD_ROOT_NEWBOUNDS_OLDINSET' {
+                        foreach ($required in @('*MaxSize: PAIR(29764, 235276)','*CustPrintableOriginX: %d{473}','*CustPrintableOriginY: %d{473}','*CustPrintableSizeX: %d{PhysPaperWidth-946}','*CustPrintableSizeY: %d{PhysPaperLength-946}')) {
+                          if (-not $variantGpd.Contains($required)) { throw "NEW_BOUNDS_OLD_INSET variant missing expected field: $required" }
+                        }
+                      }
+                      'PAPERADD_ROOT_OLDBOUNDS_ZERO_INSET' {
+                        foreach ($required in @('*MaxSize: PAIR(28819, 235276)','*CustPrintableOriginX: %d{0}','*CustPrintableOriginY: %d{0}','*CustPrintableSizeX: %d{PhysPaperWidth}','*CustPrintableSizeY: %d{PhysPaperLength}')) {
+                          if (-not $variantGpd.Contains($required)) { throw "OLD_BOUNDS_ZERO_INSET variant missing expected field: $required" }
+                        }
+                      }
+                    }
+
                     [System.IO.File]::WriteAllText((Join-Path $variantDir $variantFileName),$variantGpd,[System.Text.Encoding]::ASCII)
 
                     $variantInfName = "HOSACO-TTY-ROOT-$variantKey.inf"
