@@ -1,0 +1,79 @@
+name: HOSACO HC-630 V1.3.1 versioned UI Windows runtime validation
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [hc630-standalone-driver-v1]
+    paths:
+      - '.github/workflows/build-controlcenter-v131.yml'
+      - 'tools/HOSACO-ControlCenter/Build-V131-CI.ps1'
+      - 'tools/HOSACO-ControlCenter/MainForm.cs'
+      - 'tools/HOSACO-ControlCenter/HOSACO.ControlCenter.csproj'
+      - 'driver-core/windows-ui/**'
+      - 'driver-core/tests/XpsPipelineSmoke/**'
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  build-v131:
+    name: Build, upgrade-test and capture Windows native printer UI
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - name: Checkout current branch HEAD
+        uses: actions/checkout@v4
+        with:
+          ref: hc630-standalone-driver-v1
+
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Restore WDK and Windows SDK packages
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $nuget = Get-Command nuget.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($nuget) {
+            $nugetPath = if ($nuget.Source) { $nuget.Source } else { $nuget.Path }
+          } else {
+            $nugetPath = Join-Path $env:RUNNER_TEMP 'nuget.exe'
+            Invoke-WebRequest 'https://dist.nuget.org/win-x86-commandline/latest/nuget.exe' -OutFile $nugetPath
+          }
+          & $nugetPath restore .\packages.config -PackagesDirectory .\packages -NonInteractive -Verbosity normal
+          if ($LASTEXITCODE -ne 0) { throw "WDK/SDK restore failed: $LASTEXITCODE" }
+
+      - name: Download signed previous V3 package for real upgrade test
+        uses: actions/download-artifact@v4
+        with:
+          name: HOSACO-HC630-Driver-x64-Test
+          repository: ${{ github.repository }}
+          run-id: 47299281750
+          github-token: ${{ github.token }}
+          path: artifacts/driver-baseline
+
+      - name: Build package, run real Windows tests and assemble release
+        shell: pwsh
+        run: |
+          & '.\tools\HOSACO-ControlCenter\Build-V131-CI.ps1'
+          if ($LASTEXITCODE -ne 0) { throw "V1.3.1 Windows build/runtime pipeline failed: $LASTEXITCODE" }
+
+      - name: Upload Windows runtime evidence and release candidates
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: HOSACO-HC630-V1.3.1-Versioned-UI-Windows-x64
+          path: |
+            artifacts/HOSACO-ControlCenter/HOSACO-ControlCenter.exe
+            artifacts/HOSACO-HC630-V1.3.1-Windows-x64.zip
+            artifacts/HOSACO-ControlCenter-Screenshots.zip
+            artifacts/PrinterPropertiesRuntime/
+            artifacts/HOSACO-V3-XPSDrv-Serial/
+            artifacts/ci-install-test-normal.log
+            artifacts/ci-install-test-forced-fallback.log
+            artifacts/installer-api-smoke.txt
+          if-no-files-found: warn
+          retention-days: 30
