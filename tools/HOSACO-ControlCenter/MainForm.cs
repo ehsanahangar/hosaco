@@ -2057,12 +2057,12 @@ internal sealed class MainForm : Form
                 "$driverStoreInfPath = $destInfBuilder.ToString(); if ([string]::IsNullOrWhiteSpace($driverStoreInfPath)) { throw 'UploadPrinterDriverPackage returned an empty destination INF path.' }; " +
                 "if (!(Test-Path -LiteralPath $driverStoreInfPath -PathType Leaf)) { throw ('UploadPrinterDriverPackage destination INF does not exist: ' + $driverStoreInfPath) }; " +
                 "Write-Output ('Upload API module: ' + $uploadModule); Write-Output ('Upload API destination INF: ' + $driverStoreInfPath); " +
-                "$driverInstallHResult = if ($forcePackageFallback) { Write-Output 'CI_INJECTED_ERROR_INVALID_NAME: forcing the Driver Store INF fallback path'; -2147024773 } else { [HOSACOInstallerPackage]::InstallPrinterDriverFromPackage($null, $driverStoreInfPath, $driver, $null, [uint32]1) }; " +
+                "if ($forcePackageFallback) { Write-Output 'CI_INJECTED_ERROR_INVALID_NAME: forcing the Driver Store INF fallback path'; $driverInstallHResult = -2147024773 } else { $driverInstallHResult = [HOSACOInstallerPackage]::InstallPrinterDriverFromPackage($null, $driverStoreInfPath, $driver, $null, [uint32]1) }; " +
                 "if ($driverInstallHResult -ne 0) { " +
                 "  $nativeError = $driverInstallHResult -band 0xFFFF; $nativeMessage = [System.ComponentModel.Win32Exception]::new([int]$nativeError).Message; " +
                 "  if ($nativeError -eq 123) { " +
                 "    Write-Output ('InstallPrinterDriverFromPackage returned ERROR_INVALID_NAME for ' + $driverStoreInfPath + '; retrying with the published oem INF path.'); " +
-                "    $publishedInstallHResult = if ($forcePackageFallback) { Write-Output 'CI_INJECTED_ERROR_INVALID_NAME: forcing the published-INF retry fallback path'; -2147024773 } else { [HOSACOInstallerPackage]::InstallPrinterDriverFromPackage($null, $publishedInfPath, $driver, 'Windows x64', [uint32]1) }; " +
+                "    if ($forcePackageFallback) { Write-Output 'CI_INJECTED_ERROR_INVALID_NAME: forcing the published-INF retry fallback path'; $publishedInstallHResult = -2147024773 } else { $publishedInstallHResult = [HOSACOInstallerPackage]::InstallPrinterDriverFromPackage($null, $publishedInfPath, $driver, 'Windows x64', [uint32]1) }; " +
                 "    if ($publishedInstallHResult -eq 0) { Write-Output ('InstallPrinterDriverFromPackage returned S_OK after published-INF retry: ' + $publishedInfPath); } " +
                 "    else { " +
                 "      $publishedNativeError = $publishedInstallHResult -band 0xFFFF; " +
