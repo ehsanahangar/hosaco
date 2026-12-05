@@ -155,6 +155,20 @@ jobs:
           # Activate a harmless printer-sticky Device Settings context so CPSUI
           # invokes the OEM IPrintOemUI::DevicePropertySheets callback.
           $gpdText = Get-Content -LiteralPath $gpd -Raw
+          # Runtime A/B evidence: keep the production MXDW + Unidrv UI + XPS
+          # core/filter combination, but remove the MS XPS GPD include. The
+          # retained include suppresses the DevicePropertySheets page in the
+          # real Windows Properties dialog.
+          $msxpsIncludePattern = '(?im)^\s*\*Include:\s*"MSxpsinc\.gpd"\s*(?:\r?\n|$)'
+          $msxpsIncludeCount = [regex]::Matches($gpdText, $msxpsIncludePattern).Count
+          if ($msxpsIncludeCount -ne 1) {
+            throw "Expected exactly one MSxpsinc.gpd include in the production GPD; found $msxpsIncludeCount."
+          }
+          $gpdText = [regex]::Replace($gpdText, $msxpsIncludePattern, '', 1)
+          if ($gpdText -match $msxpsIncludePattern) {
+            throw 'The conflicting MSxpsinc.gpd include remains in the staged production GPD.'
+          }
+          Write-Host 'PASS: removed the single MSxpsinc.gpd include; preserved MXDW, Unidrv UI, XPS core dependencies and HOSACO filter payload.'
           if (-not $gpdText.Contains('*Feature: HOSACOControllerProfile')) {
             $deviceFeatureLines = @(
               ''
@@ -178,14 +192,14 @@ jobs:
             )
             $deviceFeature = $deviceFeatureLines -join [Environment]::NewLine
             $gpdText += [Environment]::NewLine + $deviceFeature
-            [System.IO.File]::WriteAllText($gpd, $gpdText, [System.Text.Encoding]::ASCII)
           }
+          [System.IO.File]::WriteAllText($gpd, $gpdText, [System.Text.Encoding]::ASCII)
           $gpdText = Get-Content -LiteralPath $gpd -Raw
           if (-not $gpdText.Contains('*Feature: HOSACOControllerProfile') -or
               -not $gpdText.Contains('*FeatureType: PRINTER_PROPERTY')) {
             throw 'The printer-sticky HOSACO controller feature was not added to the GPD.'
           }
-          Write-Host 'PASS: Unidrv GPD includes the printer-sticky HOSACOControllerProfile feature and a no-op selection command.'
+          Write-Host 'PASS: production GPD excludes MSxpsinc.gpd and includes the printer-sticky HOSACOControllerProfile no-op feature.'
 
           # Validate the final, post-patch production GPD with the same WDK
           # parser used for the baseline before generating a catalog.
@@ -361,34 +375,48 @@ jobs:
               throw "Installer API smoke queue did not match the expected isolated configuration: $($queue | Format-List * | Out-String)"
             }
 
-            # First isolate whether the missing DevicePropertySheets callback is caused
-            # by the XPSDrv/MXDC DriverFile. This is a separate, signed, disposable
-            # pure-Unidrv diagnostic queue using the same GPD and OEM UI DLL.
+            # The eight-way compatibility matrix and both standalone Unidrv UI
+            # tests are recorded in PRINTER-PROPERTIES-RUNTIME-CHECKPOINT-FA.md.
+            # Do not rerun them: validate only the actual production package here.
             $runtimeEvidence = '.\artifacts\PrinterPropertiesRuntime'
             New-Item -ItemType Directory -Force -Path $runtimeEvidence | Out-Null
-            & '.\tools\HOSACO-ControlCenter\Test-PureUnidrvDeviceProperties.ps1' -SourcePackage (Resolve-Path '.\artifacts\HOSACO-V3-XPSDrv-Serial').Path -CertificateThumbprint $env:CERT_THUMBPRINT -EvidenceDirectory (Join-Path $runtimeEvidence 'PureUnidrv')
-            # Keep the Unidrv model-install mapping but add the XPS filter and pipeline binaries as ordinary package payload.
-            # This distinguishes a GPD/model-install or XPS-core registration issue from the mere presence of XPS files.
-            & '.\tools\HOSACO-ControlCenter\Test-UnidrvXpsPayloadDeviceProperties.ps1' -SourcePackage (Resolve-Path '.\artifacts\HOSACO-V3-XPSDrv-Serial').Path -CertificateThumbprint $env:CERT_THUMBPRINT -EvidenceDirectory (Join-Path $runtimeEvidence 'UnidrvXpsPayload')
 
-            # Compare a hybrid Type-3 package: Unidrv supplies native printer-level
-            # OEM property sheets while the existing XPS filter and pipeline files
-            # remain installed. All output is captured through a disposable Local Port.
+            # Required real Windows property-sheet test on the production MXDW queue.
+            & '.\tools\HOSACO-ControlCenter\Verify-PrinterProperties.ps1' -QueueName $queueName -OutputDirectory (Join-Path $runtimeEvidence 'Production-Native-Windows-UI')
+            Write-Host 'PASS: all four native HOSACO property pages appeared on the actual production queue.'
+
+            # Run the two independent PDL paths against this same signed production
+            # package and disposable local file port. RAW is used for XPS; EMF is
+            # used for GDI so the Windows print processor hands native EMF to MXDW.
             dotnet publish '.\driver-core\tests\XpsPipelineSmoke\XpsPipelineSmoke.csproj' -c Release -r win-x64 --self-contained true -o '.\artifacts\HOSACO-XpsPipelineSmoke'
-            if ($LASTEXITCODE -ne 0) { throw "XPS/GDI diagnostic utility build failed: $LASTEXITCODE" }
-            # Test a compatibility matrix while retaining the HOSACO XPS filter files:
-            # (1) XPS core dependencies without MSxpsinc; (2) MSxpsinc without XPS core dependencies;
-            # (3) neither XPS activation input. Every variant is tested on real Windows UI.
-            foreach ($variant in @('KeepAll','StandardMapping','HPGL2StandardMapping','HPGL2XpsCoreOnly','MxdwdrvXpsCoreOnly','XpsCoreOnly','MsxpsOnly','NoXpsGlue')) {
-              $variantEvidence = Join-Path $runtimeEvidence ('UnidrvMatrix-' + $variant)
-              & '.\tools\HOSACO-ControlCenter\Test-HybridUnidrvXpsDeviceProperties.ps1' -SourcePackage (Resolve-Path '.\artifacts\HOSACO-V3-XPSDrv-Serial').Path -CertificateThumbprint $env:CERT_THUMBPRINT -EvidenceDirectory $variantEvidence -SmokePath (Resolve-Path '.\artifacts\HOSACO-XpsPipelineSmoke\HOSACO-XpsPipelineSmoke.exe').Path -Variant $variant
-              $variantReport = Join-Path $variantEvidence ('unidrv-ui-' + $variant.ToLowerInvariant() + '-diagnostic.txt')
-              if (Test-Path -LiteralPath $variantReport) { Get-Content -LiteralPath $variantReport | Write-Host } else { Write-Host ("No diagnostic report was produced for matrix variant $variant.") }
+            if ($LASTEXITCODE -ne 0) { throw "Production XPS/GDI smoke utility build failed: $LASTEXITCODE" }
+            $smoke = (Resolve-Path '.\artifacts\HOSACO-XpsPipelineSmoke\HOSACO-XpsPipelineSmoke.exe').Path
+            $gdiQueueName = 'HOSACO HC-630 (GDI File Output Test V1.3.1)'
+            if (Get-Printer -Name $gdiQueueName -ErrorAction SilentlyContinue) {
+              throw "Refusing production GDI test because its isolated queue already exists: $gdiQueueName"
+            }
+            Add-Printer -Name $gdiQueueName -DriverName $queue.DriverName -PortName $portName -PrintProcessor 'WinPrint' -Datatype 'NT EMF 1.008' -ErrorAction Stop
+            try {
+              $gdiQueue = Get-Printer -Name $gdiQueueName -ErrorAction Stop
+              if ($gdiQueue.DriverName -ne $queue.DriverName -or
+                  [System.IO.Path]::GetFullPath([string]$gdiQueue.PortName) -ine $portName -or
+                  $gdiQueue.Datatype -notlike 'NT EMF*') {
+                throw "Production GDI queue identity/port/datatype verification failed: $($gdiQueue | Format-List * | Out-String)"
+              }
+              & $smoke --gdi-native-pdl-smoke $gdiQueueName $capture
+              if ($LASTEXITCODE -ne 0) { throw "Production native GDI/HP-GL PDL smoke failed with exit code $LASTEXITCODE." }
+              Copy-Item -LiteralPath $capture -Destination (Join-Path $runtimeEvidence 'Production-GDI-HPGL.prn') -Force
+              Write-Host ("PASS: production native GDI generated verified HP-GL PDL (" + (Get-Item -LiteralPath $capture).Length + " bytes).")
+            } finally {
+              try { Remove-Printer -Name $gdiQueueName -ErrorAction SilentlyContinue } catch {}
             }
 
-            # Mandatory production release gate: these four pages must appear on the
-            # actual XPSDrv queue, not merely on the diagnostic Unidrv queue.
-            & '.\tools\HOSACO-ControlCenter\Verify-PrinterProperties.ps1' -QueueName $queueName -OutputDirectory $runtimeEvidence
+            # The original production queue remains RAW for the XPS filter path.
+            if (Test-Path -LiteralPath $capture) { Remove-Item -LiteralPath $capture -Force }
+            & $smoke --pathgeometry-property-smoke $queueName $capture
+            if ($LASTEXITCODE -ne 0) { throw "Production XPS PathGeometry PDL smoke failed with exit code $LASTEXITCODE." }
+            Copy-Item -LiteralPath $capture -Destination (Join-Path $runtimeEvidence 'Production-XPS-PathGeometry.prn') -Force
+            Write-Host ("PASS: production XPS PathGeometry generated verified HC-630 PDL (" + (Get-Item -LiteralPath $capture).Length + " bytes).")
 
             $ciLogText = if (Test-Path -LiteralPath $ciLog) { Get-Content -LiteralPath $ciLog -Raw } else { '' }
             if ($ciLogText -match 'Add-PrinterDriver fallback registered and verified') {
@@ -406,6 +434,8 @@ jobs:
               "Port: $($queue.PortName)"
               "PrintProcessor: $($queue.PrintProcessor)"
               "Datatype: $($queue.Datatype)"
+              'GDI: native Win32 GDI rendered verified HP-GL PDL to the Local File Port.'
+              'XPS: Path.Data/PathGeometry passed through the production XPS filter and generated HC-630 PDL.'
               'Safety: Local Port file capture only; no COM opened; no serial data sent; no physical plotter used.'
             ) | Set-Content -LiteralPath (Join-Path $logDir 'installer-api-smoke.txt') -Encoding UTF8
             Write-Host 'PASS: actual installer API smoke test and isolated Local Port queue verification.'
