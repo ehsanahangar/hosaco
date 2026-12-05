@@ -3,7 +3,7 @@ param(
     [Parameter(Mandatory=$true)][string]$CertificateThumbprint,
     [Parameter(Mandatory=$true)][string]$EvidenceDirectory,
     [Parameter(Mandatory=$true)][string]$SmokePath,
-    [ValidateSet('KeepAll','StandardMapping','XpsCoreOnly','MsxpsOnly','NoXpsGlue')][string]$Variant = 'KeepAll'
+    [ValidateSet('KeepAll','StandardMapping','HPGL2StandardMapping','XpsCoreOnly','MsxpsOnly','NoXpsGlue')][string]$Variant = 'KeepAll'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -77,6 +77,30 @@ try {
     }
     $gpd = $gpd.Replace('*GPDFileName: "HOSACO-HC630-V3.gpd"', ('*GPDFileName: "' + $newGpdName + '"'))
     $gpd = $gpd.Replace('*ModelName: "HOSACO HC-630 Independent V1.2"', ('*ModelName: "' + $modelName + '"'))
+    if ($Variant -eq 'HPGL2StandardMapping') {
+        # Unidrv has native HP-GL/2 vector rendering. Enable it only in this
+        # diagnostic variant; the production XPS filter remains unchanged.
+        $hpgl2Block = @(
+            '*Ifdef: WINNT_51'
+            '*Personality: =PERSONALITY_HPGL2'
+            '*Feature: GraphicsMode'
+            '{'
+            '    *rcNameID: =GRAPHICSMODE_DISPLAY'
+            '    *FeatureType: DOC_PROPERTY'
+            '    *HelpIndex: 12000'
+            '    *DefaultOption: HPGL2MODE'
+            '    *Option: HPGL2MODE'
+            '    {'
+            '        *rcNameID: =GRAPHICSMODE_HPGL2_DISPLAY'
+            '    }'
+            '}'
+            '*Endif:'
+        ) -join "`r`n"
+        $gpd = $gpd.Replace('*Include: "stdnames.gpd"', '*Include: "stdnames.gpd"' + "`r`n" + $hpgl2Block)
+        if (-not $gpd.Contains('*Personality: =PERSONALITY_HPGL2') -or -not $gpd.Contains('*DefaultOption: HPGL2MODE')) {
+            throw 'HP-GL/2 diagnostic personality or GraphicsMode was not enabled in the GPD.'
+        }
+    }
     $removeMsxpsInclude = $Variant -in @('XpsCoreOnly','NoXpsGlue')
     if ($removeMsxpsInclude) {
         $gpd = [regex]::Replace($gpd, '(?im)^\s*\*Include:\s*"MSxpsinc\.gpd"\s*(?:\r?\n|$)', '')
@@ -89,7 +113,7 @@ try {
     $infPath = Join-Path $package $oldInfName
     $infText = Get-Content -LiteralPath $infPath -Raw
     # StandardMapping follows the Unidrv minidriver model-install syntax.
-    $modelInfMapping = if ($Variant -eq 'StandardMapping') {
+    $modelInfMapping = if ($Variant -in @('StandardMapping','HPGL2StandardMapping')) {
         '"' + $modelName + '"=' + $newGpdName + ',HOSACO_HC630_STANDARD_XPS_UI,HOSACO_HC630_STANDARD_XPS_UI_COMPAT'
     } else {
         '"' + $modelName + '"=HOSACO_V3_INSTALL,ROOT\HOSACO_HC630_UNIDRV_' + $variantTag.ToUpperInvariant()
@@ -109,7 +133,7 @@ try {
     # the copy-file and source-disk sections to be renamed here.
     if ($gpdReferences -ne 2) { throw "Expected two remaining source GPD references in INF copy lists, found $gpdReferences." }
     $infText = $infText.Replace($oldGpdName, $newGpdName)
-    if ($Variant -eq 'StandardMapping') {
+    if ($Variant -in @('StandardMapping','HPGL2StandardMapping')) {
         $legacyInstallHeader = '[HOSACO_V3_INSTALL]'
         $standardInstallHeader = '[' + $newGpdName + ']'
         $headerMatches = [regex]::Matches($infText, '(?im)^\[HOSACO_V3_INSTALL\]\s*$')
@@ -253,6 +277,15 @@ try {
         $gdiPassed = $true
         Write-Result 'GDI vector PDL test: PASS.'
     } catch {
+        if (Test-Path -LiteralPath $capture) {
+            Copy-Item -LiteralPath $capture -Destination $gdiCapture -Force
+            $captured = [System.IO.File]::ReadAllBytes($capture)
+            $previewCount = [Math]::Min($captured.Length, 96)
+            if ($previewCount -gt 0) {
+                $preview = [BitConverter]::ToString($captured[0..($previewCount - 1)])
+                Write-Result ('GDI failed-capture bytes=' + $captured.Length + '; HEX=' + $preview)
+            }
+        }
         Write-Result ('GDI vector PDL test: FAIL — ' + $_.Exception.Message)
     }
 
