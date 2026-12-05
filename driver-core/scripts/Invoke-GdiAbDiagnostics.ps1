@@ -136,6 +136,64 @@ function Invoke-AbProbe {
     return [PSCustomObject]@{ Tag = $Tag; Probe = $Label; ExitCode = $exitCode; Passed = ($exitCode -eq 0) }
 }
 
+function Invoke-AbIsolatedVectorProbe {
+    param(
+        [string]$VariantTag,
+        [string]$DriverName,
+        [string]$BaseQueueName,
+        [string]$Label,
+        [int]$WidthHundredthsInch = 0,
+        [int]$HeightHundredthsInch = 0
+    )
+
+    # A Local File Port may keep its capture file open after a completed GDI
+    # job. Give every vector probe its own queue and unique port path so the
+    # next probe never deletes or truncates a file still owned by the spooler.
+    $safeLabel = $Label -replace '[^A-Za-z0-9-]', '-'
+    $probeQueue = $BaseQueueName + '-' + $safeLabel
+    $probePort = Join-Path $env:RUNNER_TEMP ("HOSACO-GDI-AB-" + $VariantTag + '-' + $safeLabel + '.prn')
+    $portCreated = $false
+    $printerCreated = $false
+
+    try {
+        if (Get-Printer -Name $probeQueue -ErrorAction SilentlyContinue) {
+            throw "A stale isolated GDI probe queue already exists: $probeQueue"
+        }
+        if (Get-PrinterPort -Name $probePort -ErrorAction SilentlyContinue) {
+            throw "A stale isolated GDI probe port already exists: $probePort"
+        }
+
+        Add-PrinterPort -Name $probePort -ErrorAction Stop
+        $portCreated = $true
+        Add-Printer -Name $probeQueue -DriverName $DriverName -PortName $probePort -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop
+        $printerCreated = $true
+
+        $queue = Get-Printer -Name $probeQueue -ErrorAction Stop
+        if ($queue.DriverName -ne $DriverName -or
+            [System.IO.Path]::GetFullPath([string]$queue.PortName) -ine [System.IO.Path]::GetFullPath($probePort) -or
+            $queue.PrintProcessor -ne 'WinPrint' -or
+            $queue.Datatype -ne 'RAW') {
+            throw "Isolated vector probe queue configuration was not preserved: $probeQueue"
+        }
+
+        $arguments = @('--gdi-pdl-smoke', $probeQueue, $probePort)
+        if ($WidthHundredthsInch -gt 0 -and $HeightHundredthsInch -gt 0) {
+            $arguments += @([string]$WidthHundredthsInch, [string]$HeightHundredthsInch)
+        }
+
+        return Invoke-AbProbe -Tag $VariantTag -Label $Label -Arguments $arguments -CapturePath $probePort
+    }
+    catch {
+        Add-Report ("PROBE " + $VariantTag + " / " + $Label + " SETUP FAIL: " + $_.Exception.ToString())
+        return [PSCustomObject]@{ Tag = $VariantTag; Probe = $Label; ExitCode = 1; Passed = $false }
+    }
+    finally {
+        if ($printerCreated) { try { Remove-Printer -Name $probeQueue -ErrorAction SilentlyContinue } catch {} }
+        if ($portCreated) { try { Remove-PrinterPort -Name $probePort -ErrorAction SilentlyContinue } catch {} }
+        try { Remove-Item -LiteralPath $probePort -Force -ErrorAction SilentlyContinue } catch {}
+    }
+}
+
 function Invoke-AbVariant {
     param([Parameter(Mandatory = $true)]$Variant)
     $publishedInf = $null
@@ -196,8 +254,8 @@ function Invoke-AbVariant {
         $probeResults = @()
         $probeResults += Invoke-AbProbe -Tag $Variant.Tag -Label 'GDI-Empty-Default' -Arguments @('--gdi-control-only',$queueName) -CapturePath $capturePath
         $probeResults += Invoke-AbProbe -Tag $Variant.Tag -Label 'GDI-Empty-CUSTOM300X400' -Arguments @('--gdi-custom-control',$queueName,'300','400') -CapturePath $capturePath
-        $probeResults += Invoke-AbProbe -Tag $Variant.Tag -Label 'GDI-Vector-PDL-Default' -Arguments @('--gdi-pdl-smoke',$queueName,$capturePath) -CapturePath $capturePath
-        $probeResults += Invoke-AbProbe -Tag $Variant.Tag -Label 'GDI-Vector-PDL-CUSTOM300X400' -Arguments @('--gdi-pdl-smoke',$queueName,$capturePath,'300','400') -CapturePath $capturePath
+        $probeResults += Invoke-AbIsolatedVectorProbe -VariantTag $Variant.Tag -DriverName $packageInfo.ModelName -BaseQueueName $queueName -Label 'GDI-Vector-PDL-Default'
+        $probeResults += Invoke-AbIsolatedVectorProbe -VariantTag $Variant.Tag -DriverName $packageInfo.ModelName -BaseQueueName $queueName -Label 'GDI-Vector-PDL-CUSTOM300X400' -WidthHundredthsInch 300 -HeightHundredthsInch 400
 
         Add-Report '  Probe summary:'
         foreach ($result in $probeResults) {
