@@ -74,7 +74,7 @@ function New-AbPackage {
     $gpdReferenceCount = ([regex]::Matches($infText, [regex]::Escape($oldGpdName))).Count
     if ($gpdReferenceCount -ne 3) { throw "INF expected three GPD filename references, found $gpdReferenceCount." }
     $infText = $infText.Replace($oldGpdName, $newGpdName)
-    $infText = Replace-OneMatch -Text $infText -Pattern '(?im)^DriverVer\s*=[^\r\n]*$' -Replacement 'DriverVer=12/04/2026,1.2.1.0' -Description 'INF DriverVer'
+    $infText = Replace-OneMatch -Text $infText -Pattern '(?im)^DriverVer\s*=[^\r\n]*(?=\r?\n|$)' -Replacement 'DriverVer=12/04/2026,1.2.1.0' -Description 'INF DriverVer'
 
     if ($DisableOemUi) {
         $infText = Replace-OneMatch -Text $infText -Pattern '(?im)^\s*DependentFiles\s*=\s*HOSACO-HC630-V3\.ini\s*,\s*HOSACOUI\.dll\s*\r?\n?' -Replacement '' -Description 'OEM dependent-files removal'
