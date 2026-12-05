@@ -268,7 +268,7 @@ try {
 
     $gdiCapture = Join-Path $EvidenceDirectory 'Hybrid-GDI.prn'
     try {
-        & $SmokePath --gdi-pdl-smoke $gdiQueueName $portName
+        & $SmokePath --gdi-native-pdl-smoke $gdiQueueName $portName
         if ($LASTEXITCODE -ne 0) { throw "GDI PDL smoke exited $LASTEXITCODE." }
         if (Test-Path -LiteralPath $capture) {
             Copy-Item -LiteralPath $capture -Destination $gdiCapture -Force
