@@ -14,10 +14,6 @@ $package = Join-Path $EvidenceDirectory ("Package-" + $variantTag)
 $driverName = "HOSACO HC-630 $Variant Unidrv UI Diagnostic"
 $queueName = "HOSACO HC-630 ($Variant Unidrv UI Diagnostic)"
 $capture = Join-Path $env:RUNNER_TEMP ("HOSACO-" + $Variant + "-Unidrv-UI-Diagnostic.prn")
-$package = Join-Path $EvidenceDirectory 'Package'
-$driverName = 'HOSACO HC-630 Hybrid Unidrv XPS UI Diagnostic'
-$queueName = 'HOSACO HC-630 (Hybrid Unidrv XPS UI Diagnostic)'
-$capture = Join-Path $env:RUNNER_TEMP 'HOSACO-Hybrid-Unidrv-XPS-UI-Diagnostic.prn'
 $portName = [System.IO.Path]::GetFullPath($capture)
 $publishedInf = $null
 $driverRegistered = $false
@@ -85,7 +81,6 @@ try {
     }
     $hasMsxpsInclude = $gpd -match '(?im)^\s*\*Include:\s*"MSxpsinc\.gpd"'
     if ($hasMsxpsInclude -eq $removeMsxpsInclude) { throw "MSxpsinc include state does not match variant $Variant." }
-    $gpd = $gpd.Replace('*ModelName: "HOSACO HC-630 Independent V1.2"', '*ModelName: "HOSACO HC-630 Hybrid Unidrv XPS UI Diagnostic"')
     Remove-Item -LiteralPath $gpdPath -Force
     Set-Content -LiteralPath (Join-Path $package $newGpdName) -Value $gpd -Encoding ASCII -NoNewline
 
