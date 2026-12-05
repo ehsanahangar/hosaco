@@ -1167,15 +1167,35 @@ static IntPtr CreatePrinterDeviceContext(string printerName)
         Console.WriteLine("Printer DEVMODE: buffer=" + requiredBytes +
             "; dmSize=" + publicSize + "; dmDriverExtra=" + privateSize + ".");
 
-        var context = NativeGdi.CreateDCW("WINSPOOL", printerName, null, devMode);
+        // Microsoft recommends NULL for pwszDriver on printer DCs because
+        // GDI ignores that parameter for printer devices. Retain the documented
+        // WINSPOOL form as a fallback and clear last-error before each call so
+        // a previous DocumentPropertiesW status cannot masquerade as error 122.
+        Marshal.SetLastPInvokeError(0);
+        var context = NativeGdi.CreateDCW(null, printerName, null, devMode);
+        var nullDriverError = Marshal.GetLastPInvokeError();
         if (context == IntPtr.Zero)
         {
-            var error = Marshal.GetLastWin32Error();
-            throw new System.ComponentModel.Win32Exception(error,
-                "CreateDCW(WINSPOOL) with the queue's complete DEVMODE failed for '" + printerName + "'.");
+            Marshal.SetLastPInvokeError(0);
+            context = NativeGdi.CreateDCW("WINSPOOL", printerName, null, devMode);
+            var winspoolError = Marshal.GetLastPInvokeError();
+            if (context == IntPtr.Zero)
+            {
+                throw new InvalidOperationException(
+                    "CreateDCW failed for queue '" + printerName +
+                    "' with both documented printer-driver forms. " +
+                    "NULL driver last error=" + nullDriverError +
+                    "; WINSPOOL last error=" + winspoolError +
+                    "; DEVMODE buffer=" + requiredBytes +
+                    "; dmSize=" + publicSize + "; dmDriverExtra=" + privateSize + ".");
+            }
+            Console.WriteLine("CreateDCW(WINSPOOL) fallback succeeded after NULL driver returned " + nullDriverError + ".");
+        }
+        else
+        {
+            Console.WriteLine("CreateDCW(NULL) initialized the native GDI device context.");
         }
 
-        Console.WriteLine("CreateDCW(WINSPOOL) initialized the native GDI device context.");
         return context;
     }
     finally
@@ -1570,7 +1590,7 @@ static class NativeGdi
         IntPtr outputDevMode, IntPtr inputDevMode, int mode);
 
     [DllImport("gdi32.dll", EntryPoint = "CreateDCW", CharSet = CharSet.Unicode, SetLastError = true)]
-    internal static extern IntPtr CreateDCW(string pwszDriver, string pwszDevice, string? pwszOutput, IntPtr pdm);
+    internal static extern IntPtr CreateDCW(string? pwszDriver, string pwszDevice, string? pwszOutput, IntPtr pdm);
 
     [DllImport("gdi32.dll", EntryPoint = "StartDocW", CharSet = CharSet.Unicode, SetLastError = true)]
     internal static extern int StartDocW(IntPtr hdc, ref DOCINFOW lpdi);
