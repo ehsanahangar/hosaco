@@ -1120,6 +1120,71 @@ static void RunNativeGdiVectorFilePortSmoke(string printerName, string capturePa
     VerifyPdl(fullCapturePath, "Native Win32 GDI");
 }
 
+static IntPtr CreatePrinterDeviceContext(string printerName)
+{
+    IntPtr printer = IntPtr.Zero;
+    IntPtr devMode = IntPtr.Zero;
+    try
+    {
+        if (!NativeGdi.OpenPrinterW(printerName, out printer, IntPtr.Zero))
+        {
+            var error = Marshal.GetLastWin32Error();
+            throw new System.ComponentModel.Win32Exception(error,
+                "OpenPrinterW failed before native GDI CreateDC for '" + printerName + "'.");
+        }
+
+        // Always request the queue's complete public + private DEVMODE from
+        // the spooler. Several Unidrv builds reject a null DEVMODE in CreateDC
+        // with ERROR_INSUFFICIENT_BUFFER (122), even when the queue is valid.
+        var requiredBytes = NativeGdi.DocumentPropertiesW(
+            IntPtr.Zero, printer, printerName, IntPtr.Zero, IntPtr.Zero, 0);
+        if (requiredBytes <= 0 || requiredBytes > 1024 * 1024)
+        {
+            throw new InvalidOperationException(
+                "DocumentPropertiesW size query returned " + requiredBytes +
+                " for queue '" + printerName + "'.");
+        }
+
+        devMode = Marshal.AllocHGlobal(requiredBytes);
+        var result = NativeGdi.DocumentPropertiesW(
+            IntPtr.Zero, printer, printerName, devMode, IntPtr.Zero, NativeGdi.DM_OUT_BUFFER);
+        if (result != NativeGdi.IDOK)
+        {
+            throw new InvalidOperationException(
+                "DocumentPropertiesW(DM_OUT_BUFFER) returned " + result +
+                " for queue '" + printerName + "'.");
+        }
+
+        // DEVMODEW.dmSize and dmDriverExtra are WORDs at byte offsets 68 and 70.
+        var publicSize = unchecked((ushort)Marshal.ReadInt16(devMode, 68));
+        var privateSize = unchecked((ushort)Marshal.ReadInt16(devMode, 70));
+        if (publicSize < 72 || publicSize + privateSize > requiredBytes)
+        {
+            throw new InvalidOperationException(
+                "DocumentPropertiesW returned inconsistent DEVMODE sizes: buffer=" +
+                requiredBytes + ", dmSize=" + publicSize + ", dmDriverExtra=" + privateSize + ".");
+        }
+        Console.WriteLine("Printer DEVMODE: buffer=" + requiredBytes +
+            "; dmSize=" + publicSize + "; dmDriverExtra=" + privateSize + ".");
+
+        var context = NativeGdi.CreateDCW("WINSPOOL", printerName, null, devMode);
+        if (context == IntPtr.Zero)
+        {
+            var error = Marshal.GetLastWin32Error();
+            throw new System.ComponentModel.Win32Exception(error,
+                "CreateDCW(WINSPOOL) with the queue's complete DEVMODE failed for '" + printerName + "'.");
+        }
+
+        Console.WriteLine("CreateDCW(WINSPOOL) initialized the native GDI device context.");
+        return context;
+    }
+    finally
+    {
+        if (devMode != IntPtr.Zero) Marshal.FreeHGlobal(devMode);
+        if (printer != IntPtr.Zero) NativeGdi.ClosePrinter(printer);
+    }
+}
+
 static void PrintNativeGdiVector(string printerName)
 {
     IntPtr hdc = IntPtr.Zero;
@@ -1133,13 +1198,7 @@ static void PrintNativeGdiVector(string printerName)
         // Use the documented WINSPOOL GDI device driver directly. This bypasses
         // System.Drawing.Printing.StandardPrintController so Win32 LastError is
         // captured at the exact CreateDC/StartDoc boundary.
-        hdc = NativeGdi.CreateDCW("WINSPOOL", printerName, null, IntPtr.Zero);
-        if (hdc == IntPtr.Zero)
-        {
-            var error = Marshal.GetLastWin32Error();
-            throw new System.ComponentModel.Win32Exception(error,
-                "CreateDCW(WINSPOOL) failed for queue '" + printerName + "'.");
-        }
+        hdc = CreatePrinterDeviceContext(printerName);
 
         var width = NativeGdi.GetDeviceCaps(hdc, NativeGdi.HORZRES);
         var height = NativeGdi.GetDeviceCaps(hdc, NativeGdi.VERTRES);
@@ -1485,6 +1544,8 @@ static class NativeGdi
     internal const int LOGPIXELSX = 88;
     internal const int LOGPIXELSY = 90;
     internal const int PS_SOLID = 0;
+    internal const int DM_OUT_BUFFER = 0x00000002;
+    internal const int IDOK = 1;
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     internal struct DOCINFOW
@@ -1495,6 +1556,18 @@ static class NativeGdi
         [MarshalAs(UnmanagedType.LPWStr)] public string? lpszDatatype;
         public uint fwType;
     }
+
+    [DllImport("winspool.drv", EntryPoint = "OpenPrinterW", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool OpenPrinterW(string printerName, out IntPtr printerHandle, IntPtr defaults);
+
+    [DllImport("winspool.drv", EntryPoint = "ClosePrinter", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool ClosePrinter(IntPtr printerHandle);
+
+    [DllImport("winspool.drv", EntryPoint = "DocumentPropertiesW", CharSet = CharSet.Unicode, SetLastError = true)]
+    internal static extern int DocumentPropertiesW(IntPtr hwnd, IntPtr printerHandle, string printerName,
+        IntPtr outputDevMode, IntPtr inputDevMode, int mode);
 
     [DllImport("gdi32.dll", EntryPoint = "CreateDCW", CharSet = CharSet.Unicode, SetLastError = true)]
     internal static extern IntPtr CreateDCW(string pwszDriver, string pwszDevice, string? pwszOutput, IntPtr pdm);
