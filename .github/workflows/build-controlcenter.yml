@@ -366,6 +366,13 @@ jobs:
             New-Item -ItemType Directory -Force -Path $runtimeEvidence | Out-Null
             & '.\tools\HOSACO-ControlCenter\Test-PureUnidrvDeviceProperties.ps1' -SourcePackage (Resolve-Path '.\artifacts\HOSACO-V3-XPSDrv-Serial').Path -CertificateThumbprint $env:CERT_THUMBPRINT -EvidenceDirectory (Join-Path $runtimeEvidence 'PureUnidrv')
 
+            # Compare a hybrid Type-3 package: Unidrv supplies native printer-level
+            # OEM property sheets while the existing XPS filter and pipeline files
+            # remain installed. All output is captured through a disposable Local Port.
+            dotnet publish '.\driver-core\tests\XpsPipelineSmoke\XpsPipelineSmoke.csproj' -c Release -r win-x64 --self-contained true -o '.\artifacts\HOSACO-XpsPipelineSmoke'
+            if ($LASTEXITCODE -ne 0) { throw "XPS/GDI diagnostic utility build failed: $LASTEXITCODE" }
+            & '.\tools\HOSACO-ControlCenter\Test-HybridUnidrvXpsDeviceProperties.ps1' -SourcePackage (Resolve-Path '.\artifacts\HOSACO-V3-XPSDrv-Serial').Path -CertificateThumbprint $env:CERT_THUMBPRINT -EvidenceDirectory (Join-Path $runtimeEvidence 'HybridUnidrvXps') -SmokePath (Resolve-Path '.\artifacts\HOSACO-XpsPipelineSmoke\HOSACO-XpsPipelineSmoke.exe').Path
+
             # Mandatory production release gate: these four pages must appear on the
             # actual XPSDrv queue, not merely on the diagnostic Unidrv queue.
             & '.\tools\HOSACO-ControlCenter\Verify-PrinterProperties.ps1' -QueueName $queueName -OutputDirectory $runtimeEvidence
