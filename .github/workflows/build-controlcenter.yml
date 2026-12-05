@@ -365,6 +365,9 @@ jobs:
             $runtimeEvidence = '.\artifacts\PrinterPropertiesRuntime'
             New-Item -ItemType Directory -Force -Path $runtimeEvidence | Out-Null
             & '.\tools\HOSACO-ControlCenter\Test-PureUnidrvDeviceProperties.ps1' -SourcePackage (Resolve-Path '.\artifacts\HOSACO-V3-XPSDrv-Serial').Path -CertificateThumbprint $env:CERT_THUMBPRINT -EvidenceDirectory (Join-Path $runtimeEvidence 'PureUnidrv')
+            # Keep the Unidrv model-install mapping but add the XPS filter and pipeline binaries as ordinary package payload.
+            # This distinguishes a GPD/model-install or XPS-core registration issue from the mere presence of XPS files.
+            & '.\tools\HOSACO-ControlCenter\Test-UnidrvXpsPayloadDeviceProperties.ps1' -SourcePackage (Resolve-Path '.\artifacts\HOSACO-V3-XPSDrv-Serial').Path -CertificateThumbprint $env:CERT_THUMBPRINT -EvidenceDirectory (Join-Path $runtimeEvidence 'UnidrvXpsPayload')
 
             # Compare a hybrid Type-3 package: Unidrv supplies native printer-level
             # OEM property sheets while the existing XPS filter and pipeline files
