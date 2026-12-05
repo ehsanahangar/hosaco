@@ -1,3 +1,51 @@
+# وضعیت نهایی تأییدشدهٔ HOSACO HC-630 V1.3.1 — 2026-12-05
+
+<Badge>این نسخه build و آزمون CI را با موفقیت گذرانده است؛ نصب روی رایانهٔ کاربر و چاپ فیزیکی هنوز تأیید نشده‌اند.</Badge>
+
+**آخرین CI:** Run #112 — `47485459857` — `SUCCESS`  
+**لینک:** https://github.com/ehsanahangar/hosaco/actions/runs/47485459857  
+**Build commit:** `6e484a80d5fcbf5a15bf53c3d97ead172a2b36c8`  
+**Checkpoint commit قبل از این ثبت:** `3fb77709ef38b3ddd209076e05c0adaced77780e`  
+**Branch:** `hc630-standalone-driver-v1`
+
+## نتیجهٔ مسیر نصب/به‌روزرسانی با درایور قدیمی
+- Windows CI ابتدا signed baseline قدیمی را با همان مدل spooler driver ثبت کرد و یک صف RAW موجود را ساخت.
+- در اجرای دوم، با flag صرفاً CI و محدود به GitHub Actions، هر دو فراخوانی InstallPrinterDriverFromPackage عمداً HRESULT معادل `ERROR_INVALID_NAME (0x8007007B)` دریافت کردند تا fallback واقعی برنامه اجرا شود.
+- log اثبات کرد fallback در حالت `UPDATE_EXISTING` اجرا شده است؛ `Add-PrinterDriver` واقعاً فراخوانی شد و برنامه پس از آن فایل‌های ثبت‌شده را خواند و SHA-256 آن‌ها را با بستهٔ جدید تطبیق داد.
+- assertion مستقل workflow نیز موفق شد: SHA-256 فایل DataFile/GPD نصب‌شده دقیقاً با GPD بستهٔ جدید برابر بود و SHA-256 فایل وابستهٔ HOSACOUI.dll هم با همان DLL بستهٔ جدید برابر شد.
+- صف موجود از نظر Name، DriverName، PortName، PrintProcessor و Datatype بدون تغییر باقی ماند.
+- Run #112 کل workflow را با SUCCESS تمام کرد؛ مرحلهٔ نصب و به‌روزرسانی fallback، مرحلهٔ runtime property sheets، تست خروجی GDI/XPS، screenshotها، ساخت آرشیو و Upload artifact همگی PASS شدند.
+
+## خروجی‌های نهایی Run #112
+- Artifact نصب کامل: `HOSACO-HC630-V1.3.1-Windows-x64`، ID `15918487006`، اندازه `137,197,924` bytes، digest `sha256:14b6f215acb951089b259ff512b6bdc68fc42d1c3b50d3d6be794bedd4d67f3b`.
+- Artifact شواهد Runtime: `HOSACO-PrinterProperties-Runtime-Test`، ID `15918735341`، اندازه `95,174` bytes، digest `sha256:b334d89a3f307333e4f54b3c421e363af03218f72c33ae03624709e4a8b597b2`.
+- SHA-256 فایل Setup داخل ZIP: `4f79ebbe8fcbe90553a5022a6430228fc256cdc0173854e38f45d523e24b2d14`.
+- SHA-256 فایل DriverPackage/HOSACOUI.dll: `7da8844dd76669667f11a1b3b1b11a29b0f85dd1a87082629655e803e2ff074a`.
+- digest آرشیو و hash فایل‌های Setup/DLL بعد از دانلود مستقل محاسبه و با digest/manifest GitHub داخل بسته مطابقت داده شدند.
+- آرشیو شامل Setup، DriverPackage شامل INF/GPD/CAT/HOSACOUI.dll/filter DLL، README، راهنمای فارسی، Build Report، INSTALL-API-TEST و screenshotها/شواهد Runtime است.
+
+## شواهد اجرایی جدید
+- Windows Server 2022 CI (build `10.0.20348.0`) پنجرهٔ واقعی Printer Properties و Printing Preferences را باز کرد؛ تب HOSACO Device و سه صفحهٔ Paper/Quality، Layout و Advanced با UI Automation/تصاویر ثبت و verify شدند.
+- GDI native Win32 smoke جدید در Run #112، روی Local File Port فایل 152 بایتی با فرمان‌های HP-GL تولید کرد؛ XPS PathGeometry هم PDL تولید کرد. این نتیجه از شکست تاریخی Run #378 با Form Feed-only تازه‌تر است، ولی تنها test capture در runner است و به‌تنهایی چاپ فیزیکی یا اجرای تمام برنامه‌های هدف روی رایانهٔ کاربر را ثابت نمی‌کند.
+- این run هیچ COM port، COM9، serial write، command حرکت یا پلاتر فیزیکی را به کار نبرد.
+
+## محدودیت‌ها و اقدام نصب روی سیستم کاربر
+1. **User PC install/update NOT YET RUN:** آزمون upgrade روی Windows CI disposable runner انجام شد، نه روی دستگاه Windows کاربر. قبل از نصب روی دستگاه کاربر، صف/پورت/metadata موجود باید حفظ شوند و log نصب بررسی شود.
+2. **Signature trust:** بسته به گواهی self-signed موقت CI امضا شده است؛ WHQL یا امضای تجاری Microsoft-trusted نیست. راهنمای فارسی بسته هشدار داده است که برای نصب باید برنامه با Administrator اجرا شود و trust prompt گواهی با آگاهی بررسی شود. این موضوع را پنهان یا بی‌اهمیت جلوه نده.
+3. **Physical printer / FreeHand / HyCAD:** چاپ فیزیکی، اتصال به HC-630، رفتار روی FreeHand و HyCAD و جای‌گذاری artwork در سخت‌افزار هنوز تأیید نشده‌اند. preview صفحه فقط شماتیک است؛ preview واقعی باید در خود نرم‌افزار طراحی دیده شود.
+4. **COM9 remains locked:** پورت سریال باز/نوشته نشده؛ تست حرکت و Pen/Tool همچنان ممنوع است.
+5. Speed و Tool Pressure همچنان غیرفعال‌اند.
+6. اندازه‌های Custom 30–630 mm × 30–4980 mm per-job-only هستند؛ این اعداد حدود نرم‌افزاری‌اند، نه تضمین ظرفیت فیزیکی.
+7. Print settings per-job و Windows Device Properties از هم جدا باقی می‌مانند؛ Windows Forms دائمی برای Custom Size ساخته نمی‌شود.
+
+## قاعدهٔ ادامه
+- از این پس تست‌های upgrade/fallback Run #112 را تکرار نکن مگر کد installer/driver تغییر کند یا log خطای تازه نشان دهد.
+- سه صفحهٔ واقعی Paper/Quality، Layout، Advanced و صفحهٔ HOSACO Device روی Windows CI در Run #112 تأیید شده‌اند؛ تست مجدد UI فقط با تغییر UI یا ایراد گزارش‌شده.
+- نخستین آزمون جدید فقط پس از نصب آگاهانهٔ کاربر روی رایانهٔ خودش می‌تواند تأیید محیط واقعی تلقی شود؛ در آن آزمون queue name/port/processor/datatype و Driver DataFile/DependentFiles را بدون دستکاری یا حذف صف بررسی کن.
+- هرگز صرف `SUCCESS` در UI یا Driver Store staging را جایگزین hash verification فایل‌های فعال نکن.
+
+---
+
 # آخرین وضعیت پروژه — HOSACO HC-630 V1.3.1 Hotfix
 
 **وضعیت:** اصلاح خطای نصب ثبت شده و در انتظار Windows CI برای ساخت بستهٔ جایگزین V1.3.1. بستهٔ قدیمی V1.3 نباید دوباره برای نصب اجرا شود.  
