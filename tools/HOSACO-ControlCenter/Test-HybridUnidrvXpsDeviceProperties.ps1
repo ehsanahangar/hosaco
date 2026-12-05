@@ -38,7 +38,7 @@ try {
         (Join-Path $SourcePackage 'HOSACO-HC630-V3.gpd'),
         (Join-Path $SourcePackage 'HOSACO-HC630-V3.ini'),
         (Join-Path $SourcePackage 'HOSACO-HC630-pipelineconfig.xml'),
-        (Join-Path $SourcePackage 'HOSACOFilter.dll'),
+        (Join-Path $SourcePackage 'amd64\HOSACOFilter.dll'),
         (Join-Path $SourcePackage 'HOSACOUI.dll')
     )) {
         if (-not (Test-Path -LiteralPath $required -PathType Leaf)) {
