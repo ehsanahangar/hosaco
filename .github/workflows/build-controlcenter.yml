@@ -1,4 +1,5 @@
 name: HOSACO HC-630 V1.3.1 native UI and installer
+# Runtime diagnostic refresh: preserve the native UI/installer validation gate.
 
 on:
   workflow_dispatch:
