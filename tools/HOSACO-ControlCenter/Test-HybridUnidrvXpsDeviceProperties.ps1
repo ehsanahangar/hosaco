@@ -3,7 +3,7 @@ param(
     [Parameter(Mandatory=$true)][string]$CertificateThumbprint,
     [Parameter(Mandatory=$true)][string]$EvidenceDirectory,
     [Parameter(Mandatory=$true)][string]$SmokePath,
-    [ValidateSet('KeepAll','StandardMapping','HPGL2StandardMapping','XpsCoreOnly','MsxpsOnly','NoXpsGlue')][string]$Variant = 'KeepAll'
+    [ValidateSet('KeepAll','StandardMapping','HPGL2StandardMapping','HPGL2XpsCoreOnly','XpsCoreOnly','MsxpsOnly','NoXpsGlue')][string]$Variant = 'KeepAll'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -77,7 +77,7 @@ try {
     }
     $gpd = $gpd.Replace('*GPDFileName: "HOSACO-HC630-V3.gpd"', ('*GPDFileName: "' + $newGpdName + '"'))
     $gpd = $gpd.Replace('*ModelName: "HOSACO HC-630 Independent V1.2"', ('*ModelName: "' + $modelName + '"'))
-    if ($Variant -eq 'HPGL2StandardMapping') {
+    if ($Variant -in @('HPGL2StandardMapping','HPGL2XpsCoreOnly')) {
         # Unidrv has native HP-GL/2 vector rendering. Enable it only in this
         # diagnostic variant; the production XPS filter remains unchanged.
         $hpgl2Block = @(
@@ -101,7 +101,7 @@ try {
             throw 'HP-GL/2 diagnostic personality or GraphicsMode was not enabled in the GPD.'
         }
     }
-    $removeMsxpsInclude = $Variant -in @('XpsCoreOnly','NoXpsGlue')
+    $removeMsxpsInclude = $Variant -in @('HPGL2XpsCoreOnly','XpsCoreOnly','NoXpsGlue')
     if ($removeMsxpsInclude) {
         $gpd = [regex]::Replace($gpd, '(?im)^\s*\*Include:\s*"MSxpsinc\.gpd"\s*(?:\r?\n|$)', '')
     }
