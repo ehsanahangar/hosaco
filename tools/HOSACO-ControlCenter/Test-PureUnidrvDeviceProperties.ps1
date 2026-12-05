@@ -184,13 +184,32 @@ DiskName="HOSACO HC-630 Pure Unidrv Device UI diagnostic package"
     }
     Write-Result ("Published INF verified by SHA-256: " + $publishedInf)
     Write-Result ("Published INF SHA-256: " + $publishedHash)
+    $diagnosticStart = Get-Date
     Write-Result 'Registering pure Unidrv driver with the published, package-aware Driver Store INF...'
-    Add-PrinterDriver -Name $driverName -InfPath $publishedInf -PrinterEnvironment 'Windows x64' -ErrorAction Stop
-    $installedDriver = $true
+    try {
+        Add-PrinterDriver -Name $driverName -InfPath $publishedInf -PrinterEnvironment 'Windows x64' -ErrorAction Stop
+        $installedDriver = $true
+        Write-Result 'Add-PrinterDriver with explicit published INF: PASS'
+    } catch {
+        $explicitInfError = $_
+        Write-Result ('Add-PrinterDriver with explicit published INF failed: ' + $_.Exception.ToString())
+        # The package is already staged under the published oem*.inf name.
+        # This second supported cmdlet form lets Windows select it by driver name.
+        try {
+            Add-PrinterDriver -Name $driverName -PrinterEnvironment 'Windows x64' -ErrorAction Stop
+            $installedDriver = $true
+            Write-Result 'Add-PrinterDriver by staged driver name (without InfPath): PASS'
+        } catch {
+            Write-Result ('Add-PrinterDriver by staged driver name also failed: ' + $_.Exception.ToString())
+            throw $explicitInfError
+        }
+    }
     $driver = Get-PrinterDriver -Name $driverName -ErrorAction Stop
-    Write-Result ("Driver package-aware status: " + [string]$driver.IsPackageAware)
-    Write-Result ("Driver core dependencies: " + (($driver.CoreDriverDependencies | ForEach-Object { [string]$_ }) -join ', '))
-    if ($driver.IsPackageAware -ne $true) {
+    Write-Result ('Registered driver details: ' + ($driver | Format-List * | Out-String))
+    if ($driver.PSObject.Properties.Name -contains 'CoreDriverDependencies') {
+        Write-Result ("Driver core dependencies: " + (($driver.CoreDriverDependencies | ForEach-Object { [string]$_ }) -join ', '))
+    }
+    if ($driver.PSObject.Properties.Name -contains 'IsPackageAware' -and $driver.IsPackageAware -ne $true) {
         throw 'Windows registered the diagnostic driver but did not mark it package-aware.'
     }
     Write-Result 'Pure Unidrv driver registration returned successfully.'
@@ -226,9 +245,50 @@ DiskName="HOSACO HC-630 Pure Unidrv Device UI diagnostic package"
 } catch {
     Write-Result ('RESULT: SETUP FAILED — ' + $_.Exception.ToString())
     Write-Result ('Failure record: ' + ($_ | Format-List * -Force | Out-String))
-    $setupEvents = Get-WinEvent -FilterHashtable @{ LogName='Microsoft-Windows-PrintService/Admin'; Id=215; StartTime=(Get-Date).AddMinutes(-5) } -ErrorAction SilentlyContinue
-    foreach ($event in $setupEvents) {
-        Write-Result ('PrintService 215 XML: ' + $event.ToXml())
+    if (-not $diagnosticStart) { $diagnosticStart = (Get-Date).AddMinutes(-10) }
+
+    # Capture the actual spooler/code-integrity reason for any blocked driver.
+    foreach ($logName in @(
+        'Microsoft-Windows-PrintService/Admin',
+        'Microsoft-Windows-CodeIntegrity/Operational',
+        'Microsoft-Windows-AppLocker/EXE and DLL'
+    )) {
+        try {
+            $events = @(Get-WinEvent -FilterHashtable @{ LogName=$logName; StartTime=$diagnosticStart } -ErrorAction Stop |
+                Sort-Object TimeCreated -Descending | Select-Object -First 60)
+            Write-Result ("Diagnostic event log: $logName; events=$($events.Count)")
+            foreach ($event in $events) {
+                Write-Result ("EVENT [$logName] id=$($event.Id) level=$($event.LevelDisplayName) time=$($event.TimeCreated.ToString('o')) provider=$($event.ProviderName) message=$($event.Message)")
+                if ($event.Id -in @(215,808,3077,3089)) {
+                    Write-Result ("EVENT XML [$logName] id=$($event.Id): " + $event.ToXml())
+                }
+            }
+        } catch {
+            Write-Result ("Could not read diagnostic event log $logName : " + $_.Exception.Message)
+        }
+    }
+
+    try {
+        $os = Get-CimInstance Win32_OperatingSystem -ErrorAction Stop
+        Write-Result ("OS: $($os.Caption); Version=$($os.Version); Build=$($os.BuildNumber); ProductType=$($os.ProductType)")
+    } catch { Write-Result ('OS details unavailable: ' + $_.Exception.Message) }
+
+    $spoolDriverDir = Join-Path $env:WINDIR 'System32\spool\drivers\x64\3'
+    foreach ($dllName in @('PS5UI.DLL','PSCRIPT5.DLL','UNIDRV.DLL','UNIDRVUI.DLL','UNIRES.DLL')) {
+        $dllPath = Join-Path $spoolDriverDir $dllName
+        if (Test-Path -LiteralPath $dllPath) {
+            $item = Get-Item -LiteralPath $dllPath
+            $hash = (Get-FileHash -LiteralPath $dllPath -Algorithm SHA256).Hash
+            Write-Result ("Inbox print DLL: $dllName; FileVersion=$($item.VersionInfo.FileVersion); ProductVersion=$($item.VersionInfo.ProductVersion); SHA256=$hash")
+        } else {
+            Write-Result ("Inbox print DLL missing: $dllPath")
+        }
+    }
+
+    $setupApiLog = Join-Path $env:WINDIR 'INF\setupapi.dev.log'
+    if (Test-Path -LiteralPath $setupApiLog) {
+        Write-Result '--- Tail of setupapi.dev.log ---'
+        Get-Content -LiteralPath $setupApiLog -Tail 300 | ForEach-Object { Write-Result ([string]$_) }
     }
  } finally {
     if ($installedQueue) { try { Remove-Printer -Name $queueName -ErrorAction SilentlyContinue } catch {} }
