@@ -157,33 +157,33 @@ jobs:
           # property-sheet path and persists no hardware command.
           $gpdText = Get-Content -LiteralPath $gpd -Raw
           if (-not $gpdText.Contains('*Feature: HOSACOControllerProfile')) {
-            $deviceFeature = @'
-
-*% HOSACO HC-630 device-sticky anchor. This static single-option feature ensures
-*% Unidrv builds the printer-level Device Settings property sheet so the OEM
-*% IPrintOemUI::DevicePropertySheets extension can append HOSACO Device.
-*Feature: HOSACOControllerProfile
-{
-    *Name: "HOSACO controller"
-    *FeatureType: PRINTER_PROPERTY
-    *DefaultOption: HC630
-    *Option: HC630
-    {
-        *Name: "HC-630 plotter"
-    }
-}
-'@
-            $gpdText += $deviceFeature
-            [System.IO.File]::WriteAllText($gpd, $gpdText, [System.Text.Encoding]::ASCII)
+              $deviceFeature = @'
+          
+          *% HOSACO HC-630 device-sticky anchor. This static single-option feature ensures
+          *% Unidrv builds the printer-level Device Settings property sheet so the OEM
+          *% IPrintOemUI::DevicePropertySheets extension can append HOSACO Device.
+          *Feature: HOSACOControllerProfile
+          {
+              *Name: "HOSACO controller"
+              *FeatureType: PRINTER_PROPERTY
+              *DefaultOption: HC630
+              *Option: HC630
+              {
+                  *Name: "HC-630 plotter"
+              }
+          }
+          '@
+              $gpdText += $deviceFeature
+              [System.IO.File]::WriteAllText($gpd, $gpdText, [System.Text.Encoding]::ASCII)
           }
           $gpdText = Get-Content -LiteralPath $gpd -Raw
           if (-not $gpdText.Contains('*Feature: HOSACOControllerProfile') -or
               -not $gpdText.Contains('*FeatureType: PRINTER_PROPERTY')) {
-            throw 'The printer-sticky HOSACO controller feature was not added to the GPD.'
+              throw 'The printer-sticky HOSACO controller feature was not added to the GPD.'
           }
           Write-Host 'PASS: Unidrv GPD includes the printer-sticky HOSACOControllerProfile feature.'
-
-          $infText = Get-Content -LiteralPath $inf -Raw
+          
+                    $infText = Get-Content -LiteralPath $inf -Raw
           $matches = [regex]::Matches($infText, '(?im)^DriverVer=.*$')
           if ($matches.Count -ne 1) { throw "Expected one DriverVer in V3 INF; found $($matches.Count)." }
           $infText = [regex]::Replace($infText, '(?im)^DriverVer=.*$', 'DriverVer=12/04/2026,1.3.1.0')
