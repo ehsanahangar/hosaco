@@ -122,7 +122,7 @@ try {
     foreach ($replacement in @(
         @{ Pattern='(?im)^CatalogFile\s*=\s*HOSACO-HC630-V3\.cat\s*$'; Value=('CatalogFile=' + $newCatName); Description='catalog reference' },
         @{ Pattern='(?im)^"HOSACO HC-630 Independent V1\.2"=HOSACO_V3_INSTALL,ROOT\\HOSACO_HC630_INDEPENDENT_V1_2\s*$'; Value=$modelInfMapping; Description='model and unique hardware ID' },
-        @{ Pattern='(?im)^DriverFile\s*=\s*mxdwdrv\.dll\s*
+        @{ Pattern='(?im)^DriverFile\s*=\s*mxdwdrv\.dll\s*$'; Value=('DriverFile=' + $driverFile); Description='render driver-file binding' },
         @{ Pattern='(?im)^DataFile\s*=\s*HOSACO-HC630-V3\.gpd\s*$'; Value=('DataFile=' + $newGpdName); Description='GPD data file reference' }
     )) {
         $matches = [regex]::Matches($infText, $replacement.Pattern)
