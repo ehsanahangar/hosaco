@@ -416,7 +416,10 @@ internal sealed class MainForm : Form
                     var captureFile = ArgumentValue(args, "--capture-file");
                     if (!IsAllowedCaptureFilePath(captureFile, ciTest: true))
                         throw new ArgumentException("CI capture file must be a .prn file under RUNNER_TEMP.");
-                    exitCode = await InstallPackage(captureFile!, ciTest: true, fileCaptureTest: true) ? 0 : 1;
+                    var forcePackageFallback = args.Contains("--ci-force-package-fallback", StringComparer.OrdinalIgnoreCase);
+                    if (forcePackageFallback && !string.Equals(Environment.GetEnvironmentVariable("GITHUB_ACTIONS"), "true", StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidOperationException("Forced package-install fallback is restricted to GitHub Actions CI.");
+                    exitCode = await InstallPackage(captureFile!, ciTest: true, fileCaptureTest: true, ciForcePackageFallback: forcePackageFallback) ? 0 : 1;
                 }
                 catch (Exception ex)
                 {
@@ -1960,10 +1963,12 @@ internal sealed class MainForm : Form
         }
     }
 
-    private async Task<bool> InstallPackage(string selected, bool ciTest = false, bool fileCaptureTest = false)
+    private async Task<bool> InstallPackage(string selected, bool ciTest = false, bool fileCaptureTest = false, bool ciForcePackageFallback = false)
     {
         if (IsClipTestBuild && !fileCaptureTest)
             throw new InvalidOperationException("The PathClip Test build cannot install a hardware/COM queue.");
+        if (ciForcePackageFallback && (!ciTest || !fileCaptureTest || !string.Equals(Environment.GetEnvironmentVariable("GITHUB_ACTIONS"), "true", StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidOperationException("Forced package-install fallback is restricted to CI file-capture tests.");
         if (busy) return false;
         if (!CheckPackage(false)) throw new FileNotFoundException("The embedded driver package is incomplete.");
         if (ciTest && !fileCaptureTest)
@@ -2033,7 +2038,7 @@ internal sealed class MainForm : Form
             var queueName = fileCaptureTest ? FileTestPrinterName : PrinterName;
             var script =
                 "$ErrorActionPreference='Stop'; $driver='" + PsQuote(DriverName) + "'; $printer='" + PsQuote(queueName) + "'; $port='" + PsQuote(portName) + "'; " +
-                "$sourceInf='" + PsQuote(inf) + "'; $publishedInfPath='" + PsQuote(publishedInfPath) + "'; " +
+                "$sourceInf='" + PsQuote(inf) + "'; $publishedInfPath='" + PsQuote(publishedInfPath) + "'; $forcePackageFallback = " + (ciForcePackageFallback ? "$true" : "$false") + "; " +
                 "if (!(Test-Path -LiteralPath $sourceInf -PathType Leaf)) { throw ('Original package INF missing: ' + $sourceInf) }; " +
                 "if (!(Test-Path -LiteralPath $publishedInfPath -PathType Leaf)) { throw ('Published PnP INF missing: ' + $publishedInfPath) }; " +
                 "$existingQueue = Get-Printer -Name $printer -ErrorAction SilentlyContinue; " +
@@ -2052,12 +2057,12 @@ internal sealed class MainForm : Form
                 "$driverStoreInfPath = $destInfBuilder.ToString(); if ([string]::IsNullOrWhiteSpace($driverStoreInfPath)) { throw 'UploadPrinterDriverPackage returned an empty destination INF path.' }; " +
                 "if (!(Test-Path -LiteralPath $driverStoreInfPath -PathType Leaf)) { throw ('UploadPrinterDriverPackage destination INF does not exist: ' + $driverStoreInfPath) }; " +
                 "Write-Output ('Upload API module: ' + $uploadModule); Write-Output ('Upload API destination INF: ' + $driverStoreInfPath); " +
-                "$driverInstallHResult = [HOSACOInstallerPackage]::InstallPrinterDriverFromPackage($null, $driverStoreInfPath, $driver, $null, [uint32]1); " +
+                "$driverInstallHResult = if ($forcePackageFallback) { Write-Output 'CI_INJECTED_ERROR_INVALID_NAME: forcing the Driver Store INF fallback path'; -2147024773 } else { [HOSACOInstallerPackage]::InstallPrinterDriverFromPackage($null, $driverStoreInfPath, $driver, $null, [uint32]1) }; " +
                 "if ($driverInstallHResult -ne 0) { " +
                 "  $nativeError = $driverInstallHResult -band 0xFFFF; $nativeMessage = [System.ComponentModel.Win32Exception]::new([int]$nativeError).Message; " +
                 "  if ($nativeError -eq 123) { " +
                 "    Write-Output ('InstallPrinterDriverFromPackage returned ERROR_INVALID_NAME for ' + $driverStoreInfPath + '; retrying with the published oem INF path.'); " +
-                "    $publishedInstallHResult = [HOSACOInstallerPackage]::InstallPrinterDriverFromPackage($null, $publishedInfPath, $driver, 'Windows x64', [uint32]1); " +
+                "    $publishedInstallHResult = if ($forcePackageFallback) { Write-Output 'CI_INJECTED_ERROR_INVALID_NAME: forcing the published-INF retry fallback path'; -2147024773 } else { [HOSACOInstallerPackage]::InstallPrinterDriverFromPackage($null, $publishedInfPath, $driver, 'Windows x64', [uint32]1) }; " +
                 "    if ($publishedInstallHResult -eq 0) { Write-Output ('InstallPrinterDriverFromPackage returned S_OK after published-INF retry: ' + $publishedInfPath); } " +
                 "    else { " +
                 "      $publishedNativeError = $publishedInstallHResult -band 0xFFFF; " +
