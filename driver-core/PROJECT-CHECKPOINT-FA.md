@@ -4453,3 +4453,13 @@ Artifact V1.3 با شناسهٔ 15831570140 و Run #18 همچنان مدرک bui
 
 ---
 
+## هش‌های قطعی فایل‌های فعال و آرشیو — تکمیل Run #112
+- GPD نصب‌شده پس از forced fallback و GPD بستهٔ نهایی: `b337612dfe8afd04f3e3b5038ab90a8b7d1bfaffd61d42506acef4a29ea6f4db`.
+- HOSACOUI.dll نصب‌شده پس از forced fallback و DLL بستهٔ نهایی: `7da8844dd76669667f11a1b3b1b11a29b0f85dd1a87082629655e803e2ff074a`.
+- SHA256 آرشیو داخلی `HOSACO-HC630-V1.3.1-Windows-x64.zip` داخل artifact بیرونی: `cd3e98f890e33f80235f0d17b2daf2a67a8c93e3adc226580e99fec5c407e8ae`.
+- SHA256 فایل GDI HP-GL capture 152-byte: `e78ee6f07eba21254b9ed8916f988ad9a2ad0ca1852f3832a1dd23782a6fba25`.
+- SHA256 فایل XPS PathGeometry capture 1416-byte: `a1c16ad3a1ec97112e25c2d6d9ea60f2586b3b1b700ca588bbcea18819fed371`.
+- اصل artifact بیرونی پس از دانلود، SHA256 `14b6f215acb951089b259ff512b6bdc68fc42d1c3b50d3d6be794bedd4d67f3b) داشت و با digest ثبت‌شدهٔ GitHub مطابقت داشت.
+
+---
+
