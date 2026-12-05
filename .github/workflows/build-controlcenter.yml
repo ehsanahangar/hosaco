@@ -409,6 +409,82 @@ jobs:
               throw "Installer API smoke queue did not match the expected isolated configuration: $($queue | Format-List * | Out-String)"
             }
 
+            # Preserve the normal production API result before reusing this
+            # disposable runner for a deterministic ERROR_INVALID_NAME fallback test.
+            $normalCiLogText = if (Test-Path -LiteralPath $ciLog) { Get-Content -LiteralPath $ciLog -Raw } else { '' }
+            if ($normalCiLogText -notmatch 'Add-PrinterDriver fallback registered and verified' -and
+                $normalCiLogText -notmatch 'Windows InstallPrinterDriverFromPackage registered the driver successfully') {
+              throw 'The normal installer run did not prove whether the direct package API or its fallback registered the driver.'
+            }
+            if (Test-Path -LiteralPath $ciLog) {
+              Copy-Item -LiteralPath $ciLog -Destination (Join-Path $logDir 'ci-install-test-normal-api.log') -Force
+            }
+
+            # Reset only the disposable CI queue/driver registration to the signed
+            # V1.2 baseline. The already-staged package remains in Driver Store.
+            Remove-Printer -Name $queueName -Confirm:$false -ErrorAction Stop
+            Restart-Service -Name Spooler -Force
+            (Get-Service -Name Spooler).WaitForStatus('Running', [TimeSpan]::FromSeconds(30))
+            Remove-PrinterDriver -Name 'HOSACO HC-630 Independent V1.2' -PrinterEnvironment 'Windows x64' -ErrorAction Stop
+            Add-PrinterDriver -Name 'HOSACO HC-630 Independent V1.2' -InfPath $baselinePublishedInf.FullName -PrinterEnvironment 'Windows x64' -ErrorAction Stop
+
+            $resetOldDriver = Get-PrinterDriver -Name 'HOSACO HC-630 Independent V1.2' -PrinterEnvironment 'Windows x64' -ErrorAction Stop
+            $resetOldGpdText = Get-Content -LiteralPath $resetOldDriver.DataFile -Raw
+            if ($resetOldGpdText -notmatch '(?im)^\s*\*Include:\s*"MSxpsinc\.gpd"') {
+              throw 'The CI reset did not restore the old V1.2 GPD before the forced fallback test.'
+            }
+            $resetOldGpdHash = (Get-FileHash -LiteralPath $resetOldDriver.DataFile -Algorithm SHA256).Hash
+            $expectedOldGpdHash = (Get-FileHash -LiteralPath (Join-Path $baselineInf.Directory.FullName 'HOSACO-HC630-V3.gpd') -Algorithm SHA256).Hash
+            if ($resetOldGpdHash -ne $expectedOldGpdHash) {
+              throw "The CI reset did not restore the baseline GPD. Expected=$expectedOldGpdHash Actual=$resetOldGpdHash"
+            }
+
+            Add-Printer -Name $queueName -DriverName 'HOSACO HC-630 Independent V1.2' -PortName $portName -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop
+            if (Test-Path -LiteralPath $capture) { Remove-Item -LiteralPath $capture -Force }
+            $fallbackProcess = Start-Process -FilePath $exe -ArgumentList @('--ci-file-install-test','--ci-force-package-fallback','--capture-file',$capture) -Wait -PassThru
+            if (Test-Path -LiteralPath $ciLog) {
+              Get-Content -LiteralPath $ciLog | Write-Host
+              Copy-Item -LiteralPath $ciLog -Destination (Join-Path $logDir 'ci-install-test-forced-fallback.log') -Force
+            }
+            if ($fallbackProcess.ExitCode -ne 0) {
+              throw "The forced ERROR_INVALID_NAME existing-driver fallback test failed (exit $($fallbackProcess.ExitCode))."
+            }
+
+            $forcedFallbackLog = if (Test-Path -LiteralPath $ciLog) { Get-Content -LiteralPath $ciLog -Raw } else { '' }
+            foreach ($requiredText in @(
+              'CI_INJECTED_ERROR_INVALID_NAME: forcing the Driver Store INF fallback path',
+              'CI_INJECTED_ERROR_INVALID_NAME: forcing the published-INF retry fallback path',
+              'Add-PrinterDriver fallback mode: UPDATE_EXISTING',
+              'Add-PrinterDriver fallback registered and verified'
+            )) {
+              if ($forcedFallbackLog -notmatch [regex]::Escape($requiredText)) {
+                throw "Forced fallback log is missing required proof: $requiredText"
+              }
+            }
+
+            $queue = Get-Printer -Name $queueName -ErrorAction Stop
+            if ($queue.DriverName -ne 'HOSACO HC-630 Independent V1.2' -or
+                [System.IO.Path]::GetFullPath([string]$queue.PortName) -ine $portName -or
+                $queue.PrintProcessor -ne 'WinPrint' -or $queue.Datatype -ne 'RAW') {
+              throw "Forced fallback changed the existing queue configuration: $($queue | Format-List * | Out-String)"
+            }
+
+            $updatedDriver = Get-PrinterDriver -Name 'HOSACO HC-630 Independent V1.2' -PrinterEnvironment 'Windows x64' -ErrorAction Stop
+            $expectedUpdatedGpdHash = (Get-FileHash -LiteralPath '.\artifacts\HOSACO-V3-XPSDrv-Serial\HOSACO-HC630-V3.gpd' -Algorithm SHA256).Hash
+            $actualUpdatedGpdHash = (Get-FileHash -LiteralPath $updatedDriver.DataFile -Algorithm SHA256).Hash
+            if ($actualUpdatedGpdHash -ne $expectedUpdatedGpdHash) {
+              throw "Forced fallback left the old GPD installed. Expected=$expectedUpdatedGpdHash Actual=$actualUpdatedGpdHash"
+            }
+            $updatedUiPaths = @($updatedDriver.DependentFiles | Where-Object { [System.IO.Path]::GetFileName([string]$_) -ieq 'HOSACOUI.dll' })
+            if ($updatedUiPaths.Count -ne 1) { throw 'Forced fallback did not register exactly one HOSACOUI.dll dependency.' }
+            $expectedUpdatedUiHash = (Get-FileHash -LiteralPath '.\artifacts\HOSACO-V3-XPSDrv-Serial\HOSACOUI.dll' -Algorithm SHA256).Hash
+            $actualUpdatedUiHash = (Get-FileHash -LiteralPath $updatedUiPaths[0] -Algorithm SHA256).Hash
+            if ($actualUpdatedUiHash -ne $expectedUpdatedUiHash) {
+              throw "Forced fallback left the old HOSACOUI.dll installed. Expected=$expectedUpdatedUiHash Actual=$actualUpdatedUiHash"
+            }
+            Write-Host "PASS: forced ERROR_INVALID_NAME fallback refreshed the existing driver. GPD=$actualUpdatedGpdHash; HOSACOUI.dll=$actualUpdatedUiHash."
+            Write-Host 'PASS: original RAW queue configuration remained unchanged during the forced fallback update.'
+
             # The eight-way compatibility matrix and both standalone Unidrv UI
             # tests are recorded in PRINTER-PROPERTIES-RUNTIME-CHECKPOINT-FA.md.
             # Do not rerun them: validate only the actual production package here.
