@@ -2124,8 +2124,8 @@ internal sealed class MainForm : Form
             }
             if (registered.Output.Contains("Add-PrinterDriver fallback mode: UPDATE_EXISTING", StringComparison.OrdinalIgnoreCase))
                 WriteLog(fa
-                    ? "درایور قدیمی HOSACO شناسایی شد؛ مسیر جایگزین Add-PrinterDriver بدون حذف صف اجرا شد و فایل‌های ثبت‌شده کنترل شدند."
-                    : "An existing HOSACO driver was detected; the Add-PrinterDriver fallback was invoked without removing the queue, then registered files were verified.");
+                    ? "Add-PrinterDriver fallback mode: UPDATE_EXISTING — درایور قدیمی HOSACO بدون حذف صف به‌روزرسانی شد و فایل‌های ثبت‌شده کنترل شدند."
+                    : "Add-PrinterDriver fallback mode: UPDATE_EXISTING — an existing HOSACO driver was refreshed without removing its queue; registered files were verified.");
             if (registered.Output.Contains("Add-PrinterDriver fallback succeeded", StringComparison.OrdinalIgnoreCase))
                 WriteLog(fa
                     ? "مسیر جایگزین Add-PrinterDriver اجرا شد؛ تطبیق SHA-256 فایل‌های درایور نیز موفق بود."
