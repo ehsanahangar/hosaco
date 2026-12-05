@@ -70,16 +70,13 @@ DriverVer=12/05/2026,1.3.1.1
 PnpLockdown=1
 
 [Manufacturer]
-"Generic"=Generic,NTamd64
+"Ashk Ghalam Company"=HOSACODeviceUiDiag,NTamd64.6.2
 
-[Generic.NTamd64]
-"HOSACO HC-630 Pure Unidrv UI Diagnostic"=HOSACO-HC630-DEVICEUI-DIAG.gpd,ROOT\HOSACO_HC630_PURE_UNIDRV_UI_DIAG,ROOT\HOSACO_HC630_PURE_UNIDRV_UI_DIAG_COMPAT
+[HOSACODeviceUiDiag.NTamd64.6.2]
+"HOSACO HC-630 Pure Unidrv UI Diagnostic"=HOSACO-HC630-DEVICEUI-DIAG.gpd,HOSACO_HC630_PURE_UNIDRV_UI_DIAG,HOSACO_HC630_PURE_UNIDRV_UI_DIAG_COMPAT
 
 [HOSACO-HC630-DEVICEUI-DIAG.gpd]
 CopyFiles=@HOSACO-HC630-DEVICEUI-DIAG.gpd,@HOSACO-HC630-V3.ini,@HOSACOUI.dll
-DriverFile=unidrv.dll
-ConfigFile=unidrvui.dll
-HelpFile=unidrv.HLP
 DataFile=HOSACO-HC630-DEVICEUI-DIAG.gpd
 DependentFiles=HOSACO-HC630-V3.ini,HOSACOUI.dll
 CoreDriverSections="{D20EA372-DD35-4950-9ED8-A6335AFE79F0},UNIDRV.OEM,UNIDRV_DATA"
@@ -106,11 +103,13 @@ DiskName="HOSACO HC-630 Pure Unidrv Device UI diagnostic package"
     # Confirm the package-aware Unidrv model/install contract before catalog generation.
     $hasGpdInstallSection = $infText.Contains('[HOSACO-HC630-DEVICEUI-DIAG.gpd]')
     $hasUnidrvCore = $infText.Contains('UNIDRV.OEM,UNIDRV_DATA')
-    $hasExplicitUnidrvBinding = $infText.Contains('DriverFile=unidrv.dll') -and
-        $infText.Contains('ConfigFile=unidrvui.dll') -and $infText.Contains('HelpFile=unidrv.HLP')
-    Write-Result ("INF check: GPD install section=$hasGpdInstallSection; Unidrv core data=$hasUnidrvCore; explicit Unidrv bindings=$hasExplicitUnidrvBinding")
-    if (-not $hasGpdInstallSection -or -not $hasUnidrvCore -or -not $hasExplicitUnidrvBinding) {
-        throw 'Pure Unidrv test INF lacks a required GPD section, Unidrv core section, or Unidrv DLL binding.'
+    $hasModel = $infText.Contains('HOSACO HC-630 Pure Unidrv UI Diagnostic') -and
+        $infText.Contains('HOSACO_HC630_PURE_UNIDRV_UI_DIAG')
+    $hasCoreFiles = $infText.Contains('@HOSACO-HC630-V3.ini') -and
+        $infText.Contains('@HOSACOUI.dll')
+    Write-Result ("INF check: GPD install section=$hasGpdInstallSection; Unidrv core data=$hasUnidrvCore; exact model=$hasModel; OEM dependency copies=$hasCoreFiles")
+    if (-not $hasGpdInstallSection -or -not $hasUnidrvCore -or -not $hasModel -or -not $hasCoreFiles) {
+        throw 'Pure Unidrv test INF does not match the known-working Unidrv package INF pattern.'
     }
     if ($gpd.Contains('*Include: "MSxpsinc.gpd"')) {
         throw 'Pure Unidrv GPD still contains the XPS minidriver include.'
