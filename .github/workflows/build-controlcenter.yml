@@ -3,15 +3,10 @@ name: HOSACO HC-630 V1.3.1 native UI and installer
 # INF model-declaration correction is included in the current validation run.
 # Native GDI DEVMODE initialization regression test is included.
 
+# Retired duplicate V1.3.1 pipeline. Use build-controlcenter-v131.yml for CI.
+# Keep manual dispatch for historical diagnostics only.
 on:
   workflow_dispatch:
-  push:
-    branches: [main, master, hosaco-standalone-driver-v0.5, hc630-standalone-driver-v1]
-    paths:
-      - 'driver-core/windows-ui/**'
-      - 'driver-core/tests/XpsPipelineSmoke/**'
-      - 'tools/HOSACO-ControlCenter/**'
-      - '.github/workflows/build-controlcenter.yml'
 
 permissions:
   actions: read
