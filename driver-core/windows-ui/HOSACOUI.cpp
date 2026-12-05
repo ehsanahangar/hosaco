@@ -137,7 +137,7 @@ void SetControlText(HWND dialog, int id, const wchar_t* text);
 void SetMediaSummary(HWND dialog, const PAGE_CONTEXT* context) {
     if (!context) return;
     wchar_t text[96]{};
-    StringCchPrintfW(text, _countof(text), L"%lu × %lu mm",
+    StringCchPrintfW(text, _countof(text), L"%lu \u00d7 %lu mm",
         static_cast<unsigned long>(context->pendingWidthMm),
         static_cast<unsigned long>(context->pendingLengthMm));
     SetControlText(dialog, IDC_MEDIA_CURRENT, text);
@@ -656,92 +656,92 @@ void FillCombo(HWND dialog, int id, const wchar_t* const* values, int count, int
 void UpdateLanguage(HWND dialog, bool persian, HOSACO_PAGE_KIND kind) {
     ApplyRtl(dialog, persian);
     SetControlText(dialog, IDC_BRAND, persian
-        ? L"HOSACO HC-630  |  تنظیمات چاپگر"
+        ? L"HOSACO HC-630  |  \u062a\u0646\u0638\u06cc\u0645\u0627\u062a \u0686\u0627\u067e\u06af\u0631"
         : L"HOSACO HC-630  |  PRINT PROPERTIES");
 
     if (kind == HOSACO_PAGE_KIND::Paper) {
-        SetControlText(dialog, IDC_MEDIA_HEADER, persian ? L"کاغذ و کیفیت" : L"PAPER / QUALITY");
-        SetControlText(dialog, IDC_PAPER_SIZE_LABEL, persian ? L"اندازهٔ کاغذ" : L"Paper Size");
-        SetControlText(dialog, IDC_CUSTOM_SIZE, persian ? L"اندازهٔ سفارشی..." : L"Custom Size...");
-        SetControlText(dialog, IDC_MEDIA_CURRENT_LABEL, persian ? L"اندازهٔ فعلی برای این کار" : L"Current job media");
-        SetControlText(dialog, IDC_MATERIAL_LABEL, persian ? L"پروفایل متریال" : L"Material profile");
-        SetControlText(dialog, IDC_PREVIEW_TITLE, persian ? L"پیش‌نمایش شماتیک مدیا" : L"SCHEMATIC MEDIA PREVIEW");
+        SetControlText(dialog, IDC_MEDIA_HEADER, persian ? L"\u06a9\u0627\u063a\u0630 \u0648 \u06a9\u06cc\u0641\u06cc\u062a" : L"PAPER / QUALITY");
+        SetControlText(dialog, IDC_PAPER_SIZE_LABEL, persian ? L"\u0627\u0646\u062f\u0627\u0632\u0647\u0654 \u06a9\u0627\u063a\u0630" : L"Paper Size");
+        SetControlText(dialog, IDC_CUSTOM_SIZE, persian ? L"\u0627\u0646\u062f\u0627\u0632\u0647\u0654 \u0633\u0641\u0627\u0631\u0634\u06cc..." : L"Custom Size...");
+        SetControlText(dialog, IDC_MEDIA_CURRENT_LABEL, persian ? L"\u0627\u0646\u062f\u0627\u0632\u0647\u0654 \u0641\u0639\u0644\u06cc \u0628\u0631\u0627\u06cc \u0627\u06cc\u0646 \u06a9\u0627\u0631" : L"Current job media");
+        SetControlText(dialog, IDC_MATERIAL_LABEL, persian ? L"\u067e\u0631\u0648\u0641\u0627\u06cc\u0644 \u0645\u062a\u0631\u06cc\u0627\u0644" : L"Material profile");
+        SetControlText(dialog, IDC_PREVIEW_TITLE, persian ? L"\u067e\u06cc\u0634\u200c\u0646\u0645\u0627\u06cc\u0634 \u0634\u0645\u0627\u062a\u06cc\u06a9 \u0645\u062f\u06cc\u0627" : L"SCHEMATIC MEDIA PREVIEW");
         SetControlText(dialog, IDC_PREVIEW_NOTE, persian
-            ? L"ابعاد سفارشی فقط برای همین کار چاپ اعمال می‌شوند و فرم دائمی Windows ایجاد نمی‌کنند."
+            ? L"\u0627\u0628\u0639\u0627\u062f \u0633\u0641\u0627\u0631\u0634\u06cc \u0641\u0642\u0637 \u0628\u0631\u0627\u06cc \u0647\u0645\u06cc\u0646 \u06a9\u0627\u0631 \u0686\u0627\u067e \u0627\u0639\u0645\u0627\u0644 \u0645\u06cc\u200c\u0634\u0648\u0646\u062f \u0648 \u0641\u0631\u0645 \u062f\u0627\u0626\u0645\u06cc Windows \u0627\u06cc\u062c\u0627\u062f \u0646\u0645\u06cc\u200c\u06a9\u0646\u0646\u062f."
             : L"Custom dimensions apply to this print job only. No permanent Windows Form is created.");
         const int paperSelected = static_cast<int>(SendDlgItemMessageW(dialog, IDC_PAPER_SIZE, CB_GETCURSEL, 0, 0));
         const int materialSelected = static_cast<int>(SendDlgItemMessageW(dialog, IDC_MATERIAL, CB_GETCURSEL, 0, 0));
-        const wchar_t* paperOptions[] = { persian ? L"رول با اندازهٔ دلخواه (CUSTOMSIZE)" : L"User-defined roll (CUSTOMSIZE)" };
+        const wchar_t* paperOptions[] = { persian ? L"\u0631\u0648\u0644 \u0628\u0627 \u0627\u0646\u062f\u0627\u0632\u0647\u0654 \u062f\u0644\u062e\u0648\u0627\u0647 (CUSTOMSIZE)" : L"User-defined roll (CUSTOMSIZE)" };
         const wchar_t* materialOptions[] = {
-            persian ? L"عمومی" : L"General",
-            persian ? L"وینیل" : L"Vinyl",
-            persian ? L"کاغذ" : L"Paper",
-            persian ? L"انتقال حرارتی" : L"Heat transfer",
-            persian ? L"سایر" : L"Other"
+            persian ? L"\u0639\u0645\u0648\u0645\u06cc" : L"General",
+            persian ? L"\u0648\u06cc\u0646\u06cc\u0644" : L"Vinyl",
+            persian ? L"\u06a9\u0627\u063a\u0630" : L"Paper",
+            persian ? L"\u0627\u0646\u062a\u0642\u0627\u0644 \u062d\u0631\u0627\u0631\u062a\u06cc" : L"Heat transfer",
+            persian ? L"\u0633\u0627\u06cc\u0631" : L"Other"
         };
         FillCombo(dialog, IDC_PAPER_SIZE, paperOptions, _countof(paperOptions), paperSelected < 0 ? 0 : paperSelected);
         FillCombo(dialog, IDC_MATERIAL, materialOptions, _countof(materialOptions), materialSelected < 0 ? 0 : materialSelected);
     } else if (kind == HOSACO_PAGE_KIND::Layout) {
-        SetControlText(dialog, IDC_MEDIA_HEADER, persian ? L"چیدمان و جایگذاری" : L"LAYOUT & PLACEMENT");
-        SetControlText(dialog, IDC_ORIENTATION_LABEL, persian ? L"جهت صفحه" : L"Orientation");
-        SetControlText(dialog, IDC_ROTATION_LABEL, persian ? L"چرخش طرح" : L"Artwork rotation");
-        SetControlText(dialog, IDC_PLACEMENT_LABEL, persian ? L"جایگذاری" : L"Placement");
-        SetControlText(dialog, IDC_MIRROR, persian ? L"خروجی آینه‌ای" : L"Mirror output");
-        SetControlText(dialog, IDC_MARGIN_LABEL, persian ? L"حاشیهٔ ایمنی · میلی‌متر" : L"Safety margin · mm");
-        SetControlText(dialog, IDC_XOFFSET_LABEL, persian ? L"جابجایی افقی X · میلی‌متر" : L"Offset X · mm");
-        SetControlText(dialog, IDC_YOFFSET_LABEL, persian ? L"جابجایی طولی Y · میلی‌متر" : L"Offset Y · mm");
-        SetControlText(dialog, IDC_PREVIEW_TITLE, persian ? L"محدودهٔ مدیا" : L"MEDIA BOUNDS");
+        SetControlText(dialog, IDC_MEDIA_HEADER, persian ? L"\u0686\u06cc\u062f\u0645\u0627\u0646 \u0648 \u062c\u0627\u06cc\u06af\u0630\u0627\u0631\u06cc" : L"LAYOUT & PLACEMENT");
+        SetControlText(dialog, IDC_ORIENTATION_LABEL, persian ? L"\u062c\u0647\u062a \u0635\u0641\u062d\u0647" : L"Orientation");
+        SetControlText(dialog, IDC_ROTATION_LABEL, persian ? L"\u0686\u0631\u062e\u0634 \u0637\u0631\u062d" : L"Artwork rotation");
+        SetControlText(dialog, IDC_PLACEMENT_LABEL, persian ? L"\u062c\u0627\u06cc\u06af\u0630\u0627\u0631\u06cc" : L"Placement");
+        SetControlText(dialog, IDC_MIRROR, persian ? L"\u062e\u0631\u0648\u062c\u06cc \u0622\u06cc\u0646\u0647\u200c\u0627\u06cc" : L"Mirror output");
+        SetControlText(dialog, IDC_MARGIN_LABEL, persian ? L"\u062d\u0627\u0634\u06cc\u0647\u0654 \u0627\u06cc\u0645\u0646\u06cc \u00b7 \u0645\u06cc\u0644\u06cc\u200c\u0645\u062a\u0631" : L"Safety margin \u00b7 mm");
+        SetControlText(dialog, IDC_XOFFSET_LABEL, persian ? L"\u062c\u0627\u0628\u062c\u0627\u06cc\u06cc \u0627\u0641\u0642\u06cc X \u00b7 \u0645\u06cc\u0644\u06cc\u200c\u0645\u062a\u0631" : L"Offset X \u00b7 mm");
+        SetControlText(dialog, IDC_YOFFSET_LABEL, persian ? L"\u062c\u0627\u0628\u062c\u0627\u06cc\u06cc \u0637\u0648\u0644\u06cc Y \u00b7 \u0645\u06cc\u0644\u06cc\u200c\u0645\u062a\u0631" : L"Offset Y \u00b7 mm");
+        SetControlText(dialog, IDC_PREVIEW_TITLE, persian ? L"\u0645\u062d\u062f\u0648\u062f\u0647\u0654 \u0645\u062f\u06cc\u0627" : L"MEDIA BOUNDS");
         SetControlText(dialog, IDC_PREVIEW_NOTE, persian
-            ? L"این تصویر شماتیک است؛ پیش‌نمایش طرح واقعی در FreeHand یا HyCAD دیده می‌شود."
-            : L"Schematic only — actual artwork preview remains in FreeHand / HyCAD.");
+            ? L"\u0627\u06cc\u0646 \u062a\u0635\u0648\u06cc\u0631 \u0634\u0645\u0627\u062a\u06cc\u06a9 \u0627\u0633\u062a\u061b \u067e\u06cc\u0634\u200c\u0646\u0645\u0627\u06cc\u0634 \u0637\u0631\u062d \u0648\u0627\u0642\u0639\u06cc \u062f\u0631 FreeHand \u06cc\u0627 HyCAD \u062f\u06cc\u062f\u0647 \u0645\u06cc\u200c\u0634\u0648\u062f."
+            : L"Schematic only \u2014 actual artwork preview remains in FreeHand / HyCAD.");
         const int orientationSelected = static_cast<int>(SendDlgItemMessageW(dialog, IDC_ORIENTATION, CB_GETCURSEL, 0, 0));
         const int rotationSelected = static_cast<int>(SendDlgItemMessageW(dialog, IDC_ROTATION, CB_GETCURSEL, 0, 0));
         const int placementSelected = static_cast<int>(SendDlgItemMessageW(dialog, IDC_PLACEMENT, CB_GETCURSEL, 0, 0));
-        const wchar_t* orientationOptions[] = { persian ? L"عمودی" : L"Portrait", persian ? L"افقی" : L"Landscape" };
+        const wchar_t* orientationOptions[] = { persian ? L"\u0639\u0645\u0648\u062f\u06cc" : L"Portrait", persian ? L"\u0627\u0641\u0642\u06cc" : L"Landscape" };
         const wchar_t* rotationOptions[] = {
-            persian ? L"۰ درجه · عرض X / تغذیه Y" : L"0° · Width X / Feed Y",
-            persian ? L"۹۰ درجه ساعت‌گرد" : L"90° clockwise"
+            persian ? L"\u06f0 \u062f\u0631\u062c\u0647 \u00b7 \u0639\u0631\u0636 X / \u062a\u063a\u0630\u06cc\u0647 Y" : L"0\u00b0 \u00b7 Width X / Feed Y",
+            persian ? L"\u06f9\u06f0 \u062f\u0631\u062c\u0647 \u0633\u0627\u0639\u062a\u200c\u06af\u0631\u062f" : L"90\u00b0 clockwise"
         };
         const wchar_t* placementOptions[] = {
-            persian ? L"لبهٔ شروع (مبدأ توقف هد)" : L"Start edge (head-stop origin)",
-            persian ? L"مرکز صفحه" : L"Center on sheet",
-            persian ? L"تناسب با صفحه" : L"Fit to sheet"
+            persian ? L"\u0644\u0628\u0647\u0654 \u0634\u0631\u0648\u0639 (\u0645\u0628\u062f\u0623 \u062a\u0648\u0642\u0641 \u0647\u062f)" : L"Start edge (head-stop origin)",
+            persian ? L"\u0645\u0631\u06a9\u0632 \u0635\u0641\u062d\u0647" : L"Center on sheet",
+            persian ? L"\u062a\u0646\u0627\u0633\u0628 \u0628\u0627 \u0635\u0641\u062d\u0647" : L"Fit to sheet"
         };
         FillCombo(dialog, IDC_ORIENTATION, orientationOptions, _countof(orientationOptions), orientationSelected < 0 ? 0 : orientationSelected);
         FillCombo(dialog, IDC_ROTATION, rotationOptions, _countof(rotationOptions), rotationSelected < 0 ? 0 : rotationSelected);
         FillCombo(dialog, IDC_PLACEMENT, placementOptions, _countof(placementOptions), placementSelected < 0 ? 0 : placementSelected);
     } else {
-        SetControlText(dialog, IDC_TOOL_HEADER, persian ? L"تنظیمات پیشرفته" : L"ADVANCED SETTINGS");
-        SetControlText(dialog, IDC_COPIES_LABEL, persian ? L"تعداد نسخه" : L"Copies");
-        SetControlText(dialog, IDC_SPEED_LABEL, persian ? L"سرعت برش" : L"Cutting speed");
-        SetControlText(dialog, IDC_FORCE_LABEL, persian ? L"فشار / نیروی ابزار" : L"Tool pressure / force");
+        SetControlText(dialog, IDC_TOOL_HEADER, persian ? L"\u062a\u0646\u0638\u06cc\u0645\u0627\u062a \u067e\u06cc\u0634\u0631\u0641\u062a\u0647" : L"ADVANCED SETTINGS");
+        SetControlText(dialog, IDC_COPIES_LABEL, persian ? L"\u062a\u0639\u062f\u0627\u062f \u0646\u0633\u062e\u0647" : L"Copies");
+        SetControlText(dialog, IDC_SPEED_LABEL, persian ? L"\u0633\u0631\u0639\u062a \u0628\u0631\u0634" : L"Cutting speed");
+        SetControlText(dialog, IDC_FORCE_LABEL, persian ? L"\u0641\u0634\u0627\u0631 / \u0646\u06cc\u0631\u0648\u06cc \u0627\u0628\u0632\u0627\u0631" : L"Tool pressure / force");
         SetControlText(dialog, IDC_PROTOCOL_NOTE, persian
-            ? L"فرمان دستگاه، واحدها و محدودهٔ ایمن هنوز تأیید نشده‌اند؛ کنترل سرعت و فشار قفل می‌ماند."
+            ? L"\u0641\u0631\u0645\u0627\u0646 \u062f\u0633\u062a\u06af\u0627\u0647\u060c \u0648\u0627\u062d\u062f\u0647\u0627 \u0648 \u0645\u062d\u062f\u0648\u062f\u0647\u0654 \u0627\u06cc\u0645\u0646 \u0647\u0646\u0648\u0632 \u062a\u0623\u06cc\u06cc\u062f \u0646\u0634\u062f\u0647\u200c\u0627\u0646\u062f\u061b \u06a9\u0646\u062a\u0631\u0644 \u0633\u0631\u0639\u062a \u0648 \u0641\u0634\u0627\u0631 \u0642\u0641\u0644 \u0645\u06cc\u200c\u0645\u0627\u0646\u062f."
             : L"Controller command, units and safe operating range are not verified; speed and pressure stay locked.");
     }
-    SetControlText(dialog, IDC_LANGUAGE, persian ? L"English" : L"فارسی");
+    SetControlText(dialog, IDC_LANGUAGE, persian ? L"EN" : L"FA");
 }
 
 void UpdateCustomSizeLanguage(HWND dialog, bool persian) {
     ApplyRtl(dialog, persian);
-    SetWindowTextW(dialog, persian ? L"اندازهٔ سفارشی مدیا" : L"Custom Media Size");
-    SetControlText(dialog, IDC_CUSTOM_WIDTH_LABEL, persian ? L"عرض مدیا (X)" : L"Media Width (X)");
-    SetControlText(dialog, IDC_CUSTOM_LENGTH_LABEL, persian ? L"طول تغذیه (Y)" : L"Feed Length (Y)");
-    SetControlText(dialog, IDC_CUSTOM_UNITS_LABEL, persian ? L"واحد اندازه‌گیری" : L"Units");
+    SetWindowTextW(dialog, persian ? L"\u0627\u0646\u062f\u0627\u0632\u0647\u0654 \u0633\u0641\u0627\u0631\u0634\u06cc \u0645\u062f\u06cc\u0627" : L"Custom Media Size");
+    SetControlText(dialog, IDC_CUSTOM_WIDTH_LABEL, persian ? L"\u0639\u0631\u0636 \u0645\u062f\u06cc\u0627 (X)" : L"Media Width (X)");
+    SetControlText(dialog, IDC_CUSTOM_LENGTH_LABEL, persian ? L"\u0637\u0648\u0644 \u062a\u063a\u0630\u06cc\u0647 (Y)" : L"Feed Length (Y)");
+    SetControlText(dialog, IDC_CUSTOM_UNITS_LABEL, persian ? L"\u0648\u0627\u062d\u062f \u0627\u0646\u062f\u0627\u0632\u0647\u200c\u06af\u06cc\u0631\u06cc" : L"Units");
     SetControlText(dialog, IDC_CUSTOM_RANGE, persian
-        ? L"محدودهٔ نرم‌افزاری: عرض ۳۰ تا ۶۳۰؛ طول تغذیه ۳۰ تا ۴۹۸۰ میلی‌متر"
-        : L"Software range: Width 30–630 mm; Feed length 30–4980 mm");
+        ? L"\u0645\u062d\u062f\u0648\u062f\u0647\u0654 \u0646\u0631\u0645\u200c\u0627\u0641\u0632\u0627\u0631\u06cc: \u0639\u0631\u0636 \u06f3\u06f0 \u062a\u0627 \u06f6\u06f3\u06f0\u061b \u0637\u0648\u0644 \u062a\u063a\u0630\u06cc\u0647 \u06f3\u06f0 \u062a\u0627 \u06f4\u06f9\u06f8\u06f0 \u0645\u06cc\u0644\u06cc\u200c\u0645\u062a\u0631"
+        : L"Software range: Width 30\u2013630 mm; Feed length 30\u20134980 mm");
     SetControlText(dialog, IDC_CUSTOM_JOB_ONLY, persian
-        ? L"فقط برای همین کار چاپ · بدون نیاز به مدیر · بدون فرم دائمی Windows"
-        : L"Apply to this print job only · No admin rights · No permanent Windows Form");
-    SetControlText(dialog, IDC_CUSTOM_LANGUAGE, persian ? L"English" : L"فارسی");
-    SetControlText(dialog, IDC_CUSTOM_APPLY, persian ? L"اعمال" : L"Apply");
-    SetControlText(dialog, IDC_CUSTOM_OK, persian ? L"تأیید" : L"OK");
-    SetControlText(dialog, IDC_CUSTOM_CANCEL, persian ? L"لغو" : L"Cancel");
+        ? L"\u0641\u0642\u0637 \u0628\u0631\u0627\u06cc \u0647\u0645\u06cc\u0646 \u06a9\u0627\u0631 \u0686\u0627\u067e \u00b7 \u0628\u062f\u0648\u0646 \u0646\u06cc\u0627\u0632 \u0628\u0647 \u0645\u062f\u06cc\u0631 \u00b7 \u0628\u062f\u0648\u0646 \u0641\u0631\u0645 \u062f\u0627\u0626\u0645\u06cc Windows"
+        : L"Apply to this print job only \u00b7 No admin rights \u00b7 No permanent Windows Form");
+    SetControlText(dialog, IDC_CUSTOM_LANGUAGE, persian ? L"EN" : L"FA");
+    SetControlText(dialog, IDC_CUSTOM_APPLY, persian ? L"\u0627\u0639\u0645\u0627\u0644" : L"Apply");
+    SetControlText(dialog, IDC_CUSTOM_OK, persian ? L"\u062a\u0623\u06cc\u06cc\u062f" : L"OK");
+    SetControlText(dialog, IDC_CUSTOM_CANCEL, persian ? L"\u0644\u063a\u0648" : L"Cancel");
     const int selectedUnit = static_cast<int>(SendDlgItemMessageW(dialog, IDC_CUSTOM_UNITS, CB_GETCURSEL, 0, 0));
     const wchar_t* unitOptions[] = {
-        persian ? L"میلی‌متر (mm)" : L"Millimeters (mm)",
-        persian ? L"اینچ (in)" : L"Inches (in)"
+        persian ? L"\u0645\u06cc\u0644\u06cc\u200c\u0645\u062a\u0631 (mm)" : L"Millimeters (mm)",
+        persian ? L"\u0627\u06cc\u0646\u0686 (in)" : L"Inches (in)"
     };
     FillCombo(dialog, IDC_CUSTOM_UNITS, unitOptions, _countof(unitOptions), selectedUnit < 0 ? 0 : selectedUnit);
 }
@@ -810,7 +810,7 @@ void DrawPreview(const DRAWITEMSTRUCT* item, HWND dialog, const PAGE_CONTEXT* co
     MoveToEx(dc, originX, originY - 6, nullptr); LineTo(dc, originX, originY + 7);
     SetTextColor(dc, RGB(35, 105, 167));
     wchar_t dimension[80]{};
-    StringCchPrintfW(dimension, _countof(dimension), L"%ld × %ld mm", width, length);
+    StringCchPrintfW(dimension, _countof(dimension), L"%ld \u00d7 %ld mm", width, length);
     DrawTextW(dc, dimension, -1, &canvas, DT_CENTER | DT_BOTTOM | DT_SINGLELINE);
     SelectObject(dc, oldPen);
     SelectObject(dc, oldBrush);
@@ -936,7 +936,7 @@ INT_PTR CALLBACK CustomMediaSizeProc(HWND dialog, UINT message, WPARAM wParam, L
             HIWORD(wParam) == BN_CLICKED) {
             if (!CommitCustomDialog(dialog, context)) {
                 MessageBoxW(dialog,
-                    L"Enter a valid size. Width must be 30–630 mm and feed length 30–4980 mm. Inch values are converted to the nearest millimetre.",
+                    L"Enter a valid size. Width must be 30\u2013630 mm and feed length 30\u20134980 mm. Inch values are converted to the nearest millimetre.",
                     L"HOSACO Custom Media Size", MB_OK | MB_ICONWARNING);
                 return TRUE;
             }
@@ -980,7 +980,7 @@ INT_PTR CALLBACK HOSACOPageProc(HWND dialog, UINT message, WPARAM wParam, LPARAM
             SetMediaSummary(dialog, context);
         } else if (context->kind == HOSACO_PAGE_KIND::Layout) {
             const wchar_t* orientations[] = {L"Portrait", L"Landscape"};
-            const wchar_t* rotations[] = {L"0° · Width X / Feed Y", L"90° clockwise"};
+            const wchar_t* rotations[] = {L"0\u00b0 \u00b7 Width X / Feed Y", L"90\u00b0 clockwise"};
             const wchar_t* placements[] = {L"Start edge (head-stop origin)", L"Center on sheet", L"Fit to sheet"};
             FillCombo(dialog, IDC_ORIENTATION, orientations, _countof(orientations),
                 context->pendingOrientation == DMORIENT_LANDSCAPE ? 1 : 0);
@@ -1062,7 +1062,7 @@ INT_PTR CALLBACK HOSACOPageProc(HWND dialog, UINT message, WPARAM wParam, LPARAM
             HOSACO_PRIVATE_DEVMODE candidate = *context->settings;
             if (!ReadSettingsFromDialog(dialog, candidate, context)) {
                 MessageBoxW(dialog,
-                    L"Check custom media (width 30–630 mm, feed length 30–4980 mm), margin (0–100 mm), and offsets (±1000 mm).",
+                    L"Check custom media (width 30\u2013630 mm, feed length 30\u20134980 mm), margin (0\u2013100 mm), and offsets (\u00b11000 mm).",
                     L"HOSACO Printer Properties", MB_OK | MB_ICONWARNING);
                 SetWindowLongPtrW(dialog, DWLP_MSGRESULT, PSNRET_INVALID_NOCHANGEPAGE);
                 return TRUE;
@@ -1099,18 +1099,18 @@ INT_PTR CALLBACK HOSACOPageProc(HWND dialog, UINT message, WPARAM wParam, LPARAM
 
 void UpdateDeviceLanguage(HWND dialog, bool persian) {
     ApplyRtl(dialog, persian);
-    SetControlText(dialog, IDC_BRAND, persian ? L"HOSACO HC-630  |  اطلاعات دستگاه" : L"HOSACO HC-630  |  DEVICE INFORMATION");
-    SetControlText(dialog, IDC_DEVICE_MODEL_LABEL, persian ? L"مدل" : L"Model");
-    SetControlText(dialog, IDC_DEVICE_QUEUE_LABEL, persian ? L"نام صف چاپ" : L"Queue name");
-    SetControlText(dialog, IDC_DEVICE_DRIVER_LABEL, persian ? L"درایور نصب‌شده" : L"Installed driver");
-    SetControlText(dialog, IDC_DEVICE_VERSION_LABEL, persian ? L"نسخهٔ محصول" : L"Product version");
-    SetControlText(dialog, IDC_DEVICE_PORT_LABEL, persian ? L"درگاه صف" : L"Queue port");
-    SetControlText(dialog, IDC_DEVICE_DEVELOPER_LABEL, persian ? L"توسعه‌دهنده" : L"Developer");
+    SetControlText(dialog, IDC_BRAND, persian ? L"HOSACO HC-630  |  \u0627\u0637\u0644\u0627\u0639\u0627\u062a \u062f\u0633\u062a\u06af\u0627\u0647" : L"HOSACO HC-630  |  DEVICE INFORMATION");
+    SetControlText(dialog, IDC_DEVICE_MODEL_LABEL, persian ? L"\u0645\u062f\u0644" : L"Model");
+    SetControlText(dialog, IDC_DEVICE_QUEUE_LABEL, persian ? L"\u0646\u0627\u0645 \u0635\u0641 \u0686\u0627\u067e" : L"Queue name");
+    SetControlText(dialog, IDC_DEVICE_DRIVER_LABEL, persian ? L"\u062f\u0631\u0627\u06cc\u0648\u0631 \u0646\u0635\u0628\u200c\u0634\u062f\u0647" : L"Installed driver");
+    SetControlText(dialog, IDC_DEVICE_VERSION_LABEL, persian ? L"\u0646\u0633\u062e\u0647\u0654 \u0645\u062d\u0635\u0648\u0644" : L"Product version");
+    SetControlText(dialog, IDC_DEVICE_PORT_LABEL, persian ? L"\u062f\u0631\u06af\u0627\u0647 \u0635\u0641" : L"Queue port");
+    SetControlText(dialog, IDC_DEVICE_DEVELOPER_LABEL, persian ? L"\u062a\u0648\u0633\u0639\u0647\u200c\u062f\u0647\u0646\u062f\u0647" : L"Developer");
     SetControlText(dialog, IDC_DEVICE_STATUS, persian
-        ? L"وضعیت دستگاه بررسی نشده است؛ فقط اطلاعات صف نمایش داده می‌شود. آنلاین/آفلاین بودن ادعا نمی‌شود."
-        : L"Device status not queried — queue metadata only. No online/offline claim.");
-    SetControlText(dialog, IDC_DEVICE_PRINT_PREFS, persian ? L"تنظیمات چاپ..." : L"Printing Preferences...");
-    SetControlText(dialog, IDC_DEVICE_LANGUAGE, persian ? L"English" : L"فارسی");
+        ? L"\u0648\u0636\u0639\u06cc\u062a \u062f\u0633\u062a\u06af\u0627\u0647 \u0628\u0631\u0631\u0633\u06cc \u0646\u0634\u062f\u0647 \u0627\u0633\u062a\u061b \u0641\u0642\u0637 \u0627\u0637\u0644\u0627\u0639\u0627\u062a \u0635\u0641 \u0646\u0645\u0627\u06cc\u0634 \u062f\u0627\u062f\u0647 \u0645\u06cc\u200c\u0634\u0648\u062f. \u0622\u0646\u0644\u0627\u06cc\u0646/\u0622\u0641\u0644\u0627\u06cc\u0646 \u0628\u0648\u062f\u0646 \u0627\u062f\u0639\u0627 \u0646\u0645\u06cc\u200c\u0634\u0648\u062f."
+        : L"Device status not queried \u2014 queue metadata only. No online/offline claim.");
+    SetControlText(dialog, IDC_DEVICE_PRINT_PREFS, persian ? L"\u062a\u0646\u0638\u06cc\u0645\u0627\u062a \u0686\u0627\u067e..." : L"Printing Preferences...");
+    SetControlText(dialog, IDC_DEVICE_LANGUAGE, persian ? L"EN" : L"FA");
 }
 
 INT_PTR CALLBACK HOSACODevicePageProc(HWND dialog, UINT message, WPARAM wParam, LPARAM lParam) {
@@ -1143,9 +1143,9 @@ INT_PTR CALLBACK HOSACODevicePageProc(HWND dialog, UINT message, WPARAM wParam, 
             ClosePrinter(printer);
         }
         SetDeviceText(dialog, IDC_DEVICE_VERSION, L"HOSACO HC-630 V1.3.1");
-        SetDeviceText(dialog, IDC_DEVICE_DEVELOPER, L"Ehsan Ahangar  ·  https://ashkghalam.ir");
+        SetDeviceText(dialog, IDC_DEVICE_DEVELOPER, L"Ehsan Ahangar  \u00b7  https://ashkghalam.ir");
         SetDeviceText(dialog, IDC_DEVICE_STATUS,
-            L"Device status not queried — queue metadata only. No online/offline claim.");
+            L"Device status not queried \u2014 queue metadata only. No online/offline claim.");
         UpdateDeviceLanguage(dialog, context->persian);
         return TRUE;
     }
