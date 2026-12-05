@@ -70,7 +70,7 @@ jobs:
             'HOSACO-HC630-V3.gpd',
             'HOSACO-HC630-pipelineconfig.xml',
             'HOSACO-HC630-V3.ini',
-            'HOSACOUI.dll',
+            'HOSACOUI-V131.dll',
             'amd64\HOSACOFilter.dll'
           )
           foreach ($relative in $required) {
@@ -113,7 +113,7 @@ jobs:
           Add-Type -TypeDefinition @'
           using System.Runtime.InteropServices;
           public static class HOSACOUIProbe {
-              [DllImport("HOSACOUI.dll", CallingConvention = CallingConvention.StdCall)]
+              [DllImport("HOSACOUI-V131.dll", CallingConvention = CallingConvention.StdCall)]
               public static extern int HosacoVerifyPlugin();
           }
           '@
@@ -334,8 +334,8 @@ jobs:
             if ($process.ExitCode -ne 0) { throw "Control Center verification failed for $argument (exit $($process.ExitCode))." }
           }
           $nativeUi = Get-FileHash '.\artifacts\HOSACO-V3-XPSDrv-Serial\HOSACOUI.dll' -Algorithm SHA256
-          Write-Host "Native HOSACOUI.dll SHA256: $($nativeUi.Hash)"
-          $embeddedFiles = @('HOSACO-HC630-V3.inf','HOSACO-HC630-V3.cat','HOSACO-HC630-V3.gpd','HOSACOUI.dll','HOSACO-HC630-TestSigning.cer','HOSACOFilter.dll')
+          Write-Host "Native HOSACOUI-V131.dll SHA256: $($nativeUi.Hash)"
+          $embeddedFiles = @('HOSACO-HC630-V3.inf','HOSACO-HC630-V3.cat','HOSACO-HC630-V3.gpd','HOSACOUI-V131.dll','HOSACO-HC630-TestSigning.cer','HOSACOFilter.dll')
           foreach ($file in $embeddedFiles) {
             if (-not (Get-ChildItem -LiteralPath '.\artifacts\HOSACO-V3-XPSDrv-Serial' -Filter $file -File -Recurse)) {
               throw "A required V1.3.1 package component is missing: $file"
@@ -475,7 +475,7 @@ jobs:
             if ($actualUpdatedGpdHash -ne $expectedUpdatedGpdHash) {
               throw "Forced fallback left the old GPD installed. Expected=$expectedUpdatedGpdHash Actual=$actualUpdatedGpdHash"
             }
-            $updatedUiPaths = @($updatedDriver.DependentFiles | Where-Object { [System.IO.Path]::GetFileName([string]$_) -ieq 'HOSACOUI.dll' })
+            $updatedUiPaths = @($updatedDriver.DependentFiles | Where-Object { [System.IO.Path]::GetFileName([string]$_) -ieq 'HOSACOUI-V131.dll' })
             if ($updatedUiPaths.Count -ne 1) { throw 'Forced fallback did not register exactly one HOSACOUI.dll dependency.' }
             $expectedUpdatedUiHash = (Get-FileHash -LiteralPath '.\artifacts\HOSACO-V3-XPSDrv-Serial\HOSACOUI.dll' -Algorithm SHA256).Hash
             $actualUpdatedUiHash = (Get-FileHash -LiteralPath $updatedUiPaths[0] -Algorithm SHA256).Hash
@@ -623,7 +623,7 @@ jobs:
           $uiHash = (Get-FileHash '.\artifacts\HOSACO-V3-XPSDrv-Serial\HOSACOUI.dll' -Algorithm SHA256).Hash
           @"
           SHA256  HOSACO-HC630-V1.3.1-Setup.exe  $exeHash
-          SHA256  DriverPackage/HOSACOUI.dll  $uiHash
+          SHA256  DriverPackage/HOSACOUI-V131.dll  $uiHash
           "@ | Set-Content (Join-Path $dist 'SHA256SUMS.txt') -Encoding ASCII
 
           Compress-Archive -Path (Join-Path $dist '*') -DestinationPath '.\artifacts\HOSACO-HC630-V1.3.1-Windows-x64.zip' -Force
