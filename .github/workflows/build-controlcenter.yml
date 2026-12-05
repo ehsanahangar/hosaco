@@ -359,6 +359,40 @@ jobs:
           $logDir = '.\artifacts\Installer-API-Smoke'
           New-Item -ItemType Directory -Force -Path $logDir | Out-Null
           try {
+            # Regression test: begin with the previous signed V3 package already
+            # registered under the same retained spooler model identity and an
+            # existing RAW queue. The installer must genuinely refresh the
+            # installed GPD/OEM UI files, not only stage a newer package.
+            $baselineInf = Get-ChildItem -LiteralPath '.\artifacts\driver-baseline' -Filter 'HOSACO-HC630-V3.inf' -File -Recurse |
+              Where-Object { $_.Directory.Name -eq 'HOSACO-V3-XPSDrv-Serial' } |
+              Select-Object -First 1
+            if (-not $baselineInf) { throw 'Previous V3 baseline INF is missing for the installed-driver upgrade test.' }
+            $baselineGpd = Join-Path $baselineInf.Directory.FullName 'HOSACO-HC630-V3.gpd'
+            if (-not (Select-String -LiteralPath $baselineGpd -Pattern '^\*Include:\s*"MSxpsinc\.gpd"' -Quiet)) {
+              throw 'The pre-upgrade baseline no longer contains the expected old MSxpsinc GPD include.'
+            }
+            $baselineCert = Join-Path $baselineInf.Directory.FullName 'HOSACO-HC630-TestSigning.cer'
+            if (-not (Test-Path -LiteralPath $baselineCert)) { throw 'Previous V3 baseline test certificate is missing.' }
+            Import-Certificate -FilePath $baselineCert -CertStoreLocation 'Cert:\LocalMachine\Root' | Out-Null
+            Import-Certificate -FilePath $baselineCert -CertStoreLocation 'Cert:\LocalMachine\TrustedPublisher' | Out-Null
+            $baselineStage = & pnputil.exe /add-driver $baselineInf.FullName 2>&1
+            $baselineExit = $LASTEXITCODE
+            $baselineStage | ForEach-Object { Write-Host "Baseline PnPUtil: $_" }
+            if ($baselineExit -ne 0) { throw "Previous V3 package could not be staged for upgrade test: $baselineExit" }
+            $baselineHash = (Get-FileHash -LiteralPath $baselineInf.FullName -Algorithm SHA256).Hash
+            $baselinePublishedInf = Get-ChildItem -LiteralPath (Join-Path $env:windir 'INF') -Filter 'oem*.inf' -File |
+              Where-Object { (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash -eq $baselineHash } |
+              Select-Object -First 1
+            if (-not $baselinePublishedInf) { throw 'Published INF for previous V3 baseline could not be resolved by SHA-256.' }
+            Add-PrinterDriver -Name 'HOSACO HC-630 Independent V1.2' -InfPath $baselinePublishedInf.FullName -PrinterEnvironment 'Windows x64' -ErrorAction Stop
+            Add-PrinterPort -Name $portName -ErrorAction Stop
+            Add-Printer -Name $queueName -DriverName 'HOSACO HC-630 Independent V1.2' -PortName $portName -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop
+            Write-Host 'PASS: pre-upgrade state confirmed — older signed driver and same-name existing queue are installed before V1.3.1 update.'
+            $oldDriver = Get-PrinterDriver -Name 'HOSACO HC-630 Independent V1.2' -PrinterEnvironment 'Windows x64' -ErrorAction Stop
+            $oldGpdText = Get-Content -LiteralPath $oldDriver.DataFile -Raw
+            if ($oldGpdText -notmatch '(?im)^\s*\*Include:\s*"MSxpsinc\.gpd"') {
+              throw 'The installed pre-upgrade GPD does not contain the expected old MSxpsinc include.'
+            }
             $process = Start-Process -FilePath $exe -ArgumentList @('--ci-file-install-test','--capture-file',$capture) -Wait -PassThru
             $ciLog = Join-Path (Split-Path -Parent $exe) 'ci-install-test.log'
             if (Test-Path -LiteralPath $ciLog) {
