@@ -84,8 +84,7 @@ $sect = [regex]::Match($infText,'(?ms)^\[HOSACO_V3_INSTALL\]\r?\n(?<body>.*?)(?=
 if (-not $sect.Success) { throw 'INF missing HOSACO_V3_INSTALL.' }
 $body = [regex]::Replace($sect.Groups['body'].Value,'(?im)^\s*Include=.*(?:\r?\n|$)','')
 $body = [regex]::Replace($body,'(?im)^\s*Needs=.*(?:\r?\n|$)','')
-$body = $body.TrimEnd() + "`r`nInclude=NTPRINT.INF`r`nNeeds=UNIDRV.OEM,XPSGPD.OEM,XPSDRV.OEM`r
-"
+$body = $body.TrimEnd() + [Environment]::NewLine + 'Include=NTPRINT.INF' + [Environment]::NewLine + 'Needs=UNIDRV.OEM,XPSGPD.OEM,XPSDRV.OEM' + [Environment]::NewLine
 $newSection = "[HOSACO_V3_INSTALL]`r`n" + $body
 $infText = $infText.Substring(0,$sect.Index) + $newSection + $infText.Substring($sect.Index+$sect.Length)
 $dv = [regex]::Matches($infText,'(?im)^DriverVer=[^\r\n]*')
