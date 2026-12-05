@@ -48,6 +48,8 @@ try {
     $gpd = Get-Content -LiteralPath $sourceGpd -Raw
     $gpd = $gpd.Replace('*GPDFileName: "HOSACO-HC630-V3.gpd"', '*GPDFileName: "HOSACO-HC630-DEVICEUI-DIAG.gpd"')
     $gpd = $gpd.Replace('*ModelName: "HOSACO HC-630 Independent V1.2"', '*ModelName: "HOSACO HC-630 Pure Unidrv UI Diagnostic"')
+    # This is a pure Unidrv queue; omit the XPS minidriver include from this isolation clone.
+    $gpd = $gpd.Replace('*Include: "MSxpsinc.gpd"', '')
     if (-not $gpd.Contains('*Feature: HOSACOControllerProfile') -or
         -not $gpd.Contains('*FeatureType: PRINTER_PROPERTY')) {
         throw 'The source GPD lacks the printer-sticky HOSACO UI activation feature.'
@@ -99,12 +101,16 @@ DiskName="HOSACO HC-630 Pure Unidrv Device UI diagnostic package"
 '@
     Set-Content -LiteralPath $inf -Value $infText -Encoding ASCII
     # Confirm the package-aware Unidrv model/install contract before catalog generation.
-    if ($infText -match '(?im)^(DriverFile|ConfigFile|HelpFile)=') {
-        throw 'Pure Unidrv test INF must inherit its core driver files from UNIDRV_DATA.'
-    }
-    if ($infText -notmatch '(?im)^\[HOSACO-HC630-DEVICEUI-DIAG\.gpd\]$' -or
-        $infText -notmatch '(?im)^CoreDriverSections=.*UNIDRV\.OEM,UNIDRV_DATA') {
+    $hasGpdInstallSection = $infText.Contains('[HOSACO-HC630-DEVICEUI-DIAG.gpd]')
+    $hasUnidrvCore = $infText.Contains('UNIDRV.OEM,UNIDRV_DATA')
+    $hasExplicitDriverFiles = $infText.Contains('DriverFile=') -or
+        $infText.Contains('ConfigFile=') -or $infText.Contains('HelpFile=')
+    Write-Result ("INF check: GPD install section=$hasGpdInstallSection; Unidrv core data=$hasUnidrvCore; explicit core file overrides=$hasExplicitDriverFiles")
+    if (-not $hasGpdInstallSection -or -not $hasUnidrvCore -or $hasExplicitDriverFiles) {
         throw 'Pure Unidrv test INF does not match the package-aware Unidrv INF pattern.'
+    }
+    if ($gpd.Contains('*Include: "MSxpsinc.gpd"')) {
+        throw 'Pure Unidrv GPD still contains the XPS minidriver include.'
     }
     Copy-Item -LiteralPath $inf -Destination (Join-Path $EvidenceDirectory 'HOSACO-HC630-DEVICEUI-DIAG.inf') -Force
     Copy-Item -LiteralPath (Join-Path $package $gpdName) -Destination (Join-Path $EvidenceDirectory $gpdName) -Force
