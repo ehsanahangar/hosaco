@@ -2108,6 +2108,20 @@ internal sealed class MainForm : Form
             var registered = await RunPowerShell(script);
             if (registered.ExitCode != 0)
                 throw new InvalidOperationException(CleanCommandOutput(registered.Output, fa));
+            if (ciForcePackageFallback)
+            {
+                var injectedErrors = new[]
+                {
+                    "CI_INJECTED_ERROR_INVALID_NAME: forcing the Driver Store INF fallback path",
+                    "CI_INJECTED_ERROR_INVALID_NAME: forcing the published-INF retry fallback path"
+                };
+                foreach (var marker in injectedErrors)
+                {
+                    if (!registered.Output.Contains(marker, StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidOperationException("The forced CI fallback did not emit the expected injected-error marker: " + marker);
+                    WriteLog(marker);
+                }
+            }
             if (registered.Output.Contains("Add-PrinterDriver fallback mode: UPDATE_EXISTING", StringComparison.OrdinalIgnoreCase))
                 WriteLog(fa
                     ? "درایور قدیمی HOSACO شناسایی شد؛ مسیر جایگزین Add-PrinterDriver بدون حذف صف اجرا شد و فایل‌های ثبت‌شده کنترل شدند."
