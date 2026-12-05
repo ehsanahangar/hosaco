@@ -4385,3 +4385,23 @@ Artifact V1.3 با شناسهٔ 15831570140 و Run #18 همچنان مدرک bui
 
 ---
 
+# نتیجهٔ Run #111 و اصلاح قرارداد log برای UPDATE_EXISTING — 2026-12-05
+
+**Run #111:** `47485195606` — FAILURE فقط در assertion متنی `UPDATE_EXISTING`.  
+**لینک:** https://github.com/ehsanahangar/hosaco/actions/runs/47485195606
+
+## شواهد قطعی این اجرا
+- Build و verification افزونهٔ Native، چهار صفحهٔ Properties، بستهٔ امضاشده، EXE مستقل، exportهای spooler و بررسی embedded package موفق شدند.
+- CI ابتدا بستهٔ قدیمی را با همان مدل Driver و یک صف RAW موجود ثبت کرد؛ اجرای عادی installer موفق شد و log خود برنامه اعلام کرد fallback اجرا شده، hash فایل‌های نصب‌شده بررسی شده و صف موجود حفظ شده است.
+- CI سپس فقط runner موقت را به baseline قدیمی برگرداند و installer را با flag محدود به GitHub Actions برای اجبار دو خطای ERROR_INVALID_NAME اجرا کرد.
+- هر دو marker تزریق خطا در log دوم ثبت شدند. اجرای installer با ExitCode=0 پایان یافت؛ C# مسیر fallback را تشخیص داد و hash-check داخلی GPD و HOSACOUI.dll را بدون خطا گذراند و حفظ صف را اعلام کرد.
+- **علت FAILURE این Run:** workflow بعد از این موفقیت‌ها عبارت دقیق `Add-PrinterDriver fallback mode: UPDATE_EXISTING` را در فایل log می‌خواست؛ C# فقط متن هم‌معنی «An existing HOSACO driver was detected» را ثبت می‌کرد، پس assertion متنی پیش از hash assertions مستقل workflow متوقف شد. این Run نه hash mismatch داشت و نه خطای Add-PrinterDriver؛ اما چون assertionهای مستقل پس از آن اجرا نشدند، این اجرا PASS نهایی fallback محسوب نمی‌شود.
+
+## اصلاح بعدی
+- در commit `6e484a80d5fcbf5a15bf53c3d97ead172a2b36c8`، C# اکنون عبارت دقیق `Add-PrinterDriver fallback mode: UPDATE_EXISTING` را همراه خلاصهٔ عملیاتی در log می‌نویسد.
+- آزمون بعدی Run #112 یا بالاتر باید همان baseline/صف قدیمی و forced invalid-name را اجرا کند؛ سپس hash مستقل GPD و HOSACOUI.dll و حفظ queue config باید واقعاً از workflow عبور کنند.
+- این دو شکست متوالی نشان‌دهندهٔ دو نقص assertion/log بودند؛ هیچ‌کدام مجوز اعلام موفقیت مسیر کاربر نیستند. هیچ artifact نهایی از Run #111 آپلود نشد.
+- هیچ تغییری روی رایانهٔ کاربر انجام نشده است. هیچ COM9، serial write، motion، physical print یا کپی/ثبت دستی DLL انجام نشده است.
+
+---
+
