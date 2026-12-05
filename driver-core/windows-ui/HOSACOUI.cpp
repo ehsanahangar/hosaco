@@ -1620,7 +1620,7 @@ extern "C" __declspec(dllexport) HRESULT WINAPI HosacoVerifyPlugin() {
         HOSACO_PRIVATE_DEVMODE settings{};
         param.cbBufSize = sizeof(settings);
         param.pOEMDMOut = &settings;
-        hr = ui->DevMode(OEMDM_DEFAULT, &param);
+        if (SUCCEEDED(hr)) hr = ui->DevMode(OEMDM_DEFAULT, &param);
         if (SUCCEEDED(hr) && (settings.mediaWidthMm != 630 || settings.mediaLengthMm != 1000 ||
                               settings.mirrorWidth != 1 || settings.marginMm != 0))
             hr = E_FAIL;
