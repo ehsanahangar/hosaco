@@ -141,7 +141,8 @@ function Test-PropertySheet {
                 if (Test-Path -LiteralPath $helperDiagnostic) {
                     Add-Content -LiteralPath $reportPath -Value '--- Native PrinterProperties helper diagnostic ---'
                     Get-Content -LiteralPath $helperDiagnostic | Add-Content -LiteralPath $reportPath
-                    Copy-Item -LiteralPath $helperDiagnostic -Destination $OutputDirectory -Force
+                    Add-Content -LiteralPath $reportPath -Value ('Helper diagnostic file: ' + $helperDiagnostic)
+                    # The diagnostic file already resides in OutputDirectory; do not copy it onto itself.
                 } else {
                     Add-Content -LiteralPath $reportPath -Value 'Native PrinterProperties helper produced no diagnostic log.'
                 }

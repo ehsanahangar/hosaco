@@ -1,21 +1,23 @@
-# HOSACO Printer Properties — runtime validation checkpoint (2026-12-04)
+# HOSACO Printer Properties — runtime validation checkpoint (2026-12-05)
 
-## Confirmed document UI
-- On Windows Server 2022, the actual Printing Preferences window displayed all three custom pages: HOSACO Paper/Quality, HOSACO Layout, HOSACO Advanced.
-- Runtime screenshots were captured from the real Windows dialog.
-- OEM DLL trace confirms DocumentPropertySheets is called.
+## Verified state
+- V1.3.1 still is not an accepted/releasable package. Do not send the user a download or request install.
+- Actual Windows Server 2022 Printing Preferences dialog displayed and captured all three custom pages: Paper/Quality, Layout, Advanced.
+- OEM UI call trace confirms DLL load, class factory, GetInfo, and DocumentPropertySheets callbacks.
+- Actual Device Properties page remains unverified. A prior native PrinterProperties call with a valid OpenPrinterW handle returned FALSE while GetLastError remained 0; therefore no conclusion can be drawn about whether DevicePropertySheets itself is broken.
+- The previous diagnostic harness also had a self-copy bug when it attempted to Copy-Item its log into the same output directory. That line is removed.
 
-## Device Properties gap
-- PrintUIEntry /p showed only standard tabs and did not invoke DevicePropertySheets.
-- A second attempt using native winspool.drv PrinterProperties(HWND,HANDLE) did not produce a visible device property dialog. The child helper initially used OpenPrinterW with NULL defaults; that requests default PRINTER_ACCESS_USE, which may not grant the access required for device properties.
-- Next diagnostic helper now opens the isolated CI queue with PRINTER_ACCESS_ADMINISTER and logs each operation: P/Invoke load, OpenPrinterW result, PrinterProperties result/Win32 error, and ClosePrinter.
-- Parent test now reports child exit code and includes helper diagnostic log, rather than waiting blindly 35 seconds.
-- Do not infer the DevicePropertySheets callback failure from a helper that did not open the dialog. Determine the native API error first.
-- If PrinterProperties opens after admin access, verify HOSACO Device tab and callback trace. If it returns FALSE, capture Win32 error. If it opens but no callback occurs, then investigate Unidrv device-property routing and GPD printer-property features.
+## Current Device Properties diagnostic
+- OpenPrinterW uses PRINTER_ACCESS_ADMINISTER and was confirmed successful.
+- Next attempt supplies a valid desktop owner HWND from GetDesktopWindow to PrinterProperties instead of HWND=NULL.
+- The helper logs the HWND, hPrinter, BOOLEAN result, and immediate GetLastError before any other API calls.
+- Parent UI test observes the modal dialog, checks HOSACO Device, captures its real screenshot, and reads the helper log directly without self-copying.
+- If PrinterProperties still returns FALSE, compare with PrintUIEntry /p and use PrintService events. Do not claim DevicePropertySheets is called unless OEMUI trace contains it.
 
 ## Release gate
-- V1.3.1 remains rejected; never request user download/reinstall.
-- Before any distribution, require the actual native Printer Properties sheet to display HOSACO Device and the actual Printing Preferences sheet to display Paper/Quality, Layout and Advanced. Capture all four real screenshots and a PASS runtime report.
-- No package release if any tab is absent.
-- Only an isolated Local Port file-capture queue in CI. No COM9, serial open/write, pen test, physical printing or motion.
-- Speed/Force remain disabled. GDI path remains a separate known failure/unknown and is not claimed fixed by UI work.
+- Printer Properties must display HOSACO Device in the real Windows dialog.
+- Printing Preferences must display HOSACO Paper/Quality, HOSACO Layout, HOSACO Advanced.
+- Four real Windows screenshots and PASS report required before ZIP/Setup publication.
+- No package if any test fails or if GUI cannot be opened.
+- Use only isolated CI Local Port file capture. No COM9, SerialPort.Open/Write, pen test, physical print, or motion.
+- Keep speed/force disabled; GDI issue remains separate and unresolved.

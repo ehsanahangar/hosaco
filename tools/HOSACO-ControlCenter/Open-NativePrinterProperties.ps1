@@ -15,6 +15,7 @@ function Write-Diagnostic([string]$message) {
 }
 
 try {
+    Add-Type -AssemblyName System.Windows.Forms
     if (-not ('HOSACONativePrinterProperties' -as [type])) {
         Add-Type -TypeDefinition @'
 using System;
@@ -29,7 +30,6 @@ public struct HOSACOPRINTERDEFAULTS {
 
 public static class HOSACONativePrinterProperties
 {
-    // PRINTER_ACCESS_ADMINISTER is required for the native device-property call.
     private const UInt32 PRINTER_ACCESS_ADMINISTER = 0x00000004;
 
     [DllImport("winspool.drv", EntryPoint="OpenPrinterW", CharSet=CharSet.Unicode, ExactSpelling=true, SetLastError=true)]
@@ -44,13 +44,8 @@ public static class HOSACONativePrinterProperties
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool ClosePrinter(IntPtr printerHandle);
 
-    public static HOSACOPRINTERDEFAULTS CreateAdminDefaults() {
-        return new HOSACOPRINTERDEFAULTS {
-            pDatatype = IntPtr.Zero,
-            pDevMode = IntPtr.Zero,
-            DesiredAccess = PRINTER_ACCESS_ADMINISTER
-        };
-    }
+    [DllImport("user32.dll", EntryPoint="GetDesktopWindow", ExactSpelling=true)]
+    public static extern IntPtr GetDesktopWindow();
 }
 '@
     }
@@ -66,10 +61,17 @@ public static class HOSACONativePrinterProperties
     Write-Diagnostic ('OpenPrinterW succeeded. Handle=0x{0:X}' -f $printerHandle.ToInt64())
 
     try {
-        Write-Diagnostic 'Calling winspool.drv!PrinterProperties(HWND=NULL, hPrinter)...'
-        $shown = [HOSACONativePrinterProperties]::PrinterProperties([IntPtr]::Zero, $printerHandle)
+        # Use a valid owner HWND rather than NULL. The API is modal and blocks until
+        # the user/UI-automation closes the real printer property sheet.
+        $owner = [HOSACONativePrinterProperties]::GetDesktopWindow()
+        if ($owner -eq [IntPtr]::Zero) {
+            throw 'GetDesktopWindow returned a null HWND.'
+        }
+        Write-Diagnostic ('Calling PrinterProperties(owner=0x{0:X}, hPrinter=0x{1:X})' -f $owner.ToInt64(),$printerHandle.ToInt64())
+        $shown = [HOSACONativePrinterProperties]::PrinterProperties($owner, $printerHandle)
+        $errorCode = [Runtime.InteropServices.Marshal]::GetLastWin32Error()
+        Write-Diagnostic ('PrinterProperties return={0}; immediate Win32LastError={1}' -f $shown,$errorCode)
         if (-not $shown) {
-            $errorCode = [Runtime.InteropServices.Marshal]::GetLastWin32Error()
             throw "PrinterProperties returned FALSE (Win32 $errorCode): $([ComponentModel.Win32Exception]::new($errorCode).Message)"
         }
         Write-Diagnostic 'PrinterProperties returned TRUE after the modal property sheet was closed.'
