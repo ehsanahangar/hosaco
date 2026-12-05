@@ -2103,10 +2103,14 @@ internal sealed class MainForm : Form
             var registered = await RunPowerShell(script);
             if (registered.ExitCode != 0)
                 throw new InvalidOperationException(CleanCommandOutput(registered.Output, fa));
+            if (registered.Output.Contains("Add-PrinterDriver fallback mode: UPDATE_EXISTING", StringComparison.OrdinalIgnoreCase))
+                WriteLog(fa
+                    ? "درایور قدیمی HOSACO شناسایی شد؛ مسیر جایگزین Add-PrinterDriver بدون حذف صف اجرا شد و فایل‌های ثبت‌شده کنترل شدند."
+                    : "An existing HOSACO driver was detected; the Add-PrinterDriver fallback was invoked without removing the queue, then registered files were verified.");
             if (registered.Output.Contains("Add-PrinterDriver fallback succeeded", StringComparison.OrdinalIgnoreCase))
                 WriteLog(fa
-                    ? "تابع ثبت بستهٔ چاپ خطای نامعتبر داد؛ درایور با روش جایگزین Add-PrinterDriver ثبت و تأیید شد."
-                    : "InstallPrinterDriverFromPackage returned ERROR_INVALID_NAME; Add-PrinterDriver fallback registered and verified the signed driver.");
+                    ? "مسیر جایگزین Add-PrinterDriver اجرا شد؛ تطبیق SHA-256 فایل‌های درایور نیز موفق بود."
+                    : "Add-PrinterDriver fallback completed and the installed driver-file SHA-256 checks passed.");
             else if (registered.Output.Contains("InstallPrinterDriverFromPackage returned S_OK", StringComparison.OrdinalIgnoreCase))
                 WriteLog(fa ? "ثبت مستقیم بستهٔ درایور توسط Windows موفق شد." : "Windows InstallPrinterDriverFromPackage registered the driver successfully.");
             var reusedQueue = registered.Output.Contains("Existing HOSACO queue reused", StringComparison.OrdinalIgnoreCase);
