@@ -85,7 +85,9 @@ try {
         $infText = [regex]::Replace($infText, $replacement.Pattern, $replacement.Value, 1)
     }
     $gpdReferences = [regex]::Matches($infText, [regex]::Escape($oldGpdName)).Count
-    if ($gpdReferences -ne 3) { throw "Expected three source GPD references in INF copy lists, found $gpdReferences." }
+    # DataFile is already renamed above, leaving the two source references in
+    # the copy-file and source-disk sections to be renamed here.
+    if ($gpdReferences -ne 2) { throw "Expected two remaining source GPD references in INF copy lists, found $gpdReferences." }
     $infText = $infText.Replace($oldGpdName, $newGpdName)
     $driverFile = [regex]::Match($infText, '(?im)^DriverFile\s*=\s*([^\r\n]+)').Groups[1].Value.Trim()
     $packageAware = $infText.Contains('PackageAware=TRUE') -and
