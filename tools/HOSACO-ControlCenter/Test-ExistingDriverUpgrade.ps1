@@ -49,11 +49,11 @@ function Assert-RegisteredHashes([string]$Label, [string]$PackageDirectory) {
     $expectedUi = Get-FileSha256 (Join-Path $PackageDirectory 'HOSACOUI.dll')
     $dataFile = [string]$registered.DataFile
     $actualGpd = Get-FileSha256 $dataFile
-    if ($actualGpd -ne $expectedGpd) { throw "$Label: registered GPD is stale. Expected=$expectedGpd Actual=$actualGpd Path=$dataFile" }
+    if ($actualGpd -ne $expectedGpd) { throw "${Label}: registered GPD is stale. Expected=$expectedGpd Actual=$actualGpd Path=$dataFile" }
     $uiPaths = @($registered.DependentFiles | Where-Object { [System.IO.Path]::GetFileName([string]$_) -ieq 'HOSACOUI.dll' })
-    if ($uiPaths.Count -ne 1) { throw "$Label: expected one registered HOSACOUI.dll path; found $($uiPaths.Count)." }
+    if ($uiPaths.Count -ne 1) { throw "${Label}: expected one registered HOSACOUI.dll path; found $($uiPaths.Count)." }
     $actualUi = Get-FileSha256 ([string]$uiPaths[0])
-    if ($actualUi -ne $expectedUi) { throw "$Label: registered HOSACOUI.dll is stale. Expected=$expectedUi Actual=$actualUi Path=$($uiPaths[0])" }
+    if ($actualUi -ne $expectedUi) { throw "${Label}: registered HOSACOUI.dll is stale. Expected=$expectedUi Actual=$actualUi Path=$($uiPaths[0])" }
     Write-Host "$Label PASS: GPD=$actualGpd; HOSACOUI.dll=$actualUi"
 }
 
