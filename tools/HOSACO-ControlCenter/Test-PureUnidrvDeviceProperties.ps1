@@ -74,7 +74,7 @@ PnpLockdown=1
 
 [HOSACODeviceUiDiag.NTamd64.6.2]
 "HOSACO HC-630 Pure Unidrv UI Diagnostic"=HOSACO-HC630-DEVICEUI-DIAG.gpd,HOSACO_HC630_PURE_UNIDRV_UI_DIAG,HOSACO_HC630_PURE_UNIDRV_UI_DIAG_COMPAT
-"{D20EA372-DD35-4950-9ED8-A6335AFE79F0}"={D20EA372-DD35-4950-9ED8-A6335AFE79F0},{D20EA372-DD35-4950-9ED8-A6335AFE79F0}
+; The Microsoft inbox Unidrv core is consumed through CoreDriverSections and CoreDriverDependencies; do not declare a fictitious vendor core model here.
 
 [HOSACO-HC630-DEVICEUI-DIAG.gpd]
 CopyFiles=@HOSACO-HC630-DEVICEUI-DIAG.gpd,@HOSACO-HC630-V3.ini,@HOSACOUI.dll
@@ -112,11 +112,11 @@ DiskName="HOSACO HC-630 Pure Unidrv Device UI diagnostic package"
     $hasPackageAware = $infText.Contains('[PrinterPackageInstallation.amd64]') -and
         $infText.Contains('PackageAware=TRUE') -and
         $infText.Contains("CoreDriverDependencies=$unidrvCoreGuid")
-    $hasCoreModel = $infText.Contains('"{D20EA372-DD35-4950-9ED8-A6335AFE79F0}"={D20EA372-DD35-4950-9ED8-A6335AFE79F0},{D20EA372-DD35-4950-9ED8-A6335AFE79F0}')
-    Write-Result ("INF check: GPD install section=$hasGpdInstallSection; Unidrv core data=$hasUnidrvCore; exact model=$hasModel; OEM dependency copies=$hasCoreFiles; package-aware=$hasPackageAware; Unidrv core model=$hasCoreModel")
+    $hasNoOrphanCoreModel = -not $infText.Contains('"{D20EA372-DD35-4950-9ED8-A6335AFE79F0}"={D20EA372-DD35-4950-9ED8-A6335AFE79F0},{D20EA372-DD35-4950-9ED8-A6335AFE79F0}')
+    Write-Result ("INF check: GPD install section=$hasGpdInstallSection; Unidrv core data=$hasUnidrvCore; exact model=$hasModel; OEM dependency copies=$hasCoreFiles; package-aware=$hasPackageAware; no orphan core model=$hasNoOrphanCoreModel")
     if (-not $hasGpdInstallSection -or -not $hasUnidrvCore -or -not $hasModel -or -not $hasCoreFiles -or
-        -not $hasPackageAware -or -not $hasCoreModel) {
-        throw 'Pure Unidrv test INF does not match the Windows package-aware core-driver INF contract.'
+        -not $hasPackageAware -or -not $hasNoOrphanCoreModel) {
+        throw 'Pure Unidrv test INF does not match the Microsoft inbox-core package-aware model pattern.'
     }
     if ($gpd.Contains('*Include: "MSxpsinc.gpd"')) {
         throw 'Pure Unidrv GPD still contains the XPS minidriver include.'
