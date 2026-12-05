@@ -141,14 +141,9 @@ function Test-PropertySheet {
             if ($Mode -eq 'Device') {
                 $childState = if ($proc.HasExited) { 'exited; exit code=' + $proc.ExitCode } else { 'still running after 35 seconds' }
                 $script:failures.Add("The native Device property sheet did not appear; helper process $childState.")
-                if (Test-Path -LiteralPath $helperDiagnostic) {
-                    Add-Content -LiteralPath $reportPath -Value '--- Native PrinterProperties helper diagnostic ---'
-                    Get-Content -LiteralPath $helperDiagnostic | Add-Content -LiteralPath $reportPath
-                    Add-Content -LiteralPath $reportPath -Value ('Helper diagnostic file: ' + $helperDiagnostic)
-                    # The diagnostic file already resides in OutputDirectory; do not copy it onto itself.
-                } else {
-                    Add-Content -LiteralPath $reportPath -Value 'Native PrinterProperties helper produced no diagnostic log.'
-                }
+                Add-Content -LiteralPath $reportPath -Value 'Device Properties launch: rundll32.exe printui.dll,PrintUIEntry /p /n "<queue>".'
+                Add-Content -LiteralPath $reportPath -Value 'PrintUIEntry did not expose a window containing HOSACO Device within the UI automation timeout.'
+                Add-Content -LiteralPath $reportPath -Value ('Installed GPD: ' + (Get-PrinterDriver -Name 'HOSACO HC-630 Independent V1.2').DataFile)
             } else {
                 $script:failures.Add("The real $Mode property sheet did not appear.")
             }
