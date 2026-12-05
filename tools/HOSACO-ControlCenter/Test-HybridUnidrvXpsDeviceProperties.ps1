@@ -2,12 +2,18 @@ param(
     [Parameter(Mandatory=$true)][string]$SourcePackage,
     [Parameter(Mandatory=$true)][string]$CertificateThumbprint,
     [Parameter(Mandatory=$true)][string]$EvidenceDirectory,
-    [Parameter(Mandatory=$true)][string]$SmokePath
+    [Parameter(Mandatory=$true)][string]$SmokePath,
+    [ValidateSet('KeepAll','XpsCoreOnly','MsxpsOnly','NoXpsGlue')][string]$Variant = 'KeepAll'
 )
 
 $ErrorActionPreference = 'Stop'
 New-Item -ItemType Directory -Force -Path $EvidenceDirectory | Out-Null
-$report = Join-Path $EvidenceDirectory 'hybrid-unidrv-xps-diagnostic.txt'
+$variantTag = $Variant.ToLowerInvariant()
+$report = Join-Path $EvidenceDirectory ("unidrv-ui-" + $variantTag + "-diagnostic.txt")
+$package = Join-Path $EvidenceDirectory ("Package-" + $variantTag)
+$driverName = "HOSACO HC-630 $Variant Unidrv UI Diagnostic"
+$queueName = "HOSACO HC-630 ($Variant Unidrv UI Diagnostic)"
+$capture = Join-Path $env:RUNNER_TEMP ("HOSACO-" + $Variant + "-Unidrv-UI-Diagnostic.prn")
 $package = Join-Path $EvidenceDirectory 'Package'
 $driverName = 'HOSACO HC-630 Hybrid Unidrv XPS UI Diagnostic'
 $queueName = 'HOSACO HC-630 (Hybrid Unidrv XPS UI Diagnostic)'
@@ -17,6 +23,9 @@ $publishedInf = $null
 $driverRegistered = $false
 $queueCreated = $false
 $portCreated = $false
+$uiPassed = $false
+$gdiPassed = $false
+$xpsPassed = $false
 
 function Write-Result([string]$line) {
     Add-Content -LiteralPath $report -Value $line -Encoding UTF8
@@ -25,11 +34,11 @@ function Write-Result([string]$line) {
 
 try {
     Set-Content -LiteralPath $report -Value @(
-        'HOSACO HC-630 — hybrid Unidrv + XPS filter diagnostic'
+        ('HOSACO HC-630 — Unidrv Device UI compatibility variant: ' + $Variant)
         ('UTC: ' + [DateTime]::UtcNow.ToString('o'))
         ('Source XPSDrv package: ' + $SourcePackage)
-        'Only the INF DriverFile binding is changed from MXDC to inbox Unidrv; the XPS filter package and pipeline configuration remain included.'
-        'Purpose: determine whether the production XPS filter can coexist with the Unidrv UI route that exposes DevicePropertySheets.'
+        'All variants keep the HOSACO XPS filter DLL, pipeline configuration, INI and OEM UI DLL in the package.'
+        'The variant selectively removes only the XPS core dependency and/or MSxpsinc GPD include to isolate the missing DevicePropertySheets callback.'
         'All print jobs target a temporary local file port. No physical device, COM port, or plotter movement is used.'
     ) -Encoding UTF8
 
@@ -57,17 +66,25 @@ try {
     }
 
     $oldGpdName = 'HOSACO-HC630-V3.gpd'
-    $newGpdName = 'HOSACO-HC630-HYBRIDUI.gpd'
+    $newGpdName = "HOSACO-HC630-$variantTag.gpd"
+    $newInfName = "HOSACO-HC630-$variantTag.inf"
+    $newCatName = "HOSACO-HC630-$variantTag.cat"
+    $modelName = "HOSACO HC-630 $Variant Unidrv UI Diagnostic"
     $oldInfName = 'HOSACO-HC630-V3.inf'
-    $newInfName = 'HOSACO-HC630-HYBRIDUI.inf'
-    $newCatName = 'HOSACO-HC630-HYBRIDUI.cat'
     $gpdPath = Join-Path $package $oldGpdName
     $gpd = Get-Content -LiteralPath $gpdPath -Raw
     if (-not $gpd.Contains('*Feature: HOSACOControllerProfile') -or
         -not $gpd.Contains('*FeatureType: PRINTER_PROPERTY')) {
         throw 'Source GPD lacks the printer-sticky HOSACO controller activation feature.'
     }
-    $gpd = $gpd.Replace('*GPDFileName: "HOSACO-HC630-V3.gpd"', '*GPDFileName: "HOSACO-HC630-HYBRIDUI.gpd"')
+    $gpd = $gpd.Replace('*GPDFileName: "HOSACO-HC630-V3.gpd"', ('*GPDFileName: "' + $newGpdName + '"'))
+    $gpd = $gpd.Replace('*ModelName: "HOSACO HC-630 Independent V1.2"', ('*ModelName: "' + $modelName + '"'))
+    $removeMsxpsInclude = $Variant -in @('XpsCoreOnly','NoXpsGlue')
+    if ($removeMsxpsInclude) {
+        $gpd = [regex]::Replace($gpd, '(?im)^\s*\*Include:\s*"MSxpsinc\.gpd"\s*(?:\r?\n|$)', '')
+    }
+    $hasMsxpsInclude = $gpd -match '(?im)^\s*\*Include:\s*"MSxpsinc\.gpd"'
+    if ($hasMsxpsInclude -eq $removeMsxpsInclude) { throw "MSxpsinc include state does not match variant $Variant." }
     $gpd = $gpd.Replace('*ModelName: "HOSACO HC-630 Independent V1.2"', '*ModelName: "HOSACO HC-630 Hybrid Unidrv XPS UI Diagnostic"')
     Remove-Item -LiteralPath $gpdPath -Force
     Set-Content -LiteralPath (Join-Path $package $newGpdName) -Value $gpd -Encoding ASCII -NoNewline
@@ -76,7 +93,7 @@ try {
     $infText = Get-Content -LiteralPath $infPath -Raw
     foreach ($replacement in @(
         @{ Pattern='(?im)^CatalogFile\s*=\s*HOSACO-HC630-V3\.cat\s*$'; Value=('CatalogFile=' + $newCatName); Description='catalog reference' },
-        @{ Pattern='(?im)^"HOSACO HC-630 Independent V1\.2"=HOSACO_V3_INSTALL,ROOT\\HOSACO_HC630_INDEPENDENT_V1_2\s*$'; Value=('"HOSACO HC-630 Hybrid Unidrv XPS UI Diagnostic"=HOSACO_V3_INSTALL,ROOT\HOSACO_HC630_HYBRID_UNIDRV_XPS_UI_DIAG'); Description='model and unique hardware ID' },
+        @{ Pattern='(?im)^"HOSACO HC-630 Independent V1\.2"=HOSACO_V3_INSTALL,ROOT\\HOSACO_HC630_INDEPENDENT_V1_2\s*$'; Value=('"' + $modelName + '"=HOSACO_V3_INSTALL,ROOT\HOSACO_HC630_UNIDRV_' + $variantTag.ToUpperInvariant()); Description='model and unique hardware ID' },
         @{ Pattern='(?im)^DriverFile\s*=\s*mxdwdrv\.dll\s*$'; Value='DriverFile=unidrv.dll'; Description='Unidrv driver-file binding' },
         @{ Pattern='(?im)^DataFile\s*=\s*HOSACO-HC630-V3\.gpd\s*$'; Value=('DataFile=' + $newGpdName); Description='GPD data file reference' }
     )) {
@@ -89,19 +106,41 @@ try {
     # the copy-file and source-disk sections to be renamed here.
     if ($gpdReferences -ne 2) { throw "Expected two remaining source GPD references in INF copy lists, found $gpdReferences." }
     $infText = $infText.Replace($oldGpdName, $newGpdName)
+    $removeXpsCore = $Variant -in @('MsxpsOnly','NoXpsGlue')
+    $unidrvGuid = '{D20EA372-DD35-4950-9ED8-A6335AFE79F0}'
+    $xpsGuid = '{D20EA372-DD35-4950-9ED8-A6335AFE79F5}'
+    $coreSectionsLine = if ($removeXpsCore) {
+        'CoreDriverSections="{D20EA372-DD35-4950-9ED8-A6335AFE79F0},UNIDRV.OEM,UNIDRV_DATA"'
+    } else {
+        'CoreDriverSections="{D20EA372-DD35-4950-9ED8-A6335AFE79F0},UNIDRV.OEM,UNIDRV_DATA", "{D20EA372-DD35-4950-9ED8-A6335AFE79F5},XPSDRV.OEM,XPSGPD.OEM"'
+    }
+    $coreDependenciesLine = if ($removeXpsCore) {
+        'CoreDriverDependencies={D20EA372-DD35-4950-9ED8-A6335AFE79F0}'
+    } else {
+        'CoreDriverDependencies={D20EA372-DD35-4950-9ED8-A6335AFE79F0}, {D20EA372-DD35-4950-9ED8-A6335AFE79F5}'
+    }
+    foreach ($entry in @(
+        @{ Pattern='(?im)^CoreDriverSections\s*=.*$'; Value=$coreSectionsLine; Name='CoreDriverSections' },
+        @{ Pattern='(?im)^CoreDriverDependencies\s*=.*$'; Value=$coreDependenciesLine; Name='CoreDriverDependencies' }
+    )) {
+        $found = [regex]::Matches($infText, $entry.Pattern)
+        if ($found.Count -ne 1) { throw "Expected one $($entry.Name) line, found $($found.Count)." }
+        $infText = $infText.Remove($found[0].Index, $found[0].Length).Insert($found[0].Index, $entry.Value)
+    }
     $driverFile = [regex]::Match($infText, '(?im)^DriverFile\s*=\s*([^\r\n]+)').Groups[1].Value.Trim()
     $packageAware = $infText.Contains('PackageAware=TRUE') -and
-        $infText.Contains('{D20EA372-DD35-4950-9ED8-A6335AFE79F0}') -and
-        $infText.Contains('{D20EA372-DD35-4950-9ED8-A6335AFE79F5}')
+        $infText.Contains($unidrvGuid) -and
+        ($removeXpsCore -or $infText.Contains($xpsGuid))
+
     $xpsFilterIncluded = $infText.Contains('HOSACOFilter.dll') -and $infText.Contains('HOSACO-HC630-pipelineconfig.xml')
     $oemUiIncluded = $infText.Contains('HOSACOUI.dll') -and $infText.Contains('DependentFiles=HOSACO-HC630-V3.ini,HOSACOUI.dll')
     if ($driverFile -ine 'unidrv.dll' -or -not $packageAware -or -not $xpsFilterIncluded -or -not $oemUiIncluded) {
-        throw "Hybrid INF contract failed: DriverFile=$driverFile; packageAware=$packageAware; xpsFilter=$xpsFilterIncluded; OEMUI=$oemUiIncluded."
+        throw "INF contract failed: Variant=$Variant; DriverFile=$driverFile; packageAware=$packageAware; XPSCoreRemoved=$removeXpsCore; MSxpsInclude=$hasMsxpsInclude; xpsFilter=$xpsFilterIncluded; OEMUI=$oemUiIncluded."
     }
     Remove-Item -LiteralPath $infPath -Force
     $infPath = Join-Path $package $newInfName
     Set-Content -LiteralPath $infPath -Value $infText -Encoding ASCII -NoNewline
-    Write-Result "INF check: DriverFile=$driverFile; package-aware=$packageAware; Unidrv core + XPSDrv core dependencies retained; HOSACOFilter pipeline included=$xpsFilterIncluded; OEM UI dependency included=$oemUiIncluded."
+    Write-Result "INF/GPD variant: $Variant; DriverFile=$driverFile; package-aware=$packageAware; XPS core removed=$removeXpsCore; MSxpsinc included=$hasMsxpsInclude; HOSACOFilter pipeline included=$xpsFilterIncluded; OEM UI dependency included=$oemUiIncluded."
     Copy-Item -LiteralPath $infPath -Destination $EvidenceDirectory -Force
     Copy-Item -LiteralPath (Join-Path $package $newGpdName) -Destination $EvidenceDirectory -Force
 
@@ -171,7 +210,8 @@ try {
     $uiEvidence = Join-Path $EvidenceDirectory 'Native-Windows-UI'
     New-Item -ItemType Directory -Force -Path $uiEvidence | Out-Null
     & $verifier -QueueName $queueName -OutputDirectory $uiEvidence -DriverName $driverName
-    Write-Result 'RESULT: PASS — hybrid Unidrv/XPS driver displayed all four native HOSACO property pages.'
+    $uiPassed = $true
+    Write-Result "RESULT: PASS — $Variant displayed all four native HOSACO property pages."
 
     $gdiCapture = Join-Path $EvidenceDirectory 'Hybrid-GDI.prn'
     try {
@@ -181,6 +221,7 @@ try {
             Copy-Item -LiteralPath $capture -Destination $gdiCapture -Force
             Write-Result ("GDI PDL capture bytes=" + (Get-Item -LiteralPath $capture).Length)
         }
+        $gdiPassed = $true
         Write-Result 'GDI vector PDL test: PASS.'
     } catch {
         Write-Result ('GDI vector PDL test: FAIL — ' + $_.Exception.Message)
@@ -194,12 +235,17 @@ try {
             Copy-Item -LiteralPath $capture -Destination (Join-Path $EvidenceDirectory 'Hybrid-XPS.prn') -Force
             Write-Result ("XPS PDL capture bytes=" + (Get-Item -LiteralPath $capture).Length)
         }
+        $xpsPassed = $true
         Write-Result 'XPS filter-pipeline test: PASS.'
     } catch {
         Write-Result ('XPS filter-pipeline test: FAIL — ' + $_.Exception.Message)
     }
 
-    Write-Result 'RESULT: PASS — hybrid driver registered, queue created, and Windows Device + Document UI tests passed.'
+    if ($uiPassed -and $gdiPassed -and $xpsPassed) {
+        Write-Result "RESULT: PASS — $Variant displayed all four native pages; GDI HP-GL PDL and XPS PathGeometry PDL both passed."
+    } else {
+        Write-Result "RESULT: PARTIAL — Variant=$Variant; UI=$uiPassed; GDI_HPGL_PDL=$gdiPassed; XPS_PathGeometry_PDL=$xpsPassed."
+    }
 } catch {
     Write-Result ('RESULT: FAIL — ' + $_.Exception.ToString())
     Write-Result ('Failure record: ' + ($_ | Format-List * -Force | Out-String))
