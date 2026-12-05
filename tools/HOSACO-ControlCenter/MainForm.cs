@@ -72,6 +72,7 @@ internal sealed class MainForm : Form
     private readonly Panel previewSurface = new(), dashboardBody = new(), dashboardSidebar = new(), dashboardWorkspace = new();
     private readonly List<(Label Title, Label Subtitle, string EnTitle, string FaTitle, string EnSubtitle, string FaSubtitle)> pageHeadings = new();
     private readonly List<(Label Control, string English, string Persian)> dashboardTranslations = new();
+    private readonly List<(DateTime Timestamp, string English, string Persian)> logHistory = new();
     private readonly GroupBox diagnosticsGroup = new();
     private bool fa = false, busy, ciInstallTestMode, suppressSettingsEvents, installFailed;
     private int wizardPageIndex;
@@ -1510,6 +1511,7 @@ internal sealed class MainForm : Form
         foreach (var translation in dashboardTranslations)
             translation.Control.Text = fa ? translation.Persian : translation.English;
         diagnosticsGroup.Text = fa ? "گزارش تشخیصی" : "Diagnostics";
+        RefreshLogLanguage();
         navOverview.Text = fa ? "  ۰۱   نمای کلی" : "  01   Overview";
         navMaterial.Text = fa ? "  ۰۲   متریال و اندازه" : "  02   Material & Size";
         navPreview.Text = fa ? "  ۰۳   پیش‌نمایش چاپ" : "  03   Print Preview";
@@ -1828,12 +1830,12 @@ internal sealed class MainForm : Form
                 input.CopyTo(output);
                 extracted++;
             }
-            WriteLog((fa ? "فایل‌های تعبیه‌شدهٔ بسته استخراج شدند: " : "Embedded package files extracted: ") + extracted);
+            WriteLog("Embedded package files extracted: " + extracted, "فایل‌های تعبیه‌شدهٔ بسته استخراج شدند: " + extracted);
             return extracted == PackageFiles.Length;
         }
         catch (Exception ex)
         {
-            WriteLog((fa ? "استخراج بسته ناموفق بود: " : "Package extraction failed: ") + ex.Message);
+            WriteLog("Package extraction failed: " + ex.Message, "استخراج بسته ناموفق بود: " + ex.Message);
             return false;
         }
     }
@@ -1897,11 +1899,12 @@ internal sealed class MainForm : Form
         else if (ports.Items.Count > 0) ports.SelectedIndex = 0;
 
         var found = ports.Items.Cast<string>().ToArray();
-        WriteLog((fa ? "پورت‌های موجود: " : "Available ports: ") + (found.Length == 0 ? "none" : string.Join(", ", found)));
+        var portList = found.Length == 0 ? "none" : string.Join(", ", found);
+        WriteLog("Available ports: " + portList, "پورت‌های موجود: " + (found.Length == 0 ? "هیچ‌کدام" : string.Join(", ", found)));
         if (ch341.Count == 1)
-            WriteLog((fa ? "مبدل CH341 شناسایی شد: " : "CH341 adapter detected: ") + ch341[0]);
+            WriteLog("CH341 adapter detected: " + ch341[0], "مبدل CH341 شناسایی شد: " + ch341[0]);
         else if (ch341.Count > 1)
-            WriteLog((fa ? "چند مبدل CH341 یافت شد؛ پورت مربوط به پلاتر را انتخاب کنید." : "Several CH341 adapters found; select the one connected to the plotter."));
+            WriteLog("Several CH341 adapters found; select the one connected to the plotter.", "چند مبدل CH341 یافت شد؛ پورت مربوط به پلاتر را انتخاب کنید.");
         UpdateDashboardSummaries();
     }
 
@@ -2507,18 +2510,56 @@ internal sealed class MainForm : Form
         return new WindowsPrincipal(id).IsInRole(WindowsBuiltInRole.Administrator);
     }
 
-    private void WriteLog(string value)
+    private void WriteLog(string value) => WriteLog(value, value);
+
+    private void WriteLog(string english, string persian)
     {
-        if (InvokeRequired) { BeginInvoke(new Action(() => WriteLog(value))); return; }
-        if (!string.IsNullOrWhiteSpace(value))
+        if (InvokeRequired)
         {
-            var line = $"[{DateTime.Now:HH:mm:ss}] {value.Trim()}{Environment.NewLine}";
-            log.AppendText(line);
-            if (ciInstallTestMode)
+            BeginInvoke(new Action(() => WriteLog(english, persian)));
+            return;
+        }
+
+        english = english?.Trim() ?? string.Empty;
+        persian = persian?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(english) && string.IsNullOrWhiteSpace(persian))
+            return;
+
+        var timestamp = DateTime.Now;
+        logHistory.Add((timestamp, english, persian));
+        if (logHistory.Count > 500)
+            logHistory.RemoveAt(0);
+
+        var line = $"[{timestamp:HH:mm:ss}] {(fa ? persian : english)}{Environment.NewLine}";
+        log.AppendText(line);
+        if (ciInstallTestMode)
+        {
+            try { File.AppendAllText(Path.Combine(AppContext.BaseDirectory, "ci-install-test.log"), line); }
+            catch { }
+        }
+    }
+
+    private void RefreshLogLanguage()
+    {
+        if (InvokeRequired)
+        {
+            BeginInvoke(new Action(RefreshLogLanguage));
+            return;
+        }
+
+        log.SuspendLayout();
+        try
+        {
+            log.Clear();
+            foreach (var entry in logHistory)
             {
-                try { File.AppendAllText(Path.Combine(AppContext.BaseDirectory, "ci-install-test.log"), line); }
-                catch { }
+                var message = fa ? entry.Persian : entry.English;
+                log.AppendText($"[{entry.Timestamp:HH:mm:ss}] {message}{Environment.NewLine}");
             }
+        }
+        finally
+        {
+            log.ResumeLayout();
         }
     }
 
