@@ -90,7 +90,7 @@ internal sealed class MainForm : Form
         (ResourcePrefix + "HOSACO-HC630-V3.gpd", "HOSACO-HC630-V3.gpd"),
         (ResourcePrefix + "HOSACO-HC630-pipelineconfig.xml", "HOSACO-HC630-pipelineconfig.xml"),
         (ResourcePrefix + "HOSACO-HC630-V3.ini", "HOSACO-HC630-V3.ini"),
-        (ResourcePrefix + "HOSACOUI.dll", "HOSACOUI.dll"),
+        (ResourcePrefix + "HOSACOUI-V131.dll", "HOSACOUI-V131.dll"),
         (ResourcePrefix + "HOSACO-HC630-TestSigning.cer", "HOSACO-HC630-TestSigning.cer"),
         (ResourcePrefix + "HOSACOFilter.dll", Path.Combine("amd64", "HOSACOFilter.dll"))
     };
@@ -2083,15 +2083,15 @@ internal sealed class MainForm : Form
                 "$sourcePackageDir = Split-Path -Parent $sourceInf; " +
                 "function Get-HosacoSha256([string]$Path) { if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { throw ('Hash input is missing: ' + $Path) }; $bytes = [System.IO.File]::ReadAllBytes($Path); $sha = [System.Security.Cryptography.SHA256]::Create(); try { [System.BitConverter]::ToString($sha.ComputeHash($bytes)).Replace('-', '') } finally { $sha.Dispose() } }; " +
                 "$expectedGpdHash = Get-HosacoSha256 (Join-Path $sourcePackageDir 'HOSACO-HC630-V3.gpd'); " +
-                "$expectedUiHash = Get-HosacoSha256 (Join-Path $sourcePackageDir 'HOSACOUI.dll'); " +
+                "$expectedUiHash = Get-HosacoSha256 (Join-Path $sourcePackageDir 'HOSACOUI-V131.dll'); " +
                 "if (-not (Test-Path -LiteralPath $registeredDriver.DataFile -PathType Leaf)) { throw ('Registered HOSACO GPD is missing: ' + $registeredDriver.DataFile) }; " +
                 "$actualGpdHash = Get-HosacoSha256 $registeredDriver.DataFile; " +
                 "if ($actualGpdHash -ne $expectedGpdHash) { throw ('Installed HOSACO GPD is stale. Expected SHA256=' + $expectedGpdHash + '; actual=' + $actualGpdHash + '; path=' + $registeredDriver.DataFile) }; " +
-                "$installedUiPath = @($registeredDriver.DependentFiles | Where-Object { [System.IO.Path]::GetFileName([string]$_) -ieq 'HOSACOUI.dll' } | Select-Object -First 1); " +
-                "if ($installedUiPath.Count -ne 1 -or -not (Test-Path -LiteralPath $installedUiPath[0] -PathType Leaf)) { throw 'Registered HOSACOUI.dll could not be resolved from the driver dependent files.' }; " +
+                "$installedUiPath = @($registeredDriver.DependentFiles | Where-Object { [System.IO.Path]::GetFileName([string]$_) -ieq 'HOSACOUI-V131.dll' } | Select-Object -First 1); " +
+                "if ($installedUiPath.Count -ne 1 -or -not (Test-Path -LiteralPath $installedUiPath[0] -PathType Leaf)) { throw 'Registered HOSACOUI-V131.dll could not be resolved from the driver dependent files.' }; " +
                 "$actualUiHash = Get-HosacoSha256 $installedUiPath[0]; " +
-                "if ($actualUiHash -ne $expectedUiHash) { throw ('Installed HOSACOUI.dll is stale. Expected SHA256=' + $expectedUiHash + '; actual=' + $actualUiHash + '; path=' + $installedUiPath[0]) }; " +
-                "Write-Output ('Verified installed package files. GPD SHA256=' + $actualGpdHash + '; HOSACOUI.dll SHA256=' + $actualUiHash); " +
+                "if ($actualUiHash -ne $expectedUiHash) { throw ('Installed HOSACOUI-V131.dll is stale. Expected SHA256=' + $expectedUiHash + '; actual=' + $actualUiHash + '; path=' + $installedUiPath[0]) }; " +
+                "Write-Output ('Verified installed package files. GPD SHA256=' + $actualGpdHash + '; HOSACOUI-V131.dll SHA256=' + $actualUiHash); " +
                 "if ($existingDriver) { Write-Output ('Existing HOSACO driver package refreshed and file hashes verified: ' + $driver) } else { Write-Output ('New HOSACO driver package installed and file hashes verified: ' + $driver) }; " +
                 "if ($existingQueue) { " +
                 "  $q = $existingQueue; " +
