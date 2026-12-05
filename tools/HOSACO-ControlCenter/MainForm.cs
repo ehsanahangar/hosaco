@@ -2110,7 +2110,7 @@ internal sealed class MainForm : Form
             if (registered.Output.Contains("Add-PrinterDriver fallback succeeded", StringComparison.OrdinalIgnoreCase))
                 WriteLog(fa
                     ? "مسیر جایگزین Add-PrinterDriver اجرا شد؛ تطبیق SHA-256 فایل‌های درایور نیز موفق بود."
-                    : "Add-PrinterDriver fallback completed and the installed driver-file SHA-256 checks passed.");
+                    : "Add-PrinterDriver fallback registered and verified; installed driver-file SHA-256 checks passed.");
             else if (registered.Output.Contains("InstallPrinterDriverFromPackage returned S_OK", StringComparison.OrdinalIgnoreCase))
                 WriteLog(fa ? "ثبت مستقیم بستهٔ درایور توسط Windows موفق شد." : "Windows InstallPrinterDriverFromPackage registered the driver successfully.");
             var reusedQueue = registered.Output.Contains("Existing HOSACO queue reused", StringComparison.OrdinalIgnoreCase);
