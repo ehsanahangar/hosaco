@@ -77,6 +77,9 @@ PnpLockdown=1
 
 [HOSACO-HC630-DEVICEUI-DIAG.gpd]
 CopyFiles=@HOSACO-HC630-DEVICEUI-DIAG.gpd,@HOSACO-HC630-V3.ini,@HOSACOUI.dll
+DriverFile=unidrv.dll
+ConfigFile=unidrvui.dll
+HelpFile=unidrv.HLP
 DataFile=HOSACO-HC630-DEVICEUI-DIAG.gpd
 DependentFiles=HOSACO-HC630-V3.ini,HOSACOUI.dll
 CoreDriverSections="{D20EA372-DD35-4950-9ED8-A6335AFE79F0},UNIDRV.OEM,UNIDRV_DATA"
@@ -103,11 +106,11 @@ DiskName="HOSACO HC-630 Pure Unidrv Device UI diagnostic package"
     # Confirm the package-aware Unidrv model/install contract before catalog generation.
     $hasGpdInstallSection = $infText.Contains('[HOSACO-HC630-DEVICEUI-DIAG.gpd]')
     $hasUnidrvCore = $infText.Contains('UNIDRV.OEM,UNIDRV_DATA')
-    $hasExplicitDriverFiles = $infText.Contains('DriverFile=') -or
-        $infText.Contains('ConfigFile=') -or $infText.Contains('HelpFile=')
-    Write-Result ("INF check: GPD install section=$hasGpdInstallSection; Unidrv core data=$hasUnidrvCore; explicit core file overrides=$hasExplicitDriverFiles")
-    if (-not $hasGpdInstallSection -or -not $hasUnidrvCore -or $hasExplicitDriverFiles) {
-        throw 'Pure Unidrv test INF does not match the package-aware Unidrv INF pattern.'
+    $hasExplicitUnidrvBinding = $infText.Contains('DriverFile=unidrv.dll') -and
+        $infText.Contains('ConfigFile=unidrvui.dll') -and $infText.Contains('HelpFile=unidrv.HLP')
+    Write-Result ("INF check: GPD install section=$hasGpdInstallSection; Unidrv core data=$hasUnidrvCore; explicit Unidrv bindings=$hasExplicitUnidrvBinding")
+    if (-not $hasGpdInstallSection -or -not $hasUnidrvCore -or -not $hasExplicitUnidrvBinding) {
+        throw 'Pure Unidrv test INF lacks a required GPD section, Unidrv core section, or Unidrv DLL binding.'
     }
     if ($gpd.Contains('*Include: "MSxpsinc.gpd"')) {
         throw 'Pure Unidrv GPD still contains the XPS minidriver include.'
@@ -141,9 +144,11 @@ DiskName="HOSACO HC-630 Pure Unidrv Device UI diagnostic package"
     Write-Result ("pnputil exit code: " + $stage.ExitCode)
     if ($stage.ExitCode -notin @(0,3010)) { throw "pnputil failed to stage pure Unidrv diagnostic INF (exit $($stage.ExitCode))." }
 
-    Add-PrinterDriver -Name $driverName -InfPath $inf -ErrorAction Stop
+    Write-Result 'Registering pure Unidrv driver with unidrv.dll / unidrvui.dll bindings...'
+    Add-PrinterDriver -Name $driverName -InfPath $inf -PrinterEnvironment 'Windows x64' -ErrorAction Stop
     $installedDriver = $true
     $driver = Get-PrinterDriver -Name $driverName -ErrorAction Stop
+    Write-Result 'Pure Unidrv driver registration returned successfully.'
     $driverPath = if ($driver.DriverPath) { $driver.DriverPath } else { $driver.Path }
     if ($driverPath -and ([System.IO.Path]::GetFileName($driverPath) -ine 'unidrv.dll')) {
         throw "Diagnostic driver did not bind to unidrv.dll: $driverPath"
@@ -175,6 +180,7 @@ DiskName="HOSACO HC-630 Pure Unidrv Device UI diagnostic package"
 
 } catch {
     Write-Result ('RESULT: SETUP FAILED — ' + $_.Exception.ToString())
+    Write-Result ('Failure record: ' + ($_ | Format-List * -Force | Out-String))
     $setupEvents = Get-WinEvent -FilterHashtable @{ LogName='Microsoft-Windows-PrintService/Admin'; Id=215; StartTime=(Get-Date).AddMinutes(-5) } -ErrorAction SilentlyContinue
     foreach ($event in $setupEvents) {
         Write-Result ('PrintService 215 XML: ' + $event.ToXml())
