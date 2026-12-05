@@ -4363,3 +4363,25 @@ Artifact V1.3 با شناسهٔ 15831570140 و Run #18 همچنان مدرک bui
 
 ---
 
+# نتیجهٔ Run #110 و اصلاح آزمون شواهد — 2026-12-05
+
+**Run #110:** 47484896584 — FAILURE در assertion مربوط به log؛ نه در hash یا تغییر صف.  
+**لینک:** https://github.com/ehsanahangar/hosaco/actions/runs/47484896584
+
+## آنچه واقعاً رخ داد
+- مرحلهٔ build Native UI، ساخت و انتشار EXE، exportهای spooler و بررسی embedded package موفق شدند.
+- pre-upgrade: بستهٔ قدیمی روی runner ثبت شد و صف RAW موجود با همان مدل Driver و Local File Port ساخته شد.
+- اجرای اول installer روی صف/driver قدیمی موفق شد؛ log ثبت‌شده می‌گوید fallback فراخوانی شده، فایل‌های ثبت‌شده hash-verify شدند، صف موجود با پورت و تنظیماتش حفظ شد و ExitCode=0.
+- workflow سپس فقط اشیای آزمایشی CI را reset کرد، spooler runner را restart کرد و baseline قدیمی را دوباره ثبت کرد.
+- اجرای دوم (با flag اجبار fallback) هم ExitCode=0 داد و log برنامه همان موفقیت fallback و حفظ صف را ثبت کرد.
+- **علت FAILURE:** workflow دو marker مربوط به تزریق ERROR_INVALID_NAME را از فایل log برنامه می‌خواست؛ RunPowerShell stdout را به C# برمی‌گرداند اما خود markerهای PowerShell به‌صورت پیش‌فرض در log فایل نمی‌نوشتند. به همین علت assertion فقط برای marker شکست خورد و آزمون قبل از hash assertions نهایی متوقف شد. در log قابل مشاهده هیچ خطای cmdlet، hash mismatch یا تغییر صف گزارش نشده است؛ اما چون assertionهای مستقل نهایی اجرا نشدند، این run را PASS fallback تلقی نکن.
+
+## اصلاح بعدی
+- در commit 7b556ea5a702b7e53aa7f7be431db6a7a9dba647، C# پس از موفقیت اجرای PowerShell، هر دو marker اجباری را از registered.Output بررسی می‌کند و سپس همان markerها را در ci-install-test.log ثبت می‌کند. اگر marker در output نباشد، نصب CI fail می‌شود.
+- این اصلاح باعث می‌شود workflow marker را از همان log بخواند، درحالی‌که هم‌چنان اجرای واقعی Add-PrinterDriver و hash-checkهای برنامه اجباری باقی می‌مانند.
+- **Run #111 یا بالاتر باید روی همین source اجرا شود.** نتیجهٔ نهایی forced fallback، GPD hash، HOSACOUI.dll hash و queue preservation را از نو ارزیابی کن.
+- Run #110 هیچ artifact نهایی ساخته/آپلود نکرد؛ screenshot/archive/upload در نتیجهٔ شکست test step اجرا نشدند. بستهٔ قبلی Run #99 جایگزین این نسخهٔ آزمون‌نشده نیست.
+- هیچ عملیات روی رایانهٔ کاربر یا دستگاه واقعی انجام نشده است. هیچ COM9، serial write، motion یا physical print رخ نداده است.
+
+---
+
