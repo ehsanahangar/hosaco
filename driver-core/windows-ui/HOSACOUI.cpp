@@ -1214,6 +1214,12 @@ public:
         case OEMGI_GETVERSION:
             value = kVersion;
             break;
+        case OEMGI_GETREQUESTEDHELPERINTERFACES:
+            // Request the print-core helper interfaces. Unidrv publishes the
+            // helper object through PublishDriverInterface; the OEM UI plug-in
+            // needs this contract even when its current pages use private data.
+            value = OEMPUBLISH_IPRINTCOREHELPER;
+            break;
         default:
             *needed = 0;
             return E_NOTIMPL;
@@ -1250,7 +1256,16 @@ public:
         return E_INVALIDARG;
     }
 
-    HRESULT STDMETHODCALLTYPE PublishDriverInterface(IUnknown*) override { return S_OK; }
+    HRESULT STDMETHODCALLTYPE PublishDriverInterface(IUnknown* driverInterface) override {
+        if (!driverInterface) {
+            TraceOemUi(L"IPrintOemUI::PublishDriverInterface received null");
+            return E_POINTER;
+        }
+        // The interface is owned by Unidrv; this plug-in only confirms receipt.
+        // Querying or retaining it is unnecessary for the current page controls.
+        TraceOemUi(L"IPrintOemUI::PublishDriverInterface received IPrintCoreHelper");
+        return S_OK;
+    }
     HRESULT STDMETHODCALLTYPE CommonUIProp(DWORD, POEMCUIPPARAM) override { return E_NOTIMPL; }
 
     HRESULT STDMETHODCALLTYPE DocumentPropertySheets(PPROPSHEETUI_INFO info, LPARAM lParam) override {
@@ -1589,6 +1604,17 @@ extern "C" __declspec(dllexport) HRESULT WINAPI HosacoVerifyPlugin() {
         if (SUCCEEDED(hr) && required != sizeof(DWORD)) hr = E_FAIL;
         if (SUCCEEDED(hr)) hr = ui->GetInfo(OEMGI_GETVERSION, &version, sizeof(version), &required);
         if (SUCCEEDED(hr) && (required != sizeof(DWORD) || version != kVersion)) hr = E_FAIL;
+
+        // Validate the helper-interface request that Unidrv uses before
+        // publishing IPrintCoreHelperPS / IPrintCoreHelperUni to the plug-in.
+        required = 0;
+        DWORD helperInterfaces = 0;
+        if (SUCCEEDED(hr)) hr = ui->GetInfo(OEMGI_GETREQUESTEDHELPERINTERFACES, nullptr, 0, &required);
+        if (SUCCEEDED(hr) && required != sizeof(DWORD)) hr = E_FAIL;
+        if (SUCCEEDED(hr)) hr = ui->GetInfo(OEMGI_GETREQUESTEDHELPERINTERFACES,
+                                            &helperInterfaces, sizeof(helperInterfaces), &required);
+        if (SUCCEEDED(hr) && (required != sizeof(DWORD) ||
+                              helperInterfaces != OEMPUBLISH_IPRINTCOREHELPER)) hr = E_FAIL;
 
         OEMDMPARAM param{};
         HOSACO_PRIVATE_DEVMODE settings{};
