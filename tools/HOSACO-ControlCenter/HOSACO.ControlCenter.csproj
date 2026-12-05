@@ -50,8 +50,8 @@
     <EmbeddedResource Include="$(HosacoPackageDir)\HOSACO-HC630-V3.ini" Condition="Exists('$(HosacoPackageDir)\HOSACO-HC630-V3.ini')">
       <LogicalName>Hosaco.Package.HOSACO-HC630-V3.ini</LogicalName>
     </EmbeddedResource>
-    <EmbeddedResource Include="$(HosacoPackageDir)\HOSACOUI.dll" Condition="Exists('$(HosacoPackageDir)\HOSACOUI.dll')">
-      <LogicalName>Hosaco.Package.HOSACOUI.dll</LogicalName>
+    <EmbeddedResource Include="$(HosacoPackageDir)\HOSACOUI-V131.dll" Condition="Exists('$(HosacoPackageDir)\HOSACOUI-V131.dll')">
+      <LogicalName>Hosaco.Package.HOSACOUI-V131.dll</LogicalName>
     </EmbeddedResource>
     <EmbeddedResource Include="$(HosacoPackageDir)\HOSACO-HC630-TestSigning.cer" Condition="Exists('$(HosacoPackageDir)\HOSACO-HC630-TestSigning.cer')">
       <LogicalName>Hosaco.Package.HOSACO-HC630-TestSigning.cer</LogicalName>
