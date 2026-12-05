@@ -2058,7 +2058,7 @@ internal sealed class MainForm : Form
                 "  if ($nativeError -eq 123) { " +
                 "    Write-Output ('InstallPrinterDriverFromPackage returned ERROR_INVALID_NAME for ' + $driverStoreInfPath + '; retrying with the published oem INF path.'); " +
                 "    $publishedInstallHResult = [HOSACOInstallerPackage]::InstallPrinterDriverFromPackage($null, $publishedInfPath, $driver, 'Windows x64', [uint32]1); " +
-                "    if ($publishedInstallHResult -eq 0) { Write-Output ('InstallPrinterDriverFromPackage succeeded with published INF path: ' + $publishedInfPath); } " +
+                "    if ($publishedInstallHResult -eq 0) { Write-Output ('InstallPrinterDriverFromPackage returned S_OK after published-INF retry: ' + $publishedInfPath); } " +
                 "    else { " +
                 "      $publishedNativeError = $publishedInstallHResult -band 0xFFFF; " +
                 "      if ($publishedNativeError -ne 123) { throw ('InstallPrinterDriverFromPackage retry with published INF failed: HRESULT 0x' + $publishedInstallHResult.ToString('X8') + '; INF=' + $publishedInfPath) }; " +
@@ -2068,6 +2068,7 @@ internal sealed class MainForm : Form
                 "      if ($driverBeforeFallback) { Write-Output ('Existing HOSACO driver found; explicitly refreshing it from the newer signed package.'); } " +
                 "      else { Write-Output ('No existing HOSACO driver found; registering from the signed package.'); }; " +
                 "      Add-PrinterDriver -Name $driver -InfPath $publishedInfPath -PrinterEnvironment 'Windows x64' -ErrorAction Stop; " +
+                "      Write-Output ('Add-PrinterDriver fallback succeeded; package file hashes will be verified for ' + $driver); " +
                 "    }; " +
                 "  } else { throw ('InstallPrinterDriverFromPackage failed with HRESULT 0x' + $driverInstallHResult.ToString('X8') + ' (Win32 ' + $nativeError + ': ' + $nativeMessage + '). INF=' + $driverStoreInfPath + '; Driver=' + $driver + '; Environment=NULL (local default); Flags=1.') }; " +
                 "} else { Write-Output ('InstallPrinterDriverFromPackage returned S_OK; registered driver: ' + $driver) }; " +
