@@ -2058,11 +2058,23 @@ internal sealed class MainForm : Form
                 "  if ($nativeError -eq 123) { " +
                 "    Write-Output ('InstallPrinterDriverFromPackage returned ERROR_INVALID_NAME for ' + $driverStoreInfPath + '; applying the verified Add-PrinterDriver fallback.'); " +
                 "    Import-Module PrintManagement -ErrorAction Stop; " +
-                "    $driverAfterApi = Get-PrinterDriver -Name $driver -PrinterEnvironment 'Windows x64' -ErrorAction SilentlyContinue; " +
-                "    if (-not $driverAfterApi) { Add-PrinterDriver -Name $driver -InfPath $driverStoreInfPath -PrinterEnvironment 'Windows x64' -ErrorAction Stop }; " +
+                "    $driverBeforeFallback = Get-PrinterDriver -Name $driver -PrinterEnvironment 'Windows x64' -ErrorAction SilentlyContinue; " +
+                "    if ($driverBeforeFallback) { Write-Output ('Existing HOSACO driver found; refreshing the installed package files from ' + $driverStoreInfPath); } " +
+                "    else { Write-Output ('No existing HOSACO driver found; registering package from ' + $driverStoreInfPath); }; " +
+                "    Add-PrinterDriver -Name $driver -InfPath $driverStoreInfPath -PrinterEnvironment 'Windows x64' -ErrorAction Stop; " +
                 "    $driverAfterFallback = Get-PrinterDriver -Name $driver -PrinterEnvironment 'Windows x64' -ErrorAction Stop; " +
                 "    if (-not $driverAfterFallback) { throw 'Add-PrinterDriver fallback returned without registering the requested HOSACO driver.' }; " +
-                "    Write-Output ('Add-PrinterDriver fallback succeeded; registered driver: ' + $driver + '; INF=' + $driverStoreInfPath); " +
+                "    $sourcePackageDir = Split-Path -Parent $sourceInf; " +
+                "    $expectedGpdHash = (Get-FileHash -LiteralPath (Join-Path $sourcePackageDir 'HOSACO-HC630-V3.gpd') -Algorithm SHA256).Hash; " +
+                "    $expectedUiHash = (Get-FileHash -LiteralPath (Join-Path $sourcePackageDir 'HOSACOUI.dll') -Algorithm SHA256).Hash; " +
+                "    if (-not (Test-Path -LiteralPath $driverAfterFallback.DataFile -PathType Leaf)) { throw ('Installed driver GPD is missing: ' + $driverAfterFallback.DataFile) }; " +
+                "    $actualGpdHash = (Get-FileHash -LiteralPath $driverAfterFallback.DataFile -Algorithm SHA256).Hash; " +
+                "    if ($actualGpdHash -ne $expectedGpdHash) { throw ('Installed HOSACO GPD was not refreshed. Expected SHA256=' + $expectedGpdHash + '; actual=' + $actualGpdHash + '; path=' + $driverAfterFallback.DataFile) }; " +
+                "    $installedUiPath = @($driverAfterFallback.DependentFiles | Where-Object { [System.IO.Path]::GetFileName([string]$_) -ieq 'HOSACOUI.dll' } | Select-Object -First 1); " +
+                "    if ($installedUiPath.Count -ne 1 -or -not (Test-Path -LiteralPath $installedUiPath[0] -PathType Leaf)) { throw 'Installed HOSACOUI.dll could not be resolved from the registered driver dependent files.' }; " +
+                "    $actualUiHash = (Get-FileHash -LiteralPath $installedUiPath[0] -Algorithm SHA256).Hash; " +
+                "    if ($actualUiHash -ne $expectedUiHash) { throw ('Installed HOSACOUI.dll was not refreshed. Expected SHA256=' + $expectedUiHash + '; actual=' + $actualUiHash + '; path=' + $installedUiPath[0]) }; " +
+                "    Write-Output ('Add-PrinterDriver fallback refreshed and verified the signed package files; GPD=' + $actualGpdHash + '; HOSACOUI.dll=' + $actualUiHash); " +
                 "  } else { throw ('InstallPrinterDriverFromPackage failed with HRESULT 0x' + $driverInstallHResult.ToString('X8') + ' (Win32 ' + $nativeError + ': ' + $nativeMessage + '). INF=' + $driverStoreInfPath + '; Driver=' + $driver + '; Environment=NULL (local default); Flags=1.') }; " +
                 "} else { Write-Output ('InstallPrinterDriverFromPackage returned S_OK; registered driver: ' + $driver) }; " +
                 "if ($existingDriver) { Write-Output ('Existing HOSACO driver package updated in place: ' + $driver) } else { Write-Output ('New HOSACO driver package installed: ' + $driver) }; " +
