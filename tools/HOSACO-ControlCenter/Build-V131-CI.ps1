@@ -5,7 +5,6 @@ $baselineRoot = Join-Path $root 'artifacts\driver-baseline'
 $baselineInf = Get-ChildItem $baselineRoot -Filter 'HOSACO-HC630-V3.inf' -File -Recurse |
   Where-Object { $_.Directory.Name -eq 'HOSACO-V3-XPSDrv-Serial' } | Select-Object -First 1
 if (-not $baselineInf) { throw 'Baseline V3 XPSDrv package is missing.' }
-New-Item -ItemType Directory -Force -Path $pkg | Out-Null
 Copy-Item $baselineInf.Directory.FullName $pkg -Recurse -Force
 $required = @('HOSACO-HC630-V3.inf','HOSACO-HC630-V3.gpd','HOSACO-HC630-pipelineconfig.xml','HOSACO-HC630-V3.ini','HOSACOUI.dll','amd64\HOSACOFilter.dll')
 foreach ($n in $required) { if (-not (Test-Path (Join-Path $pkg $n))) { throw "Baseline package missing $n" } }
