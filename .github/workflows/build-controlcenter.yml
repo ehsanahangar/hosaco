@@ -277,14 +277,14 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $baselineInf = Get-ChildItem -LiteralPath '.\\artifacts\\driver-baseline' -Filter 'HOSACO-HC630-V3.inf' -File -Recurse |
+          $baselineInf = Get-ChildItem -LiteralPath '.\artifacts\driver-baseline' -Filter 'HOSACO-HC630-V3.inf' -File -Recurse |
             Where-Object { $_.Directory.Name -eq 'HOSACO-V3-XPSDrv-Serial' } |
             Select-Object -First 1
           if (-not $baselineInf) { throw 'The baseline V1.2 package needed for the existing-driver upgrade test is missing.' }
 
-          & '.\\tools\\HOSACO-ControlCenter\\Test-ExistingDriverUpgrade.ps1' `
+          & '.\tools\HOSACO-ControlCenter\Test-ExistingDriverUpgrade.ps1' `
             -BaselinePackageDirectory $baselineInf.Directory.FullName `
-            -UpdatedPackageDirectory '.\\artifacts\\HOSACO-V3-XPSDrv-Serial'
+            -UpdatedPackageDirectory '.\artifacts\HOSACO-V3-XPSDrv-Serial'
           if ($LASTEXITCODE -ne 0) { throw "Existing HOSACO driver update test failed: $LASTEXITCODE" }
 
       - name: Publish self-contained Windows x64 Control Center / setup
