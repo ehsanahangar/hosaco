@@ -1558,7 +1558,7 @@ internal sealed class MainForm : Form
             : new object[] { "General", "Vinyl", "Paper", "Heat transfer", "Other" });
         materialProfile.SelectedIndex = Math.Min(selectedMaterialIndex, materialProfile.Items.Count - 1);
         materialNote.Text = fa
-            ? "پروفایل متریال فقط برچسب کاری است. عرض و طول سفارشی در HOSACO Paper/Quality برای همان سند اعمال می‌شود؛ حاشیه، Offset، چرخش و جای‌گذاری در تنظیمات اختصاصی HOSACO قرار دارند. Portrait/Landscape در Layout استاندارد ویندوز است."
+            ? "پروفایل متریال فقط برچسب کاری است. عرض و طول سفارشی در HOSACO Paper/Quality برای همان سند اعمال می‌شود؛ حاشیه، جابه‌جایی، چرخش و جای‌گذاری در تنظیمات اختصاصی HOSACO قرار دارند. حالت عمودی یا افقی در صفحه‌آرایی استاندارد ویندوز تعیین می‌شود."
             : "Material is a workflow label only. Custom width and feed length in HOSACO Paper/Quality apply to the current document; margin, offsets, rotation and placement remain HOSACO job settings. Portrait/Landscape is the standard Windows Layout setting.";
         saveMediaProfile.Text = fa ? "ذخیرهٔ پروفایل پایهٔ Control Center" : "Save Control Center defaults";
         previewGuide.Text = fa ? "راهنمای پیش‌نمایش و جای‌گذاری در FreeHand" : "FreeHand preview and placement guide";
@@ -1643,7 +1643,7 @@ internal sealed class MainForm : Form
         dashboardPortValue.Text = string.IsNullOrWhiteSpace(selectedPort) ? (fa ? "تنظیم نشده" : "Not set") : selectedPort;
         previewSizeValue.Text = dashboardSheetValue.Text;
         previewOrientationValue.Text = fa
-            ? "Layout ویندوز"
+            ? "چیدمان ویندوز"
             : "Windows Layout";
         previewMirrorValue.Text = dashboardMirrorValue.Text;
         previewBoundsValue.Text = fa
