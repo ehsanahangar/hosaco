@@ -233,8 +233,8 @@ try {
     $actualDriverPath = if ($driver.DriverPath) { [string]$driver.DriverPath } else { [string]$driver.Path }
     $actualDriverFile = [System.IO.Path]::GetFileName($actualDriverPath)
     Write-Result ('Registered driver details: ' + ($driver | Format-List Name,DriverPath,ConfigFile,DataFile,InfPath,IsPackageAware,DependentFiles | Out-String))
-    if ($actualDriverFile -ine 'unidrv.dll') {
-        throw "Hybrid registration did not bind to UNIDRV.DLL; actual DriverPath=$($driver.DriverPath)"
+    if ($actualDriverFile -ine $driverFile) {
+        throw "Hybrid registration did not bind to the expected render module $driverFile; actual DriverPath=$($driver.DriverPath)"
     }
     if (-not $driver.IsPackageAware) { throw 'Hybrid driver registration did not preserve package-aware status.' }
 
