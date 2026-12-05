@@ -1,4 +1,5 @@
 name: HOSACO HC-630 V1.3.1 versioned UI Windows runtime validation
+# Canonical automatic Windows x64 validation for the versioned HOSACOUI-V131 package.
 
 on:
   workflow_dispatch:
