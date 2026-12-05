@@ -96,15 +96,22 @@ function Test-PropertySheet {
         [string[]]$ExpectedTabs
     )
     if ($Mode -eq 'Device') {
-        # Use the documented PrinterProperties API directly. PrintUIEntry /p is
-        # a shell command route and did not invoke DevicePropertySheets on the runner.
-        $helper = Join-Path $PSScriptRoot 'Open-NativePrinterProperties.ps1'
-        if (-not (Test-Path -LiteralPath $helper -PathType Leaf)) {
-            throw "Native PrinterProperties helper is missing: $helper"
+        # Open the same printer-level Properties UI route used by Windows' own
+        # Printers & scanners / PrintUI surface. PrinterProperties() returned
+        # FALSE on Server 2022 despite a valid queue handle and HWND owner, so
+        # it is not used as a release-gate launcher.
+        $driver = Get-PrinterDriver -Name 'HOSACO HC-630 Independent V1.2' -ErrorAction Stop
+        if (-not (Test-Path -LiteralPath $driver.DataFile -PathType Leaf)) {
+            throw "Installed Unidrv GPD is missing: $($driver.DataFile)"
         }
-        $helperDiagnostic = Join-Path $OutputDirectory 'native-printer-properties-helper.log'
-        $argumentLine = '-NoProfile -STA -ExecutionPolicy Bypass -File "' + $helper + '" -QueueName "' + $QueueName + '" -DiagnosticPath "' + $helperDiagnostic + '"'
-        $proc = Start-Process -FilePath (Join-Path $PSHOME 'pwsh.exe') -ArgumentList $argumentLine -PassThru
+        $installedGpd = Get-Content -LiteralPath $driver.DataFile -Raw
+        if (-not $installedGpd.Contains('*Feature: HOSACOControllerProfile') -or
+            -not $installedGpd.Contains('*FeatureType: PRINTER_PROPERTY')) {
+            throw 'The installed GPD does not contain the signed printer-sticky HOSACO controller feature.'
+        }
+        Add-Content -LiteralPath $reportPath -Value ('[Device] Installed GPD verified: ' + $driver.DataFile)
+        $arguments = 'printui.dll,PrintUIEntry /p /n "' + $QueueName + '"'
+        $proc = Start-Process -FilePath (Join-Path $env:WINDIR 'System32\rundll32.exe') -ArgumentList $arguments -PassThru
     } else {
         $arguments = 'printui.dll,PrintUIEntry /e /n "' + $QueueName + '"'
         $proc = Start-Process -FilePath (Join-Path $env:WINDIR 'System32\rundll32.exe') -ArgumentList $arguments -PassThru
@@ -127,10 +134,6 @@ function Test-PropertySheet {
                 } catch {}
             }
             if ($null -ne $window) { break }
-            if ($Mode -eq 'Device' -and $proc.HasExited) {
-                Start-Sleep -Milliseconds 300
-                break
-            }
             Start-Sleep -Milliseconds 400
         } while ((Get-Date) -lt $deadline)
 
