@@ -1,18 +1,17 @@
 # HOSACO Printer Properties — runtime validation checkpoint (2026-12-05)
 
-## Latest real Windows runtime result — run 47471350464
-- OEM plug-in build, signing, static identity checks, Control Center EXE publish and app UI verification passed.
-- Real Windows Preferences still displayed HOSACO Paper/Quality, HOSACO Layout and HOSACO Advanced.
-- Device Properties still showed only standard tabs. The trace proves Unidrv requested helper interfaces and PublishDriverInterface was called, but IPrintOemUI::DevicePropertySheets was not called.
-- GPD feature anchor was installed, but adding it alone did not expose a printer property sheet.
-- Driver metadata showed DataFile=HOSACO-HC630-V3.gpd, ConfigFile=unidrvui.dll, and CoreDriverDependencies for Unidrv and XPSDrv.
-- Comparing package INFs revealed a specific missing section: generic Unidrv reference INF included `UNIDRV.OEM,UNIDRV_DATA`, while the production XPSDrv INF included only `UNIDRV.OEM` for the Unidrv core driver.
+## Latest real Windows runtime result — run 47470919663
+- Native OEM UI DLL, signed package, and self-contained Control Center EXE all built successfully.
+- Real Windows Preferences still showed all three custom pages; actual Device Properties showed only standard Windows tabs. HOSACO Device remained missing.
+- Crucial new trace: Unidrv now calls GetInfo mode 5 and PublishDriverInterface after mode 5 was implemented. Therefore the helper-interface request fix is confirmed; it is not the final Device-page fix.
+- The GPD printer-sticky feature exists in the installed GPD but it still has no CmdSelect command. WDK GPDCheck was not run against the patched GPD in this release workflow.
 
-## New experiment
-- Before re-cataloging/signing the staged production INF, safely add `UNIDRV_DATA` to the Unidrv CoreDriverSections entry. Microsoft’s CoreDriverSections documentation gives this exact pairing for package-aware Unidrv drivers.
-- Preserve XPSDRV.OEM and XPSGPD.OEM under the XPSDrv core GUID.
-- Assert the final modified INF line and sign the catalog only after the INF and GPD changes.
-- Runtime gate remains unchanged: actual Windows must display HOSACO Device and log DevicePropertySheets; no generic tab-only pass.
+## Current experiment
+- Add a valid empty CmdSelect command to the single-option HOSACOControllerProfile, following the GPD no-op pattern already used for CustomSize and Orientation. This emits no device-specific byte sequence.
+- Require WDK GPDCheck to parse the actual staged/modified production GPD before catalog signing.
+- Preserve the Unidrv helper interface request and real PrintUIEntry /p device UI route.
+- Correct the native verifier so a failing helper-interface GetInfo assertion cannot be overwritten by the later DevMode test call.
+- Next runtime evidence must show IPrintOemUI::DevicePropertySheets reason=0 and the actual HOSACO Device tab; compile and static checks alone do not satisfy the gate.
 
 ## Release gate and safety
 - Require four real Windows screenshots: HOSACO Device, Paper/Quality, Layout, Advanced.
