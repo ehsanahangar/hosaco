@@ -374,7 +374,15 @@ jobs:
             # remain installed. All output is captured through a disposable Local Port.
             dotnet publish '.\driver-core\tests\XpsPipelineSmoke\XpsPipelineSmoke.csproj' -c Release -r win-x64 --self-contained true -o '.\artifacts\HOSACO-XpsPipelineSmoke'
             if ($LASTEXITCODE -ne 0) { throw "XPS/GDI diagnostic utility build failed: $LASTEXITCODE" }
-            & '.\tools\HOSACO-ControlCenter\Test-HybridUnidrvXpsDeviceProperties.ps1' -SourcePackage (Resolve-Path '.\artifacts\HOSACO-V3-XPSDrv-Serial').Path -CertificateThumbprint $env:CERT_THUMBPRINT -EvidenceDirectory (Join-Path $runtimeEvidence 'HybridUnidrvXps') -SmokePath (Resolve-Path '.\artifacts\HOSACO-XpsPipelineSmoke\HOSACO-XpsPipelineSmoke.exe').Path
+            # Test a compatibility matrix while retaining the HOSACO XPS filter files:
+            # (1) XPS core dependencies without MSxpsinc; (2) MSxpsinc without XPS core dependencies;
+            # (3) neither XPS activation input. Every variant is tested on real Windows UI.
+            foreach ($variant in @('XpsCoreOnly','MsxpsOnly','NoXpsGlue')) {
+              $variantEvidence = Join-Path $runtimeEvidence ('UnidrvMatrix-' + $variant)
+              & '.\tools\HOSACO-ControlCenter\Test-HybridUnidrvXpsDeviceProperties.ps1' -SourcePackage (Resolve-Path '.\artifacts\HOSACO-V3-XPSDrv-Serial').Path -CertificateThumbprint $env:CERT_THUMBPRINT -EvidenceDirectory $variantEvidence -SmokePath (Resolve-Path '.\artifacts\HOSACO-XpsPipelineSmoke\HOSACO-XpsPipelineSmoke.exe').Path -Variant $variant
+              $variantReport = Join-Path $variantEvidence ('unidrv-ui-' + $variant.ToLowerInvariant() + '-diagnostic.txt')
+              if (Test-Path -LiteralPath $variantReport) { Get-Content -LiteralPath $variantReport | Write-Host } else { Write-Host ("No diagnostic report was produced for matrix variant $variant.") }
+            }
 
             # Mandatory production release gate: these four pages must appear on the
             # actual XPSDrv queue, not merely on the diagnostic Unidrv queue.
