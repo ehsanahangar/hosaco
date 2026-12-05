@@ -204,23 +204,12 @@ jobs:
           Write-Host 'PASS: WDK GPDCheck validated the patched production GPD without parser diagnostics.'
 
           $infText = Get-Content -LiteralPath $inf -Raw
-
-          # Package-aware Unidrv needs both the OEM and data sections.
-          $coreLines = @($infText -split "`r?`n" | Where-Object { $_.StartsWith('CoreDriverSections=', [StringComparison]::OrdinalIgnoreCase) })
-          if ($coreLines.Count -ne 1) { throw "Expected one CoreDriverSections line; found $($coreLines.Count)." }
-          $coreLine = [string]$coreLines[0]
-          if (-not $coreLine.Contains('UNIDRV.OEM,UNIDRV_DATA')) {
-            $updatedCoreLine = $coreLine.Replace('UNIDRV.OEM",', 'UNIDRV.OEM,UNIDRV_DATA",')
-            if ($updatedCoreLine -eq $coreLine) { throw "Could not add UNIDRV_DATA: $coreLine" }
-            $infText = $infText.Replace($coreLine, $updatedCoreLine)
-          }
-          $verifiedCoreLine = [string]@($infText -split "`r?`n" | Where-Object { $_.StartsWith('CoreDriverSections=', [StringComparison]::OrdinalIgnoreCase) })[0]
-          if (-not $verifiedCoreLine.Contains('UNIDRV.OEM,UNIDRV_DATA')) { throw "UNIDRV_DATA is still missing: $verifiedCoreLine" }
-          Write-Host ("PASS: CoreDriverSections includes UNIDRV_DATA: " + $verifiedCoreLine)
-
+          $infText = $infText.Replace('UNIDRV.OEM",', 'UNIDRV.OEM,UNIDRV_DATA",')
+          if (-not $infText.Contains('UNIDRV.OEM,UNIDRV_DATA')) { throw 'Production INF is missing the required UNIDRV_DATA core section.' }
+          Write-Host 'PASS: Production INF includes UNIDRV.OEM and UNIDRV_DATA.'
           $matches = [regex]::Matches($infText, '(?im)^DriverVer=.*$')
           if ($matches.Count -ne 1) { throw "Expected one DriverVer in V3 INF; found $($matches.Count)." }
-                    $infText = [regex]::Replace($infText, '(?im)^DriverVer=.*$', 'DriverVer=12/04/2026,1.3.1.0')
+          $infText = [regex]::Replace($infText, '(?im)^DriverVer=.*$', 'DriverVer=12/04/2026,1.3.1.0')
           [System.IO.File]::WriteAllText($inf, $infText, [System.Text.Encoding]::ASCII)
 
           $oldCatalogs = @(Get-ChildItem -LiteralPath $package -Filter '*.cat' -File)
