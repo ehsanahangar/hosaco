@@ -149,7 +149,8 @@ try {
     Add-PrinterDriver -Name $driverName -InfPath $publishedInf -PrinterEnvironment 'Windows x64' -ErrorAction Stop
     $driverRegistered = $true
     $driver = Get-PrinterDriver -Name $driverName -ErrorAction Stop
-    $actualDriverFile = [System.IO.Path]::GetFileName([string]$driver.DriverPath)
+    $actualDriverPath = if ($driver.DriverPath) { [string]$driver.DriverPath } else { [string]$driver.Path }
+    $actualDriverFile = [System.IO.Path]::GetFileName($actualDriverPath)
     Write-Result ('Registered driver details: ' + ($driver | Format-List Name,DriverPath,ConfigFile,DataFile,InfPath,IsPackageAware,DependentFiles | Out-String))
     if ($actualDriverFile -ine 'unidrv.dll') {
         throw "Hybrid registration did not bind to UNIDRV.DLL; actual DriverPath=$($driver.DriverPath)"
@@ -209,7 +210,7 @@ try {
                 Write-Result ("EVENT [$logName] id=$($event.Id) time=$($event.TimeCreated.ToString('o')) message=$($event.Message)")
                 if ($event.Id -in @(215,348,808)) { Write-Result ("EVENT XML: " + $event.ToXml()) }
             }
-        } catch { Write-Result ("Event query for $logName: " + $_.Exception.Message) }
+        } catch { Write-Result ("Event query for $($logName): " + $_.Exception.Message) }
     }
 } finally {
     if ($queueCreated) { try { Remove-Printer -Name $queueName -ErrorAction SilentlyContinue } catch {} }
