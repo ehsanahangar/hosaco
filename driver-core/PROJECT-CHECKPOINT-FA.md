@@ -4335,3 +4335,31 @@ Artifact V1.3 با شناسهٔ 15831570140 و Run #18 همچنان مدرک bui
 
 ---
 
+# چک‌پوینت تکمیلی — آزمون اجباری مسیر fallback برای درایور قدیمی — 2026-12-05
+
+**HEAD شاخه هنگام این ثبت:** `9be6ab0f44b5f7e5b44727e21e0d04798cc92781`  
+**تغییر سورس نصب‌کننده:** در commit `c378c1df094ae3a2ed850bf3bac1fab558ee307a` و commit‌های متوالی ثبت شده است.  
+**Windows CI:** Run #110، ID `47484896584` — در حال اجرا؛ هنوز PASS/FAIL نهایی ثبت نشده است.
+
+## بازبینی منطق نصب
+- در نسخهٔ فعلی `MainForm.cs`، فراخوانی `Add-PrinterDriver` در مسیر دو بار شکست خوردن InstallPrinterDriverFromPackage با Win32 error 123، بیرون از شرط تشخیص وجود درایور قرار دارد. بنابراین وجود درایور باعث skip شدن خود فراخوانی نمی‌شود.
+- تفاوت مهم باقی‌مانده این است که فراخوانی cmdlet به‌تنهایی اثبات refresh نیست؛ کنترل SHA-256 فایل واقعی ثبت‌شدهٔ GPD و `HOSACOUI.dll` معیار نهایی است و هر دو mismatch باید install را fail کنند.
+- log مسیر fallback اکنون mode را آشکارا نشان می‌دهد: `UPDATE_EXISTING` یا `REGISTER_NEW`. تشخیص وجود درایور صرفاً برای ثبت وضعیت است و مانع اجرای cmdlet نمی‌شود.
+- عبارت تشخیصی قبلی CI برای `Add-PrinterDriver fallback registered and verified` حفظ شده است تا تشخیص مسیر نصب در گزارش workflow از کار نیفتد.
+
+## آزمون جدید CI برای جلوگیری از false-success
+- ورودی CLI جدید: `--ci-force-package-fallback`. فقط در کنار `--ci-file-install-test` و فقط وقتی `GITHUB_ACTIONS=true` پذیرفته می‌شود؛ در نصب عادی کاربر در دسترس نیست.
+- این flag فقط در آزمون CI، HRESULT معادل `0x8007007B / ERROR_INVALID_NAME` را برای هر دو فراخوانی InstallPrinterDriverFromPackage تزریق می‌کند؛ Upload/staging واقعی بسته و اجرای واقعی `Add-PrinterDriver` همچنان انجام می‌شود.
+- workflow ابتدا سناریوی عادی را روی بستهٔ V1.2 و صف موجود اجرا می‌کند. سپس در Runner موقت، صف/ثبت درایور آزمایشی را حذف و spooler آزمایشی را restart می‌کند، baseline V1.2 را دوباره ثبت می‌کند و سناریوی forced fallback را با همان صف RAW اجرا می‌کند.
+- مرحلهٔ forced fallback باید هر دو نشانگر تزریق ERROR_INVALID_NAME، حالت `UPDATE_EXISTING`، log موفقیت fallback، تطبیق SHA-256 فایل GPD جدید، تطبیق SHA-256 `HOSACOUI.dll` جدید و حفظ نام/درایور/پورت/processor/datatype صف را assert کند.
+- این reset/restart فقط روی Windows Runner دورریختنی CI انجام می‌شود؛ installer واقعی روی سیستم کاربر spooler را restart نمی‌کند و صف موجود را حذف نمی‌کند.
+- آزمون harness جداگانه‌ای که در میانهٔ کار ساخته شد حذف شد، چون workflow اصلی از قبل آزمون end-to-end قوی‌تری داشت و اجرای موازی‌اش با سناریوی baseline تداخل می‌کرد.
+
+## نتیجهٔ فعلی و قانون تحویل
+- تا ثبت نتیجهٔ Run #110، قابلیت update در حالت ERROR_INVALID_NAME **هنوز تأییدشده نیست**.
+- اگر cmdlet روی درایور ازقبل‌ثبت‌شده فایل‌های جدید را واقعاً جایگزین نکند، assertهای hash باید workflow را FAIL کنند؛ در آن حالت به‌جای اعلام موفقیت یا دور زدن بررسی، باید روش به‌روزرسانی دیگری طراحی و در همان سناریوی قدیمی آزموده شود.
+- artifact/installer قبلی V1.3.1 از Run #19 مدرک build است، نه مدرک موفقیت مسیر forced fallback. تا PASS شدن Run #110 خروجی جدید را به‌عنوان نسخهٔ رفع‌شده تحویل نده.
+- هیچ نصب روی رایانهٔ کاربر، دستکاری دستی DLL، نصب پلاگین جدا، حذف صف واقعی، دسترسی به COM9 یا فرمان حرکتی/چاپ فیزیکی انجام نشده است.
+
+---
+
