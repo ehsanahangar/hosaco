@@ -74,6 +74,7 @@ PnpLockdown=1
 
 [HOSACODeviceUiDiag.NTamd64.6.2]
 "HOSACO HC-630 Pure Unidrv UI Diagnostic"=HOSACO-HC630-DEVICEUI-DIAG.gpd,HOSACO_HC630_PURE_UNIDRV_UI_DIAG,HOSACO_HC630_PURE_UNIDRV_UI_DIAG_COMPAT
+"{D20EA372-DD35-4950-9ED8-A6335AFE79F0}"={D20EA372-DD35-4950-9ED8-A6335AFE79F0},{D20EA372-DD35-4950-9ED8-A6335AFE79F0}
 
 [HOSACO-HC630-DEVICEUI-DIAG.gpd]
 CopyFiles=@HOSACO-HC630-DEVICEUI-DIAG.gpd,@HOSACO-HC630-V3.ini,@HOSACOUI.dll
@@ -107,9 +108,15 @@ DiskName="HOSACO HC-630 Pure Unidrv Device UI diagnostic package"
         $infText.Contains('HOSACO_HC630_PURE_UNIDRV_UI_DIAG')
     $hasCoreFiles = $infText.Contains('@HOSACO-HC630-V3.ini') -and
         $infText.Contains('@HOSACOUI.dll')
-    Write-Result ("INF check: GPD install section=$hasGpdInstallSection; Unidrv core data=$hasUnidrvCore; exact model=$hasModel; OEM dependency copies=$hasCoreFiles")
-    if (-not $hasGpdInstallSection -or -not $hasUnidrvCore -or -not $hasModel -or -not $hasCoreFiles) {
-        throw 'Pure Unidrv test INF does not match the known-working Unidrv package INF pattern.'
+    $unidrvCoreGuid = '{D20EA372-DD35-4950-9ED8-A6335AFE79F0}'
+    $hasPackageAware = $infText.Contains('[PrinterPackageInstallation.amd64]') -and
+        $infText.Contains('PackageAware=TRUE') -and
+        $infText.Contains("CoreDriverDependencies=$unidrvCoreGuid")
+    $hasCoreModel = $infText.Contains('"{D20EA372-DD35-4950-9ED8-A6335AFE79F0}"={D20EA372-DD35-4950-9ED8-A6335AFE79F0},{D20EA372-DD35-4950-9ED8-A6335AFE79F0}')
+    Write-Result ("INF check: GPD install section=$hasGpdInstallSection; Unidrv core data=$hasUnidrvCore; exact model=$hasModel; OEM dependency copies=$hasCoreFiles; package-aware=$hasPackageAware; Unidrv core model=$hasCoreModel")
+    if (-not $hasGpdInstallSection -or -not $hasUnidrvCore -or -not $hasModel -or -not $hasCoreFiles -or
+        -not $hasPackageAware -or -not $hasCoreModel) {
+        throw 'Pure Unidrv test INF does not match the Windows package-aware core-driver INF contract.'
     }
     if ($gpd.Contains('*Include: "MSxpsinc.gpd"')) {
         throw 'Pure Unidrv GPD still contains the XPS minidriver include.'
@@ -139,14 +146,82 @@ DiskName="HOSACO HC-630 Pure Unidrv Device UI diagnostic package"
     }
 
     $pnputil = Join-Path $env:WINDIR 'System32\pnputil.exe'
-    $stage = Start-Process -FilePath $pnputil -ArgumentList ('/add-driver "' + $inf + '" /install') -Wait -PassThru -NoNewWindow
-    Write-Result ("pnputil exit code: " + $stage.ExitCode)
-    if ($stage.ExitCode -notin @(0,3010)) { throw "pnputil failed to stage pure Unidrv diagnostic INF (exit $($stage.ExitCode))." }
+    $stageOutput = @(& $pnputil /add-driver $inf /install 2>&1)
+    $stageExit = $LASTEXITCODE
+    foreach ($line in $stageOutput) { Write-Result ([string]$line) }
+    Write-Result ("pnputil exit code: " + $stageExit)
+    if ($stageExit -notin @(0,3010)) { throw "pnputil failed to stage pure Unidrv diagnostic INF (exit $stageExit)." }
 
-    Write-Result 'Registering pure Unidrv driver with unidrv.dll / unidrvui.dll bindings...'
-    Add-PrinterDriver -Name $driverName -InfPath $inf -PrinterEnvironment 'Windows x64' -ErrorAction Stop
+    # Add-PrinterDriver must consume the published INF in Driver Store, not the
+    # temporary build folder. Passing the source INF makes the spooler report
+    # IsInfInDriverStore failed / PackageAware=Not package aware (PrintService 215).
+    $publishedMatch = [regex]::Match(($stageOutput -join [Environment]::NewLine), '(?im)^\s*Published Name:\s*(oem\d+\.inf)\s*
+    Write-Result 'Pure Unidrv driver registration returned successfully.'
+    $driverPath = if ($driver.DriverPath) { $driver.DriverPath } else { $driver.Path }
+    if ($driverPath -and ([System.IO.Path]::GetFileName($driverPath) -ine 'unidrv.dll')) {
+        throw "Diagnostic driver did not bind to unidrv.dll: $driverPath"
+    }
+    Write-Result ("Registered diagnostic driver: " + $driver.Name)
+    Write-Result ("DriverFile: " + $driverPath)
+    Write-Result ("ConfigFile: " + $driver.ConfigFile)
+    Write-Result ("DataFile: " + $driver.DataFile)
+    Write-Result ("InfPath: " + $driver.InfPath)
+
+    if (Test-Path -LiteralPath $capture) { Remove-Item -LiteralPath $capture -Force }
+    Add-PrinterPort -Name $portName -ErrorAction Stop
+    $installedPort = $true
+    Add-Printer -Name $queueName -DriverName $driverName -PortName $portName -PrintProcessor WinPrint -Datatype RAW -ErrorAction Stop
+    $installedQueue = $true
+    $queue = Get-Printer -Name $queueName -ErrorAction Stop
+    Write-Result ('Isolated queue: ' + ($queue | Format-List Name,DriverName,PortName,PrintProcessor,Datatype | Out-String))
+
+    $verifier = Join-Path $PSScriptRoot 'Verify-PrinterProperties.ps1'
+    try {
+        & $verifier -QueueName $queueName -OutputDirectory $EvidenceDirectory -DriverName $driverName
+        Write-Result 'RESULT: PASS — pure Unidrv displayed all four HOSACO native property pages.'
+    } catch {
+        Write-Result ('RESULT: FAIL — pure Unidrv UI verification: ' + $_.Exception.Message)
+    }
+
+    $trace = Join-Path $env:ProgramData 'HOSACO\HC-630\Logs\OEMUI-runtime.log'
+    if (Test-Path -LiteralPath $trace) { Copy-Item -LiteralPath $trace -Destination (Join-Path $EvidenceDirectory 'OEMUI-runtime-pure-unidrv.log') -Force }
+
+} catch {
+    Write-Result ('RESULT: SETUP FAILED — ' + $_.Exception.ToString())
+    Write-Result ('Failure record: ' + ($_ | Format-List * -Force | Out-String))
+    $setupEvents = Get-WinEvent -FilterHashtable @{ LogName='Microsoft-Windows-PrintService/Admin'; Id=215; StartTime=(Get-Date).AddMinutes(-5) } -ErrorAction SilentlyContinue
+    foreach ($event in $setupEvents) {
+        Write-Result ('PrintService 215 XML: ' + $event.ToXml())
+    }
+ } finally {
+    if ($installedQueue) { try { Remove-Printer -Name $queueName -ErrorAction SilentlyContinue } catch {} }
+    if ($installedPort) { try { Remove-PrinterPort -Name $portName -ErrorAction SilentlyContinue } catch {} }
+    if ($installedDriver) { try { Remove-PrinterDriver -Name $driverName -ErrorAction SilentlyContinue } catch {} }
+    try { if (Test-Path -LiteralPath $capture) { Remove-Item -LiteralPath $capture -Force } } catch {}
+})
+    if (-not $publishedMatch.Success) {
+        throw ("pnputil did not report a published oem*.inf name. Output: " + ($stageOutput -join ' | '))
+    }
+    $publishedInf = Join-Path (Join-Path $env:WINDIR 'INF') $publishedMatch.Groups[1].Value
+    if (-not (Test-Path -LiteralPath $publishedInf -PathType Leaf)) {
+        throw "The published INF is missing from Driver Store: $publishedInf"
+    }
+    $sourceHash = (Get-FileHash -LiteralPath $inf -Algorithm SHA256).Hash
+    $publishedHash = (Get-FileHash -LiteralPath $publishedInf -Algorithm SHA256).Hash
+    if ($sourceHash -ne $publishedHash) {
+        throw "Published INF hash mismatch. Source=$sourceHash; DriverStore=$publishedHash"
+    }
+    Write-Result ("Published INF verified by SHA-256: " + $publishedInf)
+    Write-Result ("Published INF SHA-256: " + $publishedHash)
+    Write-Result 'Registering pure Unidrv driver with the published, package-aware Driver Store INF...'
+    Add-PrinterDriver -Name $driverName -InfPath $publishedInf -PrinterEnvironment 'Windows x64' -ErrorAction Stop
     $installedDriver = $true
     $driver = Get-PrinterDriver -Name $driverName -ErrorAction Stop
+    Write-Result ("Driver package-aware status: " + [string]$driver.IsPackageAware)
+    Write-Result ("Driver core dependencies: " + (($driver.CoreDriverDependencies | ForEach-Object { [string]$_ }) -join ', '))
+    if ($driver.IsPackageAware -ne $true) {
+        throw 'Windows registered the diagnostic driver but did not mark it package-aware.'
+    }
     Write-Result 'Pure Unidrv driver registration returned successfully.'
     $driverPath = if ($driver.DriverPath) { $driver.DriverPath } else { $driver.Path }
     if ($driverPath -and ([System.IO.Path]::GetFileName($driverPath) -ine 'unidrv.dll')) {
