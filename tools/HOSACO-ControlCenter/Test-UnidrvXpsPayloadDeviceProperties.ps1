@@ -60,7 +60,9 @@ try {
     Copy-Item -LiteralPath $sourceIni -Destination $package -Force
     Copy-Item -LiteralPath $sourceUi -Destination $package -Force
     Copy-Item -LiteralPath $sourcePipeline -Destination $package -Force
-    Copy-Item -LiteralPath $sourceFilter -Destination $package -Force
+    $filterSourceDir = Join-Path $package 'amd64'
+    New-Item -ItemType Directory -Force -Path $filterSourceDir | Out-Null
+    Copy-Item -LiteralPath $sourceFilter -Destination $filterSourceDir -Force
 
     $inf = Join-Path $package 'HOSACO-HC630-UNIDRV-XPS-PAYLOAD-DIAG.inf'
     $infText = @'
