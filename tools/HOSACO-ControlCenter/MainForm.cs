@@ -71,6 +71,8 @@ internal sealed class MainForm : Form
     private readonly Label progressHeading = new(), aboutInfo = new();
     private readonly Panel previewSurface = new(), dashboardBody = new(), dashboardSidebar = new(), dashboardWorkspace = new();
     private readonly List<(Label Title, Label Subtitle, string EnTitle, string FaTitle, string EnSubtitle, string FaSubtitle)> pageHeadings = new();
+    private readonly List<(Label Control, string English, string Persian)> dashboardTranslations = new();
+    private readonly GroupBox diagnosticsGroup = new();
     private bool fa = false, busy, ciInstallTestMode, suppressSettingsEvents, installFailed;
     private int wizardPageIndex;
     private string packageText = "", completionMessage = "";
@@ -235,11 +237,12 @@ internal sealed class MainForm : Form
         // Hardware acceptance was already confirmed by the owner.
         // The released Control Center intentionally has no repeat motion-test button.
 
-        var logGroup = new GroupBox
-        {
-            Text = "Diagnostics", Width = 1080, Height = 150,
-            Padding = new Padding(10), Margin = new Padding(0, 10, 0, 0)
-        };
+        var logGroup = diagnosticsGroup;
+        logGroup.Text = "Diagnostics";
+        logGroup.Width = 1080;
+        logGroup.Height = 150;
+        logGroup.Padding = new Padding(10);
+        logGroup.Margin = new Padding(0, 10, 0, 0);
         var logPanel = new FlowLayoutPanel
         {
             Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown,
@@ -610,10 +613,11 @@ internal sealed class MainForm : Form
         var sideStack = new Panel { Dock = DockStyle.Fill, Padding = new Padding(12, 24, 12, 16), BackColor = dashboardSidebar.BackColor };
         var sideTitle = new Label
         {
-            Text = fa ? "فضای کاری" : "WORKSPACE",
+            Text = "WORKSPACE",
             Dock = DockStyle.Top, Height = 26, ForeColor = Color.FromArgb(151, 169, 191),
             Font = new Font("Segoe UI", 7.5F, FontStyle.Bold), Padding = new Padding(8, 4, 0, 0)
         };
+        RegisterDashboardTranslation(sideTitle, "WORKSPACE", "فضای کاری");
         var sideNav = new FlowLayoutPanel
         {
             Dock = DockStyle.Top, Height = 250, FlowDirection = FlowDirection.TopDown,
@@ -747,7 +751,7 @@ internal sealed class MainForm : Form
             FlowDirection = FlowDirection.LeftToRight, Padding = new Padding(0, 4, 0, 4),
             Margin = new Padding(0), BackColor = overviewContent.BackColor
         };
-        Panel CreateSummaryCard(string caption, Label value, string note, Color accent)
+        Panel CreateSummaryCard(string captionEn, string captionFa, Label value, string noteEn, string noteFa, Color accent)
         {
             var card = new Panel
             {
@@ -758,28 +762,30 @@ internal sealed class MainForm : Form
             var stripe = new Panel { Dock = DockStyle.Left, Width = 4, BackColor = accent };
             var heading = new Label
             {
-                Text = caption, Dock = DockStyle.Top, Height = 22,
+                Text = captionEn, Dock = DockStyle.Top, Height = 22,
                 ForeColor = Color.FromArgb(102, 119, 141), Font = new Font("Segoe UI", 7.8F, FontStyle.Bold)
             };
+            RegisterDashboardTranslation(heading, captionEn, captionFa);
             value.Dock = DockStyle.Top;
             value.Height = 34;
             value.Font = new Font("Segoe UI", 12F, FontStyle.Bold);
             value.ForeColor = Color.FromArgb(26, 47, 70);
             var detail = new Label
             {
-                Text = note, Dock = DockStyle.Fill, ForeColor = Color.FromArgb(127, 141, 160),
+                Text = noteEn, Dock = DockStyle.Fill, ForeColor = Color.FromArgb(127, 141, 160),
                 Font = new Font("Segoe UI", 7.5F), Padding = new Padding(0, 3, 0, 0)
             };
+            RegisterDashboardTranslation(detail, noteEn, noteFa);
             card.Controls.Add(detail);
             card.Controls.Add(value);
             card.Controls.Add(heading);
             card.Controls.Add(stripe);
             return card;
         }
-        cards.Controls.Add(CreateSummaryCard("MATERIAL", dashboardMaterialValue, "Saved job profile", Color.FromArgb(42, 103, 216)));
-        cards.Controls.Add(CreateSummaryCard("SHEET SIZE", dashboardSheetValue, "Custom dimensions", Color.FromArgb(21, 143, 151)));
-        cards.Controls.Add(CreateSummaryCard("OUTPUT MODE", dashboardMirrorValue, "Default for new jobs", Color.FromArgb(126, 87, 194)));
-        cards.Controls.Add(CreateSummaryCard("DEVICE PORT", dashboardPortValue, "Serial connection", Color.FromArgb(194, 110, 30)));
+        cards.Controls.Add(CreateSummaryCard("MATERIAL", "متریال", dashboardMaterialValue, "Saved job profile", "پروفایل کاری ذخیره‌شده", Color.FromArgb(42, 103, 216)));
+        cards.Controls.Add(CreateSummaryCard("SHEET SIZE", "اندازهٔ صفحه", dashboardSheetValue, "Custom dimensions", "ابعاد سفارشی", Color.FromArgb(21, 143, 151)));
+        cards.Controls.Add(CreateSummaryCard("OUTPUT MODE", "حالت خروجی", dashboardMirrorValue, "Default for new jobs", "پیش‌فرض کارهای جدید", Color.FromArgb(126, 87, 194)));
+        cards.Controls.Add(CreateSummaryCard("DEVICE PORT", "پورت دستگاه", dashboardPortValue, "Serial connection", "اتصال سریال", Color.FromArgb(194, 110, 30)));
         void ResizeSummaryCards()
         {
             var cardWidth = Math.Clamp((cards.ClientSize.Width - 48) / 4, 150, 205);
@@ -796,7 +802,7 @@ internal sealed class MainForm : Form
         };
         lower.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 52F));
         lower.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 48F));
-        var quickPanel = CreateWhitePanel("Quick actions");
+        var quickPanel = CreateWhitePanel("Quick actions", "اقدام‌های سریع");
         var quickStack = new FlowLayoutPanel
         {
             Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false,
@@ -820,13 +826,16 @@ internal sealed class MainForm : Form
         quickStack.SizeChanged += (_, _) => ResizeQuickActions();
         ResizeQuickActions();
         quickPanel.Controls.Add(quickStack);
-        var releasePanel = CreateWhitePanel("Release information");
+        var releasePanel = CreateWhitePanel("Release information", "اطلاعات نسخه");
+        const string releaseTextEn = "HOSACO HC-630 Independent V1.2\nWindows 10/11 x64  •  English interface by default\n\nSafety\nExisting printer queues and ports are not modified. Hardware output is enabled only after selecting the device port.";
+        const string releaseTextFa = "HOSACO HC-630 Independent V1.2\nWindows 10/11 x64  •  زبان پیش‌فرض رابط انگلیسی است\n\nایمنی\nصف‌های چاپگر و پورت‌های موجود تغییر داده نمی‌شوند. خروجی سخت‌افزاری فقط پس از انتخاب پورت دستگاه فعال می‌شود.";
         var releaseText = new Label
         {
             Dock = DockStyle.Fill, AutoSize = false, Padding = new Padding(14),
             Font = new Font("Segoe UI", 9F), ForeColor = Color.FromArgb(63, 81, 102),
-            Text = "HOSACO HC-630 Independent V1.2\nWindows 10/11 x64  •  English interface by default\n\nSafety\nExisting printer queues and ports are not modified. Hardware output is enabled only after selecting the device port."
+            Text = releaseTextEn
         };
+        RegisterDashboardTranslation(releaseText, releaseTextEn, releaseTextFa);
         releasePanel.Controls.Add(releaseText);
         lower.Controls.Add(quickPanel, 0, 0);
         lower.Controls.Add(releasePanel, 1, 0);
@@ -859,7 +868,7 @@ internal sealed class MainForm : Form
         };
         previewLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 64F));
         previewLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 36F));
-        var artworkPanel = CreateWhitePanel("Artwork preview • layout reference");
+        var artworkPanel = CreateWhitePanel("Artwork preview • layout reference", "پیش‌نمایش طرح • مرجع جای‌گذاری");
         previewSurface.Dock = DockStyle.Fill;
         previewSurface.BackColor = Color.FromArgb(234, 240, 248);
         previewSurface.Margin = new Padding(14);
@@ -871,22 +880,26 @@ internal sealed class MainForm : Form
             Text = "Schematic sample only — the actual artwork remains in FreeHand.",
             ForeColor = Color.FromArgb(106, 123, 145), Font = new Font("Segoe UI", 8.5F)
         };
+        RegisterDashboardTranslation(previewCaption,
+            "Schematic sample only — the actual artwork remains in FreeHand.",
+            "این فقط نمونه‌ای شماتیک است؛ طرح واقعی در FreeHand باقی می‌ماند.");
         artworkPanel.Controls.Add(previewSurface);
         artworkPanel.Controls.Add(previewCaption);
 
-        var jobPanel = CreateWhitePanel("Job settings");
+        var jobPanel = CreateWhitePanel("Job settings", "تنظیمات کار");
         var jobStack = new FlowLayoutPanel
         {
             Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false,
             Padding = new Padding(18), BackColor = Color.White, AutoScroll = true
         };
-        Label AddJobValue(string label, Label value)
+        Label AddJobValue(string labelEn, string labelFa, Label value)
         {
             var header = new Label
             {
-                Text = label, AutoSize = true, ForeColor = Color.FromArgb(112, 128, 148),
+                Text = labelEn, AutoSize = true, ForeColor = Color.FromArgb(112, 128, 148),
                 Font = new Font("Segoe UI", 8F, FontStyle.Bold), Margin = new Padding(0, 8, 0, 2)
             };
+            RegisterDashboardTranslation(header, labelEn, labelFa);
             value.AutoSize = true;
             value.Font = new Font("Segoe UI", 11F, FontStyle.Bold);
             value.ForeColor = Color.FromArgb(28, 48, 72);
@@ -895,10 +908,10 @@ internal sealed class MainForm : Form
             jobStack.Controls.Add(value);
             return value;
         }
-        AddJobValue("MEDIA SIZE", previewSizeValue);
-        AddJobValue("ORIENTATION", previewOrientationValue);
-        AddJobValue("MIRROR OUTPUT", previewMirrorValue);
-        AddJobValue("PAGE BOUNDS", previewBoundsValue);
+        AddJobValue("MEDIA SIZE", "اندازهٔ رسانه", previewSizeValue);
+        AddJobValue("ORIENTATION", "جهت", previewOrientationValue);
+        AddJobValue("MIRROR OUTPUT", "خروجی آینه‌ای", previewMirrorValue);
+        AddJobValue("PAGE BOUNDS", "محدودهٔ صفحه", previewBoundsValue);
         previewBoundsValue.MaximumSize = new Size(300, 0);
         foreach (var action in new[] { previewPreferencesAction, previewGuideAction })
         {
@@ -1059,7 +1072,13 @@ internal sealed class MainForm : Form
         button.Cursor = Cursors.Hand;
     }
 
-    private static Panel CreateWhitePanel(string title)
+    private void RegisterDashboardTranslation(Label control, string english, string persian)
+    {
+        dashboardTranslations.Add((control, english, persian));
+        control.Text = fa ? persian : english;
+    }
+
+    private Panel CreateWhitePanel(string englishTitle, string persianTitle)
     {
         var panel = new Panel
         {
@@ -1069,10 +1088,11 @@ internal sealed class MainForm : Form
         };
         var heading = new Label
         {
-            Text = title, Dock = DockStyle.Top, Height = 32,
+            Text = englishTitle, Dock = DockStyle.Top, Height = 32,
             ForeColor = Color.FromArgb(30, 50, 74), Font = new Font("Segoe UI", 10F, FontStyle.Bold),
             Padding = new Padding(2, 2, 0, 0)
         };
+        RegisterDashboardTranslation(heading, englishTitle, persianTitle);
         panel.Controls.Add(heading);
         return panel;
     }
@@ -1144,7 +1164,7 @@ internal sealed class MainForm : Form
 
         using var labelFont = new Font("Segoe UI", Math.Max(7F, Math.Min(9F, unit * 0.025F)), FontStyle.Bold);
         using var labelBrush = new SolidBrush(Color.FromArgb(92, 112, 137));
-        var label = "SAMPLE VECTOR • NOT THE ACTIVE FREEHAND DOCUMENT";
+        var label = fa ? "نمونهٔ برداری • سند فعال FreeHand نیست" : "SAMPLE VECTOR • NOT THE ACTIVE FREEHAND DOCUMENT";
         var size = graphics.MeasureString(label, labelFont);
         graphics.DrawString(label, labelFont, labelBrush,
             bounds.Left + Math.Max(8, (bounds.Width - size.Width) / 2f),
@@ -1487,6 +1507,9 @@ internal sealed class MainForm : Form
         appSubtitle.Text = fa ? "مرکز کنترل پلاتر" : "PLOTTER CONTROL CENTER";
         designBadge.Text = fa ? "پیش‌نمایش طراحی" : "DESIGN PREVIEW";
         language.Text = fa ? "English" : "فارسی";
+        foreach (var translation in dashboardTranslations)
+            translation.Control.Text = fa ? translation.Persian : translation.English;
+        diagnosticsGroup.Text = fa ? "گزارش تشخیصی" : "Diagnostics";
         navOverview.Text = fa ? "  ۰۱   نمای کلی" : "  01   Overview";
         navMaterial.Text = fa ? "  ۰۲   متریال و اندازه" : "  02   Material & Size";
         navPreview.Text = fa ? "  ۰۳   پیش‌نمایش چاپ" : "  03   Print Preview";
@@ -1586,6 +1609,7 @@ internal sealed class MainForm : Form
         progressHeading.Text = fa ? "نصب درایور و آماده‌سازی صف چاپ" : "Driver installation and printer queue setup";
         completionInfo.TextAlign = fa ? ContentAlignment.MiddleRight : ContentAlignment.MiddleLeft;
         aboutInfo.TextAlign = fa ? ContentAlignment.MiddleRight : ContentAlignment.MiddleLeft;
+        if (packageReady) CheckPackage(false);
         packageInfo.Text = packageText;
         SetWizardPage(wizardPageIndex);
         UpdateDashboardSummaries();
