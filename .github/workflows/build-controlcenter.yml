@@ -307,6 +307,8 @@ jobs:
 
       - name: Exercise printer package registration API and isolated file-output queue
         shell: pwsh
+        env:
+          CERT_THUMBPRINT: ${{ steps.signing.outputs.thumbprint }}
         run: |
           $ErrorActionPreference = 'Stop'
           $exe = (Resolve-Path '.\artifacts\HOSACO-ControlCenter\HOSACO-ControlCenter.exe').Path
@@ -336,12 +338,15 @@ jobs:
               throw "Installer API smoke queue did not match the expected isolated configuration: $($queue | Format-List * | Out-String)"
             }
 
-            # Mandatory release gate: open the actual Windows property sheets and
-            # prove that Unidrv loaded the OEM UI plugin and exposed all four pages.
-            # Device Properties are opened by the native PrinterProperties API with
-            # PRINTER_ACCESS_ADMINISTER; helper Win32 details are archived on failure.
+            # First isolate whether the missing DevicePropertySheets callback is caused
+            # by the XPSDrv/MXDC DriverFile. This is a separate, signed, disposable
+            # pure-Unidrv diagnostic queue using the same GPD and OEM UI DLL.
             $runtimeEvidence = '.\artifacts\PrinterPropertiesRuntime'
             New-Item -ItemType Directory -Force -Path $runtimeEvidence | Out-Null
+            & '.\tools\HOSACO-ControlCenter\Test-PureUnidrvDeviceProperties.ps1' -SourcePackage (Resolve-Path '.\artifacts\HOSACO-V3-XPSDrv-Serial').Path -CertificateThumbprint $env:CERT_THUMBPRINT -EvidenceDirectory (Join-Path $runtimeEvidence 'PureUnidrv')
+
+            # Mandatory production release gate: these four pages must appear on the
+            # actual XPSDrv queue, not merely on the diagnostic Unidrv queue.
             & '.\tools\HOSACO-ControlCenter\Verify-PrinterProperties.ps1' -QueueName $queueName -OutputDirectory $runtimeEvidence
 
             $ciLogText = if (Test-Path -LiteralPath $ciLog) { Get-Content -LiteralPath $ciLog -Raw } else { '' }

@@ -1,6 +1,7 @@
 param(
     [Parameter(Mandatory=$true)][string]$QueueName,
-    [Parameter(Mandatory=$true)][string]$OutputDirectory
+    [Parameter(Mandatory=$true)][string]$OutputDirectory,
+    [string]$DriverName = 'HOSACO HC-630 Independent V1.2'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -100,7 +101,7 @@ function Test-PropertySheet {
         # Printers & scanners / PrintUI surface. PrinterProperties() returned
         # FALSE on Server 2022 despite a valid queue handle and HWND owner, so
         # it is not used as a release-gate launcher.
-        $driver = Get-PrinterDriver -Name 'HOSACO HC-630 Independent V1.2' -ErrorAction Stop
+        $driver = Get-PrinterDriver -Name $DriverName -ErrorAction Stop
         if (-not (Test-Path -LiteralPath $driver.DataFile -PathType Leaf)) {
             throw "Installed Unidrv GPD is missing: $($driver.DataFile)"
         }
@@ -143,7 +144,7 @@ function Test-PropertySheet {
                 $script:failures.Add("The native Device property sheet did not appear; helper process $childState.")
                 Add-Content -LiteralPath $reportPath -Value 'Device Properties launch: rundll32.exe printui.dll,PrintUIEntry /p /n "<queue>".'
                 Add-Content -LiteralPath $reportPath -Value 'PrintUIEntry did not expose a window containing HOSACO Device within the UI automation timeout.'
-                Add-Content -LiteralPath $reportPath -Value ('Installed GPD: ' + (Get-PrinterDriver -Name 'HOSACO HC-630 Independent V1.2').DataFile)
+                Add-Content -LiteralPath $reportPath -Value ('Installed GPD: ' + (Get-PrinterDriver -Name $DriverName).DataFile)
             } else {
                 $script:failures.Add("The real $Mode property sheet did not appear.")
             }
@@ -248,12 +249,12 @@ try {
     foreach ($line in (Get-WindowSnapshot)) { $diagnostic.Add($line) }
     $diagnostic.Add('--- Printer driver metadata ---')
     try {
-        $driver = Get-PrinterDriver -Name 'HOSACO HC-630 Independent V1.2' -ErrorAction Stop
+        $driver = Get-PrinterDriver -Name $DriverName -ErrorAction Stop
         $diagnostic.Add(($driver | Format-List * | Out-String))
     } catch { $diagnostic.Add('Get-PrinterDriver failed: ' + $_.Exception.Message) }
     $diagnostic.Add('--- Driver registry metadata ---')
     try {
-        $regPath = 'HKLM:\SYSTEM\CurrentControlSet\Control\Print\Environments\Windows x64\Drivers\Version-3\HOSACO HC-630 Independent V1.2'
+        $regPath = 'HKLM:\SYSTEM\CurrentControlSet\Control\Print\Environments\Windows x64\Drivers\Version-3\' + $DriverName
         $diagnostic.Add('Driver registry path: ' + $regPath)
         $diagnostic.Add((Get-ItemProperty -LiteralPath $regPath -ErrorAction Stop | Format-List * | Out-String))
     } catch { $diagnostic.Add('Driver registry query failed: ' + $_.Exception.Message) }
