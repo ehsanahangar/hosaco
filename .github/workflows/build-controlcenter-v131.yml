@@ -12,6 +12,7 @@ on:
       - 'tools/HOSACO-ControlCenter/HOSACO.ControlCenter.csproj'
       - 'driver-core/windows-ui/**'
       - 'driver-core/tests/XpsPipelineSmoke/**'
+      - 'driver-core/scripts/Invoke-GdiAbDiagnostics.ps1'
 
 permissions:
   actions: read
