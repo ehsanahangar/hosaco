@@ -43,6 +43,23 @@ $infText = $infText.Replace('HOSACOUI.dll','HOSACOUI-V131.dll')
 Remove-Item (Join-Path $pkg 'HOSACOUI.dll') -Force
 if ((Get-Content $inf -Raw).Contains('HOSACOUI.dll')) { throw 'Legacy HOSACOUI.dll reference remains in INF.' }
 
+# Unidrv discovers the OEM UI plug-in by the filename in this .ini file.
+# Renaming only the INF dependency leaves the OEMConfigFile1 entry stale and
+# prevents the DevicePropertySheets callback from being loaded.
+$ini = Join-Path $pkg 'HOSACO-HC630-V3.ini'
+$iniText = Get-Content -LiteralPath $ini -Raw
+if (-not $iniText.Contains('OEMConfigFile1=HOSACOUI.dll')) {
+  throw 'Baseline OEM INI does not declare OEMConfigFile1=HOSACOUI.dll.'
+}
+$iniText = $iniText.Replace('OEMConfigFile1=HOSACOUI.dll','OEMConfigFile1=HOSACOUI-V131.dll')
+[IO.File]::WriteAllText($ini,$iniText,[Text.Encoding]::ASCII)
+if ((Get-Content -LiteralPath $ini -Raw).Contains('OEMConfigFile1=HOSACOUI.dll')) {
+  throw 'Legacy OEMConfigFile1 reference remains in HOSACO-HC630-V3.ini.'
+}
+if (-not (Get-Content -LiteralPath $ini -Raw).Contains('OEMConfigFile1=HOSACOUI-V131.dll')) {
+  throw 'Versioned OEMConfigFile1 reference is missing from HOSACO-HC630-V3.ini.'
+}
+
 $gpd = Join-Path $pkg 'HOSACO-HC630-V3.gpd'
 $gpdText = Get-Content $gpd -Raw
 $pattern = '(?im)^\s*\*Include:\s*"MSxpsinc\.gpd"\s*(?:\r?\n|$)'
