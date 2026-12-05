@@ -328,14 +328,24 @@ try {
         try { wevtutil.exe sl $logName /e:true 2>$null | Out-Null } catch {}
     }
 
+    # Full 2x2 matrix: isolate OEM UI presence from legacy CUSTOMSIZE
+    # geometry independently. Each variant has a unique model and hardware ID.
     $variants = @(
         [PSCustomObject]@{
             Tag = 'OEMOFF'; ModelName = 'HOSACO HC-630 OEM UI Off Diagnostic'
             HardwareId = 'ROOT\HOSACO_HC630_OEM_UI_OFF_DIAG'; DisableOemUi = $true; UseLegacyGeometry = $false
         },
         [PSCustomObject]@{
-            Tag = 'LEGACYGPD'; ModelName = 'HOSACO HC-630 Legacy CUSTOMSIZE GPD Diagnostic'
-            HardwareId = 'ROOT\HOSACO_HC630_LEGACY_CUSTOMSIZE_DIAG'; DisableOemUi = $false; UseLegacyGeometry = $true
+            Tag = 'OEMON'; ModelName = 'HOSACO HC-630 OEM UI On Diagnostic'
+            HardwareId = 'ROOT\HOSACO_HC630_OEM_UI_ON_DIAG'; DisableOemUi = $false; UseLegacyGeometry = $false
+        },
+        [PSCustomObject]@{
+            Tag = 'LEGACY-OEMOFF'; ModelName = 'HOSACO HC-630 Legacy CUSTOMSIZE OEM UI Off Diagnostic'
+            HardwareId = 'ROOT\HOSACO_HC630_LEGACY_CUSTOMSIZE_OEM_UI_OFF_DIAG'; DisableOemUi = $true; UseLegacyGeometry = $true
+        },
+        [PSCustomObject]@{
+            Tag = 'LEGACY-OEMON'; ModelName = 'HOSACO HC-630 Legacy CUSTOMSIZE OEM UI On Diagnostic'
+            HardwareId = 'ROOT\HOSACO_HC630_LEGACY_CUSTOMSIZE_OEM_UI_ON_DIAG'; DisableOemUi = $false; UseLegacyGeometry = $true
         }
     )
     foreach ($variant in $variants) { Invoke-AbVariant -Variant $variant }
