@@ -13,11 +13,13 @@ $report = Join-Path $EvidenceDirectory ("unidrv-ui-" + $variantTag + "-diagnosti
 $package = Join-Path $EvidenceDirectory ("Package-" + $variantTag)
 $driverName = "HOSACO HC-630 $Variant Unidrv UI Diagnostic"
 $queueName = "HOSACO HC-630 ($Variant Unidrv UI Diagnostic)"
+$gdiQueueName = "HOSACO HC-630 ($Variant Unidrv GDI Diagnostic)"
 $capture = Join-Path $env:RUNNER_TEMP ("HOSACO-" + $Variant + "-Unidrv-UI-Diagnostic.prn")
 $portName = [System.IO.Path]::GetFullPath($capture)
 $publishedInf = $null
 $driverRegistered = $false
 $queueCreated = $false
+$gdiQueueCreated = $false
 $portCreated = $false
 $uiPassed = $false
 $gdiPassed = $false
@@ -199,7 +201,21 @@ try {
     Add-Printer -Name $queueName -DriverName $driverName -PortName $portName -PrintProcessor WinPrint -Datatype RAW -ErrorAction Stop
     $queueCreated = $true
     $queue = Get-Printer -Name $queueName -ErrorAction Stop
-    Write-Result ('Diagnostic queue: ' + ($queue | Format-List Name,DriverName,PortName,PrintProcessor,Datatype | Out-String))
+    Write-Result ('Diagnostic XPS queue (RAW): ' + ($queue | Format-List Name,DriverName,PortName,PrintProcessor,Datatype | Out-String))
+
+    # GDI PrintDocument needs the Windows EMF datatype. Sending EMF to the
+    # RAW diagnostic queue caused StandardPrintController StartDoc to fail
+    # with ERROR_INVALID_HANDLE before the driver's GDI renderer was entered.
+    if (Get-Printer -Name $gdiQueueName -ErrorAction SilentlyContinue) {
+        throw "GDI diagnostic queue already exists: $gdiQueueName"
+    }
+    Add-Printer -Name $gdiQueueName -DriverName $driverName -PortName $portName -PrintProcessor WinPrint -Datatype 'NT EMF 1.008' -ErrorAction Stop
+    $gdiQueueCreated = $true
+    $gdiQueue = Get-Printer -Name $gdiQueueName -ErrorAction Stop
+    Write-Result ('Diagnostic GDI queue (EMF): ' + ($gdiQueue | Format-List Name,DriverName,PortName,PrintProcessor,Datatype | Out-String))
+    if ($gdiQueue.Datatype -notlike 'NT EMF*') {
+        throw "GDI diagnostic queue did not retain an EMF datatype: $($gdiQueue.Datatype)"
+    }
 
     $verifier = Join-Path $PSScriptRoot 'Verify-PrinterProperties.ps1'
     $uiEvidence = Join-Path $EvidenceDirectory 'Native-Windows-UI'
@@ -210,7 +226,7 @@ try {
 
     $gdiCapture = Join-Path $EvidenceDirectory 'Hybrid-GDI.prn'
     try {
-        & $SmokePath --gdi-pdl-smoke $queueName $portName
+        & $SmokePath --gdi-pdl-smoke $gdiQueueName $portName
         if ($LASTEXITCODE -ne 0) { throw "GDI PDL smoke exited $LASTEXITCODE." }
         if (Test-Path -LiteralPath $capture) {
             Copy-Item -LiteralPath $capture -Destination $gdiCapture -Force
@@ -256,6 +272,7 @@ try {
         } catch { Write-Result ("Event query for $($logName): " + $_.Exception.Message) }
     }
 } finally {
+    if ($gdiQueueCreated) { try { Remove-Printer -Name $gdiQueueName -ErrorAction SilentlyContinue } catch {} }
     if ($queueCreated) { try { Remove-Printer -Name $queueName -ErrorAction SilentlyContinue } catch {} }
     if ($portCreated) { try { Remove-PrinterPort -Name $portName -ErrorAction SilentlyContinue } catch {} }
     try { if (Test-Path -LiteralPath $capture) { Remove-Item -LiteralPath $capture -Force } } catch {}
