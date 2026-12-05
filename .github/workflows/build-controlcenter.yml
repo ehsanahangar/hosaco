@@ -382,7 +382,7 @@ jobs:
             New-Item -ItemType Directory -Force -Path $runtimeEvidence | Out-Null
 
             # Required real Windows property-sheet test on the production MXDW queue.
-            & '.\tools\HOSACO-ControlCenter\Verify-PrinterProperties.ps1' -QueueName $queueName -OutputDirectory (Join-Path $runtimeEvidence 'Production-Native-Windows-UI')
+            & '.\tools\HOSACO-ControlCenter\Verify-PrinterProperties.ps1' -QueueName $queueName -OutputDirectory $runtimeEvidence
             Write-Host 'PASS: all four native HOSACO property pages appeared on the actual production queue.'
 
             # Run the two independent PDL paths against this same signed production
