@@ -208,7 +208,26 @@ jobs:
           $infText = Get-Content -LiteralPath $inf -Raw
           $infText = $infText.Replace('UNIDRV.OEM",', 'UNIDRV.OEM,UNIDRV_DATA",')
           if (-not $infText.Contains('UNIDRV.OEM,UNIDRV_DATA')) { throw 'Production INF is missing the required UNIDRV_DATA core section.' }
-          Write-Host 'PASS: Production INF includes UNIDRV.OEM and UNIDRV_DATA.'
+
+          # Complete the documented XPSDrv installation contract. A GPD and
+          # OEM UI DLL can be present in Driver Store while the XPSDrv UI path
+          # is only partially registered if the inbox configuration sections
+          # are not included through NTPRINT.INF.
+          $installSectionPattern = '(?ms)^\[HOSACO_V3_INSTALL\]\r?\n(?<body>.*?)(?=^\[|\z)'
+          $installSection = [regex]::Match($infText, $installSectionPattern)
+          if (-not $installSection.Success) { throw 'Production INF is missing [HOSACO_V3_INSTALL].' }
+          $installBody = $installSection.Groups['body'].Value
+          $installBody = [regex]::Replace($installBody, '(?im)^\s*Include=.*(?:\r?\n|$)', '')
+          $installBody = [regex]::Replace($installBody, '(?im)^\s*Needs=.*(?:\r?\n|$)', '')
+          $installBody = $installBody.TrimEnd() + "`r`nInclude=NTPRINT.INF`r`nNeeds=UNIDRV.OEM,XPSGPD.OEM,XPSDRV.OEM`r`n"
+          $replacementSection = "[HOSACO_V3_INSTALL]`r`n" + $installBody
+          $infText = $infText.Substring(0, $installSection.Index) + $replacementSection +
+            $infText.Substring($installSection.Index + $installSection.Length)
+          if (-not $infText.Contains('Include=NTPRINT.INF') -or
+              -not $infText.Contains('Needs=UNIDRV.OEM,XPSGPD.OEM,XPSDRV.OEM')) {
+            throw 'Production XPSDrv INF is missing NTPRINT.INF / UNIDRV.OEM / XPSGPD.OEM / XPSDRV.OEM installation directives.'
+          }
+          Write-Host 'PASS: Production XPSDrv INF imports the documented Unidrv, XPSGPD and XPSDrv inbox sections.'
           $matches = [regex]::Matches($infText, '(?im)^DriverVer=[^\r\n]*')
           if ($matches.Count -ne 1) { throw "Expected one DriverVer in V3 INF; found $($matches.Count)." }
           $infText = [regex]::Replace($infText, '(?im)^DriverVer=[^\r\n]*', 'DriverVer=12/04/2026,1.3.1.0')
