@@ -8,6 +8,7 @@ using System.Drawing.Printing;
 using DrawingColor = System.Drawing.Color;
 using DrawingPen = System.Drawing.Pen;
 using System.Printing;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Windows;
@@ -59,6 +60,24 @@ if ((args.Length == 3 || args.Length == 5) &&
     catch (Exception ex)
     {
         Console.Error.WriteLine("GDI vector File-Port diagnostic: FAIL");
+        Console.Error.WriteLine(ex);
+        return 1;
+    }
+}
+
+if (args.Length == 3 &&
+    args[0].Equals("--gdi-native-pdl-smoke", StringComparison.OrdinalIgnoreCase))
+{
+    try
+    {
+        RunNativeGdiVectorFilePortSmoke(args[1], args[2]);
+        VerifyPdl(args[2], "Native Win32 GDI");
+        Console.WriteLine("Native Win32 GDI HC-630 PDL: PASS (" + new FileInfo(args[2]).Length + " bytes; HP-GL markers verified).");
+        return 0;
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine("Native Win32 GDI HC-630 PDL: FAIL");
         Console.Error.WriteLine(ex);
         return 1;
     }
@@ -1080,6 +1099,159 @@ static void PrintGdiCustomSizeControl(string printerName, int widthHundredthsInc
         throw new InvalidOperationException("GDI CUSTOMSIZE control returned without reaching PrintPage.");
 }
 
+static void RunNativeGdiVectorFilePortSmoke(string printerName, string capturePath)
+{
+    var fullCapturePath = System.IO.Path.GetFullPath(capturePath);
+    using (var server = new LocalPrintServer())
+    using (var queue = server.GetPrintQueue(printerName))
+    {
+        queue.Refresh();
+        var configuredPort = System.IO.Path.GetFullPath(queue.QueuePort.Name);
+        if (!string.Equals(configuredPort, fullCapturePath, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                "Refusing native GDI test because the selected queue does not target the requested Local File Port. Queue port: " +
+                configuredPort + "; requested capture: " + fullCapturePath);
+        }
+    }
+
+    PrepareCapturePath(fullCapturePath);
+    PrintNativeGdiVector(printerName);
+    VerifyPdl(fullCapturePath, "Native Win32 GDI");
+}
+
+static void PrintNativeGdiVector(string printerName)
+{
+    IntPtr hdc = IntPtr.Zero;
+    IntPtr pen = IntPtr.Zero;
+    IntPtr originalPen = IntPtr.Zero;
+    var documentStarted = false;
+    var pageStarted = false;
+
+    try
+    {
+        // Use the documented WINSPOOL GDI device driver directly. This bypasses
+        // System.Drawing.Printing.StandardPrintController so Win32 LastError is
+        // captured at the exact CreateDC/StartDoc boundary.
+        hdc = NativeGdi.CreateDCW("WINSPOOL", printerName, null, IntPtr.Zero);
+        if (hdc == IntPtr.Zero)
+        {
+            var error = Marshal.GetLastWin32Error();
+            throw new System.ComponentModel.Win32Exception(error,
+                "CreateDCW(WINSPOOL) failed for queue '" + printerName + "'.");
+        }
+
+        var width = NativeGdi.GetDeviceCaps(hdc, NativeGdi.HORZRES);
+        var height = NativeGdi.GetDeviceCaps(hdc, NativeGdi.VERTRES);
+        var dpiX = NativeGdi.GetDeviceCaps(hdc, NativeGdi.LOGPIXELSX);
+        var dpiY = NativeGdi.GetDeviceCaps(hdc, NativeGdi.LOGPIXELSY);
+        Console.WriteLine("Native GDI device context: queue=" + printerName +
+            "; HORZRES=" + width + "; VERTRES=" + height +
+            "; DPI=" + dpiX + "x" + dpiY);
+
+        if (width <= 0 || height <= 0)
+            throw new InvalidOperationException("The GDI device context returned invalid printable dimensions.");
+
+        var docInfo = new NativeGdi.DOCINFOW
+        {
+            cbSize = Marshal.SizeOf<NativeGdi.DOCINFOW>(),
+            lpszDocName = "HOSACO HC-630 native Win32 GDI vector diagnostic",
+            lpszOutput = null,
+            lpszDatatype = null,
+            fwType = 0
+        };
+
+        var jobId = NativeGdi.StartDocW(hdc, ref docInfo);
+        if (jobId <= 0)
+        {
+            var error = Marshal.GetLastWin32Error();
+            throw new System.ComponentModel.Win32Exception(error,
+                "StartDocW failed for queue '" + printerName + "'.");
+        }
+        documentStarted = true;
+        Console.WriteLine("Native GDI StartDocW job id: " + jobId);
+
+        if (NativeGdi.StartPage(hdc) <= 0)
+        {
+            var error = Marshal.GetLastWin32Error();
+            throw new System.ComponentModel.Win32Exception(error, "StartPage failed for native GDI job " + jobId + ".");
+        }
+        pageStarted = true;
+
+        pen = NativeGdi.CreatePen(NativeGdi.PS_SOLID, Math.Max(1, dpiX / 96), 0x00000000);
+        if (pen == IntPtr.Zero)
+        {
+            var error = Marshal.GetLastWin32Error();
+            throw new System.ComponentModel.Win32Exception(error, "CreatePen failed for native GDI job " + jobId + ".");
+        }
+        originalPen = NativeGdi.SelectObject(hdc, pen);
+        if (originalPen == IntPtr.Zero || originalPen == new IntPtr(-1))
+        {
+            var error = Marshal.GetLastWin32Error();
+            throw new System.ComponentModel.Win32Exception(error, "SelectObject failed for native GDI job " + jobId + ".");
+        }
+
+        var left = Math.Max(20, width / 10);
+        var top = Math.Max(20, height / 10);
+        var right = Math.Max(left + 40, width / 2);
+        var bottom = Math.Max(top + 40, height / 2);
+        if (!NativeGdi.MoveToEx(hdc, left, top, out _))
+        {
+            var error = Marshal.GetLastWin32Error();
+            throw new System.ComponentModel.Win32Exception(error, "MoveToEx failed in native GDI job " + jobId + ".");
+        }
+        if (!NativeGdi.LineTo(hdc, right, top) ||
+            !NativeGdi.LineTo(hdc, right, bottom) ||
+            !NativeGdi.LineTo(hdc, left, bottom) ||
+            !NativeGdi.LineTo(hdc, left, top) ||
+            !NativeGdi.MoveToEx(hdc, left, top, out _) ||
+            !NativeGdi.LineTo(hdc, right, bottom))
+        {
+            var error = Marshal.GetLastWin32Error();
+            throw new System.ComponentModel.Win32Exception(error, "LineTo failed in native GDI job " + jobId + ".");
+        }
+
+        if (originalPen != IntPtr.Zero && originalPen != new IntPtr(-1))
+        {
+            NativeGdi.SelectObject(hdc, originalPen);
+            originalPen = IntPtr.Zero;
+        }
+        NativeGdi.DeleteObject(pen);
+        pen = IntPtr.Zero;
+
+        if (NativeGdi.EndPage(hdc) <= 0)
+        {
+            var error = Marshal.GetLastWin32Error();
+            throw new System.ComponentModel.Win32Exception(error, "EndPage failed in native GDI job " + jobId + ".");
+        }
+        pageStarted = false;
+
+        if (NativeGdi.EndDoc(hdc) <= 0)
+        {
+            var error = Marshal.GetLastWin32Error();
+            throw new System.ComponentModel.Win32Exception(error, "EndDoc failed in native GDI job " + jobId + ".");
+        }
+        documentStarted = false;
+        Console.WriteLine("Native GDI EndDoc completed for job id: " + jobId);
+    }
+    finally
+    {
+        if (hdc != IntPtr.Zero)
+        {
+            if (pageStarted)
+                NativeGdi.AbortDoc(hdc);
+            else if (documentStarted)
+                NativeGdi.AbortDoc(hdc);
+            if (originalPen != IntPtr.Zero && originalPen != new IntPtr(-1) && pen != IntPtr.Zero)
+                NativeGdi.SelectObject(hdc, originalPen);
+        }
+        if (pen != IntPtr.Zero)
+            NativeGdi.DeleteObject(pen);
+        if (hdc != IntPtr.Zero)
+            NativeGdi.DeleteDC(hdc);
+    }
+}
+
 static void PrintGdiStartDocControl(string printerName)
 {
     using var document = new PrintDocument();
@@ -1303,4 +1475,74 @@ static void VerifyPdl(string path, string pipelineName)
         throw new InvalidDataException(pipelineName + " output is still XPS/XML; the HOSACO render filter did not produce device PDL.");
 
     Console.WriteLine("PASS: " + pipelineName + " vector print became HC-630 PDL (" + bytes.Length + " bytes).");
+}
+
+
+static class NativeGdi
+{
+    internal const int HORZRES = 8;
+    internal const int VERTRES = 10;
+    internal const int LOGPIXELSX = 88;
+    internal const int LOGPIXELSY = 90;
+    internal const int PS_SOLID = 0;
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    internal struct DOCINFOW
+    {
+        public int cbSize;
+        [MarshalAs(UnmanagedType.LPWStr)] public string lpszDocName;
+        [MarshalAs(UnmanagedType.LPWStr)] public string? lpszOutput;
+        [MarshalAs(UnmanagedType.LPWStr)] public string? lpszDatatype;
+        public uint fwType;
+    }
+
+    [DllImport("gdi32.dll", EntryPoint = "CreateDCW", CharSet = CharSet.Unicode, SetLastError = true)]
+    internal static extern IntPtr CreateDCW(string pwszDriver, string pwszDevice, string? pwszOutput, IntPtr pdm);
+
+    [DllImport("gdi32.dll", EntryPoint = "StartDocW", CharSet = CharSet.Unicode, SetLastError = true)]
+    internal static extern int StartDocW(IntPtr hdc, ref DOCINFOW lpdi);
+
+    [DllImport("gdi32.dll", EntryPoint = "StartPage", SetLastError = true)]
+    internal static extern int StartPage(IntPtr hdc);
+
+    [DllImport("gdi32.dll", EntryPoint = "EndPage", SetLastError = true)]
+    internal static extern int EndPage(IntPtr hdc);
+
+    [DllImport("gdi32.dll", EntryPoint = "EndDoc", SetLastError = true)]
+    internal static extern int EndDoc(IntPtr hdc);
+
+    [DllImport("gdi32.dll", EntryPoint = "AbortDoc", SetLastError = true)]
+    internal static extern int AbortDoc(IntPtr hdc);
+
+    [DllImport("gdi32.dll", EntryPoint = "DeleteDC", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool DeleteDC(IntPtr hdc);
+
+    [DllImport("gdi32.dll", EntryPoint = "GetDeviceCaps", SetLastError = true)]
+    internal static extern int GetDeviceCaps(IntPtr hdc, int index);
+
+    [DllImport("gdi32.dll", EntryPoint = "CreatePen", SetLastError = true)]
+    internal static extern IntPtr CreatePen(int style, int width, uint color);
+
+    [DllImport("gdi32.dll", EntryPoint = "SelectObject", SetLastError = true)]
+    internal static extern IntPtr SelectObject(IntPtr hdc, IntPtr obj);
+
+    [DllImport("gdi32.dll", EntryPoint = "DeleteObject", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool DeleteObject(IntPtr obj);
+
+    [DllImport("gdi32.dll", EntryPoint = "MoveToEx", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool MoveToEx(IntPtr hdc, int x, int y, out POINT oldPoint);
+
+    [DllImport("gdi32.dll", EntryPoint = "LineTo", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool LineTo(IntPtr hdc, int x, int y);
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct POINT
+    {
+        public int X;
+        public int Y;
+    }
 }
