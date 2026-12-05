@@ -2056,28 +2056,34 @@ internal sealed class MainForm : Form
                 "if ($driverInstallHResult -ne 0) { " +
                 "  $nativeError = $driverInstallHResult -band 0xFFFF; $nativeMessage = [System.ComponentModel.Win32Exception]::new([int]$nativeError).Message; " +
                 "  if ($nativeError -eq 123) { " +
-                "    Write-Output ('InstallPrinterDriverFromPackage returned ERROR_INVALID_NAME for ' + $driverStoreInfPath + '; applying the verified Add-PrinterDriver fallback.'); " +
-                "    Import-Module PrintManagement -ErrorAction Stop; " +
-                "    $driverBeforeFallback = Get-PrinterDriver -Name $driver -PrinterEnvironment 'Windows x64' -ErrorAction SilentlyContinue; " +
-                "    if ($driverBeforeFallback) { Write-Output ('Existing HOSACO driver found; refreshing the installed package files from ' + $driverStoreInfPath); } " +
-                "    else { Write-Output ('No existing HOSACO driver found; registering package from ' + $driverStoreInfPath); }; " +
-                "    Add-PrinterDriver -Name $driver -InfPath $driverStoreInfPath -PrinterEnvironment 'Windows x64' -ErrorAction Stop; " +
-                "    $driverAfterFallback = Get-PrinterDriver -Name $driver -PrinterEnvironment 'Windows x64' -ErrorAction Stop; " +
-                "    if (-not $driverAfterFallback) { throw 'Add-PrinterDriver fallback returned without registering the requested HOSACO driver.' }; " +
-                "    $sourcePackageDir = Split-Path -Parent $sourceInf; " +
-                "    $expectedGpdHash = (Get-FileHash -LiteralPath (Join-Path $sourcePackageDir 'HOSACO-HC630-V3.gpd') -Algorithm SHA256).Hash; " +
-                "    $expectedUiHash = (Get-FileHash -LiteralPath (Join-Path $sourcePackageDir 'HOSACOUI.dll') -Algorithm SHA256).Hash; " +
-                "    if (-not (Test-Path -LiteralPath $driverAfterFallback.DataFile -PathType Leaf)) { throw ('Installed driver GPD is missing: ' + $driverAfterFallback.DataFile) }; " +
-                "    $actualGpdHash = (Get-FileHash -LiteralPath $driverAfterFallback.DataFile -Algorithm SHA256).Hash; " +
-                "    if ($actualGpdHash -ne $expectedGpdHash) { throw ('Installed HOSACO GPD was not refreshed. Expected SHA256=' + $expectedGpdHash + '; actual=' + $actualGpdHash + '; path=' + $driverAfterFallback.DataFile) }; " +
-                "    $installedUiPath = @($driverAfterFallback.DependentFiles | Where-Object { [System.IO.Path]::GetFileName([string]$_) -ieq 'HOSACOUI.dll' } | Select-Object -First 1); " +
-                "    if ($installedUiPath.Count -ne 1 -or -not (Test-Path -LiteralPath $installedUiPath[0] -PathType Leaf)) { throw 'Installed HOSACOUI.dll could not be resolved from the registered driver dependent files.' }; " +
-                "    $actualUiHash = (Get-FileHash -LiteralPath $installedUiPath[0] -Algorithm SHA256).Hash; " +
-                "    if ($actualUiHash -ne $expectedUiHash) { throw ('Installed HOSACOUI.dll was not refreshed. Expected SHA256=' + $expectedUiHash + '; actual=' + $actualUiHash + '; path=' + $installedUiPath[0]) }; " +
-                "    Write-Output ('Add-PrinterDriver fallback refreshed and verified the signed package files; GPD=' + $actualGpdHash + '; HOSACOUI.dll=' + $actualUiHash); " +
+                "    Write-Output ('InstallPrinterDriverFromPackage returned ERROR_INVALID_NAME for ' + $driverStoreInfPath + '; retrying with the published oem INF path.'); " +
+                "    $publishedInstallHResult = [HOSACOInstallerPackage]::InstallPrinterDriverFromPackage($null, $publishedInfPath, $driver, 'Windows x64', [uint32]1); " +
+                "    if ($publishedInstallHResult -eq 0) { Write-Output ('InstallPrinterDriverFromPackage succeeded with published INF path: ' + $publishedInfPath); } " +
+                "    else { " +
+                "      $publishedNativeError = $publishedInstallHResult -band 0xFFFF; " +
+                "      if ($publishedNativeError -ne 123) { throw ('InstallPrinterDriverFromPackage retry with published INF failed: HRESULT 0x' + $publishedInstallHResult.ToString('X8') + '; INF=' + $publishedInfPath) }; " +
+                "      Write-Output ('Published INF retry also returned ERROR_INVALID_NAME; using Add-PrinterDriver package refresh: ' + $publishedInfPath); " +
+                "      Import-Module PrintManagement -ErrorAction Stop; " +
+                "      $driverBeforeFallback = Get-PrinterDriver -Name $driver -PrinterEnvironment 'Windows x64' -ErrorAction SilentlyContinue; " +
+                "      if ($driverBeforeFallback) { Write-Output ('Existing HOSACO driver found; explicitly refreshing it from the newer signed package.'); } " +
+                "      else { Write-Output ('No existing HOSACO driver found; registering from the signed package.'); }; " +
+                "      Add-PrinterDriver -Name $driver -InfPath $publishedInfPath -PrinterEnvironment 'Windows x64' -ErrorAction Stop; " +
+                "    }; " +
                 "  } else { throw ('InstallPrinterDriverFromPackage failed with HRESULT 0x' + $driverInstallHResult.ToString('X8') + ' (Win32 ' + $nativeError + ': ' + $nativeMessage + '). INF=' + $driverStoreInfPath + '; Driver=' + $driver + '; Environment=NULL (local default); Flags=1.') }; " +
                 "} else { Write-Output ('InstallPrinterDriverFromPackage returned S_OK; registered driver: ' + $driver) }; " +
-                "if ($existingDriver) { Write-Output ('Existing HOSACO driver package updated in place: ' + $driver) } else { Write-Output ('New HOSACO driver package installed: ' + $driver) }; " +
+                "$registeredDriver = Get-PrinterDriver -Name $driver -PrinterEnvironment 'Windows x64' -ErrorAction Stop; " +
+                "$sourcePackageDir = Split-Path -Parent $sourceInf; " +
+                "$expectedGpdHash = (Get-FileHash -LiteralPath (Join-Path $sourcePackageDir 'HOSACO-HC630-V3.gpd') -Algorithm SHA256).Hash; " +
+                "$expectedUiHash = (Get-FileHash -LiteralPath (Join-Path $sourcePackageDir 'HOSACOUI.dll') -Algorithm SHA256).Hash; " +
+                "if (-not (Test-Path -LiteralPath $registeredDriver.DataFile -PathType Leaf)) { throw ('Registered HOSACO GPD is missing: ' + $registeredDriver.DataFile) }; " +
+                "$actualGpdHash = (Get-FileHash -LiteralPath $registeredDriver.DataFile -Algorithm SHA256).Hash; " +
+                "if ($actualGpdHash -ne $expectedGpdHash) { throw ('Installed HOSACO GPD is stale. Expected SHA256=' + $expectedGpdHash + '; actual=' + $actualGpdHash + '; path=' + $registeredDriver.DataFile) }; " +
+                "$installedUiPath = @($registeredDriver.DependentFiles | Where-Object { [System.IO.Path]::GetFileName([string]$_) -ieq 'HOSACOUI.dll' } | Select-Object -First 1); " +
+                "if ($installedUiPath.Count -ne 1 -or -not (Test-Path -LiteralPath $installedUiPath[0] -PathType Leaf)) { throw 'Registered HOSACOUI.dll could not be resolved from the driver dependent files.' }; " +
+                "$actualUiHash = (Get-FileHash -LiteralPath $installedUiPath[0] -Algorithm SHA256).Hash; " +
+                "if ($actualUiHash -ne $expectedUiHash) { throw ('Installed HOSACOUI.dll is stale. Expected SHA256=' + $expectedUiHash + '; actual=' + $actualUiHash + '; path=' + $installedUiPath[0]) }; " +
+                "Write-Output ('Verified installed package files. GPD SHA256=' + $actualGpdHash + '; HOSACOUI.dll SHA256=' + $actualUiHash); " +
+                "if ($existingDriver) { Write-Output ('Existing HOSACO driver package refreshed and file hashes verified: ' + $driver) } else { Write-Output ('New HOSACO driver package installed and file hashes verified: ' + $driver) }; " +
                 "if ($existingQueue) { " +
                 "  $q = $existingQueue; " +
                 "  Write-Output ('Existing HOSACO queue reused with its name, port, processor and datatype preserved: ' + $printer + ' [' + $port + ']'); " +
