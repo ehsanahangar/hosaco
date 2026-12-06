@@ -271,6 +271,29 @@ jobs:
           Copy-Item -LiteralPath $iidOffBuilt -Destination $iidOffDll -Force
           Get-FileHash $iidOffDll -Algorithm SHA256 | Format-List | Out-File (Join-Path $iidOffDirectory 'SHA256.txt') -Encoding utf8
 
+          # Build isolated PrintTicket mutation variants. These diagnostic DLLs
+          # are used only by cloned queues; the production OEM UI DLL is unchanged.
+          $ptDiagnosticBuilds = @(
+            @{ Property = 'HosacoDiagPtNoPrivateFeature'; Folder = 'DiagPtNoPrivateFeature'; Package = 'HOSACO-PrintStudio-DiagNoPrivateFeature'; File = 'HOSACOUI-PT-NO-PRIVATE-FEATURE.dll' },
+            @{ Property = 'HosacoDiagPtNoPageMediaSize'; Folder = 'DiagPtNoPageMediaSize'; Package = 'HOSACO-PrintStudio-DiagNoPageMediaSize'; File = 'HOSACOUI-PT-NO-PAGEMEDIASIZE.dll' },
+            @{ Property = 'HosacoDiagPtNoMutation'; Folder = 'DiagPtNoMutation'; Package = 'HOSACO-PrintStudio-DiagNoMutation'; File = 'HOSACOUI-PT-NO-MUTATION.dll' },
+            @{ Property = 'HosacoDiagPtDefaultSnapshot'; Folder = 'DiagPtDefaultSnapshot'; Package = 'HOSACO-PrintStudio-DiagDefaultSnapshot'; File = 'HOSACOUI-PT-DEFAULT-SNAPSHOT.dll' }
+          )
+          foreach ($diagnostic in $ptDiagnosticBuilds) {
+            $property = [string]$diagnostic.Property
+            & $msbuild $solution /m /t:Rebuild /p:Configuration=Release /p:Platform=x64 "/p:$property=true" /v:minimal
+            if ($LASTEXITCODE -ne 0) { throw "OEM UI $property diagnostic build failed: $LASTEXITCODE" }
+            $builtDll = Join-Path (Join-Path '.\driver-core\windows-ui\bin' $diagnostic.Folder) 'HOSACOUI.dll'
+            if (-not (Test-Path -LiteralPath $builtDll)) { throw "Diagnostic DLL was not produced: $builtDll" }
+            $packageDirectory = Join-Path '.\artifacts' $diagnostic.Package
+            New-Item -ItemType Directory -Force -Path $packageDirectory | Out-Null
+            $destinationDll = Join-Path $packageDirectory $diagnostic.File
+            Copy-Item -LiteralPath $builtDll -Destination $destinationDll -Force
+            Get-FileHash $destinationDll -Algorithm SHA256 | Format-List |
+              Out-File (Join-Path $packageDirectory 'SHA256.txt') -Encoding utf8
+            Write-Host "Built isolated PrintTicket diagnostic: $($diagnostic.Property) -> $destinationDll"
+          }
+
       - name: Verify OEM UI / DEVMODE without PrintTicket provider
         shell: pwsh
         run: |
@@ -3891,6 +3914,8 @@ jobs:
           if (-not (Test-Path -LiteralPath $script)) { throw "GDI A/B diagnostic script missing: $script" }
           & $script -SourcePackage '.\artifacts\HOSACO-V3-XPSDrv-Serial' -SmokePath '.\artifacts\HOSACO-XpsPipelineSmoke\HOSACO-XpsPipelineSmoke.exe' -EvidenceDirectory '.\artifacts\HOSACO-GDI-Vector-Diagnostics' -PrintTicketProviderInterfaceDisabledDll '.\artifacts\HOSACO-PrintStudio-NoPTInterface\HOSACOUI-PT-IID-OFF.dll' -OnlyPrintTicketInterfaceVariant
 
+          & $script -SourcePackage '.\artifacts\HOSACO-V3-XPSDrv-Serial' -SmokePath '.\artifacts\HOSACO-XpsPipelineSmoke\HOSACO-XpsPipelineSmoke.exe' -EvidenceDirectory '.\artifacts\HOSACO-GDI-Vector-Diagnostics' -PrintTicketNoPrivateFeatureDll '.\artifacts\HOSACO-PrintStudio-DiagNoPrivateFeature\HOSACOUI-PT-NO-PRIVATE-FEATURE.dll' -PrintTicketNoPageMediaSizeDll '.\artifacts\HOSACO-PrintStudio-DiagNoPageMediaSize\HOSACOUI-PT-NO-PAGEMEDIASIZE.dll' -PrintTicketNoMutationDll '.\artifacts\HOSACO-PrintStudio-DiagNoMutation\HOSACOUI-PT-NO-MUTATION.dll' -PrintTicketDefaultSnapshotDll '.\artifacts\HOSACO-PrintStudio-DiagDefaultSnapshot\HOSACOUI-PT-DEFAULT-SNAPSHOT.dll' -OnlyPrintTicketMutationMatrix
+
       - name: Upload isolated GDI vector diagnostic evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -3900,6 +3925,10 @@ jobs:
             artifacts/HOSACO-GDI-Vector-Diagnostics/**
             artifacts/HOSACO-PrintStudio-NoPT/**
             artifacts/HOSACO-PrintStudio-NoPTInterface/**
+            artifacts/HOSACO-PrintStudio-DiagNoPrivateFeature/**
+            artifacts/HOSACO-PrintStudio-DiagNoPageMediaSize/**
+            artifacts/HOSACO-PrintStudio-DiagNoMutation/**
+            artifacts/HOSACO-PrintStudio-DiagDefaultSnapshot/**
           if-no-files-found: warn
 
       - name: Exercise the standalone installer and file-capture print path
