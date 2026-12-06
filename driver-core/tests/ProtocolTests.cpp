@@ -11,5 +11,27 @@ int main() {
     }
     std::cout << "PASS: generated command exactly matches the square command verified on HC-630.\n";
     std::cout << actual << "\n";
+    hosaco::JobBuilder relative(40.0, hosaco::OriginMode::CurrentHeadRelative);
+    relative.begin();
+    relative.moveTo({0.0, 0.0});
+    relative.lineTo({40.0, 0.0});
+    relative.lineTo({40.0, 40.0});
+    relative.lineTo({0.0, 40.0});
+    relative.lineTo({0.0, 0.0});
+    relative.end();
+    const std::string expectedRelative =
+        "\\r\\n;PR;PU;PU0,0;PD1600,0,0,1600,-1600,0,0,-1600;PU;!PG;";
+    if (relative.command() != expectedRelative) {
+        std::cerr << "Current-head relative-origin regression FAILED\\nExpected: "
+                  << expectedRelative << "\\nActual:   " << relative.command() << "\\n";
+        return 1;
+    }
+    if (relative.command().find(";IN;") != std::string::npos ||
+        relative.command().find(";PU0,0;!PG") != std::string::npos) {
+        std::cerr << "Relative-origin output must not initialize/home or return to absolute zero.\\n";
+        return 1;
+    }
+    std::cout << "PASS: current-head relative-origin output has no absolute home or return.\\n";
+    std::cout << relative.command() << "\\n";
     return 0;
 }
