@@ -1277,7 +1277,7 @@ INT_PTR CALLBACK HOSACODevicePageProc(HWND dialog, UINT message, WPARAM wParam, 
     case WM_COMMAND:
         if (LOWORD(wParam) == IDC_DEVICE_LANGUAGE && HIWORD(wParam) == BN_CLICKED && context) {
             context->persian = !context->persian;
-            UpdateDeviceLanguage(dialog, context->persian);
+            UpdateDeviceLanguage(dialog, context->persian, context);
             return TRUE;
         }
         if (LOWORD(wParam) == IDC_DEVICE_PRINT_PREFS && HIWORD(wParam) == BN_CLICKED && context) {
