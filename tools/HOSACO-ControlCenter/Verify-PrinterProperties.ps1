@@ -257,6 +257,115 @@ function Close-PropertyDialog {
     return (-not [HOSACO.NativeClick]::IsWindow($hwnd))
 }
 
+
+function Find-DescendantByExactName {
+    param($Window, [string]$Name)
+    if ($null -eq $Window) { return $null }
+    $elements = $Window.FindAll(
+        [System.Windows.Automation.TreeScope]::Descendants,
+        [System.Windows.Automation.Condition]::TrueCondition)
+    foreach ($element in $elements) {
+        try {
+            if ([string]::Equals([string]$element.Current.Name, $Name, [StringComparison]::OrdinalIgnoreCase) -and
+                -not $element.Current.IsOffscreen) {
+                return $element
+            }
+        } catch {}
+    }
+    return $null
+}
+
+function Test-NativePropertyPageReflow {
+    param(
+        $Window,
+        [string]$PageName,
+        [string]$AnchorName,
+        [string]$ProbeName,
+        [ValidateSet('MoveRight','GrowWidth')][string]$ExpectedChange
+    )
+
+    $anchor = Find-DescendantByExactName -Window $Window -Name $AnchorName
+    $probe = Find-DescendantByExactName -Window $Window -Name $ProbeName
+    if ($null -eq $anchor -or $null -eq $probe) {
+        throw "[$PageName] Responsive-layout probe elements were not found: anchor='$AnchorName' probe='$ProbeName'."
+    }
+
+    $anchorHwnd = [IntPtr]::new([long]$anchor.Current.NativeWindowHandle)
+    if ($anchorHwnd -eq [IntPtr]::Zero) {
+        throw "[$PageName] Anchor '$AnchorName' did not expose a native HWND."
+    }
+    $pageHwnd = [HOSACO.NativeClick]::GetParent($anchorHwnd)
+    if ($pageHwnd -eq [IntPtr]::Zero -or -not [HOSACO.NativeClick]::IsWindow($pageHwnd)) {
+        throw "[$PageName] Could not resolve the native page dialog HWND from '$AnchorName'."
+    }
+
+    $beforeClient = [HOSACO.NativeClick+RECT]::new()
+    $afterClient = [HOSACO.NativeClick+RECT]::new()
+    $restoredClient = [HOSACO.NativeClick+RECT]::new()
+    $windowRect = [HOSACO.NativeClick+RECT]::new()
+    if (-not [HOSACO.NativeClick]::GetClientRect($pageHwnd, [ref]$beforeClient)) {
+        throw "[$PageName] GetClientRect failed for the native page HWND."
+    }
+
+    $originalWidth = $beforeClient.Right - $beforeClient.Left
+    $originalHeight = $beforeClient.Bottom - $beforeClient.Top
+    if ($originalWidth -lt 300 -or $originalHeight -lt 220) {
+        throw "[$PageName] Native page client size is unexpectedly small: $($originalWidth)x$($originalHeight)."
+    }
+
+    $probeBefore = $probe.Current.BoundingRectangle
+    $requestedWidth = $originalWidth + 120
+    $requestedHeight = $originalHeight + 60
+    $resizeCall = [HOSACO.NativeClick]::SetWindowPos(
+        $pageHwnd, [IntPtr]::Zero, 0, 0, $requestedWidth, $requestedHeight, 0x0016)
+    Start-Sleep -Milliseconds 300
+    $resizeRead = [HOSACO.NativeClick]::GetClientRect($pageHwnd, [ref]$afterClient)
+    $probeAfterElement = Find-DescendantByExactName -Window $Window -Name $ProbeName
+    if ($null -eq $probeAfterElement) {
+        $probeAfter = [System.Windows.Rect]::Empty
+    } else {
+        $probeAfter = $probeAfterElement.Current.BoundingRectangle
+    }
+    $actualResize = $resizeCall -and $resizeRead -and
+        (($afterClient.Right - $afterClient.Left) -eq $requestedWidth) -and
+        (($afterClient.Bottom - $afterClient.Top) -eq $requestedHeight)
+
+    $probeChange = if ($ExpectedChange -eq 'MoveRight') {
+        $probeAfter.Left - $probeBefore.Left
+    } else {
+        $probeAfter.Width - $probeBefore.Width
+    }
+    $probeThreshold = if ($ExpectedChange -eq 'MoveRight') { 60.0 } else { 45.0 }
+    $reflowed = $null -ne $probeAfterElement -and $probeChange -ge $probeThreshold
+
+    $withinPage = $false
+    if ($resizeRead -and [HOSACO.NativeClick]::GetWindowRect($pageHwnd, [ref]$windowRect) -and
+        $null -ne $probeAfterElement) {
+        $withinPage = $probeAfter.Left -ge ($windowRect.Left - 3) -and
+            $probeAfter.Top -ge ($windowRect.Top - 3) -and
+            $probeAfter.Right -le ($windowRect.Right + 3) -and
+            $probeAfter.Bottom -le ($windowRect.Bottom + 3)
+    }
+
+    $restoreCall = [HOSACO.NativeClick]::SetWindowPos(
+        $pageHwnd, [IntPtr]::Zero, 0, 0, $originalWidth, $originalHeight, 0x0016)
+    Start-Sleep -Milliseconds 200
+    $restoreRead = [HOSACO.NativeClick]::GetClientRect($pageHwnd, [ref]$restoredClient)
+    $actualRestore = $restoreCall -and $restoreRead -and
+        (($restoredClient.Right - $restoredClient.Left) -eq $originalWidth) -and
+        (($restoredClient.Bottom - $restoredClient.Top) -eq $originalHeight)
+
+    Add-Content -LiteralPath $reportPath -Value (
+        "[$PageName] Native page resize: before=$($originalWidth)x$($originalHeight); requested=$($requestedWidth)x$($requestedHeight); " +
+        "actual=$actualResize; probe='$ProbeName'; expected=$ExpectedChange; probe delta=$([Math]::Round($probeChange,1))px; " +
+        "reflow=$reflowed; probe within page=$withinPage; exact restore=$actualRestore.")
+
+    if (-not $actualResize -or -not $reflowed -or -not $withinPage -or -not $actualRestore) {
+        throw "[$PageName] Responsive-layout regression: resize=$actualResize reflow=$reflowed probeWithinPage=$withinPage restore=$actualRestore delta=$([Math]::Round($probeChange,1))px."
+    }
+    Add-Content -LiteralPath $reportPath -Value "[$PageName] PASS: native page controls reflowed with the resized page and the original size was restored."
+}
+
 function Test-PropertySheet {
     param(
         [ValidateSet('Device','Document')][string]$Mode,
@@ -355,6 +464,21 @@ function Test-PropertySheet {
             $imagePath = Join-Path $OutputDirectory ($Mode + '-' + $safeName + '.png')
             Save-WindowScreenshot -Window $window -Path $imagePath
             Add-Content -LiteralPath $reportPath -Value ("[$Mode] Screenshot: " + $imagePath)
+            if ($Mode -eq 'Device') {
+                Test-NativePropertyPageReflow -Window $window -PageName 'Device' -AnchorName 'Open Print Queue' -ProbeName 'WINDOWS PRINT QUEUE' -ExpectedChange GrowWidth
+            } elseif ($Mode -eq 'Document') {
+                switch ($expected) {
+                    'HOSACO Paper/Quality' {
+                        Test-NativePropertyPageReflow -Window $window -PageName 'Paper/Quality' -AnchorName 'Custom Size...' -ProbeName 'SCHEMATIC MEDIA PREVIEW' -ExpectedChange MoveRight
+                    }
+                    'HOSACO Layout' {
+                        Test-NativePropertyPageReflow -Window $window -PageName 'Layout' -AnchorName 'Orientation' -ProbeName 'MEDIA BOUNDS' -ExpectedChange MoveRight
+                    }
+                    'HOSACO Advanced' {
+                        Test-NativePropertyPageReflow -Window $window -PageName 'Advanced' -AnchorName 'Copies' -ProbeName 'ADVANCED SETTINGS' -ExpectedChange GrowWidth
+                    }
+                }
+            }
         }
 
         if ($modeMissing.Count -gt 0) {
@@ -633,6 +757,10 @@ try {
         public static extern System.IntPtr GetWindowLongPtrW(System.IntPtr hWnd, int index);
         [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError=true)]
         public static extern bool IsWindow(System.IntPtr hWnd);
+        [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError=true)]
+        public static extern System.IntPtr GetParent(System.IntPtr hWnd);
+        [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError=true)]
+        public static extern bool GetClientRect(System.IntPtr hWnd, out RECT rect);
         [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
         public struct RECT {
             public int Left;
