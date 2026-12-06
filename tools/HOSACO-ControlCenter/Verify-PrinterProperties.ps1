@@ -294,7 +294,7 @@ function Test-PropertySheet {
             Save-WindowScreenshot -Window $preferencesWindow -Path $buttonImage
             $script:preferencesOpenedFromDevice = $true
             Add-Content -LiteralPath $reportPath -Value ('[Device button] PASS: Printing Preferences opened from HOSACO Device; screenshot: ' + $buttonImage)
-            Close-PropertyDialog -Window $preferencesWindow
+            # The enclosing finally closes the nested Preferences dialog exactly once.
         }
     } catch {
         $script:failures.Add("[$Mode] " + $_.Exception.Message)
