@@ -4,6 +4,11 @@ on:
   workflow_dispatch:
   push:
     branches: [ main, master ]
+    # Do not launch the unrelated driver build for notifier-only changes.
+    paths-ignore:
+      - '.github/workflows/build-windows.yml'
+      - '.github/workflows/notify-hosaco-email.yml'
+      - '.github/scripts/send_hosaco_email.py'
 
 permissions:
   contents: read

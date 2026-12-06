@@ -1,0 +1,45 @@
+name: HOSACO email run notifications
+
+on:
+  workflow_run:
+    workflows:
+      - "HOSACO HC-630 Windows x64 validation"
+      - "HOSACO HC-630 V1.3.1.4 responsive UI and media preset Windows validation"
+    types: [in_progress, completed]
+    branches: [hc630-standalone-driver-v1]
+  workflow_dispatch:
+    inputs:
+      test_email:
+        description: Send a test email using the repository SMTP secrets
+        required: true
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  notify:
+    name: Email run-start and final status
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out notifier
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Send HOSACO email
+        env:
+          HOSACO_SMTP_HOST: ${{ secrets.HOSACO_SMTP_HOST }}
+          HOSACO_SMTP_PORT: ${{ secrets.HOSACO_SMTP_PORT }}
+          HOSACO_SMTP_USERNAME: ${{ secrets.HOSACO_SMTP_USERNAME }}
+          HOSACO_SMTP_PASSWORD: ${{ secrets.HOSACO_SMTP_PASSWORD }}
+          HOSACO_EMAIL_FROM: ${{ secrets.HOSACO_EMAIL_FROM }}
+          HOSACO_EMAIL_TO: ${{ secrets.HOSACO_EMAIL_TO }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          GITHUB_EVENT_PATH: ${{ github.event_path }}
+          GITHUB_EVENT_ACTION: ${{ github.event.action }}
+          GITHUB_SERVER_URL: ${{ github.server_url }}
+        run: python3 .github/scripts/send_hosaco_email.py
