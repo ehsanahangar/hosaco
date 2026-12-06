@@ -5068,3 +5068,12 @@ Artifact V1.3 با شناسهٔ 15831570140 و Run #18 همچنان مدرک bui
 - کنترل صحت فایل قبل از commit: فقط یک `Test-PropertySheet`، یک بلوک `Add-Type -Namespace HOSACO -Name NativeClick`، یک بلوک اجرایی اصلی، یک `Close-PropertyDialog` و یک اعلان `IsWindow` باقی مانده‌اند؛ فایل با finally کامل پایان می‌یابد.
 - Blob پاک‌سازی‌شده: `670476970db6702b8d810ee814baa2ffe6d63e7b`.
 - commit قبلی `8d5006b70d88b2c4086292314a005999df025feb` شامل کد close-helper بود، اما به دلیل وجود تکرار و اعلان ناقص native هنوز نباید مبنای release شود. commit بعدی نسخهٔ پاک‌سازی‌شده را اجرا می‌کند.
+
+
+## اصلاح ParserError تابع بستن پنجره — 2026-12-06
+
+- اجرای Windows run #57 (`47634149095`) با build موفق و upgrade/hash PASS به PowerShell ParserError در `Verify-PrinterProperties.ps1` خط 216 رسید؛ خطا ناشی از قطع شدن تابع `Close-PropertyDialog` در یک commit قبلی بود که عبارت Regex دکمهٔ Cancel را ناقص گذاشته بود.
+- تابع `Close-PropertyDialog` اکنون به‌طور کامل از نو نوشته شد: دکمهٔ Cancel/Close واقعی را می‌زند، نابودی HWND را با `IsWindow` بررسی می‌کند، سپس به ترتیب WindowPattern.Close و WM_CLOSE را به‌عنوان fallback اجرا می‌کند. هیچ ScriptBlock داخلی یا الگوی چندخطی پارامتر برای این polling استفاده نشده است.
+- کنترل ساختار سورس بعد از اصلاح: فقط یک Test-PropertySheet، یک Close-PropertyDialog، یک Add-Type UIAutomation، یک Add-Type NativeClick و یک IsWindow P/Invoke وجود دارد؛ الگوی Regex اکنون کامل است؛ پایان فایل شامل finally کامل است.
+- Blob تازهٔ Verify-PrinterProperties.ps1: `23bbfe64f541c37777a62c913f2c25fdde5ebcd3`.
+- Run #57 **FAIL** شد و بستهٔ مشتری منتشر نشد؛ علت فقط parser error آزمون PowerShell پس از موفقیت native compile و upgrade/hash verification بود. پس از commit این تابع کامل، اجرای بعدی باید parser/runtime UI را از نو بررسی کند.

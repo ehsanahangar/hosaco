@@ -184,32 +184,78 @@ function Save-WindowScreenshot {
 function Close-PropertyDialog {
     param($Window)
 
-    if ($null -eq $Window) { return $true }
-    $handle = [IntPtr]::Zero
-    try { $handle = [IntPtr]::new([long]$Window.Current.NativeWindowHandle) } catch {}
-    if ($handle -eq [IntPtr]::Zero) { return $true }
-
-    $waitForDestroy = {
-        param([IntPtr]$Hwnd, [int]$TimeoutMs)
-        $deadline = (Get-Date).AddMilliseconds($TimeoutMs)
-        do {
-            if (-not [HOSACO.NativeClick]::IsWindow($Hwnd)) { return $true }
-            Start-Sleep -Milliseconds 100
-        } while ((Get-Date) -lt $deadline)
-        return (-not [HOSACO.NativeClick]::IsWindow($Hwnd))
+    if ($null -eq $Window) {
+        return $true
     }
 
-    # Dismiss modal OEM dialogs with their explicit Cancel button first.
-    # WindowPattern.Close may return without closing DialogBoxParam windows.
+    $hwnd = [IntPtr]::Zero
+    try {
+        $hwnd = [IntPtr]::new([long]$Window.Current.NativeWindowHandle)
+    } catch {
+        return $true
+    }
+    if ($hwnd -eq [IntPtr]::Zero) {
+        return $true
+    }
+
+    # Ask modal OEM dialogs to cancel through their real button.
     try {
         $buttonCondition = [System.Windows.Automation.PropertyCondition]::new(
             [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
             [System.Windows.Automation.ControlType]::Button)
         $buttons = $Window.FindAll([System.Windows.Automation.TreeScope]::Descendants, $buttonCondition)
-        $closeButton = $null
+        $cancelButton = $null
         foreach ($button in $buttons) {
             try {
-                if ([string]$button.Current.Name -match '^(?i:Cancel|Close)
+                $buttonName = [string]$button.Current.Name
+                if ($buttonName -match '^(?i:Cancel|Close)$') {
+                    $cancelButton = $button
+                    break
+                }
+            } catch {
+            }
+        }
+        if ($null -ne $cancelButton) {
+            $cancelHwnd = [IntPtr]::new([long]$cancelButton.Current.NativeWindowHandle)
+            if ($cancelHwnd -ne [IntPtr]::Zero) {
+                [void][HOSACO.NativeClick]::PostMessage($cancelHwnd, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero)
+            }
+        }
+    } catch {
+    }
+
+    # Require the actual HWND to be destroyed before proceeding.
+    $deadline = (Get-Date).AddSeconds(2)
+    while ([HOSACO.NativeClick]::IsWindow($hwnd) -and (Get-Date) -lt $deadline) {
+        Start-Sleep -Milliseconds 100
+    }
+    if (-not [HOSACO.NativeClick]::IsWindow($hwnd)) {
+        return $true
+    }
+
+    # Try the UI Automation close pattern, then a final native WM_CLOSE.
+    try {
+        $windowPattern = $Window.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern)
+        $windowPattern.Close()
+    } catch {
+    }
+
+    $deadline = (Get-Date).AddSeconds(2)
+    while ([HOSACO.NativeClick]::IsWindow($hwnd) -and (Get-Date) -lt $deadline) {
+        Start-Sleep -Milliseconds 100
+    }
+    if (-not [HOSACO.NativeClick]::IsWindow($hwnd)) {
+        return $true
+    }
+
+    [void][HOSACO.NativeClick]::PostMessage($hwnd, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero)
+    $deadline = (Get-Date).AddSeconds(2)
+    while ([HOSACO.NativeClick]::IsWindow($hwnd) -and (Get-Date) -lt $deadline) {
+        Start-Sleep -Milliseconds 100
+    }
+
+    return (-not [HOSACO.NativeClick]::IsWindow($hwnd))
+}
 
 function Test-PropertySheet {
     param(
