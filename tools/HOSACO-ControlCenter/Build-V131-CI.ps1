@@ -38,10 +38,16 @@ if ([HOSACOUIProbe]::HosacoVerifyPlugin() -ne 0) { throw 'Native UI resource/DEV
 $uiHash = (Get-FileHash $ui -Algorithm SHA256).Hash.ToUpperInvariant()
 $uiFileName = "HOSACOUI-V131-$($uiHash.Substring(0,16)).dll"
 Copy-Item $ui (Join-Path $pkg $uiFileName) -Force
+if ((Get-FileHash (Join-Path $pkg $uiFileName) -Algorithm SHA256).Hash -ne $uiHash) {
+  throw "Copied content-versioned OEM UI DLL hash mismatch: $uiFileName"
+}
 $inf = Join-Path $pkg 'HOSACO-HC630-V3.inf'
 $infText = Get-Content $inf -Raw
 if (-not $infText.Contains('HOSACOUI.dll')) { throw 'Baseline INF does not declare HOSACOUI.dll.' }
 $infText = $infText.Replace('HOSACOUI.dll',$uiFileName)
+if (-not $infText.Contains($uiFileName) -or $infText.Contains('HOSACOUI.dll')) {
+  throw "INF does not consistently reference the build-unique OEM UI file: $uiFileName"
+}
 [IO.File]::WriteAllText($inf,$infText,[Text.Encoding]::ASCII)
 Remove-Item (Join-Path $pkg 'HOSACOUI.dll') -Force
 if ((Get-Content $inf -Raw).Contains('HOSACOUI.dll')) { throw 'Legacy HOSACOUI.dll reference remains in INF.' }
