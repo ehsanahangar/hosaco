@@ -29,6 +29,7 @@
   <PropertyGroup>
     <HosacoPackageDir Condition="'$(HosacoPathClipTestBuild)' == 'true'">..\..\artifacts\HOSACO-V3-XPSDrv-PathClipTest</HosacoPackageDir>
     <HosacoPackageDir Condition="'$(HosacoPathClipTestBuild)' != 'true'">..\..\artifacts\HOSACO-V3-XPSDrv-Serial</HosacoPackageDir>
+    <HosacoUiPackageFile Condition="'$(HosacoUiPackageFile)' == ''">HOSACOUI-V131.dll</HosacoUiPackageFile>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="System.IO.Ports" Version="8.0.0" />
@@ -50,8 +51,8 @@
     <EmbeddedResource Include="$(HosacoPackageDir)\HOSACO-HC630-V3.ini" Condition="Exists('$(HosacoPackageDir)\HOSACO-HC630-V3.ini')">
       <LogicalName>Hosaco.Package.HOSACO-HC630-V3.ini</LogicalName>
     </EmbeddedResource>
-    <EmbeddedResource Include="$(HosacoPackageDir)\HOSACOUI-V131.dll" Condition="Exists('$(HosacoPackageDir)\HOSACOUI-V131.dll')">
-      <LogicalName>Hosaco.Package.HOSACOUI-V131.dll</LogicalName>
+    <EmbeddedResource Include="$(HosacoPackageDir)\$(HosacoUiPackageFile)" Condition="Exists('$(HosacoPackageDir)\$(HosacoUiPackageFile)')">
+      <LogicalName>Hosaco.Package.$(HosacoUiPackageFile)</LogicalName>
     </EmbeddedResource>
     <EmbeddedResource Include="$(HosacoPackageDir)\HOSACO-HC630-TestSigning.cer" Condition="Exists('$(HosacoPackageDir)\HOSACO-HC630-TestSigning.cer')">
       <LogicalName>Hosaco.Package.HOSACO-HC630-TestSigning.cer</LogicalName>
