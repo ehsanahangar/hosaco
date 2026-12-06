@@ -292,13 +292,13 @@ void SetDefaults(HOSACO_PRIVATE_DEVMODE& s) {
     s.header.dwVersion = kVersion;
     s.mediaWidthMm = kDefaultWidthMm;
     s.mediaLengthMm = kDefaultLengthMm;
-    s.marginMm = 0; // the media origin is the HC-630 head-stop/reference edge
+    s.marginMm = 0; // no hidden page inset; X/Y offsets are relative to the current head origin
     s.offsetXmm = 0;
     s.offsetYmm = 0;
     s.rotationDegrees = 0;
     s.placementMode = 0;
     s.materialProfile = 0;
-    s.mirrorWidth = 1;
+    s.mirrorWidth = 0;
 }
 
 bool ValidateSettings(const HOSACO_PRIVATE_DEVMODE& s) {
