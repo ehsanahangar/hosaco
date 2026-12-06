@@ -180,6 +180,25 @@ if (args.Length == 3 && args[0].Equals("--glyphs-embedded-font-smoke", StringCom
     }
 }
 
+if (args.Length == 3 && args[0].Equals("--duplicate-lines-smoke", StringComparison.OrdinalIgnoreCase))
+{
+    try
+    {
+        RunSta(() => PrintDuplicateLinesSmoke(args[1], args[2]));
+        VerifyPdl(args[2], "XPS duplicate Path line");
+        VerifyDuplicateLinePdl(args[2]);
+        Console.WriteLine("PASS: two separate identical XPS Path elements reached the native filter and produced exactly one HP-GL pen-down segment.");
+        Console.WriteLine("Fixture: " + args[2] + ".duplicate-lines-fixture.xps");
+        return 0;
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine("XPS duplicate-line filter regression: FAIL");
+        Console.Error.WriteLine(ex);
+        return 1;
+    }
+}
+
 if (args.Length == 3 && args[0].Equals("--pathgeometry-property-smoke", StringComparison.OrdinalIgnoreCase))
 {
     try
@@ -399,6 +418,130 @@ static void PrintPathGeometryPropertySmoke(string printerName, string outputPath
     // This is a normal XPS print job through the Windows queue and native filter.
     var job = queue.AddJob("HOSACO XPS Path.Data PathGeometry property fixture", fixturePath, false);
     Console.WriteLine("Submitted direct Path.Data/PathGeometry XPS job. Job ID: " + job.JobIdentifier);
+}
+
+static void PrintDuplicateLinesSmoke(string printerName, string outputPath)
+{
+    var capturePath = System.IO.Path.GetFullPath(outputPath);
+    PrepareCapturePath(capturePath);
+    var fixturePath = capturePath + ".duplicate-lines-fixture.xps";
+    if (File.Exists(fixturePath))
+        File.Delete(fixturePath);
+
+    CreateDuplicateLinesXpsPackage(fixturePath);
+    VerifyDuplicatePathFixture(fixturePath);
+
+    using var server = new LocalPrintServer();
+    using var queue = server.GetPrintQueue(printerName);
+    queue.Refresh();
+    if (!string.Equals(queue.Name, printerName, StringComparison.Ordinal))
+        throw new InvalidOperationException("The duplicate-line XPS test queue could not be opened: " + printerName);
+
+    var queuePort = System.IO.Path.GetFullPath(queue.QueuePort.Name);
+    if (!string.Equals(queuePort, capturePath, StringComparison.OrdinalIgnoreCase))
+        throw new InvalidOperationException(
+            "The duplicate-line capture path must match the selected queue's existing File Port. Queue port: " +
+            queuePort + "; requested capture: " + capturePath);
+
+    var job = queue.AddJob("HOSACO duplicate XPS Path segment fixture", fixturePath, false);
+    Console.WriteLine("Submitted two-identical-Path XPS job. Job ID: " + job.JobIdentifier);
+}
+
+static void CreateDuplicateLinesXpsPackage(string xpsPath)
+{
+    const double pageWidthDip = 151.1811023622;  // 40 mm at 96 DPI
+    const double pageHeightDip = 151.1811023622;
+    const string lineData = "M 0,0 L 151.1811023622,0";
+
+    var document = new FixedDocument();
+    document.DocumentPaginator.PageSize = new System.Windows.Size(pageWidthDip, pageHeightDip);
+    var page = new FixedPage { Width = pageWidthDip, Height = pageHeightDip };
+
+    for (var index = 0; index < 2; index++)
+    {
+        var path = new System.Windows.Shapes.Path
+        {
+            Data = System.Windows.Media.Geometry.Parse(lineData),
+            Stroke = System.Windows.Media.Brushes.Black,
+            StrokeThickness = 0.96,
+            Fill = System.Windows.Media.Brushes.Transparent
+        };
+        page.Children.Add(path);
+    }
+
+    document.Pages.Add(new PageContent { Child = page });
+    var xpsDocument = new XpsDocument(xpsPath, FileAccess.ReadWrite);
+    try
+    {
+        XpsDocument.CreateXpsDocumentWriter(xpsDocument).Write(document);
+    }
+    finally
+    {
+        xpsDocument.Close();
+    }
+}
+
+static void VerifyDuplicatePathFixture(string xpsPath)
+{
+    using var archive = ZipFile.OpenRead(xpsPath);
+    var pageEntries = archive.Entries
+        .Where(entry => entry.FullName.EndsWith(".fpage", StringComparison.OrdinalIgnoreCase))
+        .ToArray();
+    if (pageEntries.Length != 1)
+        throw new InvalidDataException(
+            "The duplicate-line XPS fixture must contain one FixedPage part; found " + pageEntries.Length + ".");
+
+    XDocument pageDocument;
+    using (var stream = pageEntries[0].Open())
+        pageDocument = XDocument.Load(stream, LoadOptions.PreserveWhitespace);
+
+    var paths = (pageDocument.Root?.DescendantsAndSelf() ?? Enumerable.Empty<XElement>())
+        .Where(element => element.Name.LocalName == "Path")
+        .ToArray();
+    if (paths.Length != 2)
+        throw new InvalidDataException(
+            "The duplicate-line fixture must contain exactly two independent Path elements; found " + paths.Length + ".");
+
+    string ReadPathData(XElement element)
+    {
+        var dataAttribute = element.Attributes().FirstOrDefault(attribute => attribute.Name.LocalName == "Data");
+        if (dataAttribute != null && !string.IsNullOrWhiteSpace(dataAttribute.Value))
+            return dataAttribute.Value.Trim();
+
+        var geometry = element.Descendants().FirstOrDefault(child => child.Name.LocalName == "PathGeometry");
+        var figures = geometry?.Attributes().FirstOrDefault(attribute => attribute.Name.LocalName == "Figures");
+        if (figures != null && !string.IsNullOrWhiteSpace(figures.Value))
+            return figures.Value.Trim();
+
+        throw new InvalidDataException("A duplicate-line Path element does not expose explicit geometry data.");
+    }
+
+    var first = ReadPathData(paths[0]);
+    var second = ReadPathData(paths[1]);
+    if (!string.Equals(first, second, StringComparison.Ordinal))
+        throw new InvalidDataException("The two XPS Path elements do not contain identical geometry data.");
+
+    Console.WriteLine("PASS: XPS fixture contains two independent Path elements with identical geometry.");
+    Console.WriteLine("Duplicate Path data: " + first);
+}
+
+static void VerifyDuplicateLinePdl(string capturePath)
+{
+    var pdl = Encoding.ASCII.GetString(File.ReadAllBytes(System.IO.Path.GetFullPath(capturePath)));
+    var count = 0;
+    var cursor = 0;
+    while ((cursor = pdl.IndexOf(";PD", cursor, StringComparison.Ordinal)) >= 0)
+    {
+        count++;
+        cursor += 3;
+    }
+
+    if (count != 1)
+        throw new InvalidDataException(
+            "The duplicate-line XPS fixture must produce exactly one pen-down command after native filtering; found " +
+            count + ". PDL: " + pdl);
+
+    Console.WriteLine("PASS: exactly one HP-GL PD command remains after filtering the two identical XPS Path elements.");
 }
 
 static void PrintPathFigureSegmentsSmoke(string printerName, string outputPath)
