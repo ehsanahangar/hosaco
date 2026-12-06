@@ -4700,3 +4700,64 @@ Artifact V1.3 با شناسهٔ 15831570140 و Run #18 همچنان مدرک bui
 - اسکریپت screenshot validation اصلاح شد: حداقل اندازه 2KB، بررسی PNG signature هشت‌بایتی و بررسی ابعاد/محدودهٔ پنجره. commit: `bb1412b661571d8f38b492c656623fb021f2e1a2`.
 - اعتبارسنجی مجدد پس از اصلاح: run `47607218693`, job `145948481678` (در حال اجرا هنگام ثبت این چک‌پوینت).
 - بنابراین تعامل هر دو دکمه در Windows CI عملاً باز شده و مشاهده شده است؛ اجرای بعدی باید فقط اصلاح آستانهٔ screenshot و بسته‌بندی تمیز را تأیید کند. این نتیجه هنوز نصب روی رایانهٔ کاربر یا ارتباط/وضعیت سخت‌افزار HC-630 را ثابت نمی‌کند.
+
+
+# نتیجهٔ نهایی مسیر HOSACO Device و بسته‌بندی کم‌حجم — 2026-12-06
+
+## وضعیت
+<Badge>PASS — Windows CI runtime</Badge>
+- Windows workflow run: `47607218693`
+- Windows job: `145948481678` — completed / success
+- Clean installer artifact: `HOSACO-HC630-V1.3.1-Clean-Installer`, artifact ID `15969726903`
+- CI evidence artifact: `HOSACO-HC630-V1.3.1-CI-Evidence`, artifact ID `15968799608`
+
+## اثبات‌های عملی صفحهٔ Device
+- پنجرهٔ Windows Printer Properties با تب واقعی `HOSACO Device` باز شد.
+- UI Automation از خود تب Device دکمهٔ `Printing Preferences...` را کلیک کرد؛ پنجرهٔ جداگانهٔ `HOSACO HC-630 (File Output Test V1.2) Printing Preferences` باز شد.
+- تب‌های سفارشی `HOSACO Paper/Quality`, `HOSACO Layout`, `HOSACO Advanced` در پنجرهٔ Preferences پیدا و screenshot شدند.
+- دکمهٔ `Open Print Queue` از خود تب Device کلیک شد؛ پنجرهٔ جداگانهٔ صف با عنوان `HOSACO HC-630 (File Output Test V1.2)` باز و screenshot شد.
+- گزارش Runtime عبارت‌های PASS برای هر دو دکمه دارد؛ این نتیجه فراتر از presence-only است و مسیر واقعی کلیک و بازشدن پنجره‌ها را اثبات می‌کند.
+- داده‌های Device/Queue به‌صورت runtime خوانده شدند: نام صف، نام درایور، پورت، وضعیت Print Spooler، تعداد Job، Print Processor/Datatype و DriverVer=`1.3.1.1`.
+- وضعیت سخت‌افزاری پلاتر هنوز query نمی‌شود؛ UI صریحاً می‌گوید وضعیت نمایش‌داده‌شده فقط وضعیت صف Windows است.
+
+## سایر دروازه‌های موفق همان Run
+- signed versioned package build موفق.
+- ارتقای صف قبلی موفق؛ identity صف RAW حفظ شد؛ SHA-256 فایل `HOSACOUI-V131.dll` نصب‌شده با بسته دقیقاً برابر بود: `6F4AB7A9170E2BDF8A45A5FE85D2D2A71EF3C25FB1416C0A26B7A5EF9A3E93F3`.
+- چهار صفحهٔ native Windows Printer Properties/Printing Preferences ظاهر شدند.
+- GDI native Win32 vector به payload سازگار HC-630 PDL تبدیل شد: 152 bytes.
+- XPS PathGeometry از مسیر native filter به payload HC-630 PDL تبدیل شد: 1416 bytes.
+- خروجی‌های GDI/XPS فقط Local File Port capture در runner هستند؛ این‌ها چاپ فیزیکی یا تست FreeHand روی PC کاربر نیستند.
+
+## حل false-negative تصویر صف
+- در run قبلی، پنجرهٔ صف واقعاً باز شد و screenshot PNG سالم 7,558 bytes بود، ولی شرط قدیمی 10,000 bytes آن را به‌اشتباه خالی تلقی کرد.
+- شرط اصلاح‌شده حداقل 2KB، PNG signature و ابعاد پنجره را بررسی می‌کند.
+- Run `47607218693` با این اصلاح به SUCCESS رسید و evidence شامل شش screenshot/runtime captures است.
+
+## بستهٔ مشتری
+- مسیر محلی بررسی‌شده: `/mnt/data/hosaco-clean-final/HOSACO-HC630-V1.3.1-Windows-x64.zip`.
+- ZIP سالم است و دقیقاً 9 فایل دارد:
+  1. `HOSACO-HC630-V1.3.1-Setup.exe`
+  2. `DriverPackage/HOSACO-HC630-pipelineconfig.xml`
+  3. `DriverPackage/HOSACO-HC630-TestSigning.cer`
+  4. `DriverPackage/hosaco-hc630-v3.cat`
+  5. `DriverPackage/HOSACO-HC630-V3.gpd`
+  6. `DriverPackage/HOSACO-HC630-V3.inf`
+  7. `DriverPackage/HOSACO-HC630-V3.ini`
+  8. `DriverPackage/HOSACOUI-V131.dll`
+  9. `DriverPackage/amd64/HOSACOFilter.dll`
+- screenshot، گزارش، README، build report و فایل تست داخل ZIP مشتری نیستند.
+- اندازهٔ ZIP داخلی: `68,502,514` bytes (~65.3 MiB).
+- SHA-256 ZIP داخلی: `0d2691555f0a323263a0d78166e4ede53951502abdc0ca639bcfb6c5483866a4`.
+- SHA-256 Setup: `d64a3de0eaf6f55e77403afabdd7ebf5a11322d52b0e2b9d80fee948d2590d62`.
+- SHA-256 UI DLL: `6f4ab7a9170e2bdf8a45a5fe85d2d2a71ef3c25fb1416c0a26b7a5ef9a3e93f3`.
+- SHA-256 artifact upload ZIP: `88e21b8bfca954a77578fb4a5411fb13191d7c74da181cc1801beec7c022c96b`.
+
+## محدودیت‌های باقیمانده و هشدار انتشار
+- **گواهی همچنان Self-Signed و CI test certificate است؛ WHQL یا Microsoft-trusted commercial signing نیست.** مشخصات گواهی این build:
+  - Subject/Issuer: `CN=HOSACO HC-630 V1.3.1 CI Test Signing`
+  - SHA-1 thumbprint: `E0DA14441DA0D6172F64A757E01B6F09DFAE9F08`
+  - اعتبار: 2026-12-06 تا 2027-12-06.
+- کاربر قبلاً خطای عدم اعتماد به root certificate را گزارش کرده است؛ PASS در CI این خطای نصب روی PC کاربر را رفع/تأیید نمی‌کند. این بسته را به‌عنوان انتشار تجاری بدون هشدار گواهی معرفی نکن.
+- نصب روی PC کاربر، چاپ فیزیکی HC-630 و اجرای واقعی از FreeHand/HyCAD هنوز انجام نشده‌اند.
+- هیچ COM port یا فرمان serial/motion استفاده نشده؛ Speed/Force همچنان غیرفعال است.
+- تمام آزمون‌های قبلی Device tab presence، queue metadata و button interactions دیگر تکرار نشوند مگر سورس/UI/driver package mapping تغییر کند.
