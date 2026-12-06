@@ -445,3 +445,21 @@ The prior PT-OFF evidence is confirmed:
 - UI/upgrade workflow `47662434609` also started because the shared OEM UI source changed; its outcome is separate from the driver/PT-IID diagnostic.
 - No PT-IID-OFF build/self-test or GDI capture result is available yet.
 - Production remains blocked; no release installer has been approved. No physical HC-630 or COM test was performed.
+
+
+## PT-IID-OFF first CI attempt and workflow scope correction (2026-12-06)
+
+- Test source commit `8780e0206fe1c0b6a2290de2bb964fd275e7a92e` compiled the standard OEM UI and the broad PT-OFF DLL; the broad PT-OFF self-test passed and its SHA256 was `0DB1A75DB5FFB3E81336FE25F6EFBA8AB1A79181595F6C57979CFB814F36A0F4`.
+- Its next build command for the IID-only DLL was accidentally placed in the following PowerShell verification step, where `$msbuild` and `$solution` had not been initialized. It failed before building the IID-only binary; no PT-IID-OFF GDI queue was created and no conclusion about provider IID behaviour was made.
+- The focused A/B script still ran because its workflow step is deliberately `continue-on-error`; it logged a missing source package after earlier build steps were skipped. That empty diagnostic attempt is not a print result.
+- Corrected workflow commit: `25fd70ecffa77ec6b4dbb67b79bf60ad7b2d5a54`. The IID-only build now occurs inside the original PowerShell process where `$msbuild` and `$solution` are initialized; the IID-only self-test remains a separate step.
+- Added a source/script comment change so the driver workflow reruns despite `.github/workflows/build-windows.yml` being in `paths-ignore`.
+- Corrected validation run `47662803294` is queued; its result is not yet available.
+
+Do not repeat or count this failed attempt as an IID-only test. The next valid result must show:
+1. the PT-IID-OFF DLL built and its self-test passed (CLSID/class factory S_OK, CreateInstance(IID provider) E_NOINTERFACE, OEM UI/DEVMODE round-trip PASS);
+2. the PT-IID-OFF queue registration and unique OEM DLL dependency passed;
+3. empty default/custom GDI controls passed;
+4. default/custom vector PDL captures and trace evidence were saved.
+
+No hardware or COM port was touched in the failed attempt.
