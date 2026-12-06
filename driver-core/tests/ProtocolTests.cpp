@@ -20,7 +20,7 @@ int main() {
     relative.lineTo({0.0, 0.0});
     relative.end();
     const std::string expectedRelative =
-        "\\r\\n;PR;PU;PU0,0;PD1600,0,0,1600,-1600,0,0,-1600;PU;!PG;";
+        "\r\n;PR;PU;PU0,0;PD1600,0,0,1600,-1600,0,0,-1600;PU;!PG;";
     if (relative.command() != expectedRelative) {
         std::cerr << "Current-head relative-origin regression FAILED\\nExpected: "
                   << expectedRelative << "\\nActual:   " << relative.command() << "\\n";
