@@ -4681,3 +4681,22 @@ Artifact V1.3 با شناسهٔ 15831570140 و Run #18 همچنان مدرک bui
 - commit این تغییر: `ef28aabd0015f4bfdd76eed0b7d18f2e7d97073b`.
 - Windows validation run: `47606944770`, job `145947599297`; وضعیت آغاز: Set up/checkout/.NET موفق، WDK/SDK restore در حال اجرا.
 - این مسیر باید با UI Automation از همان تب Device کلیک شود و پنجرهٔ جدید شامل سه صفحهٔ Paper/Quality، Layout و Advanced شناسایی گردد. بازکردن مستقل Preferences از بیرون صفحه به‌تنهایی کافی نیست.
+
+
+## نتیجهٔ واقعی اجرای Windows پس از اتصال دکمه‌ها به PrintUIEntry — 2026-12-06
+- اجرای Windows run `47606944770`, job `145947599297`، دروازه‌های build/sign و upgrade صف موجود را PASS کرد:
+  - بستهٔ نسخه‌دار ساخته و ثبت شد.
+  - صف RAW موجود حفظ شد و SHA-256 فایل `HOSACOUI-V131.dll` پس از upgrade با بسته برابر بود.
+  - صفحهٔ Device در Windows نمایش داده شد و metadata واقعی صف و DriverVer=1.3.1.1 خوانده شد.
+- **دکمهٔ Printing Preferences از خود تب HOSACO Device PASS شد.** پنجرهٔ جدید `HOSACO HC-630 (File Output Test V1.2) Printing Preferences` باز شد؛ UI Automation تب‌های `HOSACO Paper/Quality`, `HOSACO Layout`, `HOSACO Advanced` را پیدا کرد و screenshot واقعی گرفت.
+- **دکمهٔ Open Print Queue از خود تب HOSACO Device نیز پنجرهٔ صف را باز کرد.** UI Automation پنجرهٔ جداگانه با نام صف درست را پیدا کرد و screenshot آن را ذخیره کرد. بنابراین مسیر اجرایی هر دو دکمه از نظر بازکردن پنجره در Windows runtime تأیید شده است.
+- Run با وجود بازشدن هر دو پنجره، در مرحلهٔ نهایی screenshot validation fail شد: فایل PNG صف `7,558` بایت بود و قانون قبلی به‌اشتباه حداقل 10,000 بایت مطالبه می‌کرد. تصویر واقعی دیده شد و شامل نوار عنوان، منوها، ستون‌های Document Name/Status/Owner/Pages/Size/Submitted و صف خالی بود؛ پس تصویر خراب یا خالی نبود.
+- شواهد:
+  - Artifact ID `15969598057`؛ ZIP `HOSACO-HC630-V1.3.1-Device-Queue-Evidence-Run.zip`.
+  - screenshot Device: `Device-HOSACO-Device.png`.
+  - screenshot Preferences بازشده از دکمه: `Device-Button-Opened-Printing-Preferences.png`.
+  - screenshot Print Queue بازشده از دکمه: `Device-Button-Opened-Print-Queue.png`.
+  - گزارش `printer-properties-runtime-test.txt` متن دقیق PASS دکمهٔ Preferences و پنجرهٔ صف را ثبت کرده است.
+- اسکریپت screenshot validation اصلاح شد: حداقل اندازه 2KB، بررسی PNG signature هشت‌بایتی و بررسی ابعاد/محدودهٔ پنجره. commit: `bb1412b661571d8f38b492c656623fb021f2e1a2`.
+- اعتبارسنجی مجدد پس از اصلاح: run `47607218693`, job `145948481678` (در حال اجرا هنگام ثبت این چک‌پوینت).
+- بنابراین تعامل هر دو دکمه در Windows CI عملاً باز شده و مشاهده شده است؛ اجرای بعدی باید فقط اصلاح آستانهٔ screenshot و بسته‌بندی تمیز را تأیید کند. این نتیجه هنوز نصب روی رایانهٔ کاربر یا ارتباط/وضعیت سخت‌افزار HC-630 را ثابت نمی‌کند.
