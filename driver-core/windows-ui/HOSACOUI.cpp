@@ -1224,10 +1224,12 @@ INT_PTR CALLBACK HOSACODevicePageProc(HWND dialog, UINT message, WPARAM wParam, 
         SetDeviceText(dialog, IDC_DEVICE_DEVELOPER, L"Ehsan Ahangar");
 
         HANDLE printer = nullptr;
-        if (context->printerName.empty() || !OpenPrinterW(context->printerName.data(), &printer, nullptr)) {
+        if (context->printerName.empty()) {
+            SetDeviceText(dialog, IDC_DEVICE_QUEUE, L"Unavailable");
+            SetDeviceText(dialog, IDC_DEVICE_QUEUE_STATUS, L"Windows did not provide a printer queue name");
+        } else if (!OpenPrinterW(context->printerName.data(), &printer, nullptr)) {
             const DWORD error = GetLastError();
-            SetDeviceText(dialog, IDC_DEVICE_QUEUE,
-                context->printerName.empty() ? L"Unavailable" : context->printerName);
+            SetDeviceText(dialog, IDC_DEVICE_QUEUE, context->printerName);
             wchar_t message[128]{};
             StringCchPrintfW(message, _countof(message), L"Cannot open Windows queue (error %lu)", error);
             SetDeviceText(dialog, IDC_DEVICE_QUEUE_STATUS, message);
@@ -1281,8 +1283,12 @@ INT_PTR CALLBACK HOSACODevicePageProc(HWND dialog, UINT message, WPARAM wParam, 
             return TRUE;
         }
         if (LOWORD(wParam) == IDC_DEVICE_PRINT_PREFS && HIWORD(wParam) == BN_CLICKED && context) {
+            if (context->printerName.empty()) {
+                MessageBoxW(dialog, L"Windows did not provide a printer queue name.", L"HOSACO HC-630", MB_OK | MB_ICONWARNING);
+                return TRUE;
+            }
             HANDLE printer = nullptr;
-            if (context->printerName.empty() || !OpenPrinterW(context->printerName.data(), &printer, nullptr)) {
+            if (!OpenPrinterW(context->printerName.data(), &printer, nullptr)) {
                 const DWORD error = GetLastError();
                 const std::wstring message = L"Windows could not open this printer queue. Win32 error: " + std::to_wstring(error);
                 MessageBoxW(dialog, message.c_str(), L"HOSACO HC-630", MB_OK | MB_ICONWARNING);
