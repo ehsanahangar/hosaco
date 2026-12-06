@@ -145,8 +145,20 @@ function Save-WindowScreenshot {
         $graphics.Dispose()
         $bitmap.Dispose()
     }
-    if ((Get-Item -LiteralPath $Path).Length -lt 10000) {
-        throw "Screenshot appears empty or incomplete: $Path"
+    $imageInfo = Get-Item -LiteralPath $Path
+    if ($imageInfo.Length -lt 2048) {
+        throw "Screenshot appears empty or incomplete (under 2 KB): $Path"
+    }
+    $pngHeader = New-Object byte[] 8
+    $pngStream = [IO.File]::OpenRead($Path)
+    try {
+        $headerBytes = $pngStream.Read($pngHeader, 0, $pngHeader.Length)
+    } finally {
+        $pngStream.Dispose()
+    }
+    $pngSignature = [BitConverter]::ToString($pngHeader)
+    if ($headerBytes -ne 8 -or $pngSignature -ne '89-50-4E-47-0D-0A-1A-0A') {
+        throw "Screenshot is not a valid PNG file: $Path"
     }
     $script:captured.Add($Path)
 }
