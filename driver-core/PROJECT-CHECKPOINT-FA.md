@@ -5059,3 +5059,12 @@ Artifact V1.3 با شناسهٔ 15831570140 و Run #18 همچنان مدرک bui
   - گزارش پس از کلیک /o نام و HWND همهٔ پنجره‌های قابل مشاهده را برای عیب‌یابی ثبت می‌کند.
 - Blob جدید `Verify-PrinterProperties.ps1`: `2b50b198ea516d8b8d162288d5b1fc36234a9728`.
 - وضعیت فعلی: این اصلاح تستی در blob ایجاد شده و باید با commit تازه اجرا شود. هنوز **هیچ installer قابل تحویل برای V1.3.1.4 وجود ندارد**. پس از SUCCESS، screenshotهای run نهایی، آزمون واقعی Save/Load/Delete، و سلامت ZIP مشتری قبل از انتشار بررسی شوند.
+
+
+## پاک‌سازی نهایی Windows UI test harness — 2026-12-06
+
+- بازبینی فایل در branch نشان داد در انتهای `Verify-PrinterProperties.ps1` یک بخش تکراری از Test-PropertySheet و بلوک اجرای دوم وجود داشت و بین دو بخش یک تکهٔ اضافی از close helper باقی مانده بود. فایل به یک نسخهٔ یکتا و پیوسته پاک‌سازی شد.
+- بلوک P/Invoke هم اکنون `IsWindow(HWND)` را واقعاً اعلان می‌کند؛ پیش از این، تابع Close-PropertyDialog به آن ارجاع می‌داد ولی اعلان native آن در بلوک Add-Type موجود نبود.
+- کنترل صحت فایل قبل از commit: فقط یک `Test-PropertySheet`، یک بلوک `Add-Type -Namespace HOSACO -Name NativeClick`، یک بلوک اجرایی اصلی، یک `Close-PropertyDialog` و یک اعلان `IsWindow` باقی مانده‌اند؛ فایل با finally کامل پایان می‌یابد.
+- Blob پاک‌سازی‌شده: `670476970db6702b8d810ee814baa2ffe6d63e7b`.
+- commit قبلی `8d5006b70d88b2c4086292314a005999df025feb` شامل کد close-helper بود، اما به دلیل وجود تکرار و اعلان ناقص native هنوز نباید مبنای release شود. commit بعدی نسخهٔ پاک‌سازی‌شده را اجرا می‌کند.
