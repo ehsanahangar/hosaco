@@ -136,7 +136,9 @@ std::string buildPageJob(const std::vector<Figure>& figures,
         options.offsetXmm < -1000.0 || options.offsetXmm > 1000.0 ||
         options.offsetYmm < -1000.0 || options.offsetYmm > 1000.0 ||
         (options.rotationDegrees != 0 && options.rotationDegrees != 90) ||
-        options.placementMode > 2)
+        options.placementMode > 2 ||
+        (options.originMode != hosaco::OriginMode::AbsoluteMedia &&
+         options.originMode != hosaco::OriginMode::CurrentHeadRelative))
         throw std::out_of_range("HOSACO media, origin, rotation or placement settings are outside supported bounds");
 
     const double printableWidthMm = options.mediaWidthMm - 2.0 * options.marginMm;
@@ -197,7 +199,7 @@ std::string buildPageJob(const std::vector<Figure>& figures,
     // on identical integer HC-630 coordinates; partial and near-overlaps remain.
     clipped = removeDuplicateDeviceSegments(clipped, options.unitsPerMm);
 
-    hosaco::JobBuilder job(options.unitsPerMm);
+    hosaco::JobBuilder job(options.unitsPerMm, options.originMode);
     job.begin();
     size_t runCount = 0;
     for (const auto& figure : clipped) {
