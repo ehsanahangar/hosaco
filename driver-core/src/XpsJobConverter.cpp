@@ -146,6 +146,11 @@ std::string buildPageJob(const std::vector<Figure>& figures,
     if (printableWidthMm <= 0.0 || printableLengthMm <= 0.0)
         throw std::out_of_range("HOSACO safety margin leaves no printable media area");
 
+    // A genuinely blank FixedPage is a successful no-op. It must not move
+    // the plotter or emit a pen/page command. Non-empty geometry that clips
+    // completely outside the requested media remains an explicit error.
+    if (figures.empty()) return {};
+
     std::vector<Figure> transformed = figures;
     double orientedWidthDip = pageWidthDip;
     double orientedHeightDip = pageHeightDip;
