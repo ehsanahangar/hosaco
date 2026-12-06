@@ -4970,3 +4970,32 @@ Artifact V1.3 با شناسهٔ 15831570140 و Run #18 همچنان مدرک bui
 - پیام خطای validation نیز دیگر به‌اشتباه COM معتبر ولی enumerate‌نشده را «unavailable» نمی‌نامد.
 - اجرای CI #49 (`47623217193`) مربوط به commit قبلی است و باید با push نهایی جایگزین شود؛ خروجی #49 هنوز در build مرحلهٔ بعدی نرسیده و لغو آن با شروع اجرای جدید مورد انتظار است. Run جدید بر commit `f5c5c014ae49fc67ad4e932b918ec78cfbd461ba` را بررسی کن؛ هیچ artifact نسخهٔ 1.3.1.3 تا PASS کامل run نهایی معتبر نیست.
 - Workflow نهایی روی commit `f5c5c014ae49fc67ad4e932b918ec78cfbd461ba`: run `47623319041` (#50)، job `145999107806`؛ در حال اجرای WDK/SDK restore. Run #49 (`47623217193`) لغو شد. نتیجه و artifact هنوز **NOT YET VERIFIED** است.
+
+## نتیجهٔ نهایی Windows CI و بستهٔ HC-630 V1.3.1.3 — 2026-12-06
+
+### اجرای تأییدشده
+- Windows workflow run #50: `47623319041` — **SUCCESS**؛ job `145999107806` و تمام 9 مرحلهٔ اصلی موفق شدند.
+- CI commit: `f5c5c014ae49fc67ad4e932b918ec78cfbd461ba`.
+- فایل MainForm در این commit شامل assertion کامل همهٔ گزینه‌های COM1..COM256 و آزمون ورود دستی COM999 مستقل از PnP بود. Build script آرگومان `--verify-installer-ui` را اجرا می‌کند و هر ExitCode غیرصفر را به شکست pipeline تبدیل می‌کند؛ موفقیت کامل run یعنی assertionهای UI نیز ExitCode صفر داده‌اند.
+- بررسی سورس همان commit: `standardComChoicesPresent` تمام 256 نام را در ComboBox بررسی می‌کند؛ `manualComEntryValid` تایپ و اعتبار COM999 را در غیاب PnP می‌سنجد و COM0/LPT1 را رد می‌کند. `RefreshPorts` COM1..COM256 را همیشه درج می‌کند و پورت‌های واقعی Windows را نیز اضافه می‌کند. Auto-detect فقط از `GetAvailableComPorts()` واقعی استفاده می‌کند.
+
+### بازتولید و حل stale DLL دقیق کاربر
+- CI بستهٔ قبلی واقعی V1.3.1.1 را ابتدا نصب کرد و DLL با نام ثابت `HOSACOUI-V131.dll` را در `C:\Windows\system32\spool\DRIVERS\x64\3` با همان hash کاربر یافت: `983D4DC6B2AE66DBB3B83FD1508E2B4A33B3FFE54AA62E0A612D4600F6B8E82F`.
+- نسخهٔ جدید DLL با نام محتوامحور `HOSACOUI-V131-1DBAD906064B9A64.dll` ثبت شد.
+- SHA-256 DLL داخل ZIP و فایل فعال بعد از ارتقای صف هر دو دقیقاً برابر هستند: `1DBAD906064B9A647E8C4DCA8F7A16CB5D1BC242C8B2A8E972F564A34E1F9069`.
+- log upgrade نشان داد همان صف موجود reuse شد و نام صف، port و queue settings حفظ شدند. هر دو مسیر نصب عادی و fallback اجباری `ERROR_INVALID_NAME` موفق شدند و hash verification فایل‌های نصب‌شده PASS شد.
+
+### تأیید رابط و بسته
+- Screenshot واقعی برنامه از صفحهٔ Device & Port در دو زبان داخل CI evidence ثبت شد. کنترل ComboBox، برچسب COM1–COM256، Refresh ports، Auto-detect و ورود دستی قابل مشاهده است. آرشیو screenshot شامل 12 تصویر (6 صفحه × 2 زبان) است.
+- آزمون Windows Printer Properties تمام چهار صفحهٔ native HOSACO را باز و ثبت کرد؛ GDI native vector به PDL برابر 152 bytes و XPS PathGeometry به PDL برابر 1416 bytes تبدیل شدند. این‌ها Local File Port capture هستند و چاپ فیزیکی نیستند.
+- Clean installer artifact ID `15975899075`, GitHub artifact SHA-256 `362587a808191610100abeee2a8fec8bbe6417016b034afbe3aab6cefe99d6ae`.
+- CI evidence artifact ID `15976541816`, SHA-256 `f6946e66f838a60cf0bb35754c431e65e034dc8c5dde26a203f47bdda70c8088`.
+- آرشیو واقعی مشتری استخراج و مستقل بررسی شد؛ ZIP سالم است و دقیقاً 9 فایل دارد: Setup.exe و 8 فایل DriverPackage. SHA-256 ZIP مشتری `cd0267aa80573825f13138a2fb2610e9fbae7ab985f589827a0a8fb58a6c815a`.
+- SHA-256 Setup.exe `42b0117f22561a8575f1687fe6edee0bc8f4e7432d3bc0afc3f4d19e4c9519c7`; PE32+ x64. INF نسخهٔ `DriverVer=12/06/2026,1.3.1.3` دارد. SHA-256 DLL نسخهٔ جدید در بالا ثبت شد.
+- Customer ZIP محلی: `/mnt/data/HOSACO-HC630-V1.3.1.3-Windows-x64.zip`.
+
+### محدودیت‌ها
+- COM1..COM256 و manual COM999 در آزمون UI بررسی شدند؛ این آزمون‌ها تعیین می‌کنند انتخاب در UI آزاد است، نه اینکه هر پورت سخت‌افزاری وجود دارد. Windows runner دستگاه HC-630 فیزیکی نداشت و نصب/ارتباط روی PC کاربر، شناسایی فیزیکی USB-serial، چاپ FreeHand/HyCAD و چاپ فیزیکی هنوز تأیید نشده‌اند.
+- Auto-detect metadata-only است؛ هیچ COM در CI باز یا نوشته نشد و هیچ فرمان حرکتی ارسال نشد. انتخاب دستیِ یک COM که Windows enumerate نکرده، در مرحلهٔ تأیید نصب با هشدار عدم شناسایی همراه است.
+- گواهی بسته self-signed است و WHQL/Microsoft-trusted commercial signing نیست؛ Windows ممکن است هشدار trust نشان دهد. نصب روی PC کاربر باید با آگاهی از این موضوع انجام شود.
+- از این پس آزمون‌های #50 مبنای نسخهٔ 1.3.1.3 هستند و بی‌دلیل تکرار نشوند؛ هر آزمون آتی روی PC کاربر/پلاتر واقعی جدا از CI ثبت شود.
