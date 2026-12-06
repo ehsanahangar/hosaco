@@ -5096,3 +5096,33 @@ Artifact V1.3 با شناسهٔ 15831570140 و Run #18 همچنان مدرک bui
 - اصلاح تازهٔ MainForm شمارنده را از 12 به 16 تغییر می‌دهد و متن گزارش را روشن می‌کند: 12 تصویر استاندارد + 4 تصویر فشرده. Blob: `9362acdff14d51730e2529ec9ba41b8b5a1dfec5`.
 - Evidence artifact run #59: `15981501882`. اسناد واقعی native UI/printing test و OEM trace در آن قرار دارد؛ screenshotهای Control Center تولید نشدند چون مرحلهٔ capture به‌اشتباه ExitCode=1 داد. Customer installer هنوز منتشر نشده است.
 - اجرای بعدی باید همان آزمون‌ها را با این شمارندهٔ اصلاح‌شده اجرا کند؛ تا PASS و بررسی ZIP نهایی، نسخهٔ 1.3.1.4 آمادهٔ تحویل محسوب نمی‌شود.
+
+
+## تأیید نهایی Windows CI و بستهٔ مشتری V1.3.1.4 — 2026-12-06
+
+### اجرای موفق
+- Windows workflow run `47635060567` / #60 — **SUCCESS**، commit `e39d4dd8f65f67f227cbcd83100da48cc4b7c538`.
+- Preflight واقعی PowerShell Parser، کامپایل native OEM DLL، کامپایل WinForms، تست ارتقای پکیج قبلی، تست native Printer Properties، GDI/XPS smoke، screenshot capture و packaging/upload همگی موفق شدند.
+
+### UI و ذخیرهٔ کاغذ
+- 16 PNG واقعی در `HOSACO-ControlCenter-Screenshots.zip`: شش صفحه × دو زبان (12 تصویر) به‌علاوه Overview و Material & Size فشرده در 820×640 برای دو زبان (4 تصویر).
+- UIA پنجرهٔ واقعی Custom Media Size را از طریق Paper/Quality باز کرد و Saved paper presets، Preset name، Save preset، Delete، Width X و Feed Length Y را مشاهده کرد؛ ترتیب محور صحیح بود.
+- Resize روی HWND واقعی: `WS_THICKFRAME=True`; عرض 891→987px و Restore به اندازهٔ اولیه موفق. `CanResize` از UIA به‌تنهایی معیار نبود.
+- Custom Media Size وارد WM_INITDIALOG شد و با نابودی HWND بسته شد؛ سپس پنجرهٔ Printing Preferences و queue جداگانه باز/بسته شدند. سه تب Document Properties نیز مشاهده شدند.
+- دو UI از Registry مشترک HKCU\\Software\\HOSACO\\HC-630\\MediaPresets و ذخیرهٔ دو DWORD به ترتیب width X سپس feed length Y استفاده می‌کنند. ذخیره/خواندن registry نامتقارن 123×4567mm در تست managed و native پاس شد.
+
+### ارتقای درایور و خروجی
+- CI بستهٔ V1.3.1.1 را نصب کرد و همان DLL قدیمی گزارش‌شده را با hash دقیق `983D4DC6B2AE66DBB3B83FD1508E2B4A33B3FFE54AA62E0A612D4600F6B8E82F` یافت.
+- DLL build-specific پس از ارتقا: `HOSACOUI-V131-CADA236691849254.dll`, SHA-256 `CADA236691849254C212E93151A3AEA5B039D49BA74D5A0F103FF81643346A07`. Queue موجود، port و settings حفظ شدند؛ مسیر عادی و fallback اجباری ERROR_INVALID_NAME هر دو PASS.
+- Printer Properties runtime report: **PASS**؛ تمام چهار صفحهٔ HOSACO (Device + سه صفحهٔ Document) باز و ثبت شدند.
+- Native GDI vector به PDL برابر 152 bytes؛ XPS PathGeometry به PDL برابر 1416 bytes تبدیل شد. هر دو Local File Port capture هستند.
+
+### بستهٔ مشتری و hashها
+- Customer archive: `HOSACO-HC630-V1.3.1.4-Windows-x64.zip`, 68,540,567 bytes, SHA-256 `f4c1f3dc18f811b1b756ec74d2948ab3c8e61d3ca8904e192a1fd61e72b5e9ea`؛ ZIP integrity PASS؛ شامل 9 فایل است.
+- Setup: `HOSACO-HC630-V1.3.1.4-Setup.exe`, PE32+ x64, 162,928,422 bytes, SHA-256 `243763269c070be3d98a99a3aa806b8f88730c03b87011808b7f6aefe0592c48`.
+- INF: `DriverVer=12/06/2026,1.3.1.4`. DLL داخل Customer ZIP با hash فوق مطابقت دارد.
+- GitHub artifact installer ID `15981448479`, digest `de237f06d592f9a4b0e08e1510dfcb5f2f5fef0316e8928b190fe4e7d2185723`; evidence ID `15981219498`, digest `3f4ebb373e0123e57e785aace2e5bb78343f3a56a973a92dd8e3d5db53bed14b`.
+
+### محدودیت‌های باقی‌مانده
+- گواهی driver self-signed است و WHQL/Microsoft-trusted commercial signing نیست.
+- Runner پلاتر فیزیکی HC-630 نداشت؛ هیچ COM باز یا نوشته نشد و فرمان حرکتی به دستگاه ارسال نشد. نصب واقعی و چاپ فیزیکی روی PC کاربر و پذیرش نهایی FreeHand/HyCAD هنوز از طریق این CI تأیید نمی‌شوند.
