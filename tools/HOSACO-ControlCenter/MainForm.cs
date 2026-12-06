@@ -527,6 +527,7 @@ internal sealed class MainForm : Form
                     .AppendLine("Device & Port selector visible/enabled; every COM1-COM256 option present; manual COM999 accepted without PnP: " + (portSelectorReachable ? "PASS" : "FAIL"))
                     .AppendLine("Auto-detect control wired into UI: " + (autoDetectConfigured ? "PASS" : "FAIL"))
                     .AppendLine("Responsive 820x640 compact navigation and workspace: " + (compactNavigationValid ? "PASS" : "FAIL"))
+                    .AppendLine("Material & Size compact actions remain fully visible inside the viewport: " + (compactActionsVisible ? "PASS" : "FAIL"))
                     .AppendLine("Width X precedes Feed Length Y in English and Persian: " + (widthBeforeFeedLength && persianOrderValid ? "PASS" : "FAIL"))
                     .AppendLine("Named media preset registry round-trip (123 x 4567 mm, exact axes): " + (mediaPresetStorageValid ? "PASS" : "FAIL"))
                     .AppendLine("Dedicated installation progress control: " + (installProgress.Style == ProgressBarStyle.Blocks && progressHeading.AutoSize));
