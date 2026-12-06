@@ -209,12 +209,15 @@ if (args.Length == 3 && args[0].Equals("--duplicate-lines-smoke", StringComparis
     }
 }
 
-if (args.Length == 3 && args[0].Equals("--pathgeometry-property-smoke", StringComparison.OrdinalIgnoreCase))
+if (args.Length == 3 &&
+    (args[0].Equals("--pathgeometry-property-smoke", StringComparison.OrdinalIgnoreCase) ||
+     args[0].Equals("--pathgeometry-property-smoke-legacy", StringComparison.OrdinalIgnoreCase)))
 {
     try
     {
         RunSta(() => PrintPathGeometryPropertySmoke(args[1], args[2]));
-        VerifyPdl(args[2], "XPS Path.Data/PathGeometry property-element");
+        VerifyPdl(args[2], "XPS Path.Data/PathGeometry property-element",
+            !args[0].Equals("--pathgeometry-property-smoke-legacy", StringComparison.OrdinalIgnoreCase));
         Console.WriteLine("PASS: direct Path.Data/PathGeometry XPS fixture reached the native filter and produced HC-630 PDL.");
         Console.WriteLine("Fixture: " + args[2] + ".property-fixture.xps");
         return 0;
