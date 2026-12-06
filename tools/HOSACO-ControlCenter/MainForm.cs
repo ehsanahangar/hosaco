@@ -1095,6 +1095,8 @@ internal sealed class MainForm : Form
                 actionsFooter.Margin = new Padding(6, 3, 6, 4);
                 actionsFooter.Padding = new Padding(4, 2, 4, 2);
                 pageSetupGroup.Controls.Add(actionsFooter);
+                pageSetupGroup.Controls.SetChildIndex(materialControls, 0);
+                pageSetupGroup.Controls.SetChildIndex(actionsFooter, 1);
             }
         }
         materialContent.Controls.Add(pageSetupGroup);
