@@ -4538,3 +4538,38 @@ Artifact V1.3 با شناسهٔ 15831570140 و Run #18 همچنان مدرک bui
 - گواهی همچنان self-signed CI است، نه WHQL/commercial-trusted.
 - کد installer در مسیر نصبِ با رضایت کاربر، گواهی داخل embedded package را به LocalMachine\Root و LocalMachine\TrustedPublisher اضافه می‌کند؛ صرفاً پاک‌کردن DriverStore این خطا را حل نمی‌کند.
 - تا دریافت log دقیق نصب از رایانهٔ کاربر، ریشهٔ خطای محیط کاربر قطعی اعلام نشود. هیچ فایل DriverStore به‌صورت دستی حذف نشود و هیچ bypass امنیت ویندوز پیشنهاد نشود.
+
+
+# بازبینی عملکرد تب HOSACO Device در Printer Properties — 2026-12-06
+
+## اثبات افزوده‌شدن واقعی
+- تصویر `Device-HOSACO-Device.png` از Windows Server 2022 runner نشان می‌دهد تب `HOSACO Device` در پنجرهٔ Windows Printer Properties کنار تب‌های استاندارد اضافه شده است؛ این صرفاً صفحهٔ داخل Control Center یا ماکاپ نیست.
+- گزارش runtime در artifact `HOSACO-run112-runtime.zip`:
+  - Device window: `HOSACO HC-630 (File Output Test V1.2) Properties`.
+  - UI Automation tab list شامل `HOSACO Device` است و screenshot واقعی ذخیره شد.
+  - Document Preferences tab list شامل `HOSACO Paper/Quality`, `HOSACO Layout`, `HOSACO Advanced` است.
+  - OEMUI runtime trace به‌صورت UTF-16LE decode شد و ثبت می‌کند: `IPrintOemUI::DevicePropertySheets reason=0` و `reason=2`; همچنین `DocumentPropertySheets reason=0` و `reason=2`.
+  - این شواهد حضور plug-in و اجرای callback مربوط به ساخت/تخریب صفحات را اثبات می‌کنند.
+- یک artifact قدیمی‌تر `HOSACO-V131-run1-artifacts.zip` خطای Device page داشت؛ آن نتیجه superseded شده و Run112 evidence موفق‌تر و جدیدتر است. در تکرار تست‌ها، نتیجهٔ Run112 را مبنا بگیر.
+
+## محدودهٔ عملکرد اثبات‌شده
+- کد `HOSACODevicePageProc` با `OpenPrinterW` و `GetPrinterW(level 2)` نام صف، پورت صف و نام درایور را از spooler می‌خواند؛ screenshot نشان می‌دهد مقادیر واقعی صف آزمایشی نمایش داده شده‌اند.
+- مدل `HOSACO HC-630`، Product version `HOSACO HC-630 V1.3.1` و توسعه‌دهنده/وب‌سایت در حال حاضر hard-coded هستند.
+- متن Device status صریحاً اعلام می‌کند وضعیت واقعی دستگاه query نشده؛ از این رو ادعای آنلاین/آفلاین در UI نشده است.
+- دکمهٔ `Printing Preferences...` پیاده‌سازی شده و در WM_COMMAND تابع `DocumentPropertiesW(..., DM_PROMPT)` را فراخوانی می‌کند؛ اما UI Automation فعلی این دکمه را کلیک نکرده است. اسکریپت تست Device Properties و Printing Preferences را جداگانه باز می‌کند؛ بنابراین click-through همین دکمه هنوز اثبات نشده است. همچنین کد نتیجهٔ LONG تابع `DocumentPropertiesW` را بررسی نمی‌کند.
+- دکمهٔ FA/EN تغییر متن و RTL را در همان context انجام می‌دهد؛ persistence زبان بین بارگذاری مجدد صفحه/پنجره تضمین نشده است.
+- این تست روی صف آزمایشی Local File Port انجام شده، نه روی اتصال فیزیکی HC-630؛ هیچ COM یا فرمان حرکتی/سریال استفاده نشده است.
+
+## ارزیابی و موارد بهبود پیش از اعلام نهایی
+1. تست UI Automation باید روی خود تب Device دکمهٔ Printing Preferences را کلیک کند، پنجرهٔ مقصد را تشخیص دهد، HOSACO Paper/Quality را تأیید کند و برگشت/بستن پنجره را بدون crash بررسی کند.
+2. `DocumentPropertiesW` باید خروجی موفق/ناموفق آن بررسی شود؛ در شکست، خطای قابل‌فهم نشان داده شود. `OpenPrinterW` و `GetPrinterW` نیز با خطای جداگانه و stale/unavailable data شفاف مدیریت شوند.
+3. Product version hard-coded با نسخهٔ واقعی driver package/registry/file metadata همگام شود؛ ترجیحاً App version و Driver version جدا نمایش یابند.
+4. وضعیت صف spooler (Ready/Paused/Printing/Error/Offline flag) در صورت نیاز به‌عنوان `Print queue status` جدا از `Plotter hardware status` نمایش داده شود. تا وقتی روش سخت‌افزاری تأییدشده وجود ندارد، Online/Offline واقعی HC-630 ادعا نشود.
+5. چیدمان صفحهٔ Device بهبود یابد: تفکیک Device identity و Windows queue details، توازن فاصله‌ها، هم‌ترازی/اندازهٔ فونت، و دکمهٔ واضح‌تر برای ورود به تنظیمات چاپ.
+6. ترجیح زبان EN/FA در سطح تنظیمات کاربر پایدار شود یا از تنظیم زبان Control Center دریافت شود.
+7. نسخهٔ UI روی DPIهای 100/125/150/200 درصد و رزولوشن‌های متداول، همچنین زبان فارسی RTL، رگرسیون نشود.
+
+## تصمیم
+- تب واقعاً افزوده شده و نمایش/callback آن در Windows CI تأیید شده است.
+- آن را هنوز «عملکرد کامل و نهایی Device page» تلقی نکن؛ click-through دکمه و سنجش داده/خطا باید آزمون شوند.
+- موارد بالا برای مرحلهٔ بهبود بعدی ثبت شود و اجرای آزمون‌های قبلیِ tab presence تکرار نشود؛ فقط آزمون interaction جدید اضافه شود.
