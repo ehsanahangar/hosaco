@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
+#include <cstdint>
+#include <unordered_set>
 
 namespace hosaco::xps {
 namespace {
@@ -16,6 +18,99 @@ void rotateFigures90(std::vector<Figure>& figures, double pageHeightDip) {
             point.y = oldX;
         }
     }
+}
+
+struct DevicePoint {
+    std::int64_t x{};
+    std::int64_t y{};
+
+    bool operator==(const DevicePoint& other) const noexcept {
+        return x == other.x && y == other.y;
+    }
+};
+
+struct SegmentKey {
+    DevicePoint first;
+    DevicePoint second;
+
+    bool operator==(const SegmentKey& other) const noexcept {
+        return first == other.first && second == other.second;
+    }
+};
+
+struct SegmentKeyHash {
+    std::size_t operator()(const SegmentKey& key) const noexcept {
+        std::size_t seed = std::hash<std::int64_t>{}(key.first.x);
+        const auto combine = [&seed](std::int64_t value) {
+            seed ^= std::hash<std::int64_t>{}(value) + std::size_t{0x9e3779b9} +
+                    (seed << 6) + (seed >> 2);
+        };
+        combine(key.first.y);
+        combine(key.second.x);
+        combine(key.second.y);
+        return seed;
+    }
+};
+
+DevicePoint toDevicePoint(Point point, double unitsPerMm) {
+    return {
+        static_cast<std::int64_t>(std::llround(point.x * unitsPerMm)),
+        static_cast<std::int64_t>(std::llround(point.y * unitsPerMm))
+    };
+}
+
+SegmentKey makeUndirectedSegmentKey(Point from, Point to, double unitsPerMm) {
+    DevicePoint first = toDevicePoint(from, unitsPerMm);
+    DevicePoint second = toDevicePoint(to, unitsPerMm);
+    if (second.x < first.x || (second.x == first.x && second.y < first.y))
+        std::swap(first, second);
+    return {first, second};
+}
+
+std::vector<Figure> removeDuplicateDeviceSegments(
+    const std::vector<Figure>& figures, double unitsPerMm) {
+    // The cutter receives integer device coordinates, so compare at exactly
+    // that resolution. Treat a segment as undirected: A->B and B->A retrace
+    // the same physical line. Keep the first occurrence and split the route
+    // around later duplicates so the pen never draws an unintended connector.
+    std::unordered_set<SegmentKey, SegmentKeyHash> seen;
+    std::vector<Figure> result;
+    for (const auto& figure : figures) {
+        if (figure.points.size() < 2) continue;
+        Figure run;
+        auto flushRun = [&]() {
+            if (run.points.size() > 1)
+                result.push_back(std::move(run));
+            run = Figure{};
+        };
+
+        for (std::size_t i = 1; i < figure.points.size(); ++i) {
+            const Point from = figure.points[i - 1];
+            const Point to = figure.points[i];
+            const DevicePoint fromDevice = toDevicePoint(from, unitsPerMm);
+            const DevicePoint toDevice = toDevicePoint(to, unitsPerMm);
+            if (fromDevice == toDevice) continue;
+
+            const SegmentKey key = makeUndirectedSegmentKey(from, to, unitsPerMm);
+            if (!seen.insert(key).second) {
+                flushRun();
+                continue;
+            }
+
+            if (run.points.empty()) {
+                run.points.push_back(from);
+                run.points.push_back(to);
+            } else if (toDevicePoint(run.points.back(), unitsPerMm) == fromDevice) {
+                run.points.push_back(to);
+            } else {
+                flushRun();
+                run.points.push_back(from);
+                run.points.push_back(to);
+            }
+        }
+        flushRun();
+    }
+    return result;
 }
 }
 
@@ -95,6 +190,12 @@ std::string buildPageJob(const std::vector<Figure>& figures,
             for (auto& point : figure.points) point.x = options.mediaWidthMm - point.x;
         }
     }
+
+    // Some XPS exporters serialize the same vector edge more than once in
+    // separate Path elements. Plotter strokes are physical passes, so an exact
+    // retrace would cut/mark that edge twice. Suppress only segments that land
+    // on identical integer HC-630 coordinates; partial and near-overlaps remain.
+    clipped = removeDuplicateDeviceSegments(clipped, options.unitsPerMm);
 
     hosaco::JobBuilder job(options.unitsPerMm);
     job.begin();
