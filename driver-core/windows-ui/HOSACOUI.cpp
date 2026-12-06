@@ -1283,26 +1283,43 @@ INT_PTR CALLBACK HOSACODevicePageProc(HWND dialog, UINT message, WPARAM wParam, 
             return TRUE;
         }
         if (LOWORD(wParam) == IDC_DEVICE_PRINT_PREFS && HIWORD(wParam) == BN_CLICKED && context) {
+            TraceOemUi(L"IPrintOemUI Device page: Printing Preferences button clicked");
             if (context->printerName.empty()) {
                 MessageBoxW(dialog, L"Windows did not provide a printer queue name.", L"HOSACO HC-630", MB_OK | MB_ICONWARNING);
+                TraceOemUi(L"Printing Preferences launch skipped: printer queue name unavailable");
                 return TRUE;
             }
             HANDLE printer = nullptr;
             if (!OpenPrinterW(context->printerName.data(), &printer, nullptr)) {
                 const DWORD error = GetLastError();
+                wchar_t detail[160]{};
+                StringCchPrintfW(detail, _countof(detail),
+                    L"Printing Preferences OpenPrinter failed: Win32 %lu", error);
+                TraceOemUi(detail);
                 const std::wstring message = L"Windows could not open this printer queue. Win32 error: " + std::to_wstring(error);
                 MessageBoxW(dialog, message.c_str(), L"HOSACO HC-630", MB_OK | MB_ICONWARNING);
                 return TRUE;
             }
-
-            SetLastError(ERROR_SUCCESS);
-            const LONG result = DocumentPropertiesW(
-                dialog, printer, context->printerName.data(), nullptr, nullptr, DM_PROMPT);
-            const DWORD error = GetLastError();
             ClosePrinter(printer);
-            if (result < 0) {
-                const std::wstring message = L"Windows could not open Printing Preferences. Win32 error: " + std::to_wstring(error);
+
+            // Use the documented Windows PrintUIEntry route. /e opens Printing
+            // Preferences for the named queue, in a separate Windows property sheet.
+            const std::wstring arguments =
+                L"printui.dll,PrintUIEntry /e /n \"" + context->printerName + L"\"";
+            const HINSTANCE launched = ShellExecuteW(
+                dialog, L"open", L"rundll32.exe", arguments.c_str(), nullptr, SW_SHOWNORMAL);
+            const INT_PTR launchCode = reinterpret_cast<INT_PTR>(launched);
+            if (launchCode <= 32) {
+                wchar_t detail[160]{};
+                StringCchPrintfW(detail, _countof(detail),
+                    L"PrintUIEntry /e launch failed: ShellExecute code %lld",
+                    static_cast<long long>(launchCode));
+                TraceOemUi(detail);
+                const std::wstring message =
+                    L"Windows could not open Printing Preferences. Shell error: " + std::to_wstring(launchCode);
                 MessageBoxW(dialog, message.c_str(), L"HOSACO HC-630", MB_OK | MB_ICONWARNING);
+            } else {
+                TraceOemUi(L"Printing Preferences launched via PrintUIEntry /e");
             }
             return TRUE;
         }
