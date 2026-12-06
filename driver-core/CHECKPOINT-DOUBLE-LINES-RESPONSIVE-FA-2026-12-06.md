@@ -28,3 +28,26 @@
 2. یک regression fixture از همان فایل ساخته شود. سپس فقط هندسهٔ واقعاً یکسانِ ناخواسته با الگوریتمی که عبورهای عمدی را حفظ کند مدیریت شود؛ تا قبل از این مدرک، dedup عمومی اعمال نشود.
 3. صفحات native در یک تغییر جداگانه responsive شوند. تست فقط روی صفحات تغییرکرده و اندازه‌های پنجره/DPI و هر دو زبان اجرا شود؛ موفقیت modal Custom Media Size جایگزین این تست نیست.
 4. شناسهٔ Driver و مسیر چاپ تأییدشده تغییر نکند. تغییر UI نباید بی‌دلیل تست‌های سخت‌افزاری یا ماتریس‌های قبلاً پذیرفته‌شده را تکرار کند.
+
+
+## پیشرفت پیاده‌سازی و آزمون‌ها — 2026-12-06
+
+### پنل‌های Native Windows — اصلاح‌شده و آزمون واقعی PASS
+- `driver-core/windows-ui/HOSACOUI.cpp`: توابع `LayoutHOSACOPropertyPage` و `LayoutHOSACODevicePage` اضافه شدند؛ جابه‌جایی/تغییر اندازهٔ کنترل‌های Paper/Quality، Layout، Advanced و Device بر اساس ClientRect، DPI و رویدادهای `WM_SIZE` و `WM_DPICHANGED` انجام می‌شود.
+- `driver-core/windows-ui/resource.h` و `HOSACOUI.rc`: برای متن توضیحی Copies در صفحهٔ Advanced شناسهٔ پایدار `IDC_COPIES_NOTE` تعریف و متصل شد.
+- `tools/HOSACO-ControlCenter/Verify-PrinterProperties.ps1`: آزمون واقعی HWND اضافه شد. اندازهٔ پنجرهٔ فرزند هر صفحه موقتاً افزایش، حرکت/افزایش عرض کنترل شاخص بررسی و ابعاد اصلی دقیقاً restore می‌شوند.
+- Windows workflow Run #66، شناسهٔ `47646819333`، commit `746fa1adeda379c1212a45decc4c49a56cffc954`: **SUCCESS**.
+- اعداد ثبت‌شده در آزمون: Device گروه Queue برابر +60px؛ Paper/Quality پیش‌نمایش +116px در X؛ Layout پیش‌نمایش +116px در X؛ Advanced گروه اصلی +120px عرض. در هر چهار مورد کنترل داخل صفحه ماند و restore دقیق موفق بود.
+- Screenshotهای واقعی صفحات در artifact شواهد Run #66 ثبت شدند. این آزمون، تغییر اندازهٔ واقعی صفحات Native را ثابت می‌کند، نه فقط تغییر اندازهٔ پنجرهٔ Custom Media Size.
+
+### خطوط تکراری — اصلاح محدود به قطعه‌خط واقعاً یکسان
+- `driver-core/src/XpsJobConverter.cpp`: پس از transform، clipping و mirror، قطعه‌خط‌ها به مختصات صحیح دستگاه HC-630 کوانتیزه و با کلید بدون جهت مقایسه می‌شوند. اگر قطعه‌خطی قبلاً با همان دو مختصات فیزیکی صادر شده باشد، تکرار دقیق آن حذف می‌شود؛ قطعه‌های نزدیک/نیمه‌هم‌پوشان حذف نمی‌شوند.
+- هنگام حذف قطعهٔ تکراری، مسیر به runهای جدا تقسیم می‌شود تا دو مسیر مستقل با اتصال ناخواسته به هم پیوند نخورند.
+- `driver-core/tests/XpsGeometryTests.cpp`: دو regression test افزوده شد: تکرار همان قطعه در جهت معکوس فقط یک‌بار رسم شود؛ و حذف لبهٔ مشترک بدون اتصال ناخواستهٔ دو مسیر انجام شود.
+- Windows core run با شناسهٔ `47647256984` روی commit `575ad9a8e5a64508ceb6f80e4f7d69d18e653286`: Build و CTest **SUCCESS**؛ هر سه آزمون (ProtocolTests، XpsGeometryTests و مورد سوم پیکربندی) PASS، صفر شکست.
+- Windows full-driver validation برای commit `a1978988f9d73b2f36092cd8407939603bcef182` با run `47647252603` شروع شده است. در زمان این ثبت، job کامل driver هنوز در مرحلهٔ Restore WDK/SDK قرار داشت؛ build/registration/print-file-capture کامل هنوز PASS تلقی نمی‌شود.
+
+### محدودیت و معیار انتشار
+- CI از Local File Port استفاده می‌کند و پلاتر واقعی/COM را حرکت نمی‌دهد؛ بنابراین نتیجه، تأیید چاپ فیزیکی روی HC-630 نیست.
+- فایل واقعی XPS/PRN همان Job کاربر برای بازتولید اختصاصیِ دوباره‌کشی هنوز در اختیار پروژه نیست. حذف دقیق duplicate segments اکنون با fixture واحد اثبات شده، اما اثبات رفع همان فایل خاص کاربر نیازمند آزمون روی همان سند/خروجی است.
+- تا پایان full-driver validation، بررسی artifact خروجی و تطبیق نسخه/هش فایل‌ها، این تغییرات را release نهایی قابل نصب تلقی نکن. موفقیت Run #66 فقط gate رابط Native است و موفقیت CTest فقط gate هستهٔ تبدیل هندسه است.
