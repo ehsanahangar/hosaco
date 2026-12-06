@@ -514,6 +514,12 @@ HRESULT buildXpsGlyphRun(
 
                 if (selectedGlyphs.size() >= kMaxGlyphsPerRun)
                     return HRESULT_FROM_WIN32(ERROR_FILE_TOO_LARGE);
+                if (isRightToLeft && !hasGlyphIndex) {
+                    // The plotter renderer does not run an OpenType shaping
+                    // engine. Require the exact shaped glyph IDs from XPS for
+                    // every RTL glyph; do not silently fall back to cmap.
+                    return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+                }
 
                 std::size_t cmapIndex = consumedCodeUnits;
                 if (hasClusterMapping) {
