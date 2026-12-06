@@ -2022,6 +2022,7 @@ public:
             L"IPrintOemUI::DevMode mode=%lu cbBufSize=%lu input=%p output=%p HRESULT=0x%08lX",
             mode, bufferSize, input, output, static_cast<unsigned long>(hr));
         TraceOemUi(trace);
+        TraceOemResult(L"IPrintOemUI::DevMode", hr);
         return hr;
     }
 
