@@ -115,16 +115,74 @@ int main(int argc, char** argv) {
                 std::abs(explicitRun.offsetsDip[0].ascenderOffset + 0.72f) < 0.001f,
                 "XPS Indices advance and u/v offsets must convert from hundredths of em.");
 
+        UINT32 clusterSource = static_cast<UINT32>(L'H');
+        UINT16 clusterGlyph = 0;
+        require(SUCCEEDED(font.get()->GetGlyphIndices(&clusterSource, 1, &clusterGlyph)) &&
+                clusterGlyph != 0,
+                "The test font must provide a nominal glyph for cluster fixtures.");
+
+        const std::wstring oneGlyphClusterIndices = L"(2:1)" + std::to_wstring(clusterGlyph);
+        hosaco::xps::XpsGlyphRun oneGlyphClusterRun;
+        const HRESULT oneGlyphClusterHr = hosaco::xps::buildXpsGlyphRun(
+            font.get(), L"AB", oneGlyphClusterIndices, 36.0f, oneGlyphClusterRun);
+        require(SUCCEEDED(oneGlyphClusterHr) &&
+                oneGlyphClusterRun.glyphIndices.size() == 1,
+                "XPS (2:1) cluster mapping must map two Unicode code units to one explicit glyph.");
+
+        UINT32 twoGlyphSources[2]{
+            static_cast<UINT32>(L'H'),
+            static_cast<UINT32>(L'A')
+        };
+        UINT16 twoClusterGlyphs[2]{};
+        require(SUCCEEDED(font.get()->GetGlyphIndices(twoGlyphSources, 2, twoClusterGlyphs)) &&
+                twoClusterGlyphs[0] != 0 && twoClusterGlyphs[1] != 0,
+                "The test font must provide two glyphs for a one-to-two cluster fixture.");
+        const std::wstring twoGlyphClusterIndices =
+            L"(1:2)" + std::to_wstring(twoClusterGlyphs[0]) +
+            L";" + std::to_wstring(twoClusterGlyphs[1]);
+        hosaco::xps::XpsGlyphRun twoGlyphClusterRun;
+        const HRESULT twoGlyphClusterHr = hosaco::xps::buildXpsGlyphRun(
+            font.get(), L"H", twoGlyphClusterIndices, 36.0f, twoGlyphClusterRun);
+        require(SUCCEEDED(twoGlyphClusterHr) &&
+                twoGlyphClusterRun.glyphIndices.size() == 2,
+                "XPS (1:2) cluster mapping must map one Unicode code unit to two explicit glyphs.");
+
         hosaco::xps::XpsGlyphRun rejectedRun;
         require(FAILED(hosaco::xps::buildXpsGlyphRun(
-                    font.get(), L"AB", L"(2:1)123", 36.0f, rejectedRun)),
-                "Multi-code-unit cluster mappings must fail closed.");
+                    font.get(), L"AB", L"(2:1)", 36.0f, rejectedRun)),
+                "Contextual clusters without an explicit glyph index must fail closed.");
+        require(FAILED(hosaco::xps::buildXpsGlyphRun(
+                    font.get(), L"A", L"(2:1)" + std::to_wstring(clusterGlyph),
+                    36.0f, rejectedRun)),
+                "Cluster mappings that consume beyond UnicodeString must be rejected.");
         require(FAILED(hosaco::xps::buildXpsGlyphRun(
                     font.get(), L"A", L"65535", 36.0f, rejectedRun)),
                 "Glyph indices outside the embedded font face must be rejected.");
         require(FAILED(hosaco::xps::buildXpsGlyphRun(
-                    font.get(), L"\U0001F600", L"", 36.0f, rejectedRun)),
+                    font.get(), L"\\U0001F600", L"", 36.0f, rejectedRun)),
                 "Surrogate-pair/non-BMP Unicode must fail closed in this first subset.");
+
+        UINT32 arabicCodePoints[2]{0x0628u, 0x0627u}; // Beh, Alef
+        UINT16 arabicGlyphs[2]{};
+        require(SUCCEEDED(font.get()->GetGlyphIndices(arabicCodePoints, 2, arabicGlyphs)) &&
+                arabicGlyphs[0] != 0 && arabicGlyphs[1] != 0,
+                "The test font must contain Arabic Beh and Alef glyphs.");
+        const std::wstring rtlIndices =
+            std::to_wstring(arabicGlyphs[0]) + L";" + std::to_wstring(arabicGlyphs[1]);
+        hosaco::xps::XpsGlyphRun rtlRun;
+        const HRESULT rtlBuildHr = hosaco::xps::buildXpsGlyphRun(
+            font.get(), L"\\u0628\\u0627", rtlIndices, 36.0f, rtlRun, true);
+        require(SUCCEEDED(rtlBuildHr) && rtlRun.isRightToLeft &&
+                rtlRun.glyphIndices.size() == 2,
+                "A pre-shaped XPS RTL glyph run with explicit Indices must be accepted.");
+        std::vector<hosaco::xps::Figure> rtlOutlines;
+        const HRESULT rtlOutlineHr = hosaco::xps::renderXpsGlyphRunOutline(
+            font.get(), rtlRun, 36.0f, rtlOutlines);
+        require(SUCCEEDED(rtlOutlineHr) && !rtlOutlines.empty(),
+                "DirectWrite must outline an RTL glyph run using right-to-left advances.");
+        require(FAILED(hosaco::xps::buildXpsGlyphRun(
+                    font.get(), L"\\u0628\\u0627", L"", 36.0f, rejectedRun, true)),
+                "RTL runs without shaped XPS Indices must fail closed.");
 
         font.reset();
         require(font.get() == nullptr && font.glyphCount() == 0,
