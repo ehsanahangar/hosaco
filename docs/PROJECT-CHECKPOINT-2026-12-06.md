@@ -331,3 +331,36 @@ Run `47659703323` tests source commit `5f3168d449fa221a7990b35f2db67553ea6ecb27`
 4. Only when OEMON GDI passes on the current V3 package should the full combined gate be rerun and considered eligible to proceed to target-PC installation review.
 
 No COM port or serial commands were used in these workflows. No physical HC-630 test was performed.
+
+
+## Diagnostic implementation — isolate OEM UI/DEVMODE from PrintTicket provider (2026-12-06)
+
+Current source branch: `hc630-standalone-driver-v1`  
+Current implementation commit: `370f2fd8f68770261def3d92b06426800cd11633`  
+Active validation run: `47661406644` — https://github.com/ehsanahangar/hosaco/actions/runs/47661406644
+
+### New isolation design committed
+
+- The production OEM UI build remains the normal flavour and continues to expose both `IPrintOemUI` and `IPrintOemPrintTicketProvider`.
+- A separate MSBuild flavour, selected by `HosacoDisablePrintTicketProvider=true`, writes to `bin/NoPrintTicketProvider` and defines `HOSACO_DISABLE_PRINTTICKET_PROVIDER`. It must not overwrite the normal package DLL.
+- The diagnostic-only binary still exposes the OEM UI and retains `DevMode(OEMDM_SIZE/DEFAULT/CONVERT/MERGE)`. It returns `E_NOINTERFACE` for `IID_IPrintOemPrintTicketProvider` and `CLASS_E_CLASSNOTAVAILABLE` for `CLSID_OEMPTPROVIDER`.
+- Its exported `HosacoVerifyPlugin` self-test explicitly checks the UI resources, `DeviceCapabilities`, provider-unavailability contract and DEVMODE size/default/convert/merge round-trips.
+- Added runtime tracing for OEM UI `DevMode` mode, buffer size, input/output pointers and HRESULT; provider callback entry traces cover BindPrinter, GetSupportedVersions, namespace lookup, PrintTicket/DEVMODE conversion, capability completion, validation, and provider helper publication.
+- The GDI A/B script accepts the isolated DLL as an external input and has a focused `-OnlyPrintTicketProviderVariant` mode. This creates only the PT-OFF clone and runs the same empty-page and vector GDI probes for default/custom media. OEMOFF/OEMON/legacy controls are not rerun by this focused run.
+- Per-variant `OEMUI-runtime.log` is copied into the GDI diagnostic evidence folder after the focused PT-OFF run.
+- The diagnostic DLL and SHA256 record are uploaded with the GDI evidence. It is not embedded in or substituted for the production package.
+
+### CI trigger and workflow correction
+
+- First implementation commit `6dea71281a5114787de2ec2e4f5578eb8320dc87` triggered a zero-job workflow because the UI build step accidentally left an extra name-only .NET step in the YAML. No build/test ran on that attempt.
+- The duplicate step was removed in `446155809808a3f7ecb45fde2c8f08a92ab6459e`. Since `.github/workflows/build-windows.yml` is intentionally listed in the workflow's `paths-ignore`, that YAML-only fix did not trigger a new driver workflow by itself.
+- Added a diagnostic source/script comment and explicit DevMode HRESULT trace in `370f2fd8f68770261def3d92b06426800cd11633` so the non-ignored `driver-core/scripts/` change triggers the Windows validation workflow.
+- Run `47661406644` is the current valid run. Core build completed successfully and its three test suites passed; the driver-package job was restoring WDK/SDK packages at the last status check. OEM UI normal build, PT-OFF build/self-test and GDI capture have not yet been reported by this run.
+
+### Do not repeat
+
+- Do not rerun the previous OEMOFF or OEMON control matrix unchanged. Those results are recorded in the previous checkpoint section.
+- The next decisive result is the focused PT-OFF queue registration, OEM UI/DEVMODE self-test, and GDI default/custom capture. Compare it to the already-recorded OEMOFF pass and OEMON failure on the same production V3/GPD source.
+- If PT-OFF still fails, examine the saved runtime callback trace. If it passes, the provider interface/class activation is strongly implicated; it is still not sufficient by itself to decide a production design change until the per-job width/length PrintTicket path and UI settings are revalidated.
+
+No COM port is opened and no serial output is sent by this diagnostic run. No physical HC-630 test is involved.
