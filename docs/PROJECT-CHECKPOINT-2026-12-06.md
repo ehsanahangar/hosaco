@@ -159,3 +159,38 @@ Relevant current implementation sources:
 - driver-core/windows-filter/HOSACOFilter.cpp
 - tools/HOSACO-ControlCenter/MainForm.cs
 - .github/workflows/build-windows.yml
+
+
+## Follow-up validation checkpoint — latest source HEAD (2026-12-06 14:04 UTC)
+
+Latest development source HEAD: 4ce8ddd43245cde31a7b217dcba912940bffe1f6
+Active branch: hc630-standalone-driver-v1
+
+### Confirmed on the latest source HEAD
+- The Windows x64 core build succeeded.
+- CTest passed all three suites: ProtocolTests, XpsGeometryTests, XpsDirectWriteFontTests (3/3).
+- The test package containing the HC-630 pen-test utility assembled and uploaded successfully (artifact from run #47658355886; do not mistake it for a releasable installer or physical test result).
+- The core source now explicitly validates relative-origin protocol, blank-page no-op behavior, and DirectWrite's RTL flag for pre-shaped Glyph runs. RTL/cluster software tests pass, but FreeHand-generated Persian XPS and physical Persian printing remain untested.
+
+### Latest available full driver workflow result before this HEAD
+Run #47657757606 (source commit 652fa43e97bf2a361be528150d41a83c418b9549):
+- Filter DLL compile, CAT signing, OEM UI build/verification, WPF XPS smoke utility build, V3 installer build and GPD validation all passed.
+- Native V3 WPF/XPS path passed and emitted 1,092 bytes of HC-630 PDL.
+- Native duplicate-XPS-Path regression passed: two independent identical XPS paths produced exactly one HP-GL pen-down command (31-byte PDL capture).
+- Main V3 queue GDI path failed in the StandardPrintController test; GDI control and GDI vector tests reported failures in that queue. However isolated OEM-UI-OFF and legacy-CUSTOMSIZE/OEM-UI-OFF V3 diagnostic clones each passed both default-media and 300x400 CUSTOMSIZE GDI vector PDL probes. Each output was 70–72 bytes with relative-mode HP-GL markers. This narrows the GDI issue to queue/GPD/OEM-UI configuration rather than proof that all V3 GDI rendering is broken.
+- OEM-UI-ON A/B clone validation did not complete because the expected HOSACOUI.dll dependency was not present in the generated driver dependent-file list; this is a build/test packaging dependency issue to fix, not evidence that the plug-in itself failed to compile.
+- Overall workflow failed its mandatory combined V3/V4 print-path gate. V4 did not pass either.
+- That complete run preceded the later blank-page, RTL cluster, and relative-PDL smoke-harness fixes; it is not the final result for current HEAD.
+
+### Current in-flight validation
+Run #47658355886 targets current HEAD 4ce8ddd43245cde31a7b217dcba912940bffe1f6:
+- Core job passed all three test suites and uploaded the hardware pen-test utility.
+- Driver/package job passed WDK/SDK restore, filter build/sign, native OEM UI verification, and .NET 8 setup; the WPF/XPS smoke build was running at checkpoint time. No full driver test or install result is claimed yet.
+
+### Next actions
+1. Complete run #47658355886 and inspect its exact PDL capture, WPF/GDI results and package status.
+2. Keep the known passing XPS + duplicate-path result as a regression gate.
+3. Isolate why the production V3 main queue and OEM-UI-ON GDI path differ from the OEM-UI-OFF isolated clone; do not weaken the test by accepting a blank/form-feed-only file.
+4. Confirm the generated PDL starts with CR/LF + PR + PU and does not send IN, PA0,0 or an absolute PU0,0 page-end return.
+5. Before any release, run a small pen-only 20x20 mm origin/axis test on the actual HC-630. Relative mode has not yet been hardware-verified. Do not send a large traverse or knife job until that passes.
+6. Confirm FreeHand's own XPS output for Persian text (Glyphs Indices, BidiLevel, clusters or outlined Path geometry). Current DirectWrite RTL support is limited to already-shaped explicit XPS Indices; no auto Arabic/Persian shaping is claimed.
