@@ -118,6 +118,8 @@ struct PAGE_CONTEXT {
     WORD pendingOrientation = DMORIENT_PORTRAIT;
     std::wstring printerName;
     bool devicePage = false;
+    DWORD queueStatusFlags = 0;
+    bool queueMetadataRead = false;
 };
 
 struct CUSTOM_SIZE_CONTEXT {
@@ -1175,7 +1177,7 @@ std::wstring GetDriverPackageVersion(HANDLE printer) {
     return text;
 }
 
-void UpdateDeviceLanguage(HWND dialog, bool persian) {
+void UpdateDeviceLanguage(HWND dialog, bool persian, PAGE_CONTEXT* context) {
     ApplyRtl(dialog, persian);
     SetControlText(dialog, IDC_BRAND, persian
         ? L"HOSACO HC-630  |  اطلاعات دستگاه و صف"
@@ -1197,6 +1199,8 @@ void UpdateDeviceLanguage(HWND dialog, bool persian) {
         : L"Plotter hardware status is not queried. The status above is read only from the Windows print queue.");
     SetControlText(dialog, IDC_DEVICE_OPEN_QUEUE, persian ? L"بازکردن صف چاپ" : L"Open Print Queue");
     SetControlText(dialog, IDC_DEVICE_PRINT_PREFS, persian ? L"تنظیمات چاپ..." : L"Printing Preferences...");
+    if (context && context->queueMetadataRead)
+        SetDeviceText(dialog, IDC_DEVICE_QUEUE_STATUS, FormatQueueStatus(context->queueStatusFlags, persian));
     SetControlText(dialog, IDC_DEVICE_LANGUAGE, persian ? L"EN" : L"FA");
 }
 
@@ -1238,6 +1242,8 @@ INT_PTR CALLBACK HOSACODevicePageProc(HWND dialog, UINT message, WPARAM wParam, 
                     if (info->pPrinterName) SetDeviceText(dialog, IDC_DEVICE_QUEUE, info->pPrinterName);
                     if (info->pDriverName) SetDeviceText(dialog, IDC_DEVICE_DRIVER, info->pDriverName);
                     if (info->pPortName) SetDeviceText(dialog, IDC_DEVICE_PORT, info->pPortName);
+                    context->queueStatusFlags = info->Status;
+                    context->queueMetadataRead = true;
                     SetDeviceText(dialog, IDC_DEVICE_QUEUE_STATUS, FormatQueueStatus(info->Status, context->persian));
                     wchar_t jobs[32]{};
                     StringCchPrintfW(jobs, _countof(jobs), L"%lu", info->cJobs);
@@ -1265,7 +1271,7 @@ INT_PTR CALLBACK HOSACODevicePageProc(HWND dialog, UINT message, WPARAM wParam, 
         }
 
         SetDeviceText(dialog, IDC_DEVICE_WEBSITE, L"https://ashkghalam.ir");
-        UpdateDeviceLanguage(dialog, context->persian);
+        UpdateDeviceLanguage(dialog, context->persian, context);
         return TRUE;
     }
     case WM_COMMAND:
