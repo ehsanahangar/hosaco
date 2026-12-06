@@ -167,3 +167,15 @@
 2. از گزارش PT-IID-ON، HRESULT هر دو مرحلهٔ namespace-aware را بخوان؛ اگر یکی fail است، همان مرحله اصلاح شود، نه اینکه provider خاموش شود.
 3. از artifactها XPS/PDL فارسی، GDI-AB-report و OEMUI-runtime logs استخراج شوند.
 4. فقط پس از PASS شدن GDI و RTL، بستهٔ V1.3.1.4 را برای آزمون کنترل‌شدهٔ سخت‌افزاری ارائه کن؛ در حال حاضر Release نهایی تأییدشده نیست.
+
+
+### اصلاح verifier پس از CI و trigger تکرار آزمون کامل — 2026-12-06، 18:17 UTC
+- اجرای UI روی commit `e0c541d`، run `47684013207`، native DLL را با موفقیت کامپایل کرد؛ اما `HosacoVerifyPlugin()` شکست خورد. این مرحله قبل از نصب/چاپ واقعی رخ داد.
+- علت مشخص در خود verifier پیدا شد: fixture داخلی PrintTicket فقط namespaceهای psf/psk/xsi/xsd را تعریف می‌کرد و namespace خصوصی را نداشت؛ پس اصلاح جدیدی که به‌درستی prefix اختصاصی core driver را الزامی کرده بود، در verifier قدیمی خطا می‌گرفت.
+- commit `0e45c155538e2610bd02f0054804da4ba30c5879`:
+  - verifier اکنون `QueryDeviceDefaultNamespace` را صدا می‌زند و URI را دریافت می‌کند.
+  - `BindPrinter` را اجرا و `OEMPT_NOSNAPSHOT`، شمار namespace و برابری URI را assert می‌کند.
+  - سپس fixture را با prefix متعلق به core driver با نام متفاوت `corePrivate` می‌سازد تا هرگونه hardcode به `h` را کشف کند.
+  - memory مربوط به BSTR/namespace array آزاد می‌شود.
+- این تغییر هنوز باید روی Windows به‌صورت build و native verifier اجرا شود. پس از آن باید GDI A/B و full XPS/RTL smoke نیز پاس شوند؛ نتیجهٔ verifier به‌تنهایی کافی نیست.
+- آخرین checkpoint commit پیش از verifier update: `72f1400758f01defac8680635e9297986edd02ce`. نتیجهٔ full Windows run `47684271216` روی آن در صف بود؛ این run شامل verifier قدیمی است و نباید برای پذیرش اصلاح جدید استفاده شود.
