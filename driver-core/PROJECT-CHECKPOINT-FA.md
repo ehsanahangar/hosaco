@@ -4852,3 +4852,48 @@ Artifact V1.3 با شناسهٔ 15831570140 و Run #18 همچنان مدرک bui
 #### قاعدهٔ عدم تکرار
 - Run `47617388732` معیار نهایی CI برای سورس فعلی COM/Auto-detect است. آزمون‌های قبلی driver upgrade، native properties و GDI/XPS تکرار نشوند مگر کد مربوط تغییر کند یا کاربر خطای تازه گزارش دهد.
 - مرحلهٔ بعدی واقعی فقط نصب آگاهانه روی PC کاربر و بررسی log/صف/پورت با حفظ صف موجود است؛ پس از آن تست چاپ می‌تواند روی خود دستگاه و با نظارت کاربر انجام شود. هیچ فرمان سریال/حرکتی در آزمون نصب یا Auto-detect ارسال نشود.
+
+
+---
+
+## خطای نصب واقعی کاربر و Hotfix دقیق — 2026-12-06
+
+### گزارش و مدرک علت DLL قدیمی
+- کاربر هنگام ارتقای نسخهٔ V1.3.1.1 با خطای stale OEM UI DLL مواجه شد:
+  - Expected SHA-256: `E40B8E0C78DEEA941C4604B19A1BCEECE9D81D76A76412E7B4323F2AAACA4E6D`
+  - Actual SHA-256: `983D4DC6B2AE66DBB3B83FD1508E2B4A33B3FFE54AA62E0A612D4600F6B8E82F`
+  - Path: `C:\Windows\System32\spool\DRIVERS\x64\3\HOSACOUI-V131.dll`
+- بازرسی Artifactهای پیشین GitHub نشان داد هش Actual دقیقاً با DLL در artifact `HOSACO-HC630-V1.3.1-Versioned-UI-Windows-x64`، artifact ID `15951964455`، از workflow run `47566404646` مطابقت دارد. بنابراین DLL باقی‌مانده، دادهٔ واقعی یک build قبلی HOSACO V1.3.1 است، نه هش تصادفی یا فایل ساختگی.
+- هش DLL قدیمی دقیقاً `983D4DC6B2AE66DBB3B83FD1508E2B4A33B3FFE54AA62E0A612D4600F6B8E82F`؛ فایل 238,592 bytes؛ INF آن `DriverVer=12/05/2026,1.3.1.1` و INF/INI هر دو از نام ثابت `HOSACOUI-V131.dll` استفاده می‌کنند.
+- علت قطعی: build بعدی همان basename ثابت را برای باینری متفاوت به‌کار برده بود. Windows Spooler می‌تواند فایل موجود با همان basename را در `spool\DRIVERS\x64\3` حفظ کند؛ در نتیجه تطبیق hash فایل نصب‌شده شکست می‌خورد.
+
+### اصلاح DLL و هویت نسخه
+- نسخهٔ hotfix در INF به `DriverVer=12/06/2026,1.3.1.2` ارتقا داده شد.
+- هر native OEM UI build اکنون basename یکتا و مبتنی بر SHA-256 کامل محتوا می‌گیرد؛ الگو: `HOSACOUI-V131-<first-16-hex-of-SHA256>.dll`.
+- INF، OEM INI مقدار `OEMConfigFile1`، MSBuild EmbeddedResource، استخراج بسته در Control Center، و verification نصب‌شده همگی از همان نام یکتای build استفاده می‌کنند.
+- Setup هنگام استخراج، نسخه‌های hash-addressed قدیمی‌تر را از پوشهٔ محلی DriverPackage پاک می‌کند؛ فایل قدیمی ثابت `HOSACOUI-V131.dll` به‌عنوان وابستگی بستهٔ جدید استفاده نمی‌شود.
+- hash نصب‌شده از `Get-PrinterDriver.DependentFiles` با فایل build-unique همان بسته مقایسه می‌شود؛ دیگر فایل ثابت قدیمی به اشتباه به‌عنوان dependency فعلی بررسی نمی‌شود.
+- MainForm blob پس از اصلاحات اخیر: `22dcdfcac255abd170a741f29c265c1ffd1a2598`.
+- csproj blob برای embedded UI filename پویا: `6f3467b2e8a029b3f60e0ea2d05beccc756d0cb8`.
+- CI script blob فعلی: `56d8a3bdf096f4b3697dc4415eeddb61b03a3981`.
+
+### اصلاح واقعی COM selector
+- علت ضعف پیشین: کنترل ComboBox از نوع `DropDownList` بود و تنها `SerialPort.GetPortNames()` را می‌خواند؛ بنابراین ورودی دستی نداشت و برخی پورت‌هایی که در رجیستری/PnP ثبت شده بودند ممکن بود جا بمانند.
+- ComboBox اکنون از نوع editable `DropDown` با تکمیل خودکار فهرست است؛ کاربر می‌تواند COM دیده‌شده را انتخاب کند یا نام آن را وارد کند.
+- منابع فهرست‌سازی: `.NET SerialPort.GetPortNames()`، رجیستری `HKLM\HARDWARE\DEVICEMAP\SERIALCOMM`، WMI کلاس `Win32_SerialPort` و نام COM دستگاه‌های `Win32_PnPEntity`.
+- نام COM دستی فقط وقتی برای نصب پذیرفته می‌شود که Windows از یکی از منابع فوق آن را گزارش کند؛ نام دلخواه/غیرموجود پذیرفته نمی‌شود.
+- UI acceptance test اکنون به صفحهٔ Device & Port می‌رود و visible/enabled بودن گروه، ComboBox، Auto-detect، حالت editable، و پذیرش متن ورودی COM را بررسی می‌کند؛ همچنین COM1/COM9/COM14/COM27 synthetic normalize و LPT1 reject می‌شود.
+- هیچ‌یک از این مراحل COM را باز نمی‌کند یا دادهٔ سریال/فرمان حرکتی نمی‌فرستد.
+
+### آزمون ارتقای دقیق از همان DLL گزارش‌شده
+- Workflow اکنون artifact قبلی `15951964455` از run `47566404646` را جداگانه دانلود می‌کند؛ Build script هش آن را قبل از شروع آزمون دقیقاً با هش گزارش‌شدهٔ کاربر تطبیق می‌دهد.
+- Windows CI ابتدا همان بستهٔ قبلی V1.3.1.1 را stage و با همان مدل درایور ثبت می‌کند؛ سپس وابستگی `HOSACOUI-V131.dll` نصب‌شده را از `Get-PrinterDriver.DependentFiles` resolve کرده و الزام می‌کند hash آن دقیقاً `983D...` باشد.
+- سپس همان queue و DriverName موجود را با hotfix 1.3.1.2 به‌روزرسانی می‌کند؛ hash DLL build-unique جدید بررسی و حفظ/عدم‌تغییر فایل قدیمی ثابت هم assert می‌شود.
+- Workflow hotfix دقیق: run `47622249158`؛ در زمان ثبت این checkpoint در حال اجرا بود. نتیجهٔ Build، ارتقا، UI و artifactهای جدید هنوز **NOT YET VERIFIED** است؛ PASS فرض نشود.
+- فایل/Artifact جدید تا پایان موفق این run آمادهٔ تحویل اعلام نشود.
+
+### وضعیت باقیمانده
+- UI/COM و نصب فقط روی Windows runner در حال آزمون هستند؛ نصب روی PC کاربر هنوز مجدداً تأیید نشده است.
+- تشخیص خودکار فقط Windows queue/PnP/registry metadata می‌خواند؛ ارتباط پروتکلی یا آنلاین بودن خود HC-630 ثابت نمی‌شود.
+- هیچ COM واقعی باز نشده، دادهٔ سریال ارسال نشده، فرمان حرکتی و چاپ فیزیکی اجرا نشده‌اند.
+- پس از موفقیت CI، گواهی self-signed همچنان WHQL/تجاری نیست و هنگام نصب روی PC کاربر نیازمند بررسی اعتماد گواهی است.
