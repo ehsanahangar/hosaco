@@ -88,3 +88,37 @@
 ### وضعیت تحویل
 - تغییرات رابط و حذف exact duplicate segments در سورس branch ثبت شده‌اند. Customer ZIP V1.3.1.4 candidate ساخته و normal/forced installer-upgrade tests را پاس کرده است.
 - برای انتشار بدون قید، GDI/CUSTOMSIZE pipeline regression باید جداگانه رفع شود. نباید شکست GDI را با PASS شدن XPS duplicate test پنهان کرد و نباید نسخهٔ candidate را به عنوان چاپ فیزیکیِ تأییدشده معرفی کرد.
+
+
+## ممیزی تکمیلی RTL، مبدأ فعلی هد و GDI — 2026-12-06
+
+### قرارداد مبدأ چاپ — در سورس تأیید شد
+- در `driver-core/src/XpsJobConverter.hpp`، مقدار پیش‌فرض `originMode` برابر `CurrentHeadRelative` است.
+- در `XpsJobConverter.cpp::buildPageJob`، در حالت عادی و بدون چرخش، X سند به X عرض رول و Y سند به Y طول/Feed تبدیل می‌شود؛ مبدأ مختصات صفحه برابر `margin + offsetX/Y` است. حالت جای‌گذاری 0 از لبهٔ شروع، حالت 1 وسط‌چین، و حالت 2 Fit است. چرخش 90 درجه به‌طور صریح تبدیل هندسی X/Y را عوض می‌کند.
+- در `HosacoProtocol.cpp::JobBuilder::begin`، حالت `CurrentHeadRelative` با `PR` و `PU` آغاز می‌شود؛ نه `IN` می‌فرستد و نه `PA0,0`. در پایان نیز `PU;!PG;` دارد و هد را به صفر مطلق برنمی‌گرداند.
+- بنابراین در قرارداد فعلی، محل توقف واقعی هد در لحظهٔ شروع Job مبدأ نسبی همان Job است. هر نقطهٔ نخست صفحه، Offset، حاشیه یا محل قرارگیری سند از همان نقطه به‌صورت جابه‌جایی نسبی اعمال می‌شود. این رفتار با تست‌های Protocol و بررسی PDL سازگار است.
+- محدودیت: CI از Local File Port استفاده می‌کند و موقعیت فیزیکی هد را نمی‌خواند؛ تأیید حرکت مکانیکی روی HC-630 نیازمند آزمون روی خود دستگاه است. بدون فایل PRN/XPS واقعی مشتری، نمی‌توان منشأ دقیق جهت عمودی متن را قطعی دانست.
+
+### متن فارسی و RTL — یافتهٔ کد
+- در `XpsGlyphRenderer.cpp::buildXpsGlyphRun`، اگر `BidiLevel` فرد (RTL) باشد، نبود `Indices` صریح خطای `ERROR_NOT_SUPPORTED` می‌دهد. در صورت وجود Indices، آرایهٔ گلیف با `isRightToLeft=true` به `IDWriteFontFace::GetGlyphRunOutline` داده می‌شود.
+- مسیر فعلی، موتور کامل OpenType/Arabic shaping مستقل ندارد؛ شکل‌دهی باید پیش‌تر توسط برنامهٔ مبدأ/XPS producer انجام و شناسه‌ها و نگاشت گلیف در `Indices` ورودی XPS ثبت شده باشد. متن‌هایی که برنامهٔ مبدأ به Path/outline تبدیل کرده باشد از renderer متن عبور نمی‌کنند.
+- `IsSideways=true` در parser فعلی پشتیبانی نمی‌شود و به‌جای تبدیل بی‌صدا به متن عمودی باید به‌عنوان ورودی پشتیبانی‌نشده رد شود.
+- commit `deda13761290e437a1e031a444d37cecc87bf15f` در `XpsPipelineSmoke/Program.cs` آزمون جدید `--persian-rtl-smoke` را اضافه کرد: WPF یک TextBlock واقعی `fa-IR` با عبارت «سلام دنیا» تولید می‌کند؛ XPS باید BidiLevel فرد و Indices صریح داشته باشد، و PDL نهایی باید از نظر گسترهٔ مختصات افقی باشد (X span بیش از 1.25 برابر Y span).
+- commit `e0187e43988f4ca979b03b0d1968b0f443a1e0e9` مرحلهٔ اجرای این آزمون را به workflow نصب‌کننده و Local File Port افزوده و فایل‌های `XPS-Persian-RTL.fixture.xps` و `XPS-Persian-RTL.pdl` را به Evidence می‌سپارد. این commit صرفاً تغییر workflow است و هنوز اجرای CI روی آن در این چک‌پوینت ثبت نشده است.
+
+### PrintTicket / GDI — تشخیص بازتر شده، اصلاح تولیدی هنوز انجام نشده
+- در آخرین Windows run قبلی #446، مسیر V3 XPS و رگرسیون حذف Path تکراری PASS بودند، اما Win32 GDI pipeline و V3 Unidrv CUSTOMSIZE fail شدند. V4 queue registration نیز جداگانه با `AddPrinterW 1003 / 0x800703eb` شکست خورد؛ آن را نباید با کارکرد صف اصلی V3 یکی دانست.
+- A/B قبلی روی clone ایزولهٔ V3 نشان داد با حفظ OEM UI و DEVMODE ولی منع QueryInterface برای `IPrintOemPrintTicketProvider`، دو GDI vector probe با PDL 70 بایتی PASS می‌شوند. این فقط نشانگر دخالت احتمالی provider است و راه‌حل قابل‌انتشار نیست؛ خاموش‌کردن provider می‌تواند انتقال تنظیمات PrintTicket را از بین ببرد.
+- commit `223611066f478bb8ed21671e347629519bb2e62f` اسکریپت تشخیصی را به A/B جفت‌شدهٔ `PT-IID-ON` و `PT-IID-OFF` تغییر داد و لاگ runtime هر دو را همراه شمارش callbackهای provider ذخیره می‌کند. فقط package clone تشخیصی استفاده می‌شود؛ INF/GPD/DLL صف اصلی و سخت‌افزار تغییر نمی‌کنند.
+- Windows validation runs `47682920680` و `47683078260` و UI validation run `47683078265` در زمان ثبت این چک‌پوینت هنوز تکمیل نشده بودند؛ هیچ نتیجهٔ نهایی برای A/B جدید یا اجرای RTL از آن‌ها فرض نشود.
+
+### وضعیت بسته و قانون انتشار
+- UI validation run #86 (`47662803334`) موفق و candidate نصب‌کنندهٔ V1.3.1.4 در artifact `15993682278` ساخته شده است؛ این فقط PASS نصب/ارتقا، hash و UI است، نه تأیید کامل چاپ.
+- Windows driver validation run #446 (`47662803294`) همچنان FAIL است. تا رفع/توضیح GDI gate، بررسی خروجی آزمون RTL، و پذیرش سخت‌افزاری روی دستگاه، V1.3.1.4 نباید Release نهاییِ کاملاً تأییدشده اعلام شود.
+- آزمون‌های موفق XPS، dedup خطوط و UI قبلی باید حفظ شوند و در اصلاح بعدی دوباره بی‌دلیل تکرار نشوند؛ فقط آزمون‌هایی که کد/مسیرشان تغییر کرده است اجرا شوند.
+
+### گام بعدی ثبت‌شده
+1. اجرای Windows workflow روی commitی که هر سه تغییر اسکریپت A/B، آزمون Persian RTL و مرحلهٔ workflow را در خود دارد.
+2. بررسی callbackهای دقیق PrintTicket در لاگ `PT-IID-ON` و تطبیق با لاگ `PT-IID-OFF`؛ سپس اصلاح فقط callback اثبات‌شده، نه خاموش‌کردن کلی provider.
+3. بررسی فایل XPS و PDL آزمون فارسی؛ اگر XPS شکل‌دهی‌شدهٔ صحیح دارد ولی PDL عمودی است، اصلاح مسیر renderer/تبدیل. اگر XPS خودش Bidi/Indices صحیح ندارد، منشأ مشکل در تولید XPS برنامهٔ مبدأ است و باید از همان برنامه نمونهٔ واقعی گرفت.
+4. آزمون نهایی با موقعیت هد معلوم روی HC-630 و Local File Port جداگانه گزارش شوند؛ نتیجهٔ CI جایگزین حرکت فیزیکی نیست.
