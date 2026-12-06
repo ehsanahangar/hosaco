@@ -431,20 +431,56 @@ function Test-PropertySheet {
             $axisOrderValid = $null -ne $widthLabelElement -and $null -ne $feedLabelElement -and
                 $widthLabelElement.Current.BoundingRectangle.Top -lt $feedLabelElement.Current.BoundingRectangle.Top
             $customWindowPattern = $customSizeWindow.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern)
-            $customResizable = [bool]$customWindowPattern.Current.CanResize
+            $uiaCanResize = [bool]$customWindowPattern.Current.CanResize
             $customHwnd = [IntPtr]::new([long]$customSizeWindow.Current.NativeWindowHandle)
             $customNativeStyle = [HOSACO.NativeClick]::GetWindowLongPtrW($customHwnd, -16).ToInt64()
             $hasThickFrame = ($customNativeStyle -band 0x00040000) -ne 0
-            Add-Content -LiteralPath $reportPath -Value ('[Custom media] UIA CanResize=' + $customResizable +
-                '; HWND style=0x' + $customNativeStyle.ToString('X') + '; WS_THICKFRAME=' + $hasThickFrame)
+            $beforeRect = [HOSACO.NativeClick+RECT]::new()
+            $afterRect = [HOSACO.NativeClick+RECT]::new()
+            $restoredRect = [HOSACO.NativeClick+RECT]::new()
+            $rectRead = [HOSACO.NativeClick]::GetWindowRect($customHwnd, [ref]$beforeRect)
+            $originalWidth = $beforeRect.Right - $beforeRect.Left
+            $originalHeight = $beforeRect.Bottom - $beforeRect.Top
+            $requestedWidth = $originalWidth + 96
+            $requestedHeight = $originalHeight + 80
+            $resizeCall = $false
+            $actualResize = $false
+            $restoreCall = $false
+            $actualRestore = $false
+            if ($rectRead -and $originalWidth -gt 0 -and $originalHeight -gt 0 -and $hasThickFrame) {
+                # Exercise the actual HWND size path. WM_SIZE must run the native
+                # dialog's responsive layout routine and the child controls must
+                # remain within the expanded client window.
+                $resizeCall = [HOSACO.NativeClick]::SetWindowPos($customHwnd, [IntPtr]::Zero,
+                    $beforeRect.Left, $beforeRect.Top, $requestedWidth, $requestedHeight, 0x0014)
+                Start-Sleep -Milliseconds 350
+                $resizeRead = [HOSACO.NativeClick]::GetWindowRect($customHwnd, [ref]$afterRect)
+                $actualResize = $resizeCall -and $resizeRead -and
+                    (($afterRect.Right - $afterRect.Left) -eq $requestedWidth) -and
+                    (($afterRect.Bottom - $afterRect.Top) -eq $requestedHeight)
+                $resizedImage = Join-Path $OutputDirectory 'Custom-Media-Size-Resized.png'
+                Save-WindowScreenshot -Window $customSizeWindow -Path $resizedImage
+                $restoreCall = [HOSACO.NativeClick]::SetWindowPos($customHwnd, [IntPtr]::Zero,
+                    $beforeRect.Left, $beforeRect.Top, $originalWidth, $originalHeight, 0x0014)
+                Start-Sleep -Milliseconds 250
+                $restoreRead = [HOSACO.NativeClick]::GetWindowRect($customHwnd, [ref]$restoredRect)
+                $actualRestore = $restoreCall -and $restoreRead -and
+                    (($restoredRect.Right - $restoredRect.Left) -eq $originalWidth) -and
+                    (($restoredRect.Bottom - $restoredRect.Top) -eq $originalHeight)
+            }
+            Add-Content -LiteralPath $reportPath -Value ('[Custom media] UIA CanResize (informational)=' + $uiaCanResize +
+                '; HWND style=0x' + $customNativeStyle.ToString('X') + '; WS_THICKFRAME=' + $hasThickFrame +
+                '; Win32 resize=' + $actualResize + '; restore=' + $actualRestore +
+                '; original=' + $originalWidth + 'x' + $originalHeight +
+                '; resized=' + ($afterRect.Right - $afterRect.Left) + 'x' + ($afterRect.Bottom - $afterRect.Top))
             $customImage = Join-Path $OutputDirectory 'Custom-Media-Size-Presets.png'
             Save-WindowScreenshot -Window $customSizeWindow -Path $customImage
             Add-Content -LiteralPath $reportPath -Value ('[Custom media] Screenshot: ' + $customImage)
             if (-not $hasPresetUi -or -not $hasSaveDelete -or -not $axisOrderValid -or
-                -not $customResizable -or -not $hasThickFrame) {
-                throw "Custom media dialog regression: presets=$hasPresetUi save/delete=$hasSaveDelete width-before-length=$axisOrderValid UIA-CanResize=$customResizable WS-THICKFRAME=$hasThickFrame; controls=$($customNames -join ' | ')"
+                -not $hasThickFrame -or -not $actualResize -or -not $actualRestore) {
+                throw "Custom media dialog regression: presets=$hasPresetUi save/delete=$hasSaveDelete width-before-length=$axisOrderValid WS-THICKFRAME=$hasThickFrame Win32-resize=$actualResize restore=$actualRestore; UIA-CanResize=$uiaCanResize; controls=$($customNames -join ' | ')"
             }
-            Add-Content -LiteralPath $reportPath -Value '[Custom media] PASS: resizable preset dialog, save/delete controls and width X before feed length Y.'
+            Add-Content -LiteralPath $reportPath -Value '[Custom media] PASS: real HWND resize/restore, save/delete controls and width X before feed length Y.'
             Close-PropertyDialog -Window $customSizeWindow
             $customSizeWindow = $null
 
@@ -508,6 +544,18 @@ try {
         public static extern bool PostMessage(System.IntPtr hWnd, uint message, System.IntPtr wParam, System.IntPtr lParam);
         [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint="GetWindowLongPtrW", SetLastError=true)]
         public static extern System.IntPtr GetWindowLongPtrW(System.IntPtr hWnd, int index);
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+        public struct RECT {
+            public int Left;
+            public int Top;
+            public int Right;
+            public int Bottom;
+        }
+        [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError=true)]
+        public static extern bool GetWindowRect(System.IntPtr hWnd, out RECT rect);
+        [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError=true)]
+        public static extern bool SetWindowPos(System.IntPtr hWnd, System.IntPtr hWndInsertAfter,
+            int x, int y, int cx, int cy, uint flags);
 '@
 
     @(
