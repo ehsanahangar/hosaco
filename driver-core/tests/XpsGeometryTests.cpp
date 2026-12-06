@@ -375,6 +375,30 @@ int main() {
         require(mirrorProbePdl == "\r\n;IN;PA0,0;PU1600,0;PD800,0;PU0,0;!PG;",
                 "MirrorImageWidth reflects coordinates around the selected roll width");
 
+        // XPS applications may serialize an identical vector edge in separate
+        // Path elements. Suppress exact retraces at controller-coordinate
+        // precision, including reverse-direction copies, but preserve all
+        // distinct neighboring edges and route boundaries.
+        auto duplicatedLine = hosaco::xps::parsePathData(
+            "M0,0 L75.5905511811,0 M75.5905511811,0 L0,0");
+        hosaco::xps::PageOptions duplicateOptions;
+        duplicateOptions.mediaWidthMm = 40.0;
+        duplicateOptions.mediaLengthMm = 40.0;
+        const auto deduplicatedLinePdl = hosaco::xps::buildPageJob(
+            duplicatedLine, dip40, dip40, duplicateOptions);
+        require(deduplicatedLinePdl ==
+            "\r\n;IN;PA0,0;PU0,0;PD800,0;PU0,0;!PG;",
+            "identical and reversed XPS line segments are emitted only once");
+
+        auto sharedEdgePaths = hosaco::xps::parsePathData(
+            "M0,0 L37.7952755906,0 75.5905511811,0 "
+            "M75.5905511811,0 L37.7952755906,0 113.3858267717,0");
+        const auto sharedEdgePdl = hosaco::xps::buildPageJob(
+            sharedEdgePaths, dip40, dip40, duplicateOptions);
+        require(sharedEdgePdl ==
+            "\r\n;IN;PA0,0;PU0,0;PD400,0,800,0;PU400,0;PD1200,0;PU0,0;!PG;",
+            "shared duplicate segment is suppressed without joining separate route runs");
+
         // Oversized vector paths must fail closed instead of exhausting the print-filter process.
         std::string oversizedPath = "M0,0";
         for (size_t i = 1; i <= 250000; ++i) {
