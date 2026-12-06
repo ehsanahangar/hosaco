@@ -32,13 +32,16 @@ public static class HOSACOUIProbe {
 '@
 if ([HOSACOUIProbe]::HosacoVerifyPlugin() -ne 0) { throw 'Native UI resource/DEVMODE/PrintTicket verification failed.' }
 
-# Give every major UI revision a unique spooler filename. This avoids Windows
-# retaining the old loaded HOSACOUI.dll in x64\3 during an in-place upgrade.
-Copy-Item $ui (Join-Path $pkg 'HOSACOUI-V131.dll') -Force
+# Derive the OEM UI filename from its complete content hash. Windows Spooler
+# may retain an older DLL with the same basename in x64\3 during upgrades.
+# A changed binary therefore always receives a new dependency filename.
+$uiHash = (Get-FileHash $ui -Algorithm SHA256).Hash.ToUpperInvariant()
+$uiFileName = "HOSACOUI-V131-$($uiHash.Substring(0,16)).dll"
+Copy-Item $ui (Join-Path $pkg $uiFileName) -Force
 $inf = Join-Path $pkg 'HOSACO-HC630-V3.inf'
 $infText = Get-Content $inf -Raw
 if (-not $infText.Contains('HOSACOUI.dll')) { throw 'Baseline INF does not declare HOSACOUI.dll.' }
-$infText = $infText.Replace('HOSACOUI.dll','HOSACOUI-V131.dll')
+$infText = $infText.Replace('HOSACOUI.dll',$uiFileName)
 [IO.File]::WriteAllText($inf,$infText,[Text.Encoding]::ASCII)
 Remove-Item (Join-Path $pkg 'HOSACOUI.dll') -Force
 if ((Get-Content $inf -Raw).Contains('HOSACOUI.dll')) { throw 'Legacy HOSACOUI.dll reference remains in INF.' }
@@ -51,13 +54,13 @@ $iniText = Get-Content -LiteralPath $ini -Raw
 if (-not $iniText.Contains('OEMConfigFile1=HOSACOUI.dll')) {
   throw 'Baseline OEM INI does not declare OEMConfigFile1=HOSACOUI.dll.'
 }
-$iniText = $iniText.Replace('OEMConfigFile1=HOSACOUI.dll','OEMConfigFile1=HOSACOUI-V131.dll')
+$iniText = $iniText.Replace('OEMConfigFile1=HOSACOUI.dll','OEMConfigFile1=' + $uiFileName)
 [IO.File]::WriteAllText($ini,$iniText,[Text.Encoding]::ASCII)
 if ((Get-Content -LiteralPath $ini -Raw).Contains('OEMConfigFile1=HOSACOUI.dll')) {
   throw 'Legacy OEMConfigFile1 reference remains in HOSACO-HC630-V3.ini.'
 }
-if (-not (Get-Content -LiteralPath $ini -Raw).Contains('OEMConfigFile1=HOSACOUI-V131.dll')) {
-  throw 'Versioned OEMConfigFile1 reference is missing from HOSACO-HC630-V3.ini.'
+if (-not (Get-Content -LiteralPath $ini -Raw).Contains('OEMConfigFile1=' + $uiFileName)) {
+  throw "Build-unique OEMConfigFile1 reference is missing from HOSACO-HC630-V3.ini: $uiFileName"
 }
 
 $gpd = Join-Path $pkg 'HOSACO-HC630-V3.gpd'
@@ -118,11 +121,11 @@ if ($LASTEXITCODE -ne 0) { throw "Inf2Cat failed: $LASTEXITCODE" }
 $cat = Join-Path $pkg 'HOSACO-HC630-V3.cat'
 & $signtool.FullName sign /fd SHA256 /sha1 $env:CERT_THUMBPRINT $cat
 if ($LASTEXITCODE -ne 0) { throw "Catalog signing failed: $LASTEXITCODE" }
-Write-Host "PASS: signed versioned package; HOSACOUI-V131.dll SHA256=$((Get-FileHash (Join-Path $pkg 'HOSACOUI-V131.dll')).Hash)"
+Write-Host "PASS: signed versioned package; $uiFileName SHA256=$((Get-FileHash (Join-Path $pkg $uiFileName)).Hash)"
 
 dotnet restore '.\tools\HOSACO-ControlCenter\HOSACO.ControlCenter.csproj'
 if ($LASTEXITCODE -ne 0) { throw 'Control Center restore failed.' }
-dotnet publish '.\tools\HOSACO-ControlCenter\HOSACO.ControlCenter.csproj' -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:DebugSymbols=false -o '.\artifacts\HOSACO-ControlCenter'
+dotnet publish '.\tools\HOSACO-ControlCenter\HOSACO.ControlCenter.csproj' -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:DebugSymbols=false "-p:HosacoUiPackageFile=$uiFileName" -o '.\artifacts\HOSACO-ControlCenter'
 if ($LASTEXITCODE -ne 0) { throw 'Control Center publish failed.' }
 $exe = (Resolve-Path '.\artifacts\HOSACO-ControlCenter\HOSACO-ControlCenter.exe').Path
 foreach ($arg in @('--verify-package','--verify-installer-ui','--verify-powershell-error-decoder')) {
@@ -165,14 +168,17 @@ Copy-Item $ciLog '.\artifacts\ci-install-test-forced-fallback.log' -Force
 $log = Get-Content $ciLog -Raw
 foreach ($s in @('Add-PrinterDriver fallback mode: UPDATE_EXISTING','Add-PrinterDriver fallback registered and verified')) { if (-not $log.Contains($s)) { throw "Fallback log missing proof: $s" } }
 $drv = Get-PrinterDriver -Name 'HOSACO HC-630 Independent V1.2' -PrinterEnvironment 'Windows x64'
-$uiPath = @($drv.DependentFiles | Where-Object { [IO.Path]::GetFileName([string]$_) -ieq 'HOSACOUI-V131.dll' })
-if ($uiPath.Count -ne 1) { throw 'New versioned UI dependency was not registered.' }
-$expected = (Get-FileHash (Join-Path $pkg 'HOSACOUI-V131.dll')).Hash
+$uiPackageFiles = @(Get-ChildItem -LiteralPath $pkg -Filter 'HOSACOUI-V131-*.dll' -File)
+if ($uiPackageFiles.Count -ne 1) { throw "Expected one content-versioned OEM UI DLL in package; found $($uiPackageFiles.Count)." }
+$uiPackageFile = $uiPackageFiles[0]
+$uiPath = @($drv.DependentFiles | Where-Object { [IO.Path]::GetFileName([string]$_) -ieq $uiPackageFile.Name })
+if ($uiPath.Count -ne 1) { throw "Build-unique UI dependency $($uiPackageFile.Name) was not registered." }
+$expected = (Get-FileHash $uiPackageFile.FullName).Hash
 $actual = (Get-FileHash $uiPath[0]).Hash
-if ($actual -ne $expected) { throw "Installed versioned HOSACOUI-V131.dll is stale. Expected=$expected Actual=$actual Path=$($uiPath[0])" }
+if ($actual -ne $expected) { throw "Installed $($uiPackageFile.Name) is stale. Expected=$expected Actual=$actual Path=$($uiPath[0])" }
 $queueInfo = Get-Printer -Name $queue
 if ($queueInfo.DriverName -ne 'HOSACO HC-630 Independent V1.2' -or $queueInfo.PortName -ne $port -or $queueInfo.PrintProcessor -ne 'WinPrint' -or $queueInfo.Datatype -ne 'RAW') { throw 'Existing RAW queue was not preserved.' }
-Write-Host "PASS: existing queue updated and installed HOSACOUI-V131.dll hash verified: $actual"
+Write-Host "PASS: existing queue updated and installed $($uiPackageFile.Name) hash verified: $actual"
 
 $runtime = '.\artifacts\PrinterPropertiesRuntime'
 New-Item -ItemType Directory -Force -Path $runtime | Out-Null
@@ -230,7 +236,7 @@ $requiredReleaseFiles = @(
   'HOSACO-HC630-V3.gpd',
   'HOSACO-HC630-pipelineconfig.xml',
   'HOSACO-HC630-V3.ini',
-  'HOSACOUI-V131.dll',
+  $uiFileName,
   'HOSACO-HC630-TestSigning.cer',
   'amd64\HOSACOFilter.dll'
 )
