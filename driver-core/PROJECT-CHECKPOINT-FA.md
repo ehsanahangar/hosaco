@@ -4573,3 +4573,62 @@ Artifact V1.3 با شناسهٔ 15831570140 و Run #18 همچنان مدرک bui
 - تب واقعاً افزوده شده و نمایش/callback آن در Windows CI تأیید شده است.
 - آن را هنوز «عملکرد کامل و نهایی Device page» تلقی نکن؛ click-through دکمه و سنجش داده/خطا باید آزمون شوند.
 - موارد بالا برای مرحلهٔ بهبود بعدی ثبت شود و اجرای آزمون‌های قبلیِ tab presence تکرار نشود؛ فقط آزمون interaction جدید اضافه شود.
+
+
+# نقشهٔ راه و اجرای عملی بهبود HOSACO Device — 2026-12-06
+
+## هدف
+تبدیل تب واقعی `HOSACO Device` در Windows Printer Properties از صفحهٔ اطلاعات ساده به پنل دقیق اطلاعات دستگاه و صف چاپ، بدون ادعای وضعیت سخت‌افزاریِ تأییدنشده.
+
+## نقشهٔ راه مصوب
+1. **هویت دستگاه:** مدل، درایور نصب‌شده، نسخهٔ واقعی بستهٔ درایور از Windows Driver API، توسعه‌دهنده و وب‌سایت.
+2. **اطلاعات صف Windows:** نام صف، پورت، وضعیت/پرچم‌های Spooler، تعداد jobهای منتظر، Print Processor و Datatype.
+3. **تفکیک وضعیت‌ها:** Queue Status فقط از `PRINTER_INFO_2` نمایش داده شود؛ Hardware/Plotter Online/Offline تنها پس از ایجاد و اعتبارسنجی query سخت‌افزاری مستقل مجاز است. تا آن زمان متن صریح «وضعیت سخت‌افزاری بررسی نمی‌شود» باقی بماند.
+4. **Actions:** دکمهٔ Printing Preferences باید واقعاً پنجرهٔ Document Properties را باز کند و نتیجهٔ خطا را نمایش دهد؛ دکمهٔ Open Print Queue پنجرهٔ صف Windows را باز کند و شکست ShellExecute را گزارش دهد.
+5. **زبان:** برچسب‌ها و وضعیت صف با انتخاب FA/EN هماهنگ شوند.
+6. **آزمون تعاملی:** UI Automation باید دکمهٔ Printing Preferences در صفحهٔ Device را کلیک کند، هر سه صفحهٔ سندی را در پنجرهٔ بازشده شناسایی کند و تصویر runtime بگیرد. تست مستقل قبلی Printing Preferences همچنان برای رگرسیون حفظ شود.
+7. **رگرسیون ظاهری:** آزمون واقعی Windows property sheet با تصویر، DPI و اندازه پنجره؛ بعداً 100/125/150/200 درصد و فارسی RTL اضافه شود.
+
+## پیاده‌سازی انجام‌شده در سورس
+- `driver-core/windows-ui/HOSACOUI.rc`:
+  - دیالوگ Device به ساختار دو‌بخشی `DEVICE IDENTITY` و `WINDOWS PRINT QUEUE` بازچینی شد.
+  - فیلدهای نسخهٔ بسته، وضعیت صف، تعداد job، Print Processor/Datatype و دو دکمهٔ عملی اضافه شدند.
+  - اندازهٔ پنجره متناسب با اطلاعات جدید افزایش یافت.
+- `driver-core/windows-ui/resource.h`:
+  - شناسه‌های کنترل‌های جدید و GroupBoxها تعریف شدند.
+- `driver-core/windows-ui/HOSACOUI.cpp`:
+  - اطلاعات صف با `OpenPrinterW` و `GetPrinterW(level 2)` خوانده می‌شوند.
+  - وضعیت صف از پرچم‌های شناخته‌شدهٔ `PRINTER_STATUS_*` و پرچم‌های ناشناخته با کد hex نمایش داده می‌شود؛ این داده، telemetry پلاتر نیست.
+  - نسخهٔ بسته از `GetPrinterDriverW(level 6)` و `dwlDriverVersion` گرفته می‌شود؛ اگر Windows آن را گزارش نکند، عبارت `Not reported by Windows` نمایش داده می‌شود، نه نسخهٔ ساختگی.
+  - نام صف/پورت/درایور، pending jobs، processor و datatype از metadata واقعی spooler مقداردهی می‌شوند.
+  - دکمهٔ Printing Preferences نتیجهٔ `DocumentPropertiesW(DM_PROMPT)` را بررسی می‌کند و در خطا Win32 error نشان می‌دهد.
+  - دکمهٔ Open Print Queue با `ShellExecuteW` و PrintUIEntry اجرا می‌شود و خطای Shell را گزارش می‌دهد.
+  - متن Queue Status هنگام تغییر زبان دوباره قالب‌بندی می‌شود.
+- `tools/HOSACO-ControlCenter/Verify-PrinterProperties.ps1`:
+  - مسیر کلیک واقعی UI Automation روی Printing Preferences اضافه شد.
+  - پس از کلیک باید یک پنجرهٔ جدا شامل هر سه تب Paper/Quality، Layout و Advanced پیدا شود؛ screenshot مسیر Device button ذخیره می‌شود.
+  - cleanup پنجرهٔ Preferences و Device در مسیر موفق و خطا پیش‌بینی شده است.
+  - موفقیت تست به بازشدن واقعی پنجره از همان دکمه وابسته شده و presence-only کافی نیست.
+- `.github/workflows/build-controlcenter-v131.yml`:
+  - اسکریپت Verify-PrinterProperties به path filter اضافه شد.
+  - concurrency group با `cancel-in-progress: true` تنظیم شد تا اجراهای موازی و تکراری روی یک شاخه جایگزین شوند.
+
+## Commitهای پیاده‌سازی
+- resource IDs: `31410f676cccd054edd39fc162100b032d094dde`
+- Device page layout: `8948ba9fb55a99e0d236d04528af0ad59a79ded3`
+- group IDs: `a60e778160184711bcb257c26072a28257d2fc3a`
+- live queue metadata/actions: `edd0d2b3a6683641689e46c50059c791bfc58206`
+- Persian queue status synchronization: `9f249e3cd3f1f913e0344accc406bb11f6152d33`
+- Device language handler fix: `7c4b4f9e6c7e5f5505e6a13547b9eb13693f64ee`
+- UI Automation button interaction: `dbd35bd38b64b35f62cbdb66b406ebe7be5258aa`
+- nested dialog cleanup: `32dd088c51cba2f6c001e34779a213128b59c760`
+- CI concurrency/path filter: `e1ebf8e09e7e5b3350b77d1a96f17eac897bb606`
+
+## وضعیت آزمون و قواعد ادامه
+- آزمون قبلی تب Device و سه صفحهٔ Printing Preferences روی Windows CI موفق بوده است؛ این نتیجه فقط وجود تب‌ها را اثبات می‌کرد، نه دکمهٔ داخلی صفحهٔ Device را.
+- تغییرات بالا در سورس ثبت شده‌اند؛ تا پایان Build/Runtime تازه، عملکرد نسخهٔ اصلاح‌شده را PASS اعلام نکن.
+- در اجرای بعدی، یک Windows CI نهایی روی HEAD شاخه باید resource compile، UI plug-in build، نصب/upgrade package، نمایش Device، کلیک مستقیم دکمهٔ Preferences، شناسایی سه صفحه، و capture GDI/XPS قبلی را اجرا کند.
+- فقط همان اجرای جدید و نهایی را برای تأیید بپذیر؛ تست‌های قبلی حضور تب را بی‌دلیل تکرار نکن.
+- دکمهٔ Open Print Queue در کد پیاده‌سازی شده؛ اگر آزمون UI تعاملی‌اش اضافه نشد، آن را «کدش موجود است ولی کلیک آن در CI اثبات نشده» گزارش کن.
+- هیچ COM، فرمان serial/motion یا چاپ فیزیکی مجاز/اجرا نشده است.
+- تا زمانی که سخت‌افزار HC-630 به شکل ایمن و با پروتکل معتبر query نشده، وضعیت آنلاین/آفلاین دستگاه نمایش داده نشود.
