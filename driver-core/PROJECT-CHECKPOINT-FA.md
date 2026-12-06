@@ -4826,3 +4826,29 @@ Artifact V1.3 با شناسهٔ 15831570140 و Run #18 همچنان مدرک bui
 - README اکنون آزادبودن تمام پورت‌های Windows، منطق Auto-detect از صف موجود و metadata مبدل‌های USB-to-serial، و عدم بازکردن پورت/عدم ارسال فرمان در مرحلهٔ تشخیص را مستند می‌کند.
 - commit مستندات: `e6512b66b2b95a6a6da6c0609dbad72446843ea5`.
 - این تغییر مستنداتی است و در مسیر Build/Runtime برنامه تغییری ایجاد نمی‌کند؛ آزمون اصلی همچنان run `47617388732` روی سورس اصلاح‌شدهٔ `f96f71a672d6553cf082838ac484462e40113a06` است.
+
+
+### نتیجهٔ نهایی اصلاح COM و Auto-detect و بستهٔ جدید — 2026-12-06
+
+#### CI و آزمون برنامه
+- Windows workflow run: `47617388732` — **SUCCESS**؛ job: `145980534671`.
+- Run با commit `f96f71a672d6553cf082838ac484462e40113a06` آغاز شده است. هنگام checkout، شاخه به commit مستنداتی `6b9b0918ff7eab125f1caed6a14cd3969d16abd7` رسیده بود؛ فایل اجرایی MainForm همان blob اصلاح‌شدهٔ `398bc28a33752fc4799f67e5c573d9da0b6c7f10` را داشت.
+- اسکریپت `Build-V131-CI.ps1` پس از Publish، برنامه را با سه آرگومان `--verify-package`, `--verify-installer-ui`, و `--verify-powershell-error-decoder` اجرا می‌کند و برای هر ExitCode غیرصفر کل Build را fail می‌کند. چون job و run با SUCCESS پایان یافته‌اند، هر سه بررسی با ExitCode=0 تمام شده‌اند.
+- آزمون `--verify-installer-ui` به‌طور مشخص سیاست نام `COM1`, `COM9`, `COM27` را معتبر و `LPT1` را نامعتبر بررسی می‌کند؛ تمام COMهایی را که Windows runner از `SerialPort.GetPortNames()` گزارش می‌کند باید در ComboBox ببیند و `IsValidPort` را برای آن‌ها true بیابد؛ کنترل Auto-detect باید فعال، دارای متن انگلیسی درست و ComboBox در حالت DropDownList باشد.
+- این assertion، فهرست COMهای گزارش‌شده توسط همان Windows runner را پوشش می‌دهد؛ به معنی تست همهٔ سخت‌افزارها روی PC کاربر نیست. الگوریتم Auto-detect از queue/PnP metadata استفاده می‌کند؛ در CI هیچ COM باز یا نوشته نشد، دکمه با یک مبدل یا HC-630 فیزیکی handshake نشد و آنلاین‌بودن پلاتر اثبات نشده است.
+- آزمون upgrade صف قبلی و fallback، حفظ RAW queue و hash verification فایل UI PASS شد. چهار صفحهٔ Windows Printer Properties/Printing Preferences ظاهر شدند. آزمون GDI برداری 152-byte و XPS PathGeometry 1416-byte نیز به PDL سازگار HC-630 رسیدند؛ این‌ها Local File Port capture هستند، نه چاپ فیزیکی یا آزمایش FreeHand/HyCAD روی PC کاربر.
+- در سورس `MainForm.cs` هشدار کامپایل غیرمسدودکنندهٔ `CS0162 Unreachable code` در خط 493 ثبت شد؛ Build و آزمون‌ها با وجود آن موفق بودند.
+
+#### Artifact و بررسی مستقل فایل
+- Clean installer artifact: `HOSACO-HC630-V1.3.1-Clean-Installer`, ID `15974151311`, size `68,300,203` bytes, GitHub artifact SHA-256: `d0943649e67e6d3d488ad9bc4234219b939af145fffb81af46c65dab8f03de03`.
+- CI evidence artifact: `HOSACO-HC630-V1.3.1-CI-Evidence`, ID `15974460158`, size `775,743` bytes, SHA-256: `415832ef73d31efe476fb62f8b8980865e1d24059e76c0e27864f6c19bab6f57`.
+- آرشیو Clean installer دانلود و باز شد؛ ZIP داخلی با `testzip()` بررسی و سالم گزارش شد و دقیقاً 9 فایل داشت: Setup.exe به‌علاوه 8 فایل DriverPackage (INF, GPD, INI, XML, CAT, CER, HOSACOUI DLL, amd64 filter DLL).
+- SHA-256 بستهٔ مشتری `HOSACO-HC630-V1.3.1-Windows-x64.zip`: `5f8100d9fa2f0df4e7a204b01ed3eb0bdf006f9bf56c1bc6c4497c5cfc0ada87`؛ اندازه: `68,502,439` bytes.
+- SHA-256 فایل اجرایی `HOSACO-HC630-V1.3.1-Setup.exe`: `02589b4dccf28c6e804621eff998838785fc571b1c8d87389b53060870723e29`؛ فایل PE32+ معتبر Windows x64 است.
+- SHA-256 فایل UI نصب‌شده در بسته `HOSACOUI-V131.dll`: `e40b8e0c78deea941c4604b19a1bceece9d81d76a76412e7b4323f2aaaca4e6d`؛ با hash گزارش‌شده در CI هنگام ثبت بسته و پس از upgrade صف برابر است.
+- گواهی داخل DriverPackage self-signed است: Subject/Issuer `CN=HOSACO HC-630 V1.3.1 CI Test Signing`; SHA-1 thumbprint `37031533691AA692806BDB5300EA356542DC1169`; اعتبار از `2026-12-06 06:11:22 GMT` تا `2027-12-06 06:21:22 GMT`. این گواهی WHQL یا امضای تجاری مورد اعتماد Microsoft نیست؛ احتمال هشدار trust روی دستگاه کاربر پابرجاست.
+- تولید Setup و artifact تأیید شده، اما نصب روی Windows شخص کاربر، چاپ فیزیکی، تست واقعی از FreeHand/HyCAD و شناسایی قطعی خود پلاتر هنوز انجام نشده‌اند.
+
+#### قاعدهٔ عدم تکرار
+- Run `47617388732` معیار نهایی CI برای سورس فعلی COM/Auto-detect است. آزمون‌های قبلی driver upgrade، native properties و GDI/XPS تکرار نشوند مگر کد مربوط تغییر کند یا کاربر خطای تازه گزارش دهد.
+- مرحلهٔ بعدی واقعی فقط نصب آگاهانه روی PC کاربر و بررسی log/صف/پورت با حفظ صف موجود است؛ پس از آن تست چاپ می‌تواند روی خود دستگاه و با نظارت کاربر انجام شود. هیچ فرمان سریال/حرکتی در آزمون نصب یا Auto-detect ارسال نشود.
