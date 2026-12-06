@@ -5077,3 +5077,11 @@ Artifact V1.3 با شناسهٔ 15831570140 و Run #18 همچنان مدرک bui
 - کنترل ساختار سورس بعد از اصلاح: فقط یک Test-PropertySheet، یک Close-PropertyDialog، یک Add-Type UIAutomation، یک Add-Type NativeClick و یک IsWindow P/Invoke وجود دارد؛ الگوی Regex اکنون کامل است؛ پایان فایل شامل finally کامل است.
 - Blob تازهٔ Verify-PrinterProperties.ps1: `23bbfe64f541c37777a62c913f2c25fdde5ebcd3`.
 - Run #57 **FAIL** شد و بستهٔ مشتری منتشر نشد؛ علت فقط parser error آزمون PowerShell پس از موفقیت native compile و upgrade/hash verification بود. پس از commit این تابع کامل، اجرای بعدی باید parser/runtime UI را از نو بررسی کند.
+
+
+## پیش‌بررسی نحوی PowerShell در pipeline — 2026-12-06
+
+- Windows run #57 (`47634149095`) پس از موفقیت native compile و upgrade/hash، به ParserError در Verify-PrinterProperties.ps1 رسید. علت مشخص: تابع Close-PropertyDialog در نسخهٔ قبلی هنگام پاک‌سازی فایل، وسط الگوی Cancel ناقص مانده بود.
+- تابع بستن پنجره در blob `23bbfe64f541c37777a62c913f2c25fdde5ebcd3` به‌طور کامل بازنویسی شد؛ یکپارچگی ساختاری فایل دوباره بررسی شد (یک Test-PropertySheet، یک main try، یک NativeClick Add-Type، یک Close helper و یک IsWindow P/Invoke).
+- تغییر تازهٔ Build script قبل از build درایور، خود PowerShell Parser را روی Verify-PrinterProperties.ps1 اجرا می‌کند و هر خطا را با محل دقیق گزارش می‌دهد؛ بنابراین ParserErrorهای بعدی زود و بدون نصب/ارتقای بیهوده متوقف می‌شوند.
+- نتیجهٔ این نسخهٔ اصلاحی هنوز pending است؛ تا parse PASS و سپس UI runtime PASS، بستهٔ مشتری منتشر نشود.

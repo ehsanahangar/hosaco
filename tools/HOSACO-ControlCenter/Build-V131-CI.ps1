@@ -1,5 +1,25 @@
 $ErrorActionPreference = 'Stop'
 $root = (Get-Location).Path
+
+# Parse the native Windows UI verification script before spending time on the
+# driver build/installation pipeline. Syntax errors must fail with their source
+# location, not after the upgraded driver has already been installed.
+$printerUiTestScript = Join-Path $root 'tools\HOSACO-ControlCenter\Verify-PrinterProperties.ps1'
+if (-not (Test-Path -LiteralPath $printerUiTestScript -PathType Leaf)) {
+  throw "Printer Properties verification script is missing: $printerUiTestScript"
+}
+$parserTokens = $null
+$parserErrors = $null
+[System.Management.Automation.Language.Parser]::ParseFile(
+  $printerUiTestScript,
+  [ref]$parserTokens,
+  [ref]$parserErrors
+) | Out-Null
+if ($parserErrors.Count -gt 0) {
+  $parseDetails = $parserErrors | ForEach-Object { $_.ToString() }
+  throw ("Verify-PrinterProperties.ps1 has PowerShell syntax errors:`n" + ($parseDetails -join "`n"))
+}
+Write-Host 'PASS: Verify-PrinterProperties.ps1 PowerShell parser validation.'
 $pkg = Join-Path $root 'artifacts\HOSACO-V3-XPSDrv-Serial'
 $baselineRoot = Join-Path $root 'artifacts\driver-baseline'
 $baselineInf = Get-ChildItem $baselineRoot -Filter 'HOSACO-HC630-V3.inf' -File -Recurse |
