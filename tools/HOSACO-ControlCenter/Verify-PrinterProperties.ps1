@@ -167,6 +167,7 @@ function Test-PropertySheet {
     }
     $script:openedProcesses.Add($proc)
     $window = $null
+    $preferencesWindow = $null
     $modeMissing = New-Object System.Collections.Generic.List[string]
     try {
         $deadline = (Get-Date).AddSeconds(35)
@@ -298,6 +299,7 @@ function Test-PropertySheet {
     } catch {
         $script:failures.Add("[$Mode] " + $_.Exception.Message)
     } finally {
+        if ($null -ne $preferencesWindow) { Close-PropertyDialog -Window $preferencesWindow }
         Close-PropertyDialog -Window $window
         if ($proc -and -not $proc.HasExited) {
             try { $proc.CloseMainWindow() | Out-Null } catch {}
