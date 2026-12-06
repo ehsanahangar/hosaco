@@ -7,8 +7,13 @@ param(
     [string]$CertificateThumbprint = $env:CERT_THUMBPRINT,
     [string]$PrintTicketProviderDisabledDll,
     [string]$PrintTicketProviderInterfaceDisabledDll,
+    [string]$PrintTicketNoPrivateFeatureDll,
+    [string]$PrintTicketNoPageMediaSizeDll,
+    [string]$PrintTicketNoMutationDll,
+    [string]$PrintTicketDefaultSnapshotDll,
     [switch]$OnlyPrintTicketProviderVariant,
-    [switch]$OnlyPrintTicketInterfaceVariant
+    [switch]$OnlyPrintTicketInterfaceVariant,
+    [switch]$OnlyPrintTicketMutationMatrix
 )
 
 $ErrorActionPreference = 'Stop'
@@ -33,7 +38,7 @@ function New-AbPackage {
     param(
         [string]$Tag,[string]$ModelName,[string]$HardwareId,
         [bool]$DisableOemUi,[bool]$DisablePrintTicketProvider,[bool]$DisablePrintTicketProviderInterfaceOnly,[bool]$UseLegacyGeometry,
-        [string]$PrintTicketProviderDisabledDll,[string]$PrintTicketProviderInterfaceDisabledDll,
+        [string]$PrintTicketProviderDisabledDll,[string]$PrintTicketProviderInterfaceDisabledDll,[string]$CustomOemUiDll,
         [string]$Inf2CatPath,[string]$SignToolPath
     )
     $destination = Join-Path (Join-Path $PWD 'artifacts') ("HOSACO-V3-XPSDrv-AB-" + $Tag)
@@ -100,7 +105,15 @@ function New-AbPackage {
         # Every OEM-on diagnostic clone has a unique basename, preventing the
         # spooler from silently reusing a previously loaded OEM UI module.
         $oemUiDllName = "HOSACOUI-$Tag.dll"
-        if ($DisablePrintTicketProvider) {
+        if ($CustomOemUiDll) {
+            if (-not (Test-Path -LiteralPath $CustomOemUiDll -PathType Leaf)) {
+                throw ("Custom diagnostic OEM UI DLL does not exist: " + $CustomOemUiDll)
+            }
+            $sourceOemUi = (Resolve-Path -LiteralPath $CustomOemUiDll).Path
+            Add-Report ("  OEM UI flavour: custom isolated PrintTicket mutation diagnostic. DLL=" + $sourceOemUi)
+            Get-FileHash -LiteralPath $sourceOemUi -Algorithm SHA256 |
+                ForEach-Object { Add-Report ("  OEM UI custom diagnostic SHA256=" + $_.Hash) }
+        } elseif ($DisablePrintTicketProvider) {
             if ($DisablePrintTicketProviderInterfaceOnly) {
                 if (-not $PrintTicketProviderInterfaceDisabledDll -or
                     -not (Test-Path -LiteralPath $PrintTicketProviderInterfaceDisabledDll -PathType Leaf)) {
@@ -263,7 +276,7 @@ function Invoke-AbVariant {
     $startedAt = Get-Date
     try {
         Add-Report ([Environment]::NewLine + "===== BEGIN VARIANT " + $Variant.Tag + " =====")
-        $packageInfo = New-AbPackage -Tag $Variant.Tag -ModelName $Variant.ModelName -HardwareId $Variant.HardwareId -DisableOemUi $Variant.DisableOemUi -DisablePrintTicketProvider $Variant.DisablePrintTicketProvider -DisablePrintTicketProviderInterfaceOnly $Variant.DisablePrintTicketProviderInterfaceOnly -UseLegacyGeometry $Variant.UseLegacyGeometry -PrintTicketProviderDisabledDll $PrintTicketProviderDisabledDll -PrintTicketProviderInterfaceDisabledDll $PrintTicketProviderInterfaceDisabledDll -Inf2CatPath $script:Inf2CatPath -SignToolPath $script:SignToolPath
+        $packageInfo = New-AbPackage -Tag $Variant.Tag -ModelName $Variant.ModelName -HardwareId $Variant.HardwareId -DisableOemUi $Variant.DisableOemUi -DisablePrintTicketProvider $Variant.DisablePrintTicketProvider -DisablePrintTicketProviderInterfaceOnly $Variant.DisablePrintTicketProviderInterfaceOnly -UseLegacyGeometry $Variant.UseLegacyGeometry -PrintTicketProviderDisabledDll $PrintTicketProviderDisabledDll -PrintTicketProviderInterfaceDisabledDll $PrintTicketProviderInterfaceDisabledDll -CustomOemUiDll $Variant.CustomOemUiDll -Inf2CatPath $script:Inf2CatPath -SignToolPath $script:SignToolPath
 
         $stageOutput = @(& pnputil.exe /add-driver $packageInfo.InfPath 2>&1)
         $stageExit = $LASTEXITCODE
@@ -436,7 +449,56 @@ try {
     # Run a matched provider-interface A/B pair. PT-IID-ON uses the production
     # OEM UI DLL unchanged; PT-IID-OFF retains OEM UI/DEVMODE but returns
     # E_NOINTERFACE only for IID_IPrintOemPrintTicketProvider.
-    if ($OnlyPrintTicketInterfaceVariant) {
+    if ($OnlyPrintTicketMutationMatrix) {
+        $requiredDiagnostics = @(
+            @{ Name = 'PrintTicketNoPrivateFeatureDll'; Path = $PrintTicketNoPrivateFeatureDll },
+            @{ Name = 'PrintTicketNoPageMediaSizeDll'; Path = $PrintTicketNoPageMediaSizeDll },
+            @{ Name = 'PrintTicketNoMutationDll'; Path = $PrintTicketNoMutationDll },
+            @{ Name = 'PrintTicketDefaultSnapshotDll'; Path = $PrintTicketDefaultSnapshotDll }
+        )
+        foreach ($diagnostic in $requiredDiagnostics) {
+            if (-not $diagnostic.Path -or -not (Test-Path -LiteralPath $diagnostic.Path -PathType Leaf)) {
+                throw ("OnlyPrintTicketMutationMatrix requires " + $diagnostic.Name + ".")
+            }
+        }
+        $variants = @(
+            [PSCustomObject]@{
+                Tag = 'PT-MUT-FULL'; ModelName = 'HOSACO HC-630 PT Full Mutation Diagnostic'
+                HardwareId = 'ROOT\HOSACO_HC630_PT_MUT_FULL'
+                DisableOemUi = $false; DisablePrintTicketProvider = $false
+                DisablePrintTicketProviderInterfaceOnly = $false; UseLegacyGeometry = $false
+                CustomOemUiDll = $null
+            },
+            [PSCustomObject]@{
+                Tag = 'PT-MUT-NO-PRIVATE'; ModelName = 'HOSACO HC-630 PT No Private Feature Diagnostic'
+                HardwareId = 'ROOT\HOSACO_HC630_PT_MUT_NO_PRIVATE'
+                DisableOemUi = $false; DisablePrintTicketProvider = $false
+                DisablePrintTicketProviderInterfaceOnly = $false; UseLegacyGeometry = $false
+                CustomOemUiDll = $PrintTicketNoPrivateFeatureDll
+            },
+            [PSCustomObject]@{
+                Tag = 'PT-MUT-NO-MEDIA'; ModelName = 'HOSACO HC-630 PT No PageMediaSize Diagnostic'
+                HardwareId = 'ROOT\HOSACO_HC630_PT_MUT_NO_MEDIA'
+                DisableOemUi = $false; DisablePrintTicketProvider = $false
+                DisablePrintTicketProviderInterfaceOnly = $false; UseLegacyGeometry = $false
+                CustomOemUiDll = $PrintTicketNoPageMediaSizeDll
+            },
+            [PSCustomObject]@{
+                Tag = 'PT-MUT-NO-MUTATION'; ModelName = 'HOSACO HC-630 PT No Mutation Diagnostic'
+                HardwareId = 'ROOT\HOSACO_HC630_PT_MUT_NONE'
+                DisableOemUi = $false; DisablePrintTicketProvider = $false
+                DisablePrintTicketProviderInterfaceOnly = $false; UseLegacyGeometry = $false
+                CustomOemUiDll = $PrintTicketNoMutationDll
+            },
+            [PSCustomObject]@{
+                Tag = 'PT-MUT-SNAPSHOT'; ModelName = 'HOSACO HC-630 PT Default Snapshot Diagnostic'
+                HardwareId = 'ROOT\HOSACO_HC630_PT_MUT_SNAPSHOT'
+                DisableOemUi = $false; DisablePrintTicketProvider = $false
+                DisablePrintTicketProviderInterfaceOnly = $false; UseLegacyGeometry = $false
+                CustomOemUiDll = $PrintTicketDefaultSnapshotDll
+            }
+        )
+    } elseif ($OnlyPrintTicketInterfaceVariant) {
         if (-not $PrintTicketProviderInterfaceDisabledDll -or
             -not (Test-Path -LiteralPath $PrintTicketProviderInterfaceDisabledDll -PathType Leaf)) {
             throw 'OnlyPrintTicketInterfaceVariant requires the interface-only provider DLL.'
