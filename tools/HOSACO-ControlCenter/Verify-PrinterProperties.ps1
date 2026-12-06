@@ -10,6 +10,7 @@ $reportPath = Join-Path $OutputDirectory 'printer-properties-runtime-test.txt'
 $script:captured = New-Object System.Collections.Generic.List[string]
 $script:failures = New-Object System.Collections.Generic.List[string]
 $script:openedProcesses = New-Object System.Collections.Generic.List[System.Diagnostics.Process]
+$script:preferencesOpenedFromDevice = $false
 
 function Get-DesktopWindows {
     $condition = [System.Windows.Automation.PropertyCondition]::new(
@@ -46,6 +47,53 @@ function Find-PropertyDialog {
             } catch {}
         }
         Start-Sleep -Milliseconds 400
+    } while ((Get-Date) -lt $Deadline)
+    return $null
+}
+
+function Get-WindowTabNames {
+    param([System.Windows.Automation.AutomationElement]$Window)
+    $tabCondition = [System.Windows.Automation.PropertyCondition]::new(
+        [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+        [System.Windows.Automation.ControlType]::TabItem)
+    $tabs = $Window.FindAll([System.Windows.Automation.TreeScope]::Descendants, $tabCondition)
+    $names = @()
+    foreach ($tab in $tabs) {
+        try {
+            $name = [string]$tab.Current.Name
+            if (-not [string]::IsNullOrWhiteSpace($name)) { $names += $name }
+        } catch {}
+    }
+    return @($names | Select-Object -Unique)
+}
+
+function Find-WindowWithTabs {
+    param(
+        [string[]]$ExpectedTabs,
+        [datetime]$Deadline,
+        [System.Windows.Automation.AutomationElement]$ExcludeWindow
+    )
+    do {
+        foreach ($candidate in (Get-DesktopWindows)) {
+            try {
+                if ($null -ne $ExcludeWindow -and
+                    $candidate.Current.NativeWindowHandle -eq $ExcludeWindow.Current.NativeWindowHandle) {
+                    continue
+                }
+                $names = @(Get-WindowTabNames -Window $candidate)
+                $allPresent = $true
+                foreach ($expected in $ExpectedTabs) {
+                    if (-not ($names | Where-Object {
+                        [string]::Equals($_, $expected, [StringComparison]::OrdinalIgnoreCase)
+                    })) {
+                        $allPresent = $false
+                        break
+                    }
+                }
+                if ($allPresent) { return $candidate }
+            } catch {}
+        }
+        Start-Sleep -Milliseconds 300
     } while ((Get-Date) -lt $Deadline)
     return $null
 }
@@ -196,6 +244,57 @@ function Test-PropertySheet {
             Add-Content -LiteralPath $reportPath -Value ("[$Mode] Missing required tabs: " + ($modeMissing -join ' | '))
             $script:failures.Add("Missing $Mode tabs: " + ($modeMissing -join ' | '))
         }
+        if ($Mode -eq 'Device' -and $modeMissing.Count -eq 0) {
+            # Exercise the actual button on the HOSACO Device page. The previous
+            # release gate opened Preferences separately and did not test this route.
+            $buttonCondition = [System.Windows.Automation.PropertyCondition]::new(
+                [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+                [System.Windows.Automation.ControlType]::Button)
+            $buttons = $window.FindAll([System.Windows.Automation.TreeScope]::Descendants, $buttonCondition)
+            $preferencesButton = $null
+            foreach ($button in $buttons) {
+                try {
+                    if ([string]$button.Current.Name -match '(?i)^Printing Preferences') {
+                        $preferencesButton = $button
+                        break
+                    }
+                } catch {}
+            }
+            if ($null -eq $preferencesButton) {
+                throw 'The HOSACO Device page does not expose an accessible Printing Preferences button.'
+            }
+            $invoke = $preferencesButton.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern)
+            $invoke.Invoke()
+
+            $expectedPreferences = @('HOSACO Paper/Quality','HOSACO Layout','HOSACO Advanced')
+            $preferencesWindow = Find-WindowWithTabs -ExpectedTabs $expectedPreferences -Deadline (Get-Date).AddSeconds(35) -ExcludeWindow $window
+            if ($null -eq $preferencesWindow) {
+                throw 'Clicking Printing Preferences on HOSACO Device did not open a Windows dialog containing all three HOSACO document pages.'
+            }
+            $preferencesTabs = @(Get-WindowTabNames -Window $preferencesWindow)
+            Add-Content -LiteralPath $reportPath -Value ('[Device button] Opened Preferences window: ' + $preferencesWindow.Current.Name)
+            Add-Content -LiteralPath $reportPath -Value ('[Device button] Verified Preferences tabs: ' + ($preferencesTabs -join ' | '))
+            $paperTab = $null
+            $tabCondition = [System.Windows.Automation.PropertyCondition]::new(
+                [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+                [System.Windows.Automation.ControlType]::TabItem)
+            foreach ($candidateTab in $preferencesWindow.FindAll([System.Windows.Automation.TreeScope]::Descendants, $tabCondition)) {
+                try {
+                    if ([string]::Equals([string]$candidateTab.Current.Name, 'HOSACO Paper/Quality', [StringComparison]::OrdinalIgnoreCase)) {
+                        $paperTab = $candidateTab
+                        break
+                    }
+                } catch {}
+            }
+            if ($null -eq $paperTab) { throw 'Paper/Quality tab was not accessible after using the Device page button.' }
+            $paperTab.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+            Start-Sleep -Milliseconds 600
+            $buttonImage = Join-Path $OutputDirectory 'Device-Button-Opened-Printing-Preferences.png'
+            Save-WindowScreenshot -Window $preferencesWindow -Path $buttonImage
+            $script:preferencesOpenedFromDevice = $true
+            Add-Content -LiteralPath $reportPath -Value ('[Device button] PASS: Printing Preferences opened from HOSACO Device; screenshot: ' + $buttonImage)
+            Close-PropertyDialog -Window $preferencesWindow
+        }
     } catch {
         $script:failures.Add("[$Mode] " + $_.Exception.Message)
     } finally {
@@ -222,6 +321,10 @@ try {
     ) | Set-Content -LiteralPath $reportPath -Encoding UTF8
 
     Test-PropertySheet -Mode Device -ExpectedTabs @('HOSACO Device')
+    if (-not $script:preferencesOpenedFromDevice) {
+        throw 'The Device page Printing Preferences button was not exercised successfully.'
+    }
+    Add-Content -LiteralPath $reportPath -Value 'PASS: HOSACO Device Printing Preferences button opened and exposed the native document property pages.'
     Test-PropertySheet -Mode Document -ExpectedTabs @('HOSACO Paper/Quality','HOSACO Layout','HOSACO Advanced')
 
     $pluginLog = Join-Path $env:ProgramData 'HOSACO\HC-630\Logs\OEMUI-runtime.log'
