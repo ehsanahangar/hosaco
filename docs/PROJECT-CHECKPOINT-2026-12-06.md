@@ -364,3 +364,49 @@ Active validation run: `47661406644` — https://github.com/ehsanahangar/hosaco/
 - If PT-OFF still fails, examine the saved runtime callback trace. If it passes, the provider interface/class activation is strongly implicated; it is still not sufficient by itself to decide a production design change until the per-job width/length PrintTicket path and UI settings are revalidated.
 
 No COM port is opened and no serial output is sent by this diagnostic run. No physical HC-630 test is involved.
+
+
+## Focused PT-OFF GDI result — OEM UI and DEVMODE retained (2026-12-06)
+
+Windows Actions run: `47661406644`  
+Source commit: `370f2fd8f68770261def3d92b06426800cd11633`  
+Evidence artifact: `HOSACO-GDI-Vector-Diagnostics.zip`, artifact ID `15993525609`  
+OEM UI PT-OFF binary SHA256: `E30C72027F2F6E75E6B94D861E127B6E9244FAEA67EBB6F227CBC2B89C9D3ABA`
+
+### Focused PT-OFF result — PASS
+
+- The diagnostic V3 XPSDrv package registered successfully as `HOSACO HC-630 OEM UI On PrintTicket Provider Off Diagnostic`, with its own local File Port and the exact PT-OFF OEM UI DLL listed as a dependent file.
+- The package retained the production GPD, XPS filter, pipeline config, OEM UI class, property pages and private OEM DEVMODE; the PrintTicket provider CLSID and `IPrintOemPrintTicketProvider` interface were intentionally unavailable in this flavour.
+- GDI empty-page control: PASS.
+- GDI empty CUSTOM300X400 control: PASS; zero-byte capture was expected for an empty page.
+- GDI vector PDL, default media: PASS, 70 bytes.
+- GDI vector PDL, CUSTOM300X400: PASS, 70 bytes.
+- Both visible-vector captures have identical SHA256 `95FECF27663B4CE7B7D599D876CC0B39F8BB3CF0BC2E74775D8B2F81982DACFE` and the same HP-GL payload. The test only establishes a valid non-empty PDL capture, not a physical plot or real-world geometry correctness.
+- PrintService Operational events 307 and 842 confirm the two vector jobs were processed successfully by the Microsoft XPS print processor with Win32 error 0.
+- The runtime OEM UI trace was decoded from UTF-16LE:
+  - 1,572 lines log `IPrintOemUI::DevMode`; all observed DevMode callback HRESULT values are `0x00000000`.
+  - `GetInfo` and `PublishDriverInterface` callbacks were observed.
+  - No `IPrintOemPrintTicketProvider` callback was present.
+  - The provider CLSID was denied 24 times by the diagnostic build, confirming the class-activation path was actively blocked during the successful print run.
+- This is strong evidence that the earlier OEMON GDI failure is associated with the PrintTicket-provider class/interface path, not with the OEM UI pages or private DEVMODE by themselves.
+
+### Important limitation — next narrower isolation
+
+The just-completed PT-OFF test withheld **both** the PrintTicket provider CLSID and its interface. It therefore does not yet distinguish:
+1. failure when Unidrv activates/resolves the `CLSID_OEMPTPROVIDER` class, from
+2. failure later when Unidrv obtains/uses `IID_IPrintOemPrintTicketProvider` and calls provider methods.
+
+Do not remove the provider permanently from production on this single A/B. The provider currently carries per-job PrintTicket conversion for media X/Y, layout, rotation and mirror settings. Disabling it outright could regress an accepted requirement.
+
+### Next test committed to the plan
+
+Build one more isolated flavour where:
+- `CLSID_OEMPTPROVIDER` remains available and returns the normal class factory;
+- the class factory is allowed to instantiate the plug-in, but `QueryInterface(IID_IPrintOemPrintTicketProvider)` deliberately returns `E_NOINTERFACE`;
+- `IPrintOemUI` and all OEM DEVMODE operations remain unchanged;
+- the same default/custom empty-page and vector GDI probes run through a separate V3 diagnostic queue;
+- callback traces and PDL hashes are saved.
+
+This will separate provider class registration/activation from provider interface availability. A pass would implicate the provider IID/interface contract; a failure while the PT-OFF class-blocked variant passes would implicate class activation or discovery. No production behaviour changes until per-job custom media and PrintTicket roundtrip are revalidated.
+
+No COM port or physical HC-630 command was used in run 47661406644. The main release gate remains failed; no installer release is approved.
