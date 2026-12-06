@@ -241,8 +241,9 @@ internal sealed class MainForm : Form
         Add(pageSetupGroup, mirrorOutput);
         var materialRow = new FlowLayoutPanel
         {
-            Width = 1020, Height = 38, WrapContents = false, FlowDirection = FlowDirection.LeftToRight,
-            Margin = new Padding(0, 3, 0, 0)
+            Width = 1020, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            WrapContents = true, FlowDirection = FlowDirection.LeftToRight,
+            Margin = new Padding(0, 3, 0, 0), Padding = new Padding(0, 1, 0, 1)
         };
         materialLabel.AutoSize = true; materialLabel.Margin = new Padding(3, 8, 8, 0);
         materialRow.Controls.Add(materialLabel);
@@ -314,15 +315,30 @@ internal sealed class MainForm : Form
         Add(pageSetupGroup, lengthRow);
         materialNote.AutoSize = true; materialNote.MaximumSize = new Size(780, 0);
         Add(pageSetupGroup, materialNote);
+
+        // Keep the three final actions together so short windows can wrap them
+        // into one or two compact rows instead of pushing the last buttons below
+        // the Material & Size viewport.
+        var mediaActionsRow = new FlowLayoutPanel
+        {
+            Name = "mediaActionsRow", Width = 1020,
+            AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            WrapContents = true, FlowDirection = FlowDirection.LeftToRight,
+            Margin = new Padding(0, 4, 0, 0), Padding = new Padding(0, 1, 0, 1)
+        };
         saveMediaProfile.AutoSize = true;
+        saveMediaProfile.Margin = new Padding(3, 2, 5, 2);
         saveMediaProfile.Click += async (_, _) => await SaveMediaProfile();
-        Add(pageSetupGroup, saveMediaProfile);
+        mediaActionsRow.Controls.Add(saveMediaProfile);
         previewGuide.AutoSize = true;
+        previewGuide.Margin = new Padding(3, 2, 5, 2);
         previewGuide.Click += (_, _) => ShowFreeHandPreviewGuide();
-        Add(pageSetupGroup, previewGuide);
+        mediaActionsRow.Controls.Add(previewGuide);
         openPreferences.AutoSize = true;
+        openPreferences.Margin = new Padding(3, 2, 5, 2);
         openPreferences.Click += (_, _) => OpenPrintingPreferences();
-        Add(pageSetupGroup, openPreferences);
+        mediaActionsRow.Controls.Add(openPreferences);
+        Add(pageSetupGroup, mediaActionsRow);
 
         // Hardware acceptance was already confirmed by the owner.
         // The released Control Center intentionally has no repeat motion-test button.
@@ -455,6 +471,17 @@ internal sealed class MainForm : Form
                                              navOverview.Visible && navMaterial.Visible &&
                                              savedMediaPresets.Visible && mediaPresetName.Visible &&
                                              materialWidth.Visible && materialLength.Visible;
+                var materialContentPanel = pageSetupGroup.Controls.Count > 0
+                    ? pageSetupGroup.Controls[0] as FlowLayoutPanel
+                    : null;
+                var compactActionsRow = materialContentPanel?.Controls
+                    .OfType<FlowLayoutPanel>()
+                    .FirstOrDefault(row => row.Name == "mediaActionsRow");
+                var compactActionsVisible = materialContentPanel != null &&
+                    compactActionsRow != null && compactActionsRow.Visible &&
+                    compactActionsRow.Bottom <= materialContentPanel.ClientSize.Height &&
+                    compactActionsRow.Controls.OfType<Button>().Count() == 3 &&
+                    compactActionsRow.Controls.OfType<Button>().All(button => button.Visible);
                 var widthAxisTop = widthLabel.PointToScreen(Point.Empty).Y;
                 var lengthAxisTop = lengthLabel.PointToScreen(Point.Empty).Y;
                 var widthBeforeFeedLength = widthAxisTop < lengthAxisTop;
@@ -470,8 +497,8 @@ internal sealed class MainForm : Form
                 var mediaPresetStorageValid = VerifyMediaPresetStorageRoundTrip();
 
                 var valid = wizardTabs.TabPages.Count == expectedPages.Length &&
-                            compactNavigationValid && widthBeforeFeedLength && persianOrderValid &&
-                            mediaPresetStorageValid &&
+                            compactNavigationValid && compactActionsVisible &&
+                            widthBeforeFeedLength && persianOrderValid && mediaPresetStorageValid &&
                             actualPages.SequenceEqual(expectedPages, StringComparer.Ordinal) &&
                             actualHeadings.SequenceEqual(expectedHeadings, StringComparer.Ordinal) &&
                             initialPageValid &&
