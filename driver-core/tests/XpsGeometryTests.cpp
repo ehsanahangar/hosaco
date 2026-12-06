@@ -315,6 +315,28 @@ int main() {
             "\r\n;PR;PU;PU0,0;PD1600,0,0,1600,-1600,0,0,-1600;PU;!PG;";
         require(pagePdl == expectedPagePdl, "FixedPage DIP conversion begins at the operator-set current head position");
 
+        // A truly blank page is a no-op; geometry that exists but falls
+        // completely outside the selected roll is a real layout error.
+        const std::vector<Figure> blankPageFigures;
+        hosaco::xps::PageOptions blankPageOptions;
+        blankPageOptions.mediaWidthMm = 40.0;
+        blankPageOptions.mediaLengthMm = 40.0;
+        require(hosaco::xps::buildPageJob(
+                    blankPageFigures, dip40, dip40, blankPageOptions).empty(),
+                "A genuinely blank FixedPage must complete without emitting plotter commands.");
+
+        const auto fullyClippedFigures =
+            hosaco::xps::parsePathData("M1000,0 L1100,0");
+        bool fullyClippedRejected = false;
+        try {
+            (void)hosaco::xps::buildPageJob(
+                fullyClippedFigures, dip40, dip40, blankPageOptions);
+        } catch (const std::runtime_error&) {
+            fullyClippedRejected = true;
+        }
+        require(fullyClippedRejected,
+                "Non-empty geometry clipped fully outside the media must remain an explicit error.");
+
         // Per-job offsets are applied before clipping and use X=width, Y=feed.
         const auto offsetProbe = hosaco::xps::parsePathData("M0,0 L75.5905511811,0");
         hosaco::xps::PageOptions offsetOptions;
