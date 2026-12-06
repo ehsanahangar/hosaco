@@ -311,12 +311,31 @@ internal sealed class MainForm : Form
                 }
                 Close();
             }
-            else if (args.Contains("--verify-installer-ui", StringComparer.OrdinalIgnoreCase))
+            else if (args.Contains("--verify-installer-ui", StringComparison.OrdinalIgnoreCase))
             {
                 var expectedPages = new[] { "Overview", "Material & Size", "Print Preview", "Device & Port", "About", "Installation" };
                 var actualPages = wizardTabs.TabPages.Cast<TabPage>().Select(page => page.Text).ToArray();
                 var expectedHeadings = new[] { "Printer overview", "Material & sheet size", "Print preview", "Device & port", "About HOSACO", "Installation status" };
                 var actualHeadings = pageHeadings.Select(page => page.EnTitle).ToArray();
+
+                // Verify COM-number policy independently of hardware presence.
+                var comNamePolicyValid = IsComPortName("COM1") &&
+                                         IsComPortName("COM9") &&
+                                         IsComPortName("COM27") &&
+                                         !IsComPortName("LPT1");
+                RefreshPorts();
+                var windowsComPorts = SerialPort.GetPortNames()
+                    .Select(port => port.Trim().ToUpperInvariant())
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToArray();
+                var listedComPorts = ports.Items.Cast<string>().ToArray();
+                var allWindowsPortsListed = windowsComPorts.All(port =>
+                    listedComPorts.Contains(port, StringComparer.OrdinalIgnoreCase));
+                var allWindowsPortsValid = windowsComPorts.All(IsValidPort);
+                var autoDetectConfigured = autoDetect.Enabled &&
+                                           string.Equals(autoDetect.Text, "Auto-detect", StringComparison.Ordinal) &&
+                                           ports.DropDownStyle == ComboBoxStyle.DropDownList;
+
                 var valid = wizardTabs.TabPages.Count == expectedPages.Length &&
                             actualPages.SequenceEqual(expectedPages, StringComparer.Ordinal) &&
                             actualHeadings.SequenceEqual(expectedHeadings, StringComparer.Ordinal) &&
@@ -325,7 +344,9 @@ internal sealed class MainForm : Form
                             navPreview.Enabled && navDevice.Enabled && navAbout.Enabled &&
                             !safeFileOutput.Visible &&
                             installProgress.Style == ProgressBarStyle.Blocks &&
-                            progressHeading.AutoSize;
+                            progressHeading.AutoSize &&
+                            comNamePolicyValid && allWindowsPortsListed &&
+                            allWindowsPortsValid && autoDetectConfigured;
 
                 var report = new StringBuilder()
                     .AppendLine("Dashboard verification: " + (valid ? "PASS" : "FAIL"))
@@ -334,6 +355,11 @@ internal sealed class MainForm : Form
                     .AppendLine("Initial page: " + wizardTabs.SelectedIndex)
                     .AppendLine("Navigation: " + string.Join(", ", new[] { navOverview, navMaterial, navPreview, navDevice, navAbout }.Select(button => button.Enabled ? "enabled" : "disabled")))
                     .AppendLine("Internal File Output hidden: " + !safeFileOutput.Visible)
+                    .AppendLine("COM name policy COM1/COM9/COM27 accepted; LPT1 rejected: " + (comNamePolicyValid ? "PASS" : "FAIL"))
+                    .AppendLine("Windows COM ports: " + (windowsComPorts.Length == 0 ? "none reported" : string.Join(", ", windowsComPorts)))
+                    .AppendLine("All Windows COM ports listed: " + (allWindowsPortsListed ? "PASS" : "FAIL"))
+                    .AppendLine("All Windows COM ports selectable/valid: " + (allWindowsPortsValid ? "PASS" : "FAIL"))
+                    .AppendLine("Auto-detect control wired into UI: " + (autoDetectConfigured ? "PASS" : "FAIL"))
                     .AppendLine("Dedicated installation progress control: " + (installProgress.Style == ProgressBarStyle.Blocks && progressHeading.AutoSize));
                 try { File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "ci-ui-verification.txt"), report.ToString(), Encoding.UTF8); } catch { }
                 WriteLog(report.ToString());
