@@ -4641,3 +4641,12 @@ Artifact V1.3 با شناسهٔ 15831570140 و Run #18 همچنان مدرک bui
 - پاک‌سازی پنجره‌های تو‌در‌تو در مسیر موفق و خطا اصلاح شد: `9854ec8aeb31c16f61146abbbef70c032486ee8b`.
 - rerun آزمون ویندوز: workflow run `47605607786`، attempt جدید job `145944186747`. این اجرا پس از checkout نسخهٔ اسکریپت کاملِ Open Print Queue انجام نشد؛ برای تأیید آزمون کلیک‌ها باید پس از پایان آن، یک rerun دیگر روی HEAD آخر شاخه انجام شود.
 - توجه: PASS اجراهای اولیهٔ runهای `47605554786`, `47605569668`, `47605575733` مربوط به زمان قبل از پیاده‌سازی نهایی C++ بودند و به‌عنوان تأیید نسخهٔ بازطراحی‌شده حساب نمی‌شوند. run `47605607786` نیز build/runtime را PASS کرد، اما اسکریپت آزمون تعاملی کامل بعداً تغییر کرد؛ هیچ‌یک جایگزین rerun نهایی با دو کلیک واقعی نیستند.
+
+
+## یافتهٔ تازهٔ آزمون تعاملی Device و اصلاح چیدمان — 2026-12-06
+- اجرای runtime با سورس اولیهٔ بازطراحی‌شده، تب `HOSACO Device` را در Windows واقعی نشان داد و metadata زندهٔ صف را درست خواند: queue name، port، driver name، DriverVer برابر `1.3.1.1`، Print Processor/Datatype=`winprint / RAW`، jobs=0 و no Windows status flags.
+- screenshot همان اجرا نشان داد دیالوگ 640 dialog units از عرض property sheet استاندارد بیشتر است؛ گروه سمت راست و دکمه‌ها خارج از محدودهٔ قابل‌مشاهده/دسترسی قرار گرفته بودند. این علت محتملِ پیدا نشدن دکمهٔ Preferences در آزمون است، نه اثبات خرابی callback درایور.
+- اندازهٔ Device dialog به `520 × 420` برگشت و دو ستون در عرض استاندارد بازچینی شدند؛ دکمه‌های Open Print Queue و Printing Preferences اکنون در محدودهٔ صفحه قرار دارند. commit: `8bf542935a4d90d15aabeb518c7ffc2b7a333bdb`.
+- گزارش آزمون در حالت fail اکنون علت داخلی تعامل Device را همراه جزئیات درج می‌کند: commit `d42b9e34d423c5dbb2a52bebd5347ebfe1ff9530`.
+- Failure evidence artifact از اجرای قبلی: ID `15969446873`. این اجرا اثبات کرد Device callback/تب، queue metadata retrieval و نسخهٔ 1.3.1.1 کار می‌کنند؛ اما به‌دلیل clip شدن دکمه‌ها، interaction gate را PASS نکرد. نباید به‌عنوان تأیید دو دکمه گزارش شود.
+- اجرای بعدی باید روی HEAD شامل عرض 520 و test script دارای asynchronous `BM_CLICK` برای هر دو دکمه انجام شود. انتظار می‌رود test screenshot جدید Device، پنجرهٔ Preferences بازشده از خود تب Device و پنجرهٔ Print Queue را ثبت کند.
