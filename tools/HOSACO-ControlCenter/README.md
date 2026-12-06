@@ -116,3 +116,15 @@ The screenshot capture renders the five dashboard sections and installation-stat
 - CI verifies the Device & Port selector is visible and enabled when that page is selected, accepts manual COM entry text, enumerates synthetic COM1/COM9/COM14/COM27 labels and excludes LPT1, and checks all COM ports reported by its Windows runner. These checks do not open serial ports or send device commands.
 - The OEM UI DLL filename is now derived from its SHA-256 content hash (for example `HOSACOUI-V131-<hash>.dll`). The INF, OEM INI, installer resource extraction and installed dependent-file hash verification use the same unique filename. This prevents a different DLL build from colliding with an old fixed-basename file left in `System32\spool\DRIVERS\x64\3`.
 - Windows CI seeds an old `HOSACOUI-V131.dll` into the spooler driver directory and verifies that the new build-specific DLL is installed and hash-matched while the old same-basename file remains unchanged.
+
+## Verified Windows hotfix V1.3.1.2 — 6 December 2026
+
+The previous V1.3.1.1 package was inspected after an end-user upgrade reported a stale `HOSACOUI-V131.dll`. Its actual installed-file SHA-256 (`983D4DC6B2AE66DBB3B83FD1508E2B4A33B3FFE54AA62E0A612D4600F6B8E82F`) was traced to the earlier V1.3.1 package artifact. The new installer changes the driver version to **1.3.1.2** and uses a SHA-256-derived OEM UI filename, `HOSACOUI-V131-778709F2A5DA0926.dll`, referenced consistently by INF, OEM INI, installer resources and hash verification.
+
+Windows CI run **47622249158** passed with the exact previous package installed first. It registered the old fixed-name DLL with the reported hash, then upgraded the same queue and verified that the new unique DLL was the registered dependent file with SHA-256 `778709F2A5DA0926E302E4A5238977DE1945916002B723ED833821A42DB43591`. The legacy same-name file remained unchanged. Normal installation and the forced `ERROR_INVALID_NAME` fallback both preserved the existing queue and its port/settings.
+
+The Device & Port COM selector is now editable, shows `Refresh ports` and `Auto-detect`, and gathers COM names from SerialPort, the Windows SERIALCOMM registry map and WMI/PnP. CI verified that the selector is visible/enabled/editable and that the name policy accepts COM1, COM9, COM27 and rejects LPT1. The Windows runner had no physical COM device attached, so actual hardware COM detection still requires the user's PC; no serial port was opened or written.
+
+**Customer package:** `HOSACO-HC630-V1.3.1.2-Windows-x64.zip`, SHA-256 `c7fd5080b6427497cde0bfb077f1d8789ab7dd457acb888bce496e54eb4237bb`. The archive was independently opened and validated; it contains the x64 Setup and eight DriverPackage files. CI artifact IDs: clean installer `15975534506`, evidence `15975963338`.
+
+The test-signing certificate remains self-signed and is not WHQL or Microsoft-trusted commercial signing. The user's PC installation, physical HC-630 connection/printing, and FreeHand/HyCAD acceptance remain unverified.
