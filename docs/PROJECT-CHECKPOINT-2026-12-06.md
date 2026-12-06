@@ -24,7 +24,7 @@ This checkpoint records verified evidence and prevents repeating tests that alre
 2. In that run, queue creation was not completed for the diagnostic queue; Add-Printer returned HRESULT 0x800703eb / Win32 1003 (“Cannot complete this function”). PrintUIEntry did not create the expected queue.
 3. The GDI A/B diagnostic script did not actually execute either variant: both stopped at “INF DriverVer expected exactly one match, found 0”. Its step being marked “success” only means the script exited after logging those setup failures; it is not a successful GDI test.
 4. User-side Windows logs dated 2026-12-02 show RAW print failures with Win32 error 50 and XPS filter-pipeline failure 0x80070032. The associated file-port PRN capture is 0 bytes. This is a failed print path, not merely an install problem.
-5. The current FreeHand custom media dialog explicitly says “Apply to this print job only” and “No permanent Windows Form”. The current Control Center page says its dimensions are defaults and tells the user to enter custom dimensions in Printer Properties for each document. Therefore persistent printer-level paper settings are **not demonstrated** and the current behavior does not meet the requested expectation.
+5. The current FreeHand custom media dialog explicitly says “Apply to this print job only” and “No permanent Windows Form”. The user has now confirmed that per-job custom paper settings are acceptable; permanent Windows Forms or queue-level paper persistence are **not required**. The remaining requirement is that each job's X width / Y feed length values round-trip correctly through PrintTicket/DEVMODE and appear correctly in the spool data.
 6. Repeated/double line output remains **unresolved**. The latest small PDL sample contains one pen-down segment only; it is not a full FreeHand/HyCAD job capture and cannot prove that duplicate geometry is fixed.
 7. Latest compact Control Center screenshots still show tall content areas/scrolling and unused vertical space. UI responsiveness and compactness are not acceptance-tested.
 
@@ -38,7 +38,7 @@ This checkpoint records verified evidence and prevents repeating tests that alre
 
 ## Required next work — in this order
 
-1. **Settings/data path:** trace every UI field (media width X, feed length Y, units, named preset, rotation/mirror/offset) through UI state -> persistent storage -> printer DEVMODE/PrintTicket -> GPD/filter output. Define whether each value is per-job or queue default. Make named presets survive app restart and the actual print dialog round-trip. Verify the reopened dialog and captured output values, not just the UI.
+1. **Per-job settings/data path:** trace media width X, feed length Y, units, rotation/mirror/offset through the print dialog -> DEVMODE/PrintTicket -> GPD/filter output. Per-job custom size is accepted; permanent Windows forms and saved queue defaults are not release requirements. Verify the settings in the same print job and its captured output, not merely in a UI screenshot.
 2. **Rendering / duplicate geometry:** use one known source file exported from FreeHand (and then HyCAD), with a rectangle plus horizontal, vertical, and diagonal lines. Capture the complete spool output before serial transport. Parse/normalize the geometry and count segments; find whether duplication originates in source app, GDI/XPS conversion, or the filter. Fix only the identified stage and add a regression fixture.
 3. **Driver pipeline:** first fix the GDI diagnostic harness/parser and queue-creation path. Make the CI gate require real nonempty GDI and XPS PDL captures whose commands and dimensions are validated. Keep the V4 path only if it passes the same gate.
 4. **UI:** compact the actual Control Center pages; remove unnecessary nested scrolling and excess blank vertical space; test at multiple window sizes and DPI scales in English and Persian.
@@ -48,10 +48,35 @@ This checkpoint records verified evidence and prevents repeating tests that alre
 
 Do not call the project complete or issue a release package until all of these are evidenced:
 - installation/upgrade on the target Windows PC preserves the intended queue and settings;
-- named paper presets persist and reopen correctly;
+- per-job custom media width X and feed length Y round-trip correctly through the print dialog and appear correctly in captured output;
 - dimensions and layout settings appear correctly in the actual spool data;
 - FreeHand and HyCAD produce one intended path per source path (no duplicate draw/cut);
 - UI is compact and responsive at tested display sizes/DPI;
 - one controlled physical HC-630 test completes correctly without repeated lines.
 
 **Current conclusion:** the installer/Control Center exists and some packaging/upgrade checks pass, but printer settings persistence, reliable rendering, duplicate-line elimination, UI quality, and physical plotting are not verified. The current package must not be represented as a finished driver.
+
+
+## New diagnosis — page axes, rotation and mirror (2026-12-06)
+
+User clarification: for custom paper size, applying dimensions only to the current print job is acceptable. A permanent printer form is not required.
+
+Source-level findings from the exact Control Center 1.5.0 CI source commit (63e9bae2f91ebbdd9ee40490f28d4f0d54372a66):
+
+- The OEM Print Properties UI keeps mediaWidthMm and mediaLengthMm as separate values, writes them to the private PrintTicket feature, and maps the standard PageMediaSize Width/Height to those values.
+- The HOSACO Layout rotation control accepts only 0 degrees or 90 degrees clockwise. The converter rotates coordinates only when RotationDegrees=90.
+- The MirrorWidth flag is not a rotation. In XpsJobConverter.cpp, the filter mirrors by changing each X coordinate to mediaWidth - X after placement/clipping. This is a horizontal reflection about the roll-width axis; it cannot swap X/Y or make vertical text.
+- The native XPS filter reads the job's HOSACO private PrintTicket values and applies the rotation/mirror settings. It also honors XPS Canvas/Path/Glyph RenderTransform matrices, so an arbitrary source transform can be preserved.
+- The public Control Center mirror checkbox defaults to ON and writes ProgramData\\HOSACO\\HC-630\\settings.ini. The OEM Print Properties default MirrorWidth is also 1. It can therefore cause a horizontally mirrored glyph/text output, but it does not explain page rotation.
+- The current V4 diagnostic GPD (HOSACO-HC630.gpd) declares LANDSCAPE_CC90. The V3 XPSDrv serial diagnostic package GPD declares LANDSCAPE_CC270. Microsoft's GPD orientation documentation states that CC90 rotates text/graphics 90 degrees counterclockwise, while CC270 rotates 270 degrees counterclockwise (90 degrees clockwise). It also states that CC90 requires a printer landscape-mode command for a device that natively supports landscape; for a portrait-only device, CC270 should be used. The existing GPD options do not contain a hardware landscape command.
+- Therefore, the observed X/Y swap and vertical orientation are most consistent with an orientation/rotation path (Windows Layout set to Landscape, HOSACO Layout Rotation=90, or the wrong GPD variant), not with MirrorWidth. If the measured angle is truly 45 degrees rather than 90 degrees, the likely source is an arbitrary RenderTransform supplied by the design application; the current HOSACO rotation control does not generate 45 degrees.
+
+Diagnostic procedure before changing production code:
+1. Capture the exact installed driver model/version and the GPD actually registered for that queue. Do not infer this from the Control Center version number.
+2. In the same test job use a portrait page with Width X=630 mm and Feed Y=1000 mm, Windows Layout=Portrait, HOSACO Layout Rotation=0 degrees, and MirrorWidth=OFF. Use an asymmetric test target with X and Y labels and a non-symmetric arrow.
+3. Capture the XPS/PrintTicket and final spool PDL from that exact job. Record the FixedPage Width/Height, standard PageOrientation, HOSACO RotationDegrees, MirrorWidth, and the final coordinate bounds.
+4. Repeat with only MirrorWidth=ON. The expected difference is X reflection only; dimensions and direction of the axes must stay unchanged.
+5. Repeat with only Windows Layout=Landscape, then only HOSACO Layout Rotation=90. These isolated comparisons determine which stage rotates/swaps the page.
+6. If the job still has a true 45-degree transform while Windows Layout is Portrait and HOSACO rotation is zero, inspect the XPS RenderTransform emitted by FreeHand; do not compensate by swapping the paper dimensions.
+
+Microsoft orientation reference: https://learn.microsoft.com/en-us/windows-hardware/drivers/print/specifying-paper-orientation
