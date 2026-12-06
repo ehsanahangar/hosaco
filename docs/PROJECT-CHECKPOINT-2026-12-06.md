@@ -233,3 +233,34 @@ Artifact HOSACO-GDI-Vector-Diagnostics.zip (artifact ID 15991621871) contains:
 - LEGACY-OEMOFF default PDL: 70 bytes; CUSTOM300X400 PDL: 72 bytes.
 - Empty CUSTOM300X400 page: 0 bytes (expected, no plotter commands).
 - OEMON A/B was blocked by the false DLL-name assertion; no OEMON print result exists in this run.
+
+## OEM UI / GDI root-cause A/B and API correction (2026-12-06)
+
+### Confirmed A/B result — run 47658608382, job 146110924499
+
+- Isolated V3 OEM-UI-OFF: empty GDI controls pass; default-size and 300x400 CUSTOMSIZE GDI vector jobs both pass and produce 70-byte HP-GL PDL.
+- Isolated V3 OEM-UI-ON: empty GDI controls fail at StandardPrintController.OnEndPage with 0x80004005; both default-size and CUSTOMSIZE vector jobs fail at the same stage and no PDL capture file is produced.
+- Repeating with legacy CUSTOMSIZE geometry gives the same split: OEM-UI-OFF passes both vector probes; OEM-UI-ON fails both.
+- This establishes that the OEM UI plug-in path itself causes the GDI failure under this Windows CI configuration. It is not a custom media size or vector-geometry-only defect. OEM-ON does not restore GDI even with legacy CUSTOMSIZE.
+- Main V3 production queue's default/custom GDI path fails identically; WPF/XPS still passes and duplicate-XPS-Path regression still produces exactly one PD segment.
+- OEM-UI-OFF PDL for the controlled GDI rectangle/diagonal fixture is 70 bytes, SHA256 95FECF27663B4CE7B7D599D876CC0B39F8BB3CF0BC2E74775D8B2F81982DACFE. This is a synthetic CI test, not a FreeHand or physical device result.
+
+### Exact OEM UI API contract violation found and corrected
+
+- In driver-core/windows-ui/HOSACOUI.cpp, HosacoPlugin::DeviceCapabilities previously returned E_NOTIMPL unconditionally.
+- Microsoft's IPrintOemUI::DeviceCapabilities documentation explicitly says that when the plug-in does not customize a capability, it must copy the incoming dwOld value into dwResult and return S_OK. Returning E_NOTIMPL is not the documented pass-through behavior. Reference: https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/prcomoem/nf-prcomoem-iprintoemui-devicecapabilities.
+- Commit 34037428e71e05a5e691cc8442d05c1685883d2e changes DeviceCapabilities to validate dwResult, copy dwOld unchanged, and return S_OK. HosacoVerifyPlugin now exercises a sentinel-value pass-through and null-output-pointer E_POINTER case.
+- The exact A/B must be rerun on this commit before saying the API correction fixed GDI. A code-level API-contract correction is not a runtime pass.
+
+### Latest Windows workflow state at checkpoint time
+
+- Active source branch HEAD: 5f3168d449fa221a7990b35f2db67553ea6ecb27. It includes the DeviceCapabilities pass-through implementation and a 500 mm X-axis single-segment relative-origin protocol test.
+- Run 47659703323 is the full driver/filter/GDI matrix for this latest source; core Windows x64 job 146114181990 passed. Driver package job 146114394771 was restoring WDK/SDK packages and had not yet run the OEM UI/GDI A/B at checkpoint time.
+- Run 47659606885 tests the native OEM UI and versioned UI upgrade using source commit 34037428e71e05a5e691cc8442d05c1685883d2e; its Windows job 146113914906 had built through setup and was still running the native UI/upgrade test step.
+- Run 47659317889 (earlier commit c3127d6f093626673525224a116f53f2eb474ce5, before the DeviceCapabilities fix) completed core tests successfully but failed the main V3 GDI gate. Its OEMON/OEMOFF matrix reproduced the same A/B split. Do not treat it as a test of the new DeviceCapabilities fix.
+
+### Next no-repeat test
+
+1. Inspect run 47659606885 UI upgrade job first: the plugin self-test and UI-only GDI regression now exercise the DeviceCapabilities correction with the previous filter package.
+2. Inspect run 47659703323 full V3 package job: OEMON/OEMOFF A/B and main V3 default/custom GDI must be rerun on the same updated plugin code. If OEMON now passes, record that before progressing to installation artifact review. If it still fails, isolate IPrintOemPrintTicketProvider callbacks separately from IPrintOemUI, keeping the GDI-off clone as control.
+3. Do not rerun the previous OEMOFF/legacy CUSTOMSIZE tests unless source or harness changes. Their outcome is already established above.
