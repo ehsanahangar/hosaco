@@ -264,3 +264,33 @@ Artifact HOSACO-GDI-Vector-Diagnostics.zip (artifact ID 15991621871) contains:
 1. Inspect run 47659606885 UI upgrade job first: the plugin self-test and UI-only GDI regression now exercise the DeviceCapabilities correction with the previous filter package.
 2. Inspect run 47659703323 full V3 package job: OEMON/OEMOFF A/B and main V3 default/custom GDI must be rerun on the same updated plugin code. If OEMON now passes, record that before progressing to installation artifact review. If it still fails, isolate IPrintOemPrintTicketProvider callbacks separately from IPrintOemUI, keeping the GDI-off clone as control.
 3. Do not rerun the previous OEMOFF/legacy CUSTOMSIZE tests unless source or harness changes. Their outcome is already established above.
+
+
+## OEM UI DeviceCapabilities correction — Windows evidence (2026-12-06)
+
+Latest implementation branch at this update: `hc630-standalone-driver-v1`, source HEAD `0d35b2bdd6d6ec19823e90a453f0d63a80224b77`.
+
+### New runtime evidence
+
+- Run `47659606885` (source `34037428e71e05a5e691cc8442d05c1685883d2e`) installed the exact previous V1.3.1.1 driver package and reproduced its stale OEM UI DLL hash before upgrading.
+- The upgraded versioned OEM UI module `HOSACOUI-V131-EE23939447A42D5E.dll` was installed and its SHA-256 verified as `EE23939447A42D5E1EAEF044B81825DAD25DCF1899572E406A2E573460951535`.
+- The existing Windows queue was updated/reused and all native Printer Properties / Printing Preferences pages appeared. The real Windows UI test reported resize/reflow PASS for the native Device, Paper/Quality, Layout, and Advanced pages. The custom paper dialog's actual HWND also resized/restored; it retained width X and feed length Y separately, and the save/delete controls passed. This is native Windows printer-settings UI evidence, not proof that the main Control Center window is responsive.
+- Its native GDI File-Port test now passed and captured a 137-byte legacy-absolute HP-GL payload using the new OEM UI plug-in. This is the first positive GDI runtime evidence after the `IPrintOemUI::DeviceCapabilities` pass-through correction (commit `34037428...`). It suggests the documented API pass-through correction resolved the earlier OEM-ON GDI failure with the previous filter package; it does not yet prove the current relative-origin production filter queue passes.
+- The same workflow subsequently failed its XPS PathGeometry smoke because that stage still invoked the strict current-head-relative verifier against the deliberately reused previous V1.3.1.1 filter. The new filter's relative PDL contract must not be retroactively required from this old filter fixture.
+
+### Harness correction already committed
+
+- Added `--pathgeometry-property-smoke-legacy` to the XPS smoke utility and changed the UI-only upgrade script to use that switch with its old baseline filter. The ordinary `--pathgeometry-property-smoke` remains strict and continues to require the current relative-origin contract for current-driver tests.
+- Commit `0d35b2bdd6d6ec19823e90a453f0d63a80224b77` contains that harness correction.
+- The old UI-upgrade workflow has been restarted on this correction as run `47660004144`; its result is not yet available.
+
+### Current full-driver gate
+
+- Run `47659703323` tests the DeviceCapabilities correction on the new current source (commit `5f3168d449fa221a7990b35f2db67553ea6ecb27`). Its core build and all three native test suites passed.
+- Its signed filter/OEM UI/package build and diagnostic package preparation passed. It is currently in the isolated V3 GDI A/B stage; no OEM-ON result or final combined pipeline result is yet recorded.
+- Do not repeat the OEM-OFF or legacy-CUSTOMSIZE control tests from the previous source; their 70–72 byte PDL outputs and hashes are already recorded above. The next decisive observation is OEM-ON GDI for the DeviceCapabilities-corrected plugin, followed by main V3 queue GDI and XPS.
+
+### Known implementation cleanup
+
+- Control Center fresh Mirror default is OFF, but one install-success status string still claimed it is ON. Commit after this checkpoint should correct the text; do not infer actual state from that stale status string.
+- CI upgrade evidence used a temporary Local File Port only. No COM port was opened and no serial bytes were sent. No physical HC-630 test was performed.
