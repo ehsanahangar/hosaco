@@ -4659,3 +4659,11 @@ Artifact V1.3 با شناسهٔ 15831570140 و Run #18 همچنان مدرک bui
 - commit اصلاح ارتفاع: `e0570b667a173de3c3335c61c23f4d1a52569fb4`.
 - این یک اصلاح UI مبتنی بر تصویر واقعی و runtime است، نه تغییر سهل‌گیرانه در assertion آزمون.
 - تأیید بعدی باید screenshot جدید را بازبینی کند و دو دکمه را با UI automation از خود صفحه Device کلیک کند. تا آن زمان Device page را «نمایش و داده‌های صف PASS؛ interaction هنوز در انتظار آزمون» ثبت کن.
+
+
+## اجرای اعتبارسنجی بعد از اصلاح اندازهٔ 520×360 — 2026-12-06
+- Windows CI run: `47606566207`; job: `145946394330`.
+- سورس Device dialog: commit `e0570b667a173de3c3335c61c23f4d1a52569fb4` (520×360) به‌عنوان نسخهٔ شروع این run.
+- وضعیت زمان ثبت: Setup/checkout/.NET موفق؛ WDK/SDK restore در حال اجرا؛ هنوز هیچ نتیجه‌ای برای دکمه‌ها ثبت نشده است.
+- پس از completion باید evidence screenshot جدید، Device button → Preferences و Device button → Open Print Queue را بازبینی کنی.
+- اگر این run قبل از رسیدن به latest UIA test script checkout شده باشد، از آن صرفاً برای build/UI height evidence استفاده کن و rerun نهایی روی HEAD فعلی انجام بده.
