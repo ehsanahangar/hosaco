@@ -17,6 +17,7 @@
 #include <prcomoem.h>
 #include <oleauto.h>
 #include <strsafe.h>
+#include <shellapi.h>
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -34,6 +35,7 @@
 #pragma comment(lib, "gdi32.lib")
 #pragma comment(lib, "user32.lib")
 #pragma comment(lib, "msxml6.lib")
+#pragma comment(lib, "shell32.lib")
 
 namespace {
 constexpr DWORD kSignature = 0x41434F48; // HOCA
@@ -1097,19 +1099,104 @@ INT_PTR CALLBACK HOSACOPageProc(HWND dialog, UINT message, WPARAM wParam, LPARAM
     return FALSE;
 }
 
+std::wstring FormatQueueStatus(DWORD status, bool persian) {
+    if (status == 0)
+        return persian ? L"بدون پرچم خطا از Windows" : L"No Windows status flags";
+
+    struct STATUS_TEXT { DWORD flag; const wchar_t* english; const wchar_t* persian; };
+    const STATUS_TEXT knownFlags[] = {
+        {PRINTER_STATUS_PAUSED, L"Paused", L"متوقف‌شده"},
+        {PRINTER_STATUS_ERROR, L"Error", L"خطا"},
+        {PRINTER_STATUS_PENDING_DELETION, L"Pending deletion", L"در انتظار حذف"},
+        {PRINTER_STATUS_PAPER_JAM, L"Paper jam flag", L"پرچم گیرکردن کاغذ"},
+        {PRINTER_STATUS_PAPER_OUT, L"Paper out flag", L"پرچم اتمام کاغذ"},
+        {PRINTER_STATUS_MANUAL_FEED, L"Manual feed", L"تغذیه دستی"},
+        {PRINTER_STATUS_PAPER_PROBLEM, L"Paper problem", L"مشکل کاغذ"},
+        {PRINTER_STATUS_OFFLINE, L"Offline flag", L"پرچم آفلاین صف"},
+        {PRINTER_STATUS_IO_ACTIVE, L"I/O active", L"ورودی/خروجی فعال"},
+        {PRINTER_STATUS_BUSY, L"Busy", L"مشغول"},
+        {PRINTER_STATUS_PRINTING, L"Printing", L"در حال چاپ"},
+        {PRINTER_STATUS_OUTPUT_BIN_FULL, L"Output bin full", L"مخزن خروجی پر"},
+        {PRINTER_STATUS_NOT_AVAILABLE, L"Not available", L"در دسترس نیست"},
+        {PRINTER_STATUS_WAITING, L"Waiting", L"در انتظار"},
+        {PRINTER_STATUS_PROCESSING, L"Processing", L"در حال پردازش"},
+        {PRINTER_STATUS_INITIALIZING, L"Initializing", L"در حال مقداردهی اولیه"},
+        {PRINTER_STATUS_WARMING_UP, L"Warming up", L"در حال آماده‌سازی"},
+        {PRINTER_STATUS_TONER_LOW, L"Toner low", L"تونر کم"},
+        {PRINTER_STATUS_NO_TONER, L"No toner", L"بدون تونر"},
+        {PRINTER_STATUS_PAGE_PUNT, L"Page punt", L"صفحه رد شده"},
+        {PRINTER_STATUS_USER_INTERVENTION, L"User intervention", L"نیازمند دخالت کاربر"},
+        {PRINTER_STATUS_OUT_OF_MEMORY, L"Out of memory", L"کمبود حافظه"},
+        {PRINTER_STATUS_DOOR_OPEN, L"Door open flag", L"پرچم باز بودن در"}
+    };
+
+    std::wstring result;
+    DWORD recognized = 0;
+    for (const auto& item : knownFlags) {
+        recognized |= item.flag;
+        if ((status & item.flag) != 0) {
+            if (!result.empty()) result += L" · ";
+            result += persian ? item.persian : item.english;
+        }
+    }
+    const DWORD unknown = status & ~recognized;
+    if (unknown != 0) {
+        wchar_t text[48]{};
+        StringCchPrintfW(text, _countof(text), L"0x%08lX", unknown);
+        if (!result.empty()) result += L" · ";
+        result += persian ? L"سایر پرچم‌ها: " : L"Other flags: ";
+        result += text;
+    }
+    return result.empty() ? (persian ? L"وضعیت نامشخص Windows" : L"Unclassified Windows status") : result;
+}
+
+std::wstring GetDriverPackageVersion(HANDLE printer) {
+    DWORD needed = 0;
+    SetLastError(ERROR_SUCCESS);
+    GetPrinterDriverW(printer, nullptr, 6, nullptr, 0, &needed);
+    if (needed < sizeof(DRIVER_INFO_6W))
+        return L"Not reported by Windows";
+
+    std::vector<BYTE> buffer(needed);
+    if (!GetPrinterDriverW(printer, nullptr, 6, buffer.data(), needed, &needed))
+        return L"Not reported by Windows";
+
+    const auto* driver = reinterpret_cast<const DRIVER_INFO_6W*>(buffer.data());
+    const ULONGLONG version = driver->dwlDriverVersion;
+    if (version == 0)
+        return L"Not reported by Windows";
+
+    wchar_t text[64]{};
+    StringCchPrintfW(text, _countof(text), L"%u.%u.%u.%u",
+        static_cast<unsigned>((version >> 48) & 0xFFFF),
+        static_cast<unsigned>((version >> 32) & 0xFFFF),
+        static_cast<unsigned>((version >> 16) & 0xFFFF),
+        static_cast<unsigned>(version & 0xFFFF));
+    return text;
+}
+
 void UpdateDeviceLanguage(HWND dialog, bool persian) {
     ApplyRtl(dialog, persian);
-    SetControlText(dialog, IDC_BRAND, persian ? L"HOSACO HC-630  |  \u0627\u0637\u0644\u0627\u0639\u0627\u062a \u062f\u0633\u062a\u06af\u0627\u0647" : L"HOSACO HC-630  |  DEVICE INFORMATION");
-    SetControlText(dialog, IDC_DEVICE_MODEL_LABEL, persian ? L"\u0645\u062f\u0644" : L"Model");
-    SetControlText(dialog, IDC_DEVICE_QUEUE_LABEL, persian ? L"\u0646\u0627\u0645 \u0635\u0641 \u0686\u0627\u067e" : L"Queue name");
-    SetControlText(dialog, IDC_DEVICE_DRIVER_LABEL, persian ? L"\u062f\u0631\u0627\u06cc\u0648\u0631 \u0646\u0635\u0628\u200c\u0634\u062f\u0647" : L"Installed driver");
-    SetControlText(dialog, IDC_DEVICE_VERSION_LABEL, persian ? L"\u0646\u0633\u062e\u0647\u0654 \u0645\u062d\u0635\u0648\u0644" : L"Product version");
-    SetControlText(dialog, IDC_DEVICE_PORT_LABEL, persian ? L"\u062f\u0631\u06af\u0627\u0647 \u0635\u0641" : L"Queue port");
-    SetControlText(dialog, IDC_DEVICE_DEVELOPER_LABEL, persian ? L"\u062a\u0648\u0633\u0639\u0647\u200c\u062f\u0647\u0646\u062f\u0647" : L"Developer");
+    SetControlText(dialog, IDC_BRAND, persian
+        ? L"HOSACO HC-630  |  اطلاعات دستگاه و صف"
+        : L"HOSACO HC-630  |  DEVICE & QUEUE INFORMATION");
+    SetControlText(dialog, IDC_DEVICE_IDENTITY_GROUP, persian ? L"هویت دستگاه" : L"DEVICE IDENTITY");
+    SetControlText(dialog, IDC_DEVICE_QUEUE_GROUP, persian ? L"صف چاپ Windows" : L"WINDOWS PRINT QUEUE");
+    SetControlText(dialog, IDC_DEVICE_MODEL_LABEL, persian ? L"مدل" : L"Model");
+    SetControlText(dialog, IDC_DEVICE_DRIVER_LABEL, persian ? L"درایور نصب‌شده" : L"Installed driver");
+    SetControlText(dialog, IDC_DEVICE_VERSION_LABEL, persian ? L"نسخهٔ بستهٔ درایور" : L"Driver package version");
+    SetControlText(dialog, IDC_DEVICE_DEVELOPER_LABEL, persian ? L"توسعه‌دهنده" : L"Developer");
+    SetControlText(dialog, IDC_DEVICE_WEBSITE_LABEL, persian ? L"وب‌سایت" : L"Website");
+    SetControlText(dialog, IDC_DEVICE_QUEUE_LABEL, persian ? L"نام صف چاپ" : L"Queue name");
+    SetControlText(dialog, IDC_DEVICE_PORT_LABEL, persian ? L"پورت صف" : L"Queue port");
+    SetControlText(dialog, IDC_DEVICE_QUEUE_STATUS_LABEL, persian ? L"وضعیت صف Windows" : L"Windows queue status");
+    SetControlText(dialog, IDC_DEVICE_JOBS_LABEL, persian ? L"کارهای در انتظار" : L"Pending jobs");
+    SetControlText(dialog, IDC_DEVICE_SPOOLER_LABEL, persian ? L"پردازشگر چاپ / نوع داده" : L"Print processor / data type");
     SetControlText(dialog, IDC_DEVICE_STATUS, persian
-        ? L"\u0648\u0636\u0639\u06cc\u062a \u062f\u0633\u062a\u06af\u0627\u0647 \u0628\u0631\u0631\u0633\u06cc \u0646\u0634\u062f\u0647 \u0627\u0633\u062a\u061b \u0641\u0642\u0637 \u0627\u0637\u0644\u0627\u0639\u0627\u062a \u0635\u0641 \u0646\u0645\u0627\u06cc\u0634 \u062f\u0627\u062f\u0647 \u0645\u06cc\u200c\u0634\u0648\u062f. \u0622\u0646\u0644\u0627\u06cc\u0646/\u0622\u0641\u0644\u0627\u06cc\u0646 \u0628\u0648\u062f\u0646 \u0627\u062f\u0639\u0627 \u0646\u0645\u06cc\u200c\u0634\u0648\u062f."
-        : L"Device status not queried \u2014 queue metadata only. No online/offline claim.");
-    SetControlText(dialog, IDC_DEVICE_PRINT_PREFS, persian ? L"\u062a\u0646\u0638\u06cc\u0645\u0627\u062a \u0686\u0627\u067e..." : L"Printing Preferences...");
+        ? L"وضعیت سخت‌افزاری پلاتر بررسی نمی‌شود؛ وضعیت بالا فقط از صف چاپ Windows خوانده شده است."
+        : L"Plotter hardware status is not queried. The status above is read only from the Windows print queue.");
+    SetControlText(dialog, IDC_DEVICE_OPEN_QUEUE, persian ? L"بازکردن صف چاپ" : L"Open Print Queue");
+    SetControlText(dialog, IDC_DEVICE_PRINT_PREFS, persian ? L"تنظیمات چاپ..." : L"Printing Preferences...");
     SetControlText(dialog, IDC_DEVICE_LANGUAGE, persian ? L"EN" : L"FA");
 }
 
@@ -1121,31 +1208,63 @@ INT_PTR CALLBACK HOSACODevicePageProc(HWND dialog, UINT message, WPARAM wParam, 
         context = page ? reinterpret_cast<PAGE_CONTEXT*>(page->lParam) : nullptr;
         SetWindowLongPtrW(dialog, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(context));
         if (!context) return FALSE;
-        ApplyRtl(dialog, context->persian);
+
         SetDeviceText(dialog, IDC_DEVICE_MODEL, L"HOSACO HC-630");
-        SetDeviceText(dialog, IDC_DEVICE_QUEUE, context->printerName.empty() ? L"Unavailable" : context->printerName);
-        SetDeviceText(dialog, IDC_DEVICE_PORT, L"Unavailable");
+        SetDeviceText(dialog, IDC_DEVICE_QUEUE, L"Unavailable");
         SetDeviceText(dialog, IDC_DEVICE_DRIVER, L"Unavailable");
+        SetDeviceText(dialog, IDC_DEVICE_VERSION, L"Not reported by Windows");
+        SetDeviceText(dialog, IDC_DEVICE_PORT, L"Unavailable");
+        SetDeviceText(dialog, IDC_DEVICE_QUEUE_STATUS, L"Queue information unavailable");
+        SetDeviceText(dialog, IDC_DEVICE_JOBS, L"Unavailable");
+        SetDeviceText(dialog, IDC_DEVICE_SPOOLER, L"Unavailable");
+        SetDeviceText(dialog, IDC_DEVICE_DEVELOPER, L"Ehsan Ahangar");
 
         HANDLE printer = nullptr;
-        if (!context->printerName.empty() && OpenPrinterW(context->printerName.data(), &printer, nullptr)) {
+        if (context->printerName.empty() || !OpenPrinterW(context->printerName.data(), &printer, nullptr)) {
+            const DWORD error = GetLastError();
+            SetDeviceText(dialog, IDC_DEVICE_QUEUE,
+                context->printerName.empty() ? L"Unavailable" : context->printerName);
+            wchar_t message[128]{};
+            StringCchPrintfW(message, _countof(message), L"Cannot open Windows queue (error %lu)", error);
+            SetDeviceText(dialog, IDC_DEVICE_QUEUE_STATUS, message);
+        } else {
             DWORD needed = 0;
+            SetLastError(ERROR_SUCCESS);
             GetPrinterW(printer, 2, nullptr, 0, &needed);
-            if (needed) {
+            if (needed >= sizeof(PRINTER_INFO_2W)) {
                 std::vector<BYTE> buffer(needed);
                 if (GetPrinterW(printer, 2, buffer.data(), needed, &needed)) {
-                    auto* info = reinterpret_cast<PRINTER_INFO_2W*>(buffer.data());
+                    const auto* info = reinterpret_cast<const PRINTER_INFO_2W*>(buffer.data());
                     if (info->pPrinterName) SetDeviceText(dialog, IDC_DEVICE_QUEUE, info->pPrinterName);
-                    if (info->pPortName) SetDeviceText(dialog, IDC_DEVICE_PORT, info->pPortName);
                     if (info->pDriverName) SetDeviceText(dialog, IDC_DEVICE_DRIVER, info->pDriverName);
+                    if (info->pPortName) SetDeviceText(dialog, IDC_DEVICE_PORT, info->pPortName);
+                    SetDeviceText(dialog, IDC_DEVICE_QUEUE_STATUS, FormatQueueStatus(info->Status, context->persian));
+                    wchar_t jobs[32]{};
+                    StringCchPrintfW(jobs, _countof(jobs), L"%lu", info->cJobs);
+                    SetDeviceText(dialog, IDC_DEVICE_JOBS, jobs);
+
+                    std::wstring spooler = info->pPrintProcessor ? info->pPrintProcessor : L"Unknown";
+                    spooler += L" / ";
+                    spooler += info->pDatatype ? info->pDatatype : L"Unknown";
+                    SetDeviceText(dialog, IDC_DEVICE_SPOOLER, spooler);
+                } else {
+                    const DWORD error = GetLastError();
+                    wchar_t message[128]{};
+                    StringCchPrintfW(message, _countof(message), L"Cannot read queue (error %lu)", error);
+                    SetDeviceText(dialog, IDC_DEVICE_QUEUE_STATUS, message);
                 }
+            } else {
+                const DWORD error = GetLastError();
+                wchar_t message[128]{};
+                StringCchPrintfW(message, _countof(message), L"Queue metadata unavailable (error %lu)", error);
+                SetDeviceText(dialog, IDC_DEVICE_QUEUE_STATUS, message);
             }
+
+            SetDeviceText(dialog, IDC_DEVICE_VERSION, GetDriverPackageVersion(printer));
             ClosePrinter(printer);
         }
-        SetDeviceText(dialog, IDC_DEVICE_VERSION, L"HOSACO HC-630 V1.3.1");
-        SetDeviceText(dialog, IDC_DEVICE_DEVELOPER, L"Ehsan Ahangar  \u00b7  https://ashkghalam.ir");
-        SetDeviceText(dialog, IDC_DEVICE_STATUS,
-            L"Device status not queried \u2014 queue metadata only. No online/offline claim.");
+
+        SetDeviceText(dialog, IDC_DEVICE_WEBSITE, L"https://ashkghalam.ir");
         UpdateDeviceLanguage(dialog, context->persian);
         return TRUE;
     }
@@ -1157,11 +1276,36 @@ INT_PTR CALLBACK HOSACODevicePageProc(HWND dialog, UINT message, WPARAM wParam, 
         }
         if (LOWORD(wParam) == IDC_DEVICE_PRINT_PREFS && HIWORD(wParam) == BN_CLICKED && context) {
             HANDLE printer = nullptr;
-            if (!context->printerName.empty() && OpenPrinterW(context->printerName.data(), &printer, nullptr)) {
-                DocumentPropertiesW(dialog, printer, context->printerName.data(), nullptr, nullptr, DM_PROMPT);
-                ClosePrinter(printer);
-            } else {
-                MessageBoxW(dialog, L"Windows could not open this printer queue.", L"HOSACO HC-630", MB_OK | MB_ICONWARNING);
+            if (context->printerName.empty() || !OpenPrinterW(context->printerName.data(), &printer, nullptr)) {
+                const DWORD error = GetLastError();
+                const std::wstring message = L"Windows could not open this printer queue. Win32 error: " + std::to_wstring(error);
+                MessageBoxW(dialog, message.c_str(), L"HOSACO HC-630", MB_OK | MB_ICONWARNING);
+                return TRUE;
+            }
+
+            SetLastError(ERROR_SUCCESS);
+            const LONG result = DocumentPropertiesW(
+                dialog, printer, context->printerName.data(), nullptr, nullptr, DM_PROMPT);
+            const DWORD error = GetLastError();
+            ClosePrinter(printer);
+            if (result < 0) {
+                const std::wstring message = L"Windows could not open Printing Preferences. Win32 error: " + std::to_wstring(error);
+                MessageBoxW(dialog, message.c_str(), L"HOSACO HC-630", MB_OK | MB_ICONWARNING);
+            }
+            return TRUE;
+        }
+        if (LOWORD(wParam) == IDC_DEVICE_OPEN_QUEUE && HIWORD(wParam) == BN_CLICKED && context) {
+            if (context->printerName.empty()) {
+                MessageBoxW(dialog, L"Printer queue name is unavailable.", L"HOSACO HC-630", MB_OK | MB_ICONWARNING);
+                return TRUE;
+            }
+            const std::wstring arguments = L"printui.dll,PrintUIEntry /o /n \"" + context->printerName + L"\"";
+            const HINSTANCE opened = ShellExecuteW(dialog, L"open", L"rundll32.exe",
+                arguments.c_str(), nullptr, SW_SHOWNORMAL);
+            if (reinterpret_cast<INT_PTR>(opened) <= 32) {
+                const std::wstring message = L"Windows could not open the print queue window. Shell error: " +
+                    std::to_wstring(reinterpret_cast<INT_PTR>(opened));
+                MessageBoxW(dialog, message.c_str(), L"HOSACO HC-630", MB_OK | MB_ICONWARNING);
             }
             return TRUE;
         }
