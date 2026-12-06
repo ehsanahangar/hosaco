@@ -236,7 +236,7 @@ internal sealed class MainForm : Form
         pageSetupInfo.MaximumSize = new Size(780, 0);
         Add(pageSetupGroup, pageSetupInfo);
         mirrorOutput.AutoSize = true;
-        mirrorOutput.Checked = true;
+        mirrorOutput.Checked = false;
         mirrorOutput.CheckedChanged += (_, _) => { if (!suppressSettingsEvents) SaveMirrorPreference(); };
         Add(pageSetupGroup, mirrorOutput);
         var materialRow = new FlowLayoutPanel
@@ -2002,7 +2002,7 @@ internal sealed class MainForm : Form
 
     private static (bool Mirror, string Material, decimal Width, decimal Length, string FormName) ReadSettingsValues()
     {
-        var mirror = true;
+        var mirror = false;
         var material = "General";
         decimal width = 630m, length = 1000m;
         var form = "";
@@ -2071,7 +2071,7 @@ internal sealed class MainForm : Form
         catch (Exception ex)
         {
             suppressSettingsEvents = true;
-            mirrorOutput.Checked = true;
+            mirrorOutput.Checked = false;
             suppressSettingsEvents = false;
             ShowError(ex);
         }
