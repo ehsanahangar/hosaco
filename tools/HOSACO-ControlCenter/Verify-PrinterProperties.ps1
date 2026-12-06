@@ -442,7 +442,10 @@ function Test-PropertySheet {
             $originalWidth = $beforeRect.Right - $beforeRect.Left
             $originalHeight = $beforeRect.Bottom - $beforeRect.Top
             $requestedWidth = $originalWidth + 96
-            $requestedHeight = $originalHeight + 80
+            # The hosted Windows runner's vertical desktop is shorter than the
+            # native dialog (788 px); prove the horizontal resize independently
+            # and leave height unchanged rather than asking Windows off-screen.
+            $requestedHeight = $originalHeight
             $resizeCall = $false
             $actualResize = $false
             $restoreCall = $false
@@ -457,7 +460,7 @@ function Test-PropertySheet {
                 $resizeRead = [HOSACO.NativeClick]::GetWindowRect($customHwnd, [ref]$afterRect)
                 $actualResize = $resizeCall -and $resizeRead -and
                     (($afterRect.Right - $afterRect.Left) -eq $requestedWidth) -and
-                    (($afterRect.Bottom - $afterRect.Top) -eq $requestedHeight)
+                    (($afterRect.Bottom - $afterRect.Top) -eq $originalHeight)
                 $resizedImage = Join-Path $OutputDirectory 'Custom-Media-Size-Resized.png'
                 Save-WindowScreenshot -Window $customSizeWindow -Path $resizedImage
                 $restoreCall = [HOSACO.NativeClick]::SetWindowPos($customHwnd, [IntPtr]::Zero,
