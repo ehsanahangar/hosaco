@@ -309,11 +309,11 @@ int main() {
         hosaco::xps::PageOptions pageOptions;
         pageOptions.mediaWidthMm = 40.0;
         pageOptions.mediaLengthMm = 40.0;
-        std::cout << "[LayoutTest] default media origin\n";
+        std::cout << "[LayoutTest] current-head local origin\n";
         const std::string pagePdl = hosaco::xps::buildPageJob(pageSquare, dip40, dip40, pageOptions);
         const std::string expectedPagePdl =
             "\r\n;PR;PU;PU0,0;PD1600,0,0,1600,-1600,0,0,-1600;PU;!PG;";
-        require(pagePdl == expectedPagePdl, "FixedPage DIP conversion begins at the configured media origin");
+        require(pagePdl == expectedPagePdl, "FixedPage DIP conversion begins at the operator-set current head position");
 
         // Per-job offsets are applied before clipping and use X=width, Y=feed.
         const auto offsetProbe = hosaco::xps::parsePathData("M0,0 L75.5905511811,0");
@@ -404,7 +404,7 @@ int main() {
         const auto nearbyDistinctPdl = hosaco::xps::buildPageJob(
             nearbyDistinctLines, dip40, dip40, duplicateOptions);
         require(nearbyDistinctPdl ==
-            "\r\n;IN;PA0,0;PU0,0;PD800,0;PU0,0;PU0,1;PD-800,0;PU;!PG;",
+            "\r\n;PR;PU;PU0,0;PD800,0;PU0,1;PD-800,0;PU;!PG;",
             "distinct lines one controller unit apart are preserved as separate physical strokes");
 
         // Oversized vector paths must fail closed instead of exhausting the print-filter process.
