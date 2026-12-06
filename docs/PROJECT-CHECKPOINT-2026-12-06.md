@@ -119,3 +119,43 @@ References:
 ### Orientation correction after direct archive inspection (2026-12-06)
 
 The V3 production serial GPD was inspected in the archived HOSACO V1.2 diagnostic bundle. The built V3 file contains `LANDSCAPE_CC270`, not CC90; its original inbox `TTY.GPD` and the generated `HOSACO-HC630-V3.gpd` both use this setting. That is the appropriate Unidrv mapping for portrait-only hardware, according to Microsoft. The V4 diagnostic template in the same archive uses `LANDSCAPE_CC90`. A user PC report from 2026-11-29 registered a V4 driver model named HOSACO HC-630 Plotter with DataFile HOSACO-HC630.gpd; the V3 Clip-Test queue observed on 2026-12-02 is a separate queue. This makes the exact active queue / DataFile / orientation value a required fact before further orientation changes; do not claim the V3 production orientation is defective.
+
+## Implementation checkpoint — current-head origin / normal X/Y output (2026-12-06)
+
+Active implementation branch: hc630-standalone-driver-v1
+Latest source commit when recorded: ab82efbc27611b3f3e7cc9dc029dd3bbab7a34bb
+
+### Source changes made
+
+- Added OriginMode::CurrentHeadRelative to JobBuilder; XPS PageOptions defaults to this mode. Relative jobs begin with PR;PU, emit subsequent pen-up / pen-down movements as deltas from the page's (0,0), and finish with PU;!PG. They do not send IN, PA0,0, or the old PU0,0 absolute return. The operator's current physical head position is therefore treated as the local page origin.
+- Kept the standalone square protocol utility on the old absolute sequence. This preserves the only documented 40×40 mm physical-square test command; the new relative sequence has not yet been sent to the actual HC-630.
+- Updated XPS geometry test expectations for relative output, including offsets, center/fit, 90° rotation, X-mirror, duplicate/reversed vector segments, shared edges, and nearby distinct lines. Protocol test additionally asserts the relative sequence does not contain IN or the final absolute-zero return.
+- Changed fresh defaults for Control Center / OEM UI / filter to MirrorWidth=0. Mirror remains a user option and any explicit saved MirrorWidth=1 is still honored; old user settings are not silently overwritten.
+- Changed the V4 diagnostic GPD and its minimal diagnostic fixture to LANDSCAPE_CC270; the build now asserts CC270 and rejects CC90 for this portrait-coordinate plotter. V3 production GPD is generated from Generic / Text Only TTY and is separately asserted to retain inherited CC270.
+- Corrected the OEM UI round-trip assertion that still expected the old default mirror value 1; it now verifies the intended default value 0.
+
+### Windows CI evidence
+
+- Run #47656192199 was triggered before the mirror round-trip assertion was updated. Core job passed. The driver/package job built and signed the filter but failed the OEM UI verification with 0x80004005 because HosacoVerifyPlugin() still asserted settings.mirrorWidth != 1. All later packaging steps were skipped. This was an outdated test expectation, not a native UI compilation error.
+- The assertion was corrected in commit 8dc1bfa1e3b4dc8e53095a84a121c1dbfa161ea6.
+- Run #47656623168 (source commit ab82efbc27611b3f3e7cc9dc029dd3bbab7a34bb) started. Its Windows core/build/test job passed, including ProtocolTests and XpsGeometryTests plus assembly/upload of the small hardware pen-test package. Its driver/package job was still in WDK/SDK restore when this checkpoint was written; no driver installer/package result is claimed yet.
+- Run #47656515343 is the separate V1.3.1.4 responsive UI/media preset upgrade validation, started on the same branch. It passed .NET setup, WDK/SDK restore, and downloads of previous signed packages; Windows native package build/upgrade validation was still running. Do not conflate this UI workflow with physical plotter validation.
+
+### Remaining functional caveats / next gates
+
+1. **Physical origin test required.** The HP-GL relative-mode implementation is unit-tested, not HC-630 hardware-tested. Before a blade/knife is installed, fit a pen, secure paper, jog the head to a known safe corner, and run a very small 20×20 mm axis cross/square. Verify the first move is relative to that parked point, no unexpected home/zero return occurs, and no movement crosses the safe area. Do not use the 500 mm traverse test until that small test passes.
+2. **!PG is intentionally retained.** It is present in the only previously confirmed physical square sequence and in the recorded Inkcut COM8 finish sequence. Its exact HC-630 effect in the new relative mode is not separately verified; do not remove or assume it is harmless without a device test.
+3. **50 cm double traverse is not yet isolated.** Current source sends one assembled PDL stream once for one XPS FixedPage and has duplicate/reversed-edge suppression tests. Relative mode removes the explicit initialization and absolute-zero return that could cause large blank traversals. However without a complete current-job XPS/PRN/serial trace, it is not proven whether the additional traverse comes from !PG, the app's XPS page geometry/PrintTicket, a duplicate print submission, or controller behavior.
+4. **Persian RTL is not fully supported by the current Glyphs path.** Filter currently rejects non-zero XPS BidiLevel; the DirectWrite glyph builder only supports a strict BMP one-code-unit/one-glyph LTR subset and does not perform Arabic/Persian shaping. If FreeHand serializes Persian text as XPS Glyphs with BidiLevel, this remains unsupported and must fail closed. If the application outlines text to Path geometry, its geometry and any XPS RenderTransform must be checked instead. Do not claim general Persian text support until a FreeHand-generated XPS fixture is tested and an RTL-safe implementation is validated.
+5. **Current queue / driver model must be confirmed.** Prior machine diagnostics identify both a V4 registration and a separate V3 Clip-Test queue. Verify the actual queue's DriverName, MajorVersion, and registered DataFile GPD before attributing the vertical output to V4 CC90 or V3 CC270.
+6. **No install/release claim.** The current code changes are in an active development branch. No new release installer, no successful full driver workflow, and no physical HC-630 relative-origin test had been verified at checkpoint time.
+
+Relevant current implementation sources:
+- driver-core/src/HosacoProtocol.hpp / .cpp
+- driver-core/src/XpsJobConverter.hpp / .cpp
+- driver-core/tests/ProtocolTests.cpp
+- driver-core/tests/XpsGeometryTests.cpp
+- driver-core/windows-ui/HOSACOUI.cpp
+- driver-core/windows-filter/HOSACOFilter.cpp
+- tools/HOSACO-ControlCenter/MainForm.cs
+- .github/workflows/build-windows.yml
