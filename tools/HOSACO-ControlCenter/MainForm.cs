@@ -91,11 +91,15 @@ internal sealed class MainForm : Form
     {
         get
         {
+            var resources = typeof(MainForm).Assembly.GetManifestResourceNames();
             var prefix = ResourcePrefix + "HOSACOUI-V131-";
-            var matches = typeof(MainForm).Assembly.GetManifestResourceNames()
+            var matches = resources
                 .Where(name => name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) &&
                                name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
                 .ToArray();
+            if (matches.Length == 0 &&
+                resources.Contains(ResourcePrefix + "HOSACOUI-V131.dll", StringComparer.OrdinalIgnoreCase))
+                return "HOSACOUI-V131.dll"; // Compatibility for non-release developer builds.
             if (matches.Length != 1)
                 throw new InvalidDataException("Expected exactly one content-versioned HOSACO OEM UI DLL resource; found " + matches.Length + ".");
             return matches[0][ResourcePrefix.Length..];
@@ -1709,7 +1713,7 @@ internal sealed class MainForm : Form
         dashboardMaterialValue.Text = fa ? materialFa : materialEn;
         dashboardSheetValue.Text = materialWidth.Value.ToString("0") + " × " + materialLength.Value.ToString("0") + " mm";
         dashboardMirrorValue.Text = mirrorOutput.Checked ? (fa ? "روشن" : "Mirror ON") : (fa ? "خاموش" : "Mirror OFF");
-        var selectedPort = ports.SelectedItem?.ToString();
+        var selectedPort = GetSelectedPortName();
         dashboardPortValue.Text = string.IsNullOrWhiteSpace(selectedPort) ? (fa ? "تنظیم نشده" : "Not set") : selectedPort;
         previewSizeValue.Text = dashboardSheetValue.Text;
         previewOrientationValue.Text = fa
@@ -1888,6 +1892,12 @@ internal sealed class MainForm : Form
             var assembly = typeof(MainForm).Assembly;
             Directory.CreateDirectory(PackageRoot);
             var extracted = 0;
+            var expectedUiFile = UiPackageFileName;
+            foreach (var staleUiFile in Directory.EnumerateFiles(PackageRoot, "HOSACOUI-V131-*.dll"))
+            {
+                if (!string.Equals(Path.GetFileName(staleUiFile), expectedUiFile, StringComparison.OrdinalIgnoreCase))
+                    File.Delete(staleUiFile);
+            }
             foreach (var (resource, relativePath) in PackageFiles)
             {
                 using var input = assembly.GetManifestResourceStream(resource);
