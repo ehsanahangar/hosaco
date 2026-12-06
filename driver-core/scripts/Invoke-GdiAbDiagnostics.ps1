@@ -383,7 +383,9 @@ function Invoke-AbVariant {
                 )
                 Add-Report ("  OEM UI runtime trace saved: " + $traceEvidence)
                 foreach ($method in $providerMethods) {
-                    $needle = "IPrintOemPrintTicketProvider::$method entered"
+                    # Count the callback prefix rather than requiring "entered":
+                    # PublishPrintTicketHelperInterface logs its helper pointer instead.
+                    $needle = "IPrintOemPrintTicketProvider::$method"
                     $count = [regex]::Matches($traceText, [regex]::Escape($needle)).Count
                     Add-Report ("  PrintTicket callback " + $method + "=" + $count)
                 }
