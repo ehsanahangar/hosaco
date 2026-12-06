@@ -21,7 +21,11 @@
     <HosacoUiBuildFlavor>NoPrintTicketProvider</HosacoUiBuildFlavor>
     <HosacoUiExtraDefinitions>HOSACO_DISABLE_PRINTTICKET_PROVIDER</HosacoUiExtraDefinitions>
   </PropertyGroup>
-  <PropertyGroup Condition="'$(HosacoDisablePrintTicketProvider)' != 'true'">
+  <PropertyGroup Condition="'$(HosacoDisablePrintTicketInterfaceOnly)' == 'true'">
+    <HosacoUiBuildFlavor>NoPrintTicketInterfaceOnly</HosacoUiBuildFlavor>
+    <HosacoUiExtraDefinitions>HOSACO_DISABLE_PRINTTICKET_INTERFACE_ONLY</HosacoUiExtraDefinitions>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(HosacoDisablePrintTicketProvider)' != 'true' and '$(HosacoDisablePrintTicketInterfaceOnly)' != 'true'">
     <HosacoUiBuildFlavor>Release</HosacoUiBuildFlavor>
     <HosacoUiExtraDefinitions></HosacoUiExtraDefinitions>
   </PropertyGroup>

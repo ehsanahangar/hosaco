@@ -1940,7 +1940,7 @@ public:
         if (iid == IID_IUnknown || iid == IID_IPrintOemUI)
             *object = static_cast<IPrintOemUI*>(this);
         else if (iid == IID_IPrintOemPrintTicketProvider) {
-#if defined(HOSACO_DISABLE_PRINTTICKET_PROVIDER)
+#if defined(HOSACO_DISABLE_PRINTTICKET_PROVIDER) || defined(HOSACO_DISABLE_PRINTTICKET_INTERFACE_ONLY)
             TraceOemUi(L"QueryInterface(IPrintOemPrintTicketProvider) denied: diagnostic build");
             return E_NOINTERFACE;
 #else
@@ -2439,21 +2439,39 @@ extern "C" __declspec(dllexport) HRESULT WINAPI HosacoVerifyPlugin() {
         if (SUCCEEDED(hr) && ui->DeviceCapabilities(nullptr, nullptr, nullptr, 0,
                 nullptr, nullptr, nullptr, kDeviceCapabilitiesSentinel, nullptr) != E_POINTER)
             hr = E_FAIL;
-#if defined(HOSACO_DISABLE_PRINTTICKET_PROVIDER)
-        // The diagnostic flavour preserves IPrintOemUI and private DEVMODE while
-        // making the PrintTicket provider class and interface unavailable.
+#if defined(HOSACO_DISABLE_PRINTTICKET_PROVIDER) || defined(HOSACO_DISABLE_PRINTTICKET_INTERFACE_ONLY)
+        // Both diagnostic flavours keep IPrintOemUI and DEVMODE. The broad
+        // flavour blocks the provider CLSID; the narrower flavour keeps the
+        // factory available but rejects only IID_IPrintOemPrintTicketProvider.
         IPrintOemPrintTicketProvider* provider = nullptr;
         if (SUCCEEDED(hr)) {
             const HRESULT queryResult = ui->QueryInterface(
                 IID_IPrintOemPrintTicketProvider, reinterpret_cast<void**>(&provider));
             if (queryResult != E_NOINTERFACE || provider) hr = E_FAIL;
         }
+#if defined(HOSACO_DISABLE_PRINTTICKET_PROVIDER)
         if (SUCCEEDED(hr)) {
             IClassFactory* providerFactory = nullptr;
             const HRESULT classResult = HosacoDllGetClassObject(
                 CLSID_OEMPTPROVIDER, IID_IClassFactory, reinterpret_cast<void**>(&providerFactory));
             if (classResult != CLASS_E_CLASSNOTAVAILABLE || providerFactory) hr = E_FAIL;
         }
+#else
+        if (SUCCEEDED(hr)) {
+            IClassFactory* providerFactory = nullptr;
+            const HRESULT classResult = HosacoDllGetClassObject(
+                CLSID_OEMPTPROVIDER, IID_IClassFactory, reinterpret_cast<void**>(&providerFactory));
+            if (FAILED(classResult) || !providerFactory) {
+                hr = FAILED(classResult) ? classResult : E_FAIL;
+            } else {
+                const HRESULT createResult = providerFactory->CreateInstance(
+                    nullptr, IID_IPrintOemPrintTicketProvider,
+                    reinterpret_cast<void**>(&provider));
+                if (createResult != E_NOINTERFACE || provider) hr = E_FAIL;
+                providerFactory->Release();
+            }
+        }
+#endif
         if (SUCCEEDED(hr)) {
             OEMDMPARAM sizeParam{};
             hr = ui->DevMode(OEMDM_SIZE, &sizeParam);

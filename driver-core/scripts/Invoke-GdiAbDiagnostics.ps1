@@ -6,7 +6,9 @@ param(
     [string]$PackagesDirectory = '.\packages',
     [string]$CertificateThumbprint = $env:CERT_THUMBPRINT,
     [string]$PrintTicketProviderDisabledDll,
-    [switch]$OnlyPrintTicketProviderVariant
+    [string]$PrintTicketProviderInterfaceDisabledDll,
+    [switch]$OnlyPrintTicketProviderVariant,
+    [switch]$OnlyPrintTicketInterfaceVariant
 )
 
 $ErrorActionPreference = 'Stop'
@@ -30,8 +32,8 @@ function Replace-OneMatch {
 function New-AbPackage {
     param(
         [string]$Tag,[string]$ModelName,[string]$HardwareId,
-        [bool]$DisableOemUi,[bool]$DisablePrintTicketProvider,[bool]$UseLegacyGeometry,
-        [string]$PrintTicketProviderDisabledDll,
+        [bool]$DisableOemUi,[bool]$DisablePrintTicketProvider,[bool]$DisablePrintTicketProviderInterfaceOnly,[bool]$UseLegacyGeometry,
+        [string]$PrintTicketProviderDisabledDll,[string]$PrintTicketProviderInterfaceDisabledDll,
         [string]$Inf2CatPath,[string]$SignToolPath
     )
     $destination = Join-Path (Join-Path $PWD 'artifacts') ("HOSACO-V3-XPSDrv-AB-" + $Tag)
@@ -99,14 +101,25 @@ function New-AbPackage {
         # spooler from silently reusing a previously loaded OEM UI module.
         $oemUiDllName = "HOSACOUI-$Tag.dll"
         if ($DisablePrintTicketProvider) {
-            if (-not $PrintTicketProviderDisabledDll -or
-                -not (Test-Path -LiteralPath $PrintTicketProviderDisabledDll -PathType Leaf)) {
-                throw 'The PrintTicket-provider-disabled OEM UI DLL is required for the PT-OFF variant.'
+            if ($DisablePrintTicketProviderInterfaceOnly) {
+                if (-not $PrintTicketProviderInterfaceDisabledDll -or
+                    -not (Test-Path -LiteralPath $PrintTicketProviderInterfaceDisabledDll -PathType Leaf)) {
+                    throw 'The interface-only diagnostic OEM UI DLL is required for PT-IID-OFF.'
+                }
+                $sourceOemUi = (Resolve-Path -LiteralPath $PrintTicketProviderInterfaceDisabledDll).Path
+                Add-Report ("  OEM UI flavour: provider CLSID/class factory available; provider IID withheld. DLL=" + $sourceOemUi)
+                Get-FileHash -LiteralPath $sourceOemUi -Algorithm SHA256 |
+                    ForEach-Object { Add-Report ("  OEM UI PT-IID-OFF SHA256=" + $_.Hash) }
+            } else {
+                if (-not $PrintTicketProviderDisabledDll -or
+                    -not (Test-Path -LiteralPath $PrintTicketProviderDisabledDll -PathType Leaf)) {
+                    throw 'The PrintTicket-provider-disabled OEM UI DLL is required for the PT-OFF variant.'
+                }
+                $sourceOemUi = (Resolve-Path -LiteralPath $PrintTicketProviderDisabledDll).Path
+                Add-Report ("  OEM UI flavour: provider CLSID and IID withheld. DLL=" + $sourceOemUi)
+                Get-FileHash -LiteralPath $sourceOemUi -Algorithm SHA256 |
+                    ForEach-Object { Add-Report ("  OEM UI PT-OFF SHA256=" + $_.Hash) }
             }
-            $sourceOemUi = (Resolve-Path -LiteralPath $PrintTicketProviderDisabledDll).Path
-            Add-Report ("  OEM UI flavour: IPrintOemUI/DEVMODE enabled; IPrintOemPrintTicketProvider withheld. DLL=" + $sourceOemUi)
-            Get-FileHash -LiteralPath $sourceOemUi -Algorithm SHA256 |
-                ForEach-Object { Add-Report ("  OEM UI PT-OFF SHA256=" + $_.Hash) }
         } else {
             $sourceOemUi = Join-Path $destination 'HOSACOUI.dll'
             if (-not (Test-Path -LiteralPath $sourceOemUi)) { throw 'OEM-On package is missing the baseline HOSACOUI.dll.' }
@@ -155,6 +168,7 @@ function New-AbPackage {
         ModelName = $ModelName; HardwareId = $HardwareId; OemUiEnabled = (-not $DisableOemUi)
         OemUiDllName = $oemUiDllName
         PrintTicketProviderEnabled = (-not $DisablePrintTicketProvider)
+        PrintTicketProviderClassAvailable = ($DisablePrintTicketProvider -and $DisablePrintTicketProviderInterfaceOnly)
         LegacyGeometry = $UseLegacyGeometry
     }
 }
@@ -249,7 +263,7 @@ function Invoke-AbVariant {
     $startedAt = Get-Date
     try {
         Add-Report ([Environment]::NewLine + "===== BEGIN VARIANT " + $Variant.Tag + " =====")
-        $packageInfo = New-AbPackage -Tag $Variant.Tag -ModelName $Variant.ModelName -HardwareId $Variant.HardwareId -DisableOemUi $Variant.DisableOemUi -DisablePrintTicketProvider $Variant.DisablePrintTicketProvider -UseLegacyGeometry $Variant.UseLegacyGeometry -PrintTicketProviderDisabledDll $PrintTicketProviderDisabledDll -Inf2CatPath $script:Inf2CatPath -SignToolPath $script:SignToolPath
+        $packageInfo = New-AbPackage -Tag $Variant.Tag -ModelName $Variant.ModelName -HardwareId $Variant.HardwareId -DisableOemUi $Variant.DisableOemUi -DisablePrintTicketProvider $Variant.DisablePrintTicketProvider -DisablePrintTicketProviderInterfaceOnly $Variant.DisablePrintTicketProviderInterfaceOnly -UseLegacyGeometry $Variant.UseLegacyGeometry -PrintTicketProviderDisabledDll $PrintTicketProviderDisabledDll -PrintTicketProviderInterfaceDisabledDll $PrintTicketProviderInterfaceDisabledDll -Inf2CatPath $script:Inf2CatPath -SignToolPath $script:SignToolPath
 
         $stageOutput = @(& pnputil.exe /add-driver $packageInfo.InfPath 2>&1)
         $stageExit = $LASTEXITCODE
@@ -283,7 +297,11 @@ function Invoke-AbVariant {
             throw ("OEM-On diagnostic did not register its unique OEM DLL dependency: " + $packageInfo.OemUiDllName)
         }
         if ($Variant.DisablePrintTicketProvider) {
-            Add-Report '  Verified package flavour: OEM UI and private DEVMODE retained; PrintTicket provider intentionally unavailable.'
+            if ($Variant.DisablePrintTicketProviderInterfaceOnly) {
+                Add-Report '  Verified flavour: OEM UI + DEVMODE retained; provider CLSID/class factory available; provider IID returns E_NOINTERFACE.'
+            } else {
+                Add-Report '  Verified flavour: OEM UI + DEVMODE retained; provider CLSID and provider IID unavailable.'
+            }
         }
 
         if (Get-Printer -Name $queueName -ErrorAction SilentlyContinue) { throw "A stale diagnostic queue already exists: $queueName" }
@@ -389,7 +407,20 @@ try {
     # geometry independently. Each variant has a unique model and hardware ID.
     # PT-OFF is the focused isolation case: OEM UI pages and private DEVMODE remain,
     # while the alternative DLL exposes neither the provider CLSID nor provider IID.
-    if ($OnlyPrintTicketProviderVariant) {
+    if ($OnlyPrintTicketInterfaceVariant) {
+        if (-not $PrintTicketProviderInterfaceDisabledDll -or
+            -not (Test-Path -LiteralPath $PrintTicketProviderInterfaceDisabledDll -PathType Leaf)) {
+            throw 'OnlyPrintTicketInterfaceVariant requires the interface-only provider DLL.'
+        }
+        $variants = @(
+            [PSCustomObject]@{
+                Tag = 'PT-IID-OFF'; ModelName = 'HOSACO HC-630 OEM UI On PrintTicket IID Off Diagnostic'
+                HardwareId = 'ROOT\HOSACO_HC630_PT_IID_OFF_DIAG'
+                DisableOemUi = $false; DisablePrintTicketProvider = $true
+                DisablePrintTicketProviderInterfaceOnly = $true; UseLegacyGeometry = $false
+            }
+        )
+    } elseif ($OnlyPrintTicketProviderVariant) {
         if (-not $PrintTicketProviderDisabledDll -or
             -not (Test-Path -LiteralPath $PrintTicketProviderDisabledDll -PathType Leaf)) {
             throw 'OnlyPrintTicketProviderVariant requires a verified provider-disabled OEM UI DLL.'
@@ -398,26 +429,31 @@ try {
             [PSCustomObject]@{
                 Tag = 'PT-OFF'; ModelName = 'HOSACO HC-630 OEM UI On PrintTicket Provider Off Diagnostic'
                 HardwareId = 'ROOT\HOSACO_HC630_PT_PROVIDER_OFF_DIAG'
-                DisableOemUi = $false; DisablePrintTicketProvider = $true; UseLegacyGeometry = $false
+                DisableOemUi = $false; DisablePrintTicketProvider = $true
+                DisablePrintTicketProviderInterfaceOnly = $false; UseLegacyGeometry = $false
             }
         )
     } else {
         $variants = @(
         [PSCustomObject]@{
             Tag = 'OEMOFF'; ModelName = 'HOSACO HC-630 OEM UI Off Diagnostic'
-            HardwareId = 'ROOT\HOSACO_HC630_OEM_UI_OFF_DIAG'; DisableOemUi = $true; DisablePrintTicketProvider = $false; UseLegacyGeometry = $false
+            HardwareId = 'ROOT\HOSACO_HC630_OEM_UI_OFF_DIAG'; DisableOemUi = $true
+            DisablePrintTicketProvider = $false; DisablePrintTicketProviderInterfaceOnly = $false; UseLegacyGeometry = $false
         },
         [PSCustomObject]@{
             Tag = 'OEMON'; ModelName = 'HOSACO HC-630 OEM UI On Diagnostic'
-            HardwareId = 'ROOT\HOSACO_HC630_OEM_UI_ON_DIAG'; DisableOemUi = $false; DisablePrintTicketProvider = $false; UseLegacyGeometry = $false
+            HardwareId = 'ROOT\HOSACO_HC630_OEM_UI_ON_DIAG'; DisableOemUi = $false
+            DisablePrintTicketProvider = $false; DisablePrintTicketProviderInterfaceOnly = $false; UseLegacyGeometry = $false
         },
         [PSCustomObject]@{
             Tag = 'LEGACY-OEMOFF'; ModelName = 'HOSACO HC-630 Legacy CUSTOMSIZE OEM UI Off Diagnostic'
-            HardwareId = 'ROOT\HOSACO_HC630_LEGACY_CUSTOMSIZE_OEM_UI_OFF_DIAG'; DisableOemUi = $true; DisablePrintTicketProvider = $false; UseLegacyGeometry = $true
+            HardwareId = 'ROOT\HOSACO_HC630_LEGACY_CUSTOMSIZE_OEM_UI_OFF_DIAG'; DisableOemUi = $true
+            DisablePrintTicketProvider = $false; DisablePrintTicketProviderInterfaceOnly = $false; UseLegacyGeometry = $true
         },
         [PSCustomObject]@{
             Tag = 'LEGACY-OEMON'; ModelName = 'HOSACO HC-630 Legacy CUSTOMSIZE OEM UI On Diagnostic'
-            HardwareId = 'ROOT\HOSACO_HC630_LEGACY_CUSTOMSIZE_OEM_UI_ON_DIAG'; DisableOemUi = $false; DisablePrintTicketProvider = $false; UseLegacyGeometry = $true
+            HardwareId = 'ROOT\HOSACO_HC630_LEGACY_CUSTOMSIZE_OEM_UI_ON_DIAG'; DisableOemUi = $false
+            DisablePrintTicketProvider = $false; DisablePrintTicketProviderInterfaceOnly = $false; UseLegacyGeometry = $true
         }
         )
     }
