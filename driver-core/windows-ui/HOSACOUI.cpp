@@ -1284,11 +1284,11 @@ void PositionPropertyControl(HWND dialog, int id, int x, int y, int width, int h
         SWP_NOZORDER | SWP_NOACTIVATE);
 }
 
-int ScalePropertyUnits(HWND dialog, int value) {
+int PropertyPageDpi(HWND dialog) {
     HDC dc = GetDC(dialog);
     const int dpi = dc ? GetDeviceCaps(dc, LOGPIXELSX) : 96;
     if (dc) ReleaseDC(dialog, dc);
-    return MulDiv(value, dpi > 0 ? dpi : 96, 96);
+    return dpi > 0 ? dpi : 96;
 }
 
 void LayoutHOSACOPropertyPage(HWND dialog, PAGE_CONTEXT* context) {
@@ -1297,91 +1297,92 @@ void LayoutHOSACOPropertyPage(HWND dialog, PAGE_CONTEXT* context) {
     if (!GetClientRect(dialog, &client)) return;
     const int width = client.right - client.left;
     const int height = client.bottom - client.top;
-    if (width < ScalePropertyUnits(dialog, 300) ||
-        height < ScalePropertyUnits(dialog, 220)) return;
+    const int dpi = PropertyPageDpi(dialog);
+    const auto scale = [dpi](int value) { return MulDiv(value, dpi, 96); };
+    if (width < scale(300) || height < scale(220)) return;
 
-    const int margin = ScalePropertyUnits(dialog, 16);
-    const int gap = ScalePropertyUnits(dialog, 18);
-    const int headerY = ScalePropertyUnits(dialog, 8);
-    const int headerH = ScalePropertyUnits(dialog, 24);
-    const int panelY = ScalePropertyUnits(dialog, 42);
+    const int margin = scale(16);
+    const int gap = scale(18);
+    const int headerY = scale(8);
+    const int headerH = scale(24);
+    const int panelY = scale(42);
     const int panelBottom = height - margin;
-    const int panelHeight = (std::max)(ScalePropertyUnits(dialog, 120), panelBottom - panelY);
+    const int panelHeight = (std::max)(scale(120), panelBottom - panelY);
     const int panelWidth = (std::max)(1, width - margin * 2);
-    const int contentX = margin + ScalePropertyUnits(dialog, 20);
-    const int contentY = panelY + ScalePropertyUnits(dialog, 28);
-    const int contentRight = width - margin - ScalePropertyUnits(dialog, 20);
+    const int contentX = margin + scale(20);
+    const int contentY = panelY + scale(28);
+    const int contentRight = width - margin - scale(20);
     const int contentWidth = (std::max)(1, contentRight - contentX);
-    const int noteHeight = ScalePropertyUnits(dialog, 34);
-    const int noteY = (std::max)(contentY + ScalePropertyUnits(dialog, 238),
-                                 panelBottom - noteHeight - ScalePropertyUnits(dialog, 12));
-    const bool twoColumns = width >= ScalePropertyUnits(dialog, 760);
+    const int noteHeight = scale(34);
+    const int noteY = (std::max)(contentY + scale(238),
+                                 panelBottom - noteHeight - scale(12));
+    const bool twoColumns = width >= scale(760);
     const int previewWidth = twoColumns
-        ? (std::min)(ScalePropertyUnits(dialog, 330), (std::max)(ScalePropertyUnits(dialog, 220), contentWidth / 3))
+        ? (std::min)(scale(330), (std::max)(scale(220), contentWidth / 3))
         : contentWidth;
     const int leftWidth = twoColumns
-        ? (std::max)(ScalePropertyUnits(dialog, 260), contentWidth - previewWidth - gap)
+        ? (std::max)(scale(260), contentWidth - previewWidth - gap)
         : contentWidth;
     const int previewX = twoColumns ? contentX + leftWidth + gap : contentX;
-    const int previewTitleY = twoColumns ? contentY : contentY + ScalePropertyUnits(dialog, 248);
-    const int previewY = previewTitleY + ScalePropertyUnits(dialog, 22);
+    const int previewTitleY = twoColumns ? contentY : contentY + scale(248);
+    const int previewY = previewTitleY + scale(22);
     const int previewBottom = twoColumns
-        ? noteY - ScalePropertyUnits(dialog, 8)
-        : noteY - ScalePropertyUnits(dialog, 8);
-    const int previewHeight = (std::max)(ScalePropertyUnits(dialog, 112), previewBottom - previewY);
+        ? noteY - scale(8)
+        : noteY - scale(8);
+    const int previewHeight = (std::max)(scale(112), previewBottom - previewY);
 
     PositionPropertyControl(dialog, IDC_BRAND, margin, headerY,
-        (std::max)(ScalePropertyUnits(dialog, 240), width - margin * 3 - ScalePropertyUnits(dialog, 88)), headerH);
-    PositionPropertyControl(dialog, IDC_LANGUAGE, width - margin - ScalePropertyUnits(dialog, 78),
-        headerY - ScalePropertyUnits(dialog, 2), ScalePropertyUnits(dialog, 78), headerH);
+        (std::max)(scale(240), width - margin * 3 - scale(88)), headerH);
+    PositionPropertyControl(dialog, IDC_LANGUAGE, width - margin - scale(78),
+        headerY - scale(2), scale(78), headerH);
     PositionPropertyControl(dialog,
         context->kind == HOSACO_PAGE_KIND::Advanced ? IDC_TOOL_HEADER : IDC_MEDIA_HEADER,
-        margin - ScalePropertyUnits(dialog, 2), panelY,
-        panelWidth + ScalePropertyUnits(dialog, 4), panelHeight);
+        margin - scale(2), panelY,
+        panelWidth + scale(4), panelHeight);
 
     if (context->kind == HOSACO_PAGE_KIND::Paper) {
-        const int labelH = ScalePropertyUnits(dialog, 18);
-        const int editH = ScalePropertyUnits(dialog, 28);
+        const int labelH = scale(18);
+        const int editH = scale(28);
         int y = contentY;
         PositionPropertyControl(dialog, IDC_PAPER_SIZE_LABEL, contentX, y, leftWidth, labelH);
-        PositionPropertyControl(dialog, IDC_PAPER_SIZE, contentX, y + labelH + ScalePropertyUnits(dialog, 3),
+        PositionPropertyControl(dialog, IDC_PAPER_SIZE, contentX, y + labelH + scale(3),
             leftWidth, editH);
-        PositionPropertyControl(dialog, IDC_CUSTOM_SIZE, contentX, y + ScalePropertyUnits(dialog, 54),
-            (std::min)(ScalePropertyUnits(dialog, 230), leftWidth), ScalePropertyUnits(dialog, 32));
-        y += ScalePropertyUnits(dialog, 100);
+        PositionPropertyControl(dialog, IDC_CUSTOM_SIZE, contentX, y + scale(54),
+            (std::min)(scale(230), leftWidth), scale(32));
+        y += scale(100);
         PositionPropertyControl(dialog, IDC_MEDIA_CURRENT_LABEL, contentX, y, leftWidth, labelH);
-        PositionPropertyControl(dialog, IDC_MEDIA_CURRENT, contentX, y + labelH + ScalePropertyUnits(dialog, 3),
-            leftWidth, ScalePropertyUnits(dialog, 34));
-        y += ScalePropertyUnits(dialog, 74);
+        PositionPropertyControl(dialog, IDC_MEDIA_CURRENT, contentX, y + labelH + scale(3),
+            leftWidth, scale(34));
+        y += scale(74);
         PositionPropertyControl(dialog, IDC_MATERIAL_LABEL, contentX, y, leftWidth, labelH);
-        PositionPropertyControl(dialog, IDC_MATERIAL, contentX, y + labelH + ScalePropertyUnits(dialog, 3),
-            (std::min)(leftWidth, ScalePropertyUnits(dialog, 300)), editH);
+        PositionPropertyControl(dialog, IDC_MATERIAL, contentX, y + labelH + scale(3),
+            (std::min)(leftWidth, scale(300)), editH);
 
         PositionPropertyControl(dialog, IDC_PREVIEW_TITLE, previewX, previewTitleY, previewWidth, labelH);
         PositionPropertyControl(dialog, IDC_PREVIEW, previewX, previewY, previewWidth, previewHeight);
         PositionPropertyControl(dialog, IDC_PREVIEW_NOTE, contentX, noteY, contentWidth, noteHeight);
     } else if (context->kind == HOSACO_PAGE_KIND::Layout) {
-        const int labelH = ScalePropertyUnits(dialog, 18);
-        const int editH = ScalePropertyUnits(dialog, 28);
-        const int colGap = ScalePropertyUnits(dialog, 16);
-        const int colW = (std::max)(ScalePropertyUnits(dialog, 100), (leftWidth - colGap) / 2);
+        const int labelH = scale(18);
+        const int editH = scale(28);
+        const int colGap = scale(16);
+        const int colW = (std::max)(scale(100), (leftWidth - colGap) / 2);
         const int col2 = contentX + colW + colGap;
         const int row1 = contentY;
-        const int row2 = contentY + ScalePropertyUnits(dialog, 78);
-        const int row3 = contentY + ScalePropertyUnits(dialog, 144);
-        const int labelGap = ScalePropertyUnits(dialog, 3);
+        const int row2 = contentY + scale(78);
+        const int row3 = contentY + scale(144);
+        const int labelGap = scale(3);
         PositionPropertyControl(dialog, IDC_ORIENTATION_LABEL, contentX, row1, colW, labelH);
         PositionPropertyControl(dialog, IDC_ORIENTATION, contentX, row1 + labelH + labelGap, colW, editH);
         PositionPropertyControl(dialog, IDC_ROTATION_LABEL, col2, row1, colW, labelH);
         PositionPropertyControl(dialog, IDC_ROTATION, col2, row1 + labelH + labelGap, colW, editH);
 
-        PositionPropertyControl(dialog, IDC_MIRROR, contentX, row2 + ScalePropertyUnits(dialog, 8),
-            colW, ScalePropertyUnits(dialog, 28));
+        PositionPropertyControl(dialog, IDC_MIRROR, contentX, row2 + scale(8),
+            colW, scale(28));
         PositionPropertyControl(dialog, IDC_PLACEMENT_LABEL, col2, row2, colW, labelH);
         PositionPropertyControl(dialog, IDC_PLACEMENT, col2, row2 + labelH + labelGap, colW, editH);
 
-        const int thirdGap = ScalePropertyUnits(dialog, 12);
-        const int thirdW = (std::max)(ScalePropertyUnits(dialog, 82), (leftWidth - thirdGap * 2) / 3);
+        const int thirdGap = scale(12);
+        const int thirdW = (std::max)(scale(82), (leftWidth - thirdGap * 2) / 3);
         const int third2 = contentX + thirdW + thirdGap;
         const int third3 = third2 + thirdW + thirdGap;
         PositionPropertyControl(dialog, IDC_MARGIN_LABEL, contentX, row3, thirdW, labelH);
@@ -1396,27 +1397,27 @@ void LayoutHOSACOPropertyPage(HWND dialog, PAGE_CONTEXT* context) {
         PositionPropertyControl(dialog, IDC_PREVIEW_NOTE,
             twoColumns ? contentX : contentX, noteY, twoColumns ? contentWidth : contentWidth, noteHeight);
     } else {
-        const int labelH = ScalePropertyUnits(dialog, 20);
-        const int fieldH = ScalePropertyUnits(dialog, 28);
-        const int rowGap = ScalePropertyUnits(dialog, 30);
-        const int valueX = contentX + (std::min)(ScalePropertyUnits(dialog, 210), leftWidth / 3);
-        const int noteYAdvanced = (std::max)(contentY + ScalePropertyUnits(dialog, 210),
-            panelBottom - ScalePropertyUnits(dialog, 92));
-        PositionPropertyControl(dialog, IDC_COPIES_LABEL, contentX, contentY, ScalePropertyUnits(dialog, 170), labelH);
-        PositionPropertyControl(dialog, IDC_COPIES_VALUE, valueX, contentY - ScalePropertyUnits(dialog, 3),
-            ScalePropertyUnits(dialog, 100), fieldH);
-        PositionPropertyControl(dialog, IDC_SPEED_LABEL, contentX, contentY + rowGap, ScalePropertyUnits(dialog, 190), labelH);
-        PositionPropertyControl(dialog, IDC_SPEED, valueX, contentY + rowGap - ScalePropertyUnits(dialog, 3),
-            ScalePropertyUnits(dialog, 120), fieldH);
-        PositionPropertyControl(dialog, IDC_FORCE_LABEL, contentX, contentY + rowGap * 2, ScalePropertyUnits(dialog, 190), labelH);
-        PositionPropertyControl(dialog, IDC_FORCE, valueX, contentY + rowGap * 2 - ScalePropertyUnits(dialog, 3),
-            ScalePropertyUnits(dialog, 120), fieldH);
+        const int labelH = scale(20);
+        const int fieldH = scale(28);
+        const int rowGap = scale(30);
+        const int valueX = contentX + (std::min)(scale(210), leftWidth / 3);
+        const int noteYAdvanced = (std::max)(contentY + scale(210),
+            panelBottom - scale(92));
+        PositionPropertyControl(dialog, IDC_COPIES_LABEL, contentX, contentY, scale(170), labelH);
+        PositionPropertyControl(dialog, IDC_COPIES_VALUE, valueX, contentY - scale(3),
+            scale(100), fieldH);
+        PositionPropertyControl(dialog, IDC_SPEED_LABEL, contentX, contentY + rowGap, scale(190), labelH);
+        PositionPropertyControl(dialog, IDC_SPEED, valueX, contentY + rowGap - scale(3),
+            scale(120), fieldH);
+        PositionPropertyControl(dialog, IDC_FORCE_LABEL, contentX, contentY + rowGap * 2, scale(190), labelH);
+        PositionPropertyControl(dialog, IDC_FORCE, valueX, contentY + rowGap * 2 - scale(3),
+            scale(120), fieldH);
         PositionPropertyControl(dialog, IDC_PROTOCOL_NOTE, contentX, noteYAdvanced,
-            contentWidth, panelBottom - noteYAdvanced - ScalePropertyUnits(dialog, 18));
-        PositionPropertyControl(dialog, IDC_COPIES_NOTE, valueX + ScalePropertyUnits(dialog, 120),
-            contentY - ScalePropertyUnits(dialog, 2),
-            (std::max)(ScalePropertyUnits(dialog, 170), contentWidth - (valueX - contentX) - ScalePropertyUnits(dialog, 130)),
-            ScalePropertyUnits(dialog, 42));
+            contentWidth, panelBottom - noteYAdvanced - scale(18));
+        PositionPropertyControl(dialog, IDC_COPIES_NOTE, valueX + scale(120),
+            contentY - scale(2),
+            (std::max)(scale(170), contentWidth - (valueX - contentX) - scale(130)),
+            scale(42));
     }
 }
 
@@ -1426,17 +1427,19 @@ void LayoutHOSACODevicePage(HWND dialog) {
     if (!GetClientRect(dialog, &client)) return;
     const int width = client.right - client.left;
     const int height = client.bottom - client.top;
-    if (width < ScalePropertyUnits(dialog, 300) || height < ScalePropertyUnits(dialog, 220)) return;
+    const int dpi = PropertyPageDpi(dialog);
+    const auto scale = [dpi](int value) { return MulDiv(value, dpi, 96); };
+    if (width < scale(300) || height < scale(220)) return;
 
-    const int margin = ScalePropertyUnits(dialog, 16);
-    const int gap = ScalePropertyUnits(dialog, 14);
-    const int headerY = ScalePropertyUnits(dialog, 8);
-    const int panelY = ScalePropertyUnits(dialog, 42);
-    const int buttonH = ScalePropertyUnits(dialog, 30);
-    const int buttonGap = ScalePropertyUnits(dialog, 10);
+    const int margin = scale(16);
+    const int gap = scale(14);
+    const int headerY = scale(8);
+    const int panelY = scale(42);
+    const int buttonH = scale(30);
+    const int buttonGap = scale(10);
     const int buttonY = height - margin - buttonH;
-    const int panelBottom = buttonY - ScalePropertyUnits(dialog, 44);
-    const int panelHeight = (std::max)(ScalePropertyUnits(dialog, 180), panelBottom - panelY);
+    const int panelBottom = buttonY - scale(44);
+    const int panelHeight = (std::max)(scale(180), panelBottom - panelY);
     const int panelWidth = (std::max)(1, width - margin * 2);
     const int colGap = gap;
     const int colW = (panelWidth - colGap) / 2;
@@ -1444,23 +1447,23 @@ void LayoutHOSACODevicePage(HWND dialog) {
     const int rightX = leftX + colW + colGap;
 
     PositionPropertyControl(dialog, IDC_BRAND, margin, headerY,
-        width - margin * 3 - ScalePropertyUnits(dialog, 88), ScalePropertyUnits(dialog, 24));
+        width - margin * 3 - scale(88), scale(24));
     PositionPropertyControl(dialog, IDC_DEVICE_LANGUAGE,
-        width - margin - ScalePropertyUnits(dialog, 78), headerY - ScalePropertyUnits(dialog, 2),
-        ScalePropertyUnits(dialog, 78), ScalePropertyUnits(dialog, 28));
+        width - margin - scale(78), headerY - scale(2),
+        scale(78), scale(28));
     PositionPropertyControl(dialog, IDC_DEVICE_IDENTITY_GROUP, leftX, panelY,
         colW, panelHeight);
     PositionPropertyControl(dialog, IDC_DEVICE_QUEUE_GROUP, rightX, panelY,
         colW, panelHeight);
 
-    const int xInset = ScalePropertyUnits(dialog, 16);
-    const int labelH = ScalePropertyUnits(dialog, 17);
-    const int valueH = ScalePropertyUnits(dialog, 26);
-    const int rowStep = ScalePropertyUnits(dialog, 48);
+    const int xInset = scale(16);
+    const int labelH = scale(17);
+    const int valueH = scale(26);
+    const int rowStep = scale(48);
     const int labelX = xInset;
     const int valueX = xInset;
     const int textW = colW - xInset * 2;
-    const int firstY = panelY + ScalePropertyUnits(dialog, 22);
+    const int firstY = panelY + scale(22);
     const int labelIds[] = {
         IDC_DEVICE_MODEL_LABEL, IDC_DEVICE_DRIVER_LABEL, IDC_DEVICE_VERSION_LABEL,
         IDC_DEVICE_DEVELOPER_LABEL, IDC_DEVICE_WEBSITE_LABEL
@@ -1491,10 +1494,10 @@ void LayoutHOSACODevicePage(HWND dialog) {
             textW, valueH);
     }
 
-    PositionPropertyControl(dialog, IDC_DEVICE_STATUS, margin, panelBottom + ScalePropertyUnits(dialog, 8),
-        panelWidth, ScalePropertyUnits(dialog, 30));
-    const int prefsW = ScalePropertyUnits(dialog, 150);
-    const int queueW = ScalePropertyUnits(dialog, 138);
+    PositionPropertyControl(dialog, IDC_DEVICE_STATUS, margin, panelBottom + scale(8),
+        panelWidth, scale(30));
+    const int prefsW = scale(150);
+    const int queueW = scale(138);
     const int prefsX = width - margin - prefsW;
     const int queueX = prefsX - buttonGap - queueW;
     PositionPropertyControl(dialog, IDC_DEVICE_OPEN_QUEUE, queueX, buttonY, queueW, buttonH);
