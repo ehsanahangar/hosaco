@@ -29,13 +29,29 @@
     <HosacoUiBuildFlavor>Release</HosacoUiBuildFlavor>
     <HosacoUiExtraDefinitions></HosacoUiExtraDefinitions>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(HosacoDiagPtNoPrivateFeature)' == 'true'">
+    <HosacoUiBuildFlavor>DiagPtNoPrivateFeature</HosacoUiBuildFlavor>
+    <HosacoUiDiagDefinitions>HOSACO_DIAG_PT_NO_PRIVATE_FEATURE</HosacoUiDiagDefinitions>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(HosacoDiagPtNoPageMediaSize)' == 'true'">
+    <HosacoUiBuildFlavor>DiagPtNoPageMediaSize</HosacoUiBuildFlavor>
+    <HosacoUiDiagDefinitions>HOSACO_DIAG_PT_NO_PAGE_MEDIA_SIZE</HosacoUiDiagDefinitions>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(HosacoDiagPtNoMutation)' == 'true'">
+    <HosacoUiBuildFlavor>DiagPtNoMutation</HosacoUiBuildFlavor>
+    <HosacoUiDiagDefinitions>HOSACO_DIAG_PT_NO_PRIVATE_FEATURE;HOSACO_DIAG_PT_NO_PAGE_MEDIA_SIZE</HosacoUiDiagDefinitions>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(HosacoDiagPtDefaultSnapshot)' == 'true'">
+    <HosacoUiBuildFlavor>DiagPtDefaultSnapshot</HosacoUiBuildFlavor>
+    <HosacoUiDiagDefinitions>HOSACO_DIAG_PT_USE_DEFAULT_SNAPSHOT</HosacoUiDiagDefinitions>
+  </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'"><OutDir>$(SolutionDir)bin\Debug\</OutDir><IntDir>$(SolutionDir)obj\Debug\</IntDir><TargetName>HOSACOUI</TargetName></PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'"><OutDir>$(SolutionDir)bin\$(HosacoUiBuildFlavor)\</OutDir><IntDir>$(SolutionDir)obj\$(HosacoUiBuildFlavor)\</IntDir><TargetName>HOSACOUI</TargetName></PropertyGroup>
   <ItemDefinitionGroup>
     <ClCompile>
       <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
       <WarningLevel>Level4</WarningLevel><SDLCheck>true</SDLCheck><ConformanceMode>true</ConformanceMode>
-      <PreprocessorDefinitions>WIN32;_WINDOWS;_USRDLL;UNICODE;_UNICODE;PLUGIN_PRINTTICKET;WIN32_LEAN_AND_MEAN;_WIN32_WINNT=0x0602;WINVER=0x0602;$(HosacoUiExtraDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>WIN32;_WINDOWS;_USRDLL;UNICODE;_UNICODE;PLUGIN_PRINTTICKET;WIN32_LEAN_AND_MEAN;_WIN32_WINNT=0x0602;WINVER=0x0602;$(HosacoUiExtraDefinitions);$(HosacoUiDiagDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <AdditionalIncludeDirectories>$(WindowsSdkDir)Include\$(WindowsTargetPlatformVersion)\um;$(WindowsSdkDir)Include\$(WindowsTargetPlatformVersion)\shared;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <LanguageStandard>stdcpp17</LanguageStandard><RuntimeLibrary>MultiThreaded</RuntimeLibrary>
     </ClCompile>
