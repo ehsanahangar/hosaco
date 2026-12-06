@@ -311,7 +311,7 @@ internal sealed class MainForm : Form
                 }
                 Close();
             }
-            else if (args.Contains("--verify-installer-ui", StringComparison.OrdinalIgnoreCase))
+            else if (args.Contains("--verify-installer-ui", StringComparer.OrdinalIgnoreCase))
             {
                 var expectedPages = new[] { "Overview", "Material & Size", "Print Preview", "Device & Port", "About", "Installation" };
                 var actualPages = wizardTabs.TabPages.Cast<TabPage>().Select(page => page.Text).ToArray();
