@@ -2155,7 +2155,15 @@ public:
         }
     }
     HRESULT STDMETHODCALLTYPE DevQueryPrintEx(POEMUIOBJ, PDEVQUERYPRINT_INFO, PDEVMODE, PVOID) override { return S_OK; }
-    HRESULT STDMETHODCALLTYPE DeviceCapabilities(POEMUIOBJ, HANDLE, PWSTR, WORD, PVOID, PDEVMODE, PVOID, DWORD, DWORD*) override { return E_NOTIMPL; }
+    HRESULT STDMETHODCALLTYPE DeviceCapabilities(POEMUIOBJ, HANDLE, PWSTR, WORD, PVOID,
+        PDEVMODE, PVOID, DWORD previousResult, DWORD* result) override {
+        // This OEM UI plug-in does not replace Unidrv's device capabilities.
+        // The IPrintOemUI contract requires an unsupported capability query to
+        // pass the incoming Unidrv result through rather than returning E_NOTIMPL.
+        if (!result) return E_POINTER;
+        *result = previousResult;
+        return S_OK;
+    }
     HRESULT STDMETHODCALLTYPE UpgradePrinter(DWORD, PBYTE) override { return S_OK; }
     HRESULT STDMETHODCALLTYPE PrinterEvent(PWSTR, INT, DWORD, LPARAM) override { return S_OK; }
     HRESULT STDMETHODCALLTYPE DriverEvent(DWORD, DWORD, LPBYTE, LPARAM) override { return S_OK; }
@@ -2370,6 +2378,19 @@ extern "C" __declspec(dllexport) HRESULT WINAPI HosacoVerifyPlugin() {
         if (SUCCEEDED(hr)) hr = ui->DevMode(OEMDM_DEFAULT, &param);
         if (SUCCEEDED(hr) && (settings.mediaWidthMm != 630 || settings.mediaLengthMm != 1000 ||
                               settings.mirrorWidth != 0 || settings.marginMm != 0))
+            hr = E_FAIL;
+
+        // DeviceCapabilities must preserve Unidrv's value for capabilities
+        // that this plug-in does not customize. E_NOTIMPL is not valid here.
+        constexpr DWORD kDeviceCapabilitiesSentinel = 0x13579BDFu;
+        DWORD deviceCapabilitiesResult = 0;
+        if (SUCCEEDED(hr))
+            hr = ui->DeviceCapabilities(nullptr, nullptr, nullptr, 0, nullptr,
+                nullptr, nullptr, kDeviceCapabilitiesSentinel, &deviceCapabilitiesResult);
+        if (SUCCEEDED(hr) && deviceCapabilitiesResult != kDeviceCapabilitiesSentinel)
+            hr = E_FAIL;
+        if (SUCCEEDED(hr) && ui->DeviceCapabilities(nullptr, nullptr, nullptr, 0,
+                nullptr, nullptr, nullptr, kDeviceCapabilitiesSentinel, nullptr) != E_POINTER)
             hr = E_FAIL;
         IPrintOemPrintTicketProvider* provider = nullptr;
         if (SUCCEEDED(hr)) hr = ui->QueryInterface(IID_IPrintOemPrintTicketProvider, reinterpret_cast<void**>(&provider));
