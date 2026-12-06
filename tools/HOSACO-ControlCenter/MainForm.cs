@@ -370,12 +370,17 @@ internal sealed class MainForm : Form
                 var originalPortText = ports.Text;
                 ports.Text = "COM999";
                 var manualComEntryEnabled = string.Equals(ports.Text, "COM999", StringComparison.OrdinalIgnoreCase);
+                var manualComEntryValid = manualComEntryEnabled && IsValidPort("COM999") &&
+                                          !IsValidPort("COM0") && !IsValidPort("LPT1");
+                var standardComChoicesPresent = new[] { "COM1", "COM9", "COM27", "COM256" }
+                    .All(name => ports.Items.Cast<string>().Contains(name, StringComparer.OrdinalIgnoreCase));
                 ports.Text = originalPortText;
                 var portSelectorReachable = connectionGroup.Visible && ports.Visible && ports.Enabled &&
                                             autoDetect.Visible && autoDetect.Enabled &&
                                             ports.DropDownStyle == ComboBoxStyle.DropDown &&
                                             ports.AutoCompleteSource == AutoCompleteSource.ListItems &&
-                                            manualComEntryEnabled;
+                                            manualComEntryEnabled && manualComEntryValid &&
+                                            standardComChoicesPresent;
                 var autoDetectConfigured = autoDetect.Enabled &&
                                            string.Equals(autoDetect.Text, "Auto-detect", StringComparison.Ordinal);
                 SetWizardPage(0);
@@ -403,9 +408,10 @@ internal sealed class MainForm : Form
                     .AppendLine("COM name policy COM1/COM9/COM27 accepted; LPT1 rejected: " + (comNamePolicyValid ? "PASS" : "FAIL"))
                     .AppendLine("Windows COM ports (SerialPort + registry + WMI): " + (windowsComPorts.Length == 0 ? "none reported" : string.Join(", ", windowsComPorts)))
                     .AppendLine("Synthetic COM1/COM9/COM14/COM27 enumeration; LPT1 excluded: " + (syntheticComPolicyValid ? "PASS" : "FAIL"))
+                    .AppendLine("Standard COM1-COM256 selector choices present; manual COM999 valid without PnP: " + (standardComChoicesPresent && manualComEntryValid ? "PASS" : "FAIL"))
                     .AppendLine("All Windows COM ports listed: " + (allWindowsPortsListed ? "PASS" : "FAIL"))
-                    .AppendLine("All Windows COM ports selectable/valid: " + (allWindowsPortsValid ? "PASS" : "FAIL"))
-                    .AppendLine("Device & Port selector visible/enabled; manual COM entry enabled: " + (portSelectorReachable ? "PASS" : "FAIL"))
+                    .AppendLine("All Windows-detected COM ports listed and valid: " + (allWindowsPortsValid && allWindowsPortsListed ? "PASS" : "FAIL"))
+                    .AppendLine("Device & Port selector visible/enabled; COM1-COM256 listed; manual COM999 accepted independently of hardware: " + (portSelectorReachable ? "PASS" : "FAIL"))
                     .AppendLine("Auto-detect control wired into UI: " + (autoDetectConfigured ? "PASS" : "FAIL"))
                     .AppendLine("Dedicated installation progress control: " + (installProgress.Style == ProgressBarStyle.Blocks && progressHeading.AutoSize));
                 try { File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "ci-ui-verification.txt"), report.ToString(), Encoding.UTF8); } catch { }
@@ -1669,7 +1675,7 @@ internal sealed class MainForm : Form
         safeFileOutput.Text = fa
             ? "ذخیرهٔ خروجی چاپ در فایل (بدون اتصال دستگاه)"
             : "Save print output to a file (no physical device connection)";
-        portLabel.Text = fa ? "پورت سریال COM (انتخاب یا ورود دستی):" : "Serial COM port (select or type):";
+        portLabel.Text = fa ? "پورت COM (انتخاب COM1 تا COM256 یا ورود دستی):" : "Serial COM port (COM1–COM256 or type manually):";
         portLabel.Enabled = !safeFileOutput.Checked;
         ports.Enabled = !safeFileOutput.Checked;
         refresh.Enabled = !safeFileOutput.Checked;
@@ -1965,29 +1971,44 @@ internal sealed class MainForm : Form
     private void RefreshPorts()
     {
         var previous = GetSelectedPortName();
-        var all = GetAvailableComPorts().ToList();
+        var detected = GetAvailableComPorts().ToList();
+        var selectable = Enumerable.Range(1, 256)
+            .Select(number => "COM" + number.ToString(CultureInfo.InvariantCulture))
+            .Concat(detected)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
         var usbSerial = FindUsbSerialAdapterPorts()
-            .Where(port => all.Contains(port, StringComparer.OrdinalIgnoreCase))
+            .Where(port => detected.Contains(port, StringComparer.OrdinalIgnoreCase))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-        ports.Items.Clear();
-        foreach (var port in usbSerial.Concat(all).Distinct(StringComparer.OrdinalIgnoreCase))
-            ports.Items.Add(port);
-
-        // Refresh preserves an explicit user choice but never guesses COM7/COM8.
-        if (!string.IsNullOrWhiteSpace(previous))
+        ports.BeginUpdate();
+        try
         {
-            var matchingPort = ports.Items.Cast<string>()
-                .FirstOrDefault(port => string.Equals(port, previous, StringComparison.OrdinalIgnoreCase));
-            if (matchingPort != null) ports.SelectedItem = matchingPort;
-            else if (IsComPortName(previous)) ports.Text = previous.ToUpperInvariant();
+            ports.Items.Clear();
+            foreach (var port in usbSerial.Concat(selectable).Distinct(StringComparer.OrdinalIgnoreCase))
+                ports.Items.Add(port);
+
+            // Preserve the existing queue/manual value even when Windows is not currently
+            // enumerating it. The user may select a COM number before attaching the adapter.
+            if (!string.IsNullOrWhiteSpace(previous))
+            {
+                var matchingPort = ports.Items.Cast<string>()
+                    .FirstOrDefault(port => string.Equals(port, previous, StringComparison.OrdinalIgnoreCase));
+                if (matchingPort != null) ports.SelectedItem = matchingPort;
+                else if (IsComPortName(previous)) ports.Text = previous.ToUpperInvariant();
+            }
+        }
+        finally
+        {
+            ports.EndUpdate();
         }
 
-        var found = ports.Items.Cast<string>().ToArray();
-        var portList = found.Length == 0 ? "none" : string.Join(", ", found);
-        WriteLog("Available COM ports: " + portList,
-            "پورت‌های COM موجود: " + (found.Length == 0 ? "هیچ‌کدام" : string.Join(", ", found)));
+        var detectedList = detected.Count == 0 ? "none" : string.Join(", ", detected);
+        WriteLog("Windows-detected COM ports: " + detectedList,
+            "پورت‌های COM شناسایی‌شده توسط ویندوز: " + (detected.Count == 0 ? "هیچ‌کدام" : string.Join(", ", detected)));
+        WriteLog("Selectable COM ports: COM1-COM256 plus all Windows-reported COM names.",
+            "پورت‌های قابل انتخاب: COM1 تا COM256 به‌علاوهٔ تمام نام‌های COM گزارش‌شده توسط ویندوز.");
 
         if (usbSerial.Count > 0)
             WriteLog("USB-to-serial adapter candidate(s): " + string.Join(", ", usbSerial),
@@ -2000,7 +2021,7 @@ internal sealed class MainForm : Form
         var previous = GetSelectedPortName();
         RefreshPorts();
 
-        var available = ports.Items.Cast<string>().ToList();
+        var available = GetAvailableComPorts().ToList();
         var usbCandidates = FindUsbSerialAdapterPorts()
             .Where(port => available.Contains(port, StringComparer.OrdinalIgnoreCase))
             .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -2010,12 +2031,18 @@ internal sealed class MainForm : Form
         string message;
 
         var queuePort = FindExistingHosacoComPort();
-        if (queuePort != null && available.Contains(queuePort, StringComparer.OrdinalIgnoreCase))
+        if (queuePort != null)
         {
             selectedPort = queuePort;
-            message = fa
-                ? "پورت صف فعلی HOSACO شناسایی و انتخاب شد: " + queuePort + "."
-                : "Selected the COM port currently assigned to the HOSACO queue: " + queuePort + ".";
+            if (ports.Items.Contains(queuePort)) ports.SelectedItem = queuePort;
+            else ports.Text = queuePort;
+            message = available.Contains(queuePort, StringComparer.OrdinalIgnoreCase)
+                ? (fa
+                    ? "پورت تخصیص‌یافته به صف فعلی HOSACO انتخاب شد: " + queuePort + "."
+                    : "Selected the COM port currently assigned to the HOSACO queue: " + queuePort + ".")
+                : (fa
+                    ? "پورت ذخیره‌شده در صف HOSACO حفظ شد: " + queuePort + ". ویندوز فعلاً آن را شناسایی نمی‌کند؛ اتصال و درایور مبدل را پیش از چاپ بررسی کنید."
+                    : "Preserved the COM port assigned to the HOSACO queue: " + queuePort + ". Windows does not currently enumerate it; check the adapter connection/driver before printing.");
         }
         else if (usbCandidates.Count == 1)
         {
@@ -2666,8 +2693,13 @@ internal sealed class MainForm : Form
 
     private static string PsQuote(string value) => value.Replace("'", "''");
 
-    private static bool IsComPortName(string? port) =>
-        Regex.IsMatch(port?.Trim() ?? "", @"^COM\d+$", RegexOptions.IgnoreCase);
+    private static bool IsComPortName(string? port)
+    {
+        var value = port?.Trim() ?? "";
+        return value.StartsWith("COM", StringComparison.OrdinalIgnoreCase) &&
+               int.TryParse(value.AsSpan(3), NumberStyles.None, CultureInfo.InvariantCulture, out var number) &&
+               number > 0;
+    }
 
     private string GetSelectedPortName() =>
         (ports.Text ?? ports.SelectedItem?.ToString() ?? "").Trim().ToUpperInvariant();
@@ -2739,9 +2771,10 @@ internal sealed class MainForm : Form
 
     private static bool IsValidPort(string? port)
     {
-        var candidate = port?.Trim();
-        return IsComPortName(candidate) &&
-            GetAvailableComPorts().Contains(candidate, StringComparer.OrdinalIgnoreCase);
+        // Do not make Windows enumeration a gate for selecting a COM number.
+        // Auto-detect still uses GetAvailableComPorts() and PnP metadata only.
+        // The selected COM port is opened by the print pipeline only when a job is sent.
+        return IsComPortName(port);
     }
 
     private static void AddCertificate(StoreName name, X509Certificate2 cert)
