@@ -4018,6 +4018,23 @@ jobs:
             Copy-Item -LiteralPath $glyphPdl -Destination (Join-Path $evidenceDir 'XPS-Embedded-Glyphs.pdl') -Force
             $glyphStatus = 'PASS'
 
+            # Exercise a real fa-IR WPF TextBlock. The smoke utility verifies
+            # odd BidiLevel + shaped Indices in XPS, then measures final PDL
+            # bounds to prove the text stayed horizontal rather than vertical.
+            $glyphTestStartedAt = Get-Date
+            & $smoke --persian-rtl-smoke $printer $captureFile
+            if ($LASTEXITCODE -ne 0) { throw "Persian RTL horizontal XPS test failed with exit code $LASTEXITCODE." }
+            $rtlFixture = $captureFile + '.persian-rtl-fixture.xps'
+            if (-not (Test-Path -LiteralPath $rtlFixture)) { throw "Persian RTL XPS fixture is missing: $rtlFixture" }
+            $rtlPdl = $captureFile
+            if (-not (Test-Path -LiteralPath $rtlPdl) -or (Get-Item -LiteralPath $rtlPdl).Length -le 0) {
+              throw "Persian RTL PDL capture is missing or empty: $rtlPdl"
+            }
+            $rtlPdlBytes = (Get-Item -LiteralPath $rtlPdl).Length
+            Copy-Item -LiteralPath $rtlPdl -Destination (Join-Path $evidenceDir 'XPS-Persian-RTL.pdl') -Force
+            Copy-Item -LiteralPath $rtlFixture -Destination (Join-Path $evidenceDir 'XPS-Persian-RTL.fixture.xps') -Force
+            $rtlStatus = 'PASS'
+
             $gdiPdl = $captureFile + '.gdi.pdl'
             $wpfPdl = $captureFile + '.wpf.pdl'
             foreach ($pdl in @($gdiPdl, $wpfPdl)) {
@@ -4034,7 +4051,9 @@ jobs:
               'Direct PathGeometry.Figures/PathFigure segment-collection XPS test: PASS'
               "Embedded-font XPS Glyphs (simple BMP/LTR): $glyphStatus"
               "Embedded-font Glyphs PDL bytes: $glyphPdlBytes"
-              'Scope: simple BMP/LTR Glyphs with embedded OpenType font; complex shaping and non-BMP remain unvalidated.'
+              "Persian fa-IR RTL Glyphs (odd BidiLevel, explicit Indices, horizontal PDL): $rtlStatus"
+              "Persian RTL PDL bytes: $rtlPdlBytes"
+              'Scope: embedded-font BMP/LTR Glyphs plus one fa-IR Persian RTL TextBlock fixture; other complex scripts and non-BMP remain unvalidated.'
               "Direct property-element PDL bytes: $propertyPdlBytes"
               "Direct PathFigure segment PDL bytes: $figurePdlBytes"
               "Queue: $($queue.Name)"
