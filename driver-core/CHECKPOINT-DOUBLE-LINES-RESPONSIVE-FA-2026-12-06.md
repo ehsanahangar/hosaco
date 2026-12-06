@@ -122,3 +122,48 @@
 2. بررسی callbackهای دقیق PrintTicket در لاگ `PT-IID-ON` و تطبیق با لاگ `PT-IID-OFF`؛ سپس اصلاح فقط callback اثبات‌شده، نه خاموش‌کردن کلی provider.
 3. بررسی فایل XPS و PDL آزمون فارسی؛ اگر XPS شکل‌دهی‌شدهٔ صحیح دارد ولی PDL عمودی است، اصلاح مسیر renderer/تبدیل. اگر XPS خودش Bidi/Indices صحیح ندارد، منشأ مشکل در تولید XPS برنامهٔ مبدأ است و باید از همان برنامه نمونهٔ واقعی گرفت.
 4. آزمون نهایی با موقعیت هد معلوم روی HC-630 و Local File Port جداگانه گزارش شوند؛ نتیجهٔ CI جایگزین حرکت فیزیکی نیست.
+
+
+## ثبت اصلاح PrintTicket و trigger آزمون کامل — 2026-12-06، 18:15 UTC
+
+### علت اصلی محتمل GDI — قرارداد Namespace در PrintTicket
+- A/B جفت‌شده از run `47682920680` و artifact `16001158505`:
+  - `PT-IID-ON`: هر چهار GDI probe شکست خورد.
+  - `PT-IID-OFF`: با همان OEM UI/DEVMODE و فقط منع QueryInterface برای `IPrintOemPrintTicketProvider`، هر چهار probe موفق شد.
+  - در حالت ON، callbackهای `GetSupportedVersions`, `BindPrinter`, `PublishPrintTicketHelperInterface`, `QueryDeviceDefaultNamespace`, `ConvertDevModeToPrintTicket` اجرا می‌شوند. سه callback تبدیل PrintTicket به DEVMODE، قابلیت‌ها و اعتبارسنجی در این GDI run اجرا نشدند.
+- در کد قدیمی، `SetPrivateTicketFeature` خودش `xmlns:h` تعریف می‌کرد و prefix ثابت `h` را به‌کار می‌برد؛ درحالی‌که قرارداد `QueryDeviceDefaultNamespace` اقتضا می‌کند namespace/prefix را core driver اضافه کند و provider همان binding موجود را استفاده کند. تابع `CreateElement` هم عناصر دارای QName را بدون namespace URI به MSXML DOM اضافه می‌کرد.
+- نتیجهٔ A/B دخالت provider را ثابت می‌کند، نه اینکه صرفاً این دو اشکال علت انحصاری باشند. تغییر جدید باید با HRESULTها و A/B بعدی تأیید شود.
+
+### اصلاح ثبت‌شده در سورس
+- commit `e0c541ddc3ba9cc2859afaff2325f6bf486c2cdf`، فایل `driver-core/windows-ui/HOSACOUI.cpp`:
+  - حذف تعریف دستی `xmlns:h` و شناسهٔ ثابت `h:HC630Settings`.
+  - خواندن prefix موجود از namespace declaration روی Root سند PrintTicket.
+  - ساخت element و attribute با namespace URI از طریق `createNode(NODE_ELEMENT/NODE_ATTRIBUTE,...)`.
+  - استفاده از prefix واقعی PSK و private namespace در خواندن/نوشتن PageMediaSize و private feature.
+  - trace مجزای HRESULT برای `SetPrivateTicketFeature` و `SetPageMediaSizeTicket`.
+- این اصلاح در شاخه ثبت شده اما در زمان ثبت این checkpoint هنوز build/PrintTicket A/B پس از اصلاح کامل نشده است. غیرفعال‌کردن provider راه‌حل تولیدی محسوب نمی‌شود.
+
+### اصلاح آزمون RTL
+- `Program.cs`، CLI جدید `--persian-rtl-smoke` با TextBlock واقعی WPF و متن «سلام دنیا»، fa-IR و FlowDirection RTL ایجاد شده است.
+- آزمون XPS قبل از چاپ وجود Glyphs با BidiLevel فرد، Indices صریح و IsSideways=false را الزام می‌کند؛ PDL خروجی هم باید مختصات افقی داشته باشد.
+- اجرای اولیه در commitهای `deda137` و `1f7c331` به علت ابهام سه نوع WPF در C# build شکست خورد. commit `6c94358b74e2f3f43477b37a3cb0ebfeab7f9b47` نوع‌های FontFamily، FlowDirection و Brushes را کاملاً qualify کرد.
+- UI workflow برای commit `6c94358` موفق شد، اما چون workflow نسخه‌دار UI از V3 filter baseline استفاده می‌کند و مرحلهٔ smoke قدیمی RTL را اجرا نمی‌کند، این success را PASS آزمون RTL یا فیلتر جدید تلقی نکن.
+- مرحلهٔ RTL در `.github/workflows/build-windows.yml` به full V3 installer/file-port test اضافه شده است؛ این workflow باید روی آخرین commit با trigger مستقل اجرا شود.
+
+### نکتهٔ مهم در triggerهای CI
+- `.github/workflows/build-windows.yml` عمداً مسیر `driver-core/windows-ui/**` و فایل‌های Control Center را از trigger خودکار مستثنا می‌کند تا matrix قدیمی GDI برای تغییر UI-only بی‌جهت تکرار نشود.
+- `build-controlcenter-v131.yml` روی تغییرات `driver-core/windows-ui/**` و `XpsPipelineSmoke/**` اجرا می‌شود؛ اسکریپت آن DLL native را از سورس build می‌کند، بسته را روی صف upgrade می‌کند و GDI/XPS legacy-upgrade smoke را می‌سنجد، اما این کافی نیست تا full V3 driver/GDI matrix تأیید شود.
+- بنابراین تغییر checkpoint حاضر، چون مسیرش در paths-ignore نیست، عمداً full driver validation را برای اصلاح PrintTicket و RTL فعال می‌کند.
+
+### آخرین نتیجهٔ قابل اتکا در این لحظه
+- UI workflow روی commit `6c94358`: run `47683477436`، SUCCESS.
+- Windows x64 روی commitهای قبل از namespace fix، درایور کامل را PASS نکرده است؛ به‌خصوص نتیجهٔ run `47683477434` روی `6c94358` را نباید برای اصلاح جدید استفاده کرد.
+- UI workflow برای commit `e0c541d`: run `47684013207` در زمان این ثبت In Progress است.
+- commit `e0c541d` تغییر C++ را در trigger build-windows مستثنا می‌کند، پس full driver workflow باید با همین checkpoint push فعال شود.
+- هیچ‌یک از اجرای CI با Local File Port موقعیت فیزیکی هد را تأیید نمی‌کند؛ حرکت مکانیکی و محل واقعی مبدأ فقط با تست کنترل‌شده روی HC-630 تأیید می‌شود.
+
+### گام بعدی
+1. اجرای full Windows x64 workflow روی commitی که این checkpoint را هم دارد؛ build native OEM UI، XPS/GDI pipeline، A/B PrintTicket و Persian RTL fixture.
+2. از گزارش PT-IID-ON، HRESULT هر دو مرحلهٔ namespace-aware را بخوان؛ اگر یکی fail است، همان مرحله اصلاح شود، نه اینکه provider خاموش شود.
+3. از artifactها XPS/PDL فارسی، GDI-AB-report و OEMUI-runtime logs استخراج شوند.
+4. فقط پس از PASS شدن GDI و RTL، بستهٔ V1.3.1.4 را برای آزمون کنترل‌شدهٔ سخت‌افزاری ارائه کن؛ در حال حاضر Release نهایی تأییدشده نیست.
