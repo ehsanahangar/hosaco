@@ -183,6 +183,9 @@ int main(int argc, char** argv) {
         require(FAILED(hosaco::xps::buildXpsGlyphRun(
                     font.get(), L"\u0628\u0627", L"", 36.0f, rejectedRun, true)),
                 "RTL runs without shaped XPS Indices must fail closed.");
+        require(FAILED(hosaco::xps::buildXpsGlyphRun(
+                    font.get(), L"\\u0628", L",100", 36.0f, rejectedRun, true)),
+                "RTL Indices that omit the explicit shaped glyph ID must fail closed.");
 
         font.reset();
         require(font.get() == nullptr && font.glyphCount() == 0,
