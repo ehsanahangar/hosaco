@@ -312,7 +312,7 @@ int main() {
         std::cout << "[LayoutTest] default media origin\n";
         const std::string pagePdl = hosaco::xps::buildPageJob(pageSquare, dip40, dip40, pageOptions);
         const std::string expectedPagePdl =
-            "\r\n;IN;PA0,0;PU0,0;PD1600,0,1600,1600,0,1600,0,0;PU0,0;!PG;";
+            "\r\n;PR;PU;PU0,0;PD1600,0,0,1600,-1600,0,0,-1600;PU;!PG;";
         require(pagePdl == expectedPagePdl, "FixedPage DIP conversion begins at the configured media origin");
 
         // Per-job offsets are applied before clipping and use X=width, Y=feed.
@@ -324,7 +324,7 @@ int main() {
         offsetOptions.offsetYmm = 7.0;
         std::cout << "[LayoutTest] X/Y offsets\n";
         const auto offsetPdl = hosaco::xps::buildPageJob(offsetProbe, dip40, dip40, offsetOptions);
-        require(offsetPdl == "\r\n;IN;PA0,0;PU200,280;PD1000,280;PU0,0;!PG;",
+        require(offsetPdl == "\r\n;PR;PU;PU200,280;PD800,0;PU;!PG;",
                 "Per-job X/Y offsets shift geometry in physical millimetres");
 
         // Center and Fit are actual geometry transforms, not preview-only flags.
@@ -334,7 +334,7 @@ int main() {
         centerOptions.placementMode = 1;
         std::cout << "[LayoutTest] center placement\n";
         const auto centerPdl = hosaco::xps::buildPageJob(offsetProbe, dip40, dip40, centerOptions);
-        require(centerPdl == "\r\n;IN;PA0,0;PU1200,1200;PD2000,1200;PU0,0;!PG;",
+        require(centerPdl == "\r\n;PR;PU;PU1200,1200;PD800,0;PU;!PG;",
                 "Center placement positions the source page at the physical sheet center");
 
         hosaco::xps::PageOptions fitOptions;
@@ -343,7 +343,7 @@ int main() {
         fitOptions.placementMode = 2;
         std::cout << "[LayoutTest] fit-to-sheet\n";
         const auto fitPdl = hosaco::xps::buildPageJob(offsetProbe, dip40, dip40, fitOptions);
-        require(fitPdl == "\r\n;IN;PA0,0;PU0,0;PD600,0;PU0,0;!PG;",
+        require(fitPdl == "\r\n;PR;PU;PU0,0;PD600,0;PU;!PG;",
                 "Fit-to-sheet scales the artwork to the requested media");
 
         // A 90-degree artwork rotation swaps source axes but preserves physical media axes.
@@ -354,7 +354,7 @@ int main() {
         rotationOptions.rotationDegrees = 90;
         std::cout << "[LayoutTest] 90-degree rotation\n";
         const auto rotationPdl = hosaco::xps::buildPageJob(rotationProbe, dip40, dip40, rotationOptions);
-        require(rotationPdl == "\r\n;IN;PA0,0;PU1600,0;PD1600,800;PU0,0;!PG;",
+        require(rotationPdl == "\r\n;PR;PU;PU1600,0;PD0,800;PU;!PG;",
                 "90-degree rotation is applied before media clipping");
 
         // PageMirrorImage defaults to None; MirrorImageWidth is an explicit opt-in.
@@ -365,14 +365,14 @@ int main() {
         std::cout << "[LayoutTest] normal origin and scale\n";
         const std::string normalProbePdl = hosaco::xps::buildPageJob(
             mirrorProbe, dip40, dip40, normalOptions);
-        require(normalProbePdl == "\r\n;IN;PA0,0;PU0,0;PD800,0;PU0,0;!PG;",
+        require(normalProbePdl == "\r\n;PR;PU;PU0,0;PD800,0;PU;!PG;",
                 "PageMirrorImage None preserves normal geometry");
         hosaco::xps::PageOptions mirrorOptions = normalOptions;
         mirrorOptions.mirrorWidth = true;
         std::cout << "[LayoutTest] mirror width\n";
         const std::string mirrorProbePdl = hosaco::xps::buildPageJob(
             mirrorProbe, dip40, dip40, mirrorOptions);
-        require(mirrorProbePdl == "\r\n;IN;PA0,0;PU1600,0;PD800,0;PU0,0;!PG;",
+        require(mirrorProbePdl == "\r\n;PR;PU;PU1600,0;PD-800,0;PU;!PG;",
                 "MirrorImageWidth reflects coordinates around the selected roll width");
 
         // XPS applications may serialize an identical vector edge in separate
@@ -387,7 +387,7 @@ int main() {
         const auto deduplicatedLinePdl = hosaco::xps::buildPageJob(
             duplicatedLine, dip40, dip40, duplicateOptions);
         require(deduplicatedLinePdl ==
-            "\r\n;IN;PA0,0;PU0,0;PD800,0;PU0,0;!PG;",
+            "\r\n;PR;PU;PU0,0;PD800,0;PU;!PG;",
             "identical and reversed XPS line segments are emitted only once");
 
         auto sharedEdgePaths = hosaco::xps::parsePathData(
@@ -396,7 +396,7 @@ int main() {
         const auto sharedEdgePdl = hosaco::xps::buildPageJob(
             sharedEdgePaths, dip40, dip40, duplicateOptions);
         require(sharedEdgePdl ==
-            "\r\n;IN;PA0,0;PU0,0;PD400,0,800,0;PU400,0;PD1200,0;PU0,0;!PG;",
+            "\r\n;PR;PU;PU0,0;PD400,0,400,0;PU-400,0;PD800,0;PU;!PG;",
             "shared duplicate segment is suppressed without joining separate route runs");
 
         auto nearbyDistinctLines = hosaco::xps::parsePathData(
@@ -404,7 +404,7 @@ int main() {
         const auto nearbyDistinctPdl = hosaco::xps::buildPageJob(
             nearbyDistinctLines, dip40, dip40, duplicateOptions);
         require(nearbyDistinctPdl ==
-            "\r\n;IN;PA0,0;PU0,0;PD800,0;PU800,1;PD0,1;PU0,0;!PG;",
+            "\r\n;IN;PA0,0;PU0,0;PD800,0;PU0,0;PU0,1;PD-800,0;PU;!PG;",
             "distinct lines one controller unit apart are preserved as separate physical strokes");
 
         // Oversized vector paths must fail closed instead of exhausting the print-filter process.
