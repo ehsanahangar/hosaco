@@ -1276,6 +1276,233 @@ INT_PTR CALLBACK CustomMediaSizeProc(HWND dialog, UINT message, WPARAM wParam, L
     return FALSE;
 }
 
+
+void PositionPropertyControl(HWND dialog, int id, int x, int y, int width, int height) {
+    HWND control = GetDlgItem(dialog, id);
+    if (!control) return;
+    SetWindowPos(control, nullptr, x, y, (std::max)(1, width), (std::max)(1, height),
+        SWP_NOZORDER | SWP_NOACTIVATE);
+}
+
+int ScalePropertyUnits(HWND dialog, int value) {
+    HDC dc = GetDC(dialog);
+    const int dpi = dc ? GetDeviceCaps(dc, LOGPIXELSX) : 96;
+    if (dc) ReleaseDC(dialog, dc);
+    return MulDiv(value, dpi > 0 ? dpi : 96, 96);
+}
+
+void LayoutHOSACOPropertyPage(HWND dialog, PAGE_CONTEXT* context) {
+    if (!dialog || !context) return;
+    RECT client{};
+    if (!GetClientRect(dialog, &client)) return;
+    const int width = client.right - client.left;
+    const int height = client.bottom - client.top;
+    if (width < ScalePropertyUnits(dialog, 300) ||
+        height < ScalePropertyUnits(dialog, 220)) return;
+
+    const int s = [&](int v) { return ScalePropertyUnits(dialog, v); }(1);
+    (void)s;
+    const int margin = ScalePropertyUnits(dialog, 16);
+    const int gap = ScalePropertyUnits(dialog, 18);
+    const int headerY = ScalePropertyUnits(dialog, 8);
+    const int headerH = ScalePropertyUnits(dialog, 24);
+    const int panelY = ScalePropertyUnits(dialog, 42);
+    const int panelBottom = height - margin;
+    const int panelHeight = (std::max)(ScalePropertyUnits(dialog, 120), panelBottom - panelY);
+    const int panelWidth = (std::max)(1, width - margin * 2);
+    const int contentX = margin + ScalePropertyUnits(dialog, 20);
+    const int contentY = panelY + ScalePropertyUnits(dialog, 28);
+    const int contentRight = width - margin - ScalePropertyUnits(dialog, 20);
+    const int contentWidth = (std::max)(1, contentRight - contentX);
+    const int noteHeight = ScalePropertyUnits(dialog, 34);
+    const int noteY = (std::max)(contentY + ScalePropertyUnits(dialog, 238),
+                                 panelBottom - noteHeight - ScalePropertyUnits(dialog, 12));
+    const bool twoColumns = width >= ScalePropertyUnits(dialog, 760);
+    const int previewWidth = twoColumns
+        ? (std::min)(ScalePropertyUnits(dialog, 330), (std::max)(ScalePropertyUnits(dialog, 220), contentWidth / 3))
+        : contentWidth;
+    const int leftWidth = twoColumns
+        ? (std::max)(ScalePropertyUnits(dialog, 260), contentWidth - previewWidth - gap)
+        : contentWidth;
+    const int previewX = twoColumns ? contentX + leftWidth + gap : contentX;
+    const int previewTitleY = twoColumns ? contentY : contentY + ScalePropertyUnits(dialog, 248);
+    const int previewY = previewTitleY + ScalePropertyUnits(dialog, 22);
+    const int previewBottom = twoColumns
+        ? noteY - ScalePropertyUnits(dialog, 8)
+        : noteY - ScalePropertyUnits(dialog, 8);
+    const int previewHeight = (std::max)(ScalePropertyUnits(dialog, 112), previewBottom - previewY);
+
+    PositionPropertyControl(dialog, IDC_BRAND, margin, headerY,
+        (std::max)(ScalePropertyUnits(dialog, 240), width - margin * 3 - ScalePropertyUnits(dialog, 88)), headerH);
+    PositionPropertyControl(dialog, IDC_LANGUAGE, width - margin - ScalePropertyUnits(dialog, 78),
+        headerY - ScalePropertyUnits(dialog, 2), ScalePropertyUnits(dialog, 78), headerH);
+    PositionPropertyControl(dialog,
+        context->kind == HOSACO_PAGE_KIND::Advanced ? IDC_TOOL_HEADER : IDC_MEDIA_HEADER,
+        margin - ScalePropertyUnits(dialog, 2), panelY,
+        panelWidth + ScalePropertyUnits(dialog, 4), panelHeight);
+
+    if (context->kind == HOSACO_PAGE_KIND::Paper) {
+        const int labelH = ScalePropertyUnits(dialog, 18);
+        const int editH = ScalePropertyUnits(dialog, 28);
+        int y = contentY;
+        PositionPropertyControl(dialog, IDC_PAPER_SIZE_LABEL, contentX, y, leftWidth, labelH);
+        PositionPropertyControl(dialog, IDC_PAPER_SIZE, contentX, y + labelH + ScalePropertyUnits(dialog, 3),
+            leftWidth, editH);
+        PositionPropertyControl(dialog, IDC_CUSTOM_SIZE, contentX, y + ScalePropertyUnits(dialog, 54),
+            (std::min)(ScalePropertyUnits(dialog, 230), leftWidth), ScalePropertyUnits(dialog, 32));
+        y += ScalePropertyUnits(dialog, 100);
+        PositionPropertyControl(dialog, IDC_MEDIA_CURRENT_LABEL, contentX, y, leftWidth, labelH);
+        PositionPropertyControl(dialog, IDC_MEDIA_CURRENT, contentX, y + labelH + ScalePropertyUnits(dialog, 3),
+            leftWidth, ScalePropertyUnits(dialog, 34));
+        y += ScalePropertyUnits(dialog, 74);
+        PositionPropertyControl(dialog, IDC_MATERIAL_LABEL, contentX, y, leftWidth, labelH);
+        PositionPropertyControl(dialog, IDC_MATERIAL, contentX, y + labelH + ScalePropertyUnits(dialog, 3),
+            (std::min)(leftWidth, ScalePropertyUnits(dialog, 300)), editH);
+
+        PositionPropertyControl(dialog, IDC_PREVIEW_TITLE, previewX, previewTitleY, previewWidth, labelH);
+        PositionPropertyControl(dialog, IDC_PREVIEW, previewX, previewY, previewWidth, previewHeight);
+        PositionPropertyControl(dialog, IDC_PREVIEW_NOTE, contentX, noteY, contentWidth, noteHeight);
+    } else if (context->kind == HOSACO_PAGE_KIND::Layout) {
+        const int labelH = ScalePropertyUnits(dialog, 18);
+        const int editH = ScalePropertyUnits(dialog, 28);
+        const int colGap = ScalePropertyUnits(dialog, 16);
+        const int colW = (std::max)(ScalePropertyUnits(dialog, 100), (leftWidth - colGap) / 2);
+        const int col2 = contentX + colW + colGap;
+        const int row1 = contentY;
+        const int row2 = contentY + ScalePropertyUnits(dialog, 78);
+        const int row3 = contentY + ScalePropertyUnits(dialog, 144);
+        const int labelGap = ScalePropertyUnits(dialog, 3);
+        PositionPropertyControl(dialog, IDC_ORIENTATION_LABEL, contentX, row1, colW, labelH);
+        PositionPropertyControl(dialog, IDC_ORIENTATION, contentX, row1 + labelH + labelGap, colW, editH);
+        PositionPropertyControl(dialog, IDC_ROTATION_LABEL, col2, row1, colW, labelH);
+        PositionPropertyControl(dialog, IDC_ROTATION, col2, row1 + labelH + labelGap, colW, editH);
+
+        PositionPropertyControl(dialog, IDC_MIRROR, contentX, row2 + ScalePropertyUnits(dialog, 8),
+            colW, ScalePropertyUnits(dialog, 28));
+        PositionPropertyControl(dialog, IDC_PLACEMENT_LABEL, col2, row2, colW, labelH);
+        PositionPropertyControl(dialog, IDC_PLACEMENT, col2, row2 + labelH + labelGap, colW, editH);
+
+        const int thirdGap = ScalePropertyUnits(dialog, 12);
+        const int thirdW = (std::max)(ScalePropertyUnits(dialog, 82), (leftWidth - thirdGap * 2) / 3);
+        const int third2 = contentX + thirdW + thirdGap;
+        const int third3 = third2 + thirdW + thirdGap;
+        PositionPropertyControl(dialog, IDC_MARGIN_LABEL, contentX, row3, thirdW, labelH);
+        PositionPropertyControl(dialog, IDC_MARGIN, contentX, row3 + labelH + labelGap, thirdW, editH);
+        PositionPropertyControl(dialog, IDC_XOFFSET_LABEL, third2, row3, thirdW, labelH);
+        PositionPropertyControl(dialog, IDC_XOFFSET, third2, row3 + labelH + labelGap, thirdW, editH);
+        PositionPropertyControl(dialog, IDC_YOFFSET_LABEL, third3, row3, thirdW, labelH);
+        PositionPropertyControl(dialog, IDC_YOFFSET, third3, row3 + labelH + labelGap, thirdW, editH);
+
+        PositionPropertyControl(dialog, IDC_PREVIEW_TITLE, previewX, previewTitleY, previewWidth, labelH);
+        PositionPropertyControl(dialog, IDC_PREVIEW, previewX, previewY, previewWidth, previewHeight);
+        PositionPropertyControl(dialog, IDC_PREVIEW_NOTE,
+            twoColumns ? contentX : contentX, noteY, twoColumns ? contentWidth : contentWidth, noteHeight);
+    } else {
+        const int labelH = ScalePropertyUnits(dialog, 20);
+        const int fieldH = ScalePropertyUnits(dialog, 28);
+        const int rowGap = ScalePropertyUnits(dialog, 30);
+        const int valueX = contentX + (std::min)(ScalePropertyUnits(dialog, 210), leftWidth / 3);
+        const int noteYAdvanced = (std::max)(contentY + ScalePropertyUnits(dialog, 210),
+            panelBottom - ScalePropertyUnits(dialog, 92));
+        PositionPropertyControl(dialog, IDC_COPIES_LABEL, contentX, contentY, ScalePropertyUnits(dialog, 170), labelH);
+        PositionPropertyControl(dialog, IDC_COPIES_VALUE, valueX, contentY - ScalePropertyUnits(dialog, 3),
+            ScalePropertyUnits(dialog, 100), fieldH);
+        PositionPropertyControl(dialog, IDC_SPEED_LABEL, contentX, contentY + rowGap, ScalePropertyUnits(dialog, 190), labelH);
+        PositionPropertyControl(dialog, IDC_SPEED, valueX, contentY + rowGap - ScalePropertyUnits(dialog, 3),
+            ScalePropertyUnits(dialog, 120), fieldH);
+        PositionPropertyControl(dialog, IDC_FORCE_LABEL, contentX, contentY + rowGap * 2, ScalePropertyUnits(dialog, 190), labelH);
+        PositionPropertyControl(dialog, IDC_FORCE, valueX, contentY + rowGap * 2 - ScalePropertyUnits(dialog, 3),
+            ScalePropertyUnits(dialog, 120), fieldH);
+        PositionPropertyControl(dialog, IDC_PROTOCOL_NOTE, contentX, noteYAdvanced,
+            contentWidth, panelBottom - noteYAdvanced - ScalePropertyUnits(dialog, 18));
+        PositionPropertyControl(dialog, -1, valueX + ScalePropertyUnits(dialog, 120),
+            contentY - ScalePropertyUnits(dialog, 2),
+            (std::max)(ScalePropertyUnits(dialog, 170), contentWidth - (valueX - contentX) - ScalePropertyUnits(dialog, 130)),
+            ScalePropertyUnits(dialog, 42));
+    }
+}
+
+void LayoutHOSACODevicePage(HWND dialog) {
+    if (!dialog) return;
+    RECT client{};
+    if (!GetClientRect(dialog, &client)) return;
+    const int width = client.right - client.left;
+    const int height = client.bottom - client.top;
+    if (width < ScalePropertyUnits(dialog, 300) || height < ScalePropertyUnits(dialog, 220)) return;
+
+    const int margin = ScalePropertyUnits(dialog, 16);
+    const int gap = ScalePropertyUnits(dialog, 14);
+    const int headerY = ScalePropertyUnits(dialog, 8);
+    const int panelY = ScalePropertyUnits(dialog, 42);
+    const int buttonH = ScalePropertyUnits(dialog, 30);
+    const int buttonGap = ScalePropertyUnits(dialog, 10);
+    const int buttonY = height - margin - buttonH;
+    const int panelBottom = buttonY - ScalePropertyUnits(dialog, 44);
+    const int panelHeight = (std::max)(ScalePropertyUnits(dialog, 180), panelBottom - panelY);
+    const int panelWidth = (std::max)(1, width - margin * 2);
+    const int colGap = gap;
+    const int colW = (panelWidth - colGap) / 2;
+    const int leftX = margin;
+    const int rightX = leftX + colW + colGap;
+
+    PositionPropertyControl(dialog, IDC_BRAND, margin, headerY,
+        width - margin * 3 - ScalePropertyUnits(dialog, 88), ScalePropertyUnits(dialog, 24));
+    PositionPropertyControl(dialog, IDC_DEVICE_LANGUAGE,
+        width - margin - ScalePropertyUnits(dialog, 78), headerY - ScalePropertyUnits(dialog, 2),
+        ScalePropertyUnits(dialog, 78), ScalePropertyUnits(dialog, 28));
+    PositionPropertyControl(dialog, IDC_DEVICE_IDENTITY_GROUP, leftX, panelY,
+        colW, panelHeight);
+    PositionPropertyControl(dialog, IDC_DEVICE_QUEUE_GROUP, rightX, panelY,
+        colW, panelHeight);
+
+    const int xInset = ScalePropertyUnits(dialog, 16);
+    const int labelH = ScalePropertyUnits(dialog, 17);
+    const int valueH = ScalePropertyUnits(dialog, 26);
+    const int rowStep = ScalePropertyUnits(dialog, 48);
+    const int labelX = xInset;
+    const int valueX = xInset;
+    const int textW = colW - xInset * 2;
+    const int firstY = panelY + ScalePropertyUnits(dialog, 22);
+    const int labelIds[] = {
+        IDC_DEVICE_MODEL_LABEL, IDC_DEVICE_DRIVER_LABEL, IDC_DEVICE_VERSION_LABEL,
+        IDC_DEVICE_DEVELOPER_LABEL, IDC_DEVICE_WEBSITE_LABEL
+    };
+    const int valueIds[] = {
+        IDC_DEVICE_MODEL, IDC_DEVICE_DRIVER, IDC_DEVICE_VERSION,
+        IDC_DEVICE_DEVELOPER, IDC_DEVICE_WEBSITE
+    };
+    for (int i = 0; i < 5; ++i) {
+        const int y = firstY + i * rowStep;
+        PositionPropertyControl(dialog, labelIds[i], leftX + labelX, y, textW, labelH);
+        PositionPropertyControl(dialog, valueIds[i], leftX + valueX, y + labelH,
+            textW, valueH);
+    }
+
+    const int queueLabelIds[] = {
+        IDC_DEVICE_QUEUE_LABEL, IDC_DEVICE_PORT_LABEL, IDC_DEVICE_QUEUE_STATUS_LABEL,
+        IDC_DEVICE_JOBS_LABEL, IDC_DEVICE_SPOOLER_LABEL
+    };
+    const int queueValueIds[] = {
+        IDC_DEVICE_QUEUE, IDC_DEVICE_PORT, IDC_DEVICE_QUEUE_STATUS,
+        IDC_DEVICE_JOBS, IDC_DEVICE_SPOOLER
+    };
+    for (int i = 0; i < 5; ++i) {
+        const int y = firstY + i * rowStep;
+        PositionPropertyControl(dialog, queueLabelIds[i], rightX + labelX, y, textW, labelH);
+        PositionPropertyControl(dialog, queueValueIds[i], rightX + valueX, y + labelH,
+            textW, valueH);
+    }
+
+    PositionPropertyControl(dialog, IDC_DEVICE_STATUS, margin, panelBottom + ScalePropertyUnits(dialog, 8),
+        panelWidth, ScalePropertyUnits(dialog, 30));
+    const int prefsW = ScalePropertyUnits(dialog, 150);
+    const int queueW = ScalePropertyUnits(dialog, 138);
+    const int prefsX = width - margin - prefsW;
+    const int queueX = prefsX - buttonGap - queueW;
+    PositionPropertyControl(dialog, IDC_DEVICE_OPEN_QUEUE, queueX, buttonY, queueW, buttonH);
+    PositionPropertyControl(dialog, IDC_DEVICE_PRINT_PREFS, prefsX, buttonY, prefsW, buttonH);
+}
+
 INT_PTR CALLBACK HOSACOPageProc(HWND dialog, UINT message, WPARAM wParam, LPARAM lParam) {
     auto* context = reinterpret_cast<PAGE_CONTEXT*>(GetWindowLongPtrW(dialog, GWLP_USERDATA));
     switch (message) {
@@ -1320,14 +1547,24 @@ INT_PTR CALLBACK HOSACOPageProc(HWND dialog, UINT message, WPARAM wParam, LPARAM
         }
 
         UpdateLanguage(dialog, context->persian, context->kind);
+        LayoutHOSACOPropertyPage(dialog, context);
         if (context->kind == HOSACO_PAGE_KIND::Paper || context->kind == HOSACO_PAGE_KIND::Layout)
             InvalidateRect(GetDlgItem(dialog, IDC_PREVIEW), nullptr, TRUE);
         return TRUE;
     }
+    case WM_SIZE:
+    case WM_DPICHANGED:
+        if (context) {
+            LayoutHOSACOPropertyPage(dialog, context);
+            if (context->kind == HOSACO_PAGE_KIND::Paper || context->kind == HOSACO_PAGE_KIND::Layout)
+                InvalidateRect(GetDlgItem(dialog, IDC_PREVIEW), nullptr, TRUE);
+        }
+        return TRUE;
     case WM_COMMAND:
         if (LOWORD(wParam) == IDC_LANGUAGE && HIWORD(wParam) == BN_CLICKED && context) {
             context->persian = !context->persian;
             UpdateLanguage(dialog, context->persian, context->kind);
+            LayoutHOSACOPropertyPage(dialog, context);
             InvalidateRect(GetDlgItem(dialog, IDC_PREVIEW), nullptr, TRUE);
             return TRUE;
         }
@@ -1602,12 +1839,18 @@ INT_PTR CALLBACK HOSACODevicePageProc(HWND dialog, UINT message, WPARAM wParam, 
 
         SetDeviceText(dialog, IDC_DEVICE_WEBSITE, L"https://ashkghalam.ir");
         UpdateDeviceLanguage(dialog, context->persian, context);
+        LayoutHOSACODevicePage(dialog);
         return TRUE;
     }
+    case WM_SIZE:
+    case WM_DPICHANGED:
+        LayoutHOSACODevicePage(dialog);
+        return TRUE;
     case WM_COMMAND:
         if (LOWORD(wParam) == IDC_DEVICE_LANGUAGE && HIWORD(wParam) == BN_CLICKED && context) {
             context->persian = !context->persian;
             UpdateDeviceLanguage(dialog, context->persian, context);
+            LayoutHOSACODevicePage(dialog);
             return TRUE;
         }
         if (LOWORD(wParam) == IDC_DEVICE_PRINT_PREFS && HIWORD(wParam) == BN_CLICKED && context) {
