@@ -212,31 +212,45 @@ if ($images.Count -ne 12 -or ($images | Where-Object Length -lt 10000)) { throw 
 Compress-Archive -Path (Join-Path $shots '*') -DestinationPath '.\artifacts\HOSACO-ControlCenter-Screenshots.zip' -Force
 
 $dist = '.\artifacts\HOSACO-HC630-V1.3.1-Windows-x64'
+if (Test-Path -LiteralPath $dist) { Remove-Item -LiteralPath $dist -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $dist | Out-Null
 Copy-Item $exe (Join-Path $dist 'HOSACO-HC630-V1.3.1-Setup.exe') -Force
-Copy-Item '.\tools\HOSACO-ControlCenter\README.md' $dist -Force
-Copy-Item '.\tools\HOSACO-ControlCenter\HOSACO-Install-Guide-FA.txt' $dist -Force
-Copy-Item '.\artifacts\installer-api-smoke.txt' $dist -Force
-Copy-Item '.\artifacts\HOSACO-ControlCenter-Screenshots.zip' $dist -Force
-Compress-Archive -Path (Join-Path $runtime '*') -DestinationPath (Join-Path $dist 'PrinterProperties-Runtime-Proof.zip') -Force
-Copy-Item $pkg (Join-Path $dist 'DriverPackage') -Recurse -Force
-$exeHash = (Get-FileHash (Join-Path $dist 'HOSACO-HC630-V1.3.1-Setup.exe')).Hash
-$uiHash = (Get-FileHash (Join-Path $pkg 'HOSACOUI-V131.dll')).Hash
-@"
-HOSACO HC-630 V1.3.1 — Windows x64
-Build commit: $env:GITHUB_SHA
-Developer: Ehsan Ahangar
-Website: https://ashkghalam.ir
-Native Windows property pages: HOSACO Device, HOSACO Paper/Quality, HOSACO Layout, HOSACO Advanced
-Driver model identity: HOSACO HC-630 Independent V1.2 (retained for queue compatibility)
-UI DLL: HOSACOUI-V131.dll
-Signing: ephemeral self-signed CI certificate; not WHQL or commercially trusted.
-Custom media: per-job size; no speculative online/offline status.
-Speed/Force remain disabled until hardware-verified.
-Safety: isolated Local Port capture only; never opened COM9; no serial or motion commands; no physical printing.
-GDI and XPS are reported separately. CI GDI smoke captures HP-GL payload; it does not prove that the historical FreeHand-specific Form-Feed-only issue is resolved.
-"@ | Set-Content (Join-Path $dist 'BUILD-REPORT.txt') -Encoding UTF8
-"SHA256  HOSACO-HC630-V1.3.1-Setup.exe  $exeHash`nSHA256  DriverPackage/HOSACOUI-V131.dll  $uiHash" | Set-Content (Join-Path $dist 'SHA256SUMS.txt') -Encoding ASCII
+
+# The executable already embeds all eight package resources. Keep a matching
+# external DriverPackage folder for manual inspection / alternative deployment.
+# It must be copied from this exact build so its certificate matches the EXE.
+$releaseDriver = Join-Path $dist 'DriverPackage'
+Copy-Item $pkg $releaseDriver -Recurse -Force
+$gpdDiagnostic = Join-Path $releaseDriver 'gpdparse.log'
+if (Test-Path -LiteralPath $gpdDiagnostic) { Remove-Item -LiteralPath $gpdDiagnostic -Force }
+
+$requiredReleaseFiles = @(
+  'HOSACO-HC630-V3.inf',
+  'HOSACO-HC630-V3.cat',
+  'HOSACO-HC630-V3.gpd',
+  'HOSACO-HC630-pipelineconfig.xml',
+  'HOSACO-HC630-V3.ini',
+  'HOSACOUI-V131.dll',
+  'HOSACO-HC630-TestSigning.cer',
+  'amd64\HOSACOFilter.dll'
+)
+foreach ($relative in $requiredReleaseFiles) {
+  if (-not (Test-Path -LiteralPath (Join-Path $releaseDriver $relative) -PathType Leaf)) {
+    throw "Required release driver file missing: $relative"
+  }
+}
+$actualReleaseFiles = @(Get-ChildItem -LiteralPath $releaseDriver -File -Recurse)
+if ($actualReleaseFiles.Count -ne $requiredReleaseFiles.Count) {
+  throw "Release DriverPackage contains unexpected files: expected $($requiredReleaseFiles.Count), found $($actualReleaseFiles.Count)."
+}
+
+# Check that the loose certificate and the embedded resource are identical.
+$releaseCertHash = (Get-FileHash (Join-Path $releaseDriver 'HOSACO-HC630-TestSigning.cer') -Algorithm SHA256).Hash
+$embeddedCertHash = (Get-FileHash $certPath -Algorithm SHA256).Hash
+if ($releaseCertHash -ne $embeddedCertHash) {
+  throw "Release certificate mismatch: external=$releaseCertHash embedded=$embeddedCertHash"
+}
+
 Compress-Archive -Path (Join-Path $dist '*') -DestinationPath '.\artifacts\HOSACO-HC630-V1.3.1-Windows-x64.zip' -Force
 Get-FileHash '.\artifacts\HOSACO-HC630-V1.3.1-Windows-x64.zip' -Algorithm SHA256
 Remove-Printer -Name $queue -ErrorAction SilentlyContinue
