@@ -1300,8 +1300,6 @@ void LayoutHOSACOPropertyPage(HWND dialog, PAGE_CONTEXT* context) {
     if (width < ScalePropertyUnits(dialog, 300) ||
         height < ScalePropertyUnits(dialog, 220)) return;
 
-    const int s = [&](int v) { return ScalePropertyUnits(dialog, v); }(1);
-    (void)s;
     const int margin = ScalePropertyUnits(dialog, 16);
     const int gap = ScalePropertyUnits(dialog, 18);
     const int headerY = ScalePropertyUnits(dialog, 8);
@@ -1415,7 +1413,7 @@ void LayoutHOSACOPropertyPage(HWND dialog, PAGE_CONTEXT* context) {
             ScalePropertyUnits(dialog, 120), fieldH);
         PositionPropertyControl(dialog, IDC_PROTOCOL_NOTE, contentX, noteYAdvanced,
             contentWidth, panelBottom - noteYAdvanced - ScalePropertyUnits(dialog, 18));
-        PositionPropertyControl(dialog, -1, valueX + ScalePropertyUnits(dialog, 120),
+        PositionPropertyControl(dialog, IDC_COPIES_NOTE, valueX + ScalePropertyUnits(dialog, 120),
             contentY - ScalePropertyUnits(dialog, 2),
             (std::max)(ScalePropertyUnits(dialog, 170), contentWidth - (valueX - contentX) - ScalePropertyUnits(dialog, 130)),
             ScalePropertyUnits(dialog, 42));
