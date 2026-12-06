@@ -392,11 +392,17 @@ try {
 
     Test-PropertySheet -Mode Device -ExpectedTabs @('HOSACO Device')
     if (-not $script:preferencesOpenedFromDevice) {
-        throw 'The Device page Printing Preferences button was not exercised successfully.'
+        foreach ($failure in $script:failures) {
+            Add-Content -LiteralPath $reportPath -Value ('DEVICE INTERACTION FAILURE: ' + $failure)
+        }
+        throw ('The Device page Printing Preferences button was not exercised successfully. Details: ' + ($script:failures -join '; '))
     }
     Add-Content -LiteralPath $reportPath -Value 'PASS: HOSACO Device Printing Preferences button opened and exposed the native document property pages.'
     if (-not $script:printQueueOpenedFromDevice) {
-        throw 'The Device page Open Print Queue button was not exercised successfully.'
+        foreach ($failure in $script:failures) {
+            Add-Content -LiteralPath $reportPath -Value ('DEVICE INTERACTION FAILURE: ' + $failure)
+        }
+        throw ('The Device page Open Print Queue button was not exercised successfully. Details: ' + ($script:failures -join '; '))
     }
     Add-Content -LiteralPath $reportPath -Value 'PASS: HOSACO Device Open Print Queue button displayed the separate Windows queue window.'
     Test-PropertySheet -Mode Document -ExpectedTabs @('HOSACO Paper/Quality','HOSACO Layout','HOSACO Advanced')
