@@ -51,3 +51,40 @@
 - CI از Local File Port استفاده می‌کند و پلاتر واقعی/COM را حرکت نمی‌دهد؛ بنابراین نتیجه، تأیید چاپ فیزیکی روی HC-630 نیست.
 - فایل واقعی XPS/PRN همان Job کاربر برای بازتولید اختصاصیِ دوباره‌کشی هنوز در اختیار پروژه نیست. حذف دقیق duplicate segments اکنون با fixture واحد اثبات شده، اما اثبات رفع همان فایل خاص کاربر نیازمند آزمون روی همان سند/خروجی است.
 - تا پایان full-driver validation، بررسی artifact خروجی و تطبیق نسخه/هش فایل‌ها، این تغییرات را release نهایی قابل نصب تلقی نکن. موفقیت Run #66 فقط gate رابط Native است و موفقیت CTest فقط gate هستهٔ تبدیل هندسه است.
+
+
+## نتیجهٔ نهایی اصلاح رابط و تست واقعی Path تکراری — 2026-12-06
+
+### Control Center و صفحات Native — PASS
+- آخرین تغییر Material & Size در `tools/HOSACO-ControlCenter/MainForm.cs`: سه اقدام Save Control Center defaults، FreeHand preview guide و Advanced HOSACO Preferences به Footer ثابت `mediaActionsRow` منتقل شدند؛ پنل ورودی‌ها جداگانه اسکرول می‌شود. Footer روی هر اندازهٔ صفحه در پایین group باقی می‌ماند.
+- آزمون compact 820×640 اکنون Footer را در هر دو زبان انگلیسی و فارسی، بدون هم‌پوشانی با viewport اسکرول و با هر سه دکمهٔ داخل قاب assert می‌کند.
+- Windows UI run #71، شناسهٔ `47648289186`، commit `599600acfe39522dc5d86bc02f626d299318a963`: **SUCCESS**. 16 screenshot واقعی (6 صفحه × 2 زبان + Overview/Material compact × 2 زبان)، آزمون واقعی Printer Properties، Custom Media Size، resize چهار صفحه و upgrade/hash/install validation پاس شدند.
+- تصاویر تأییدی: `en-material-size-compact.png` و `fa-material-size-compact.png` در آرشیو `HOSACO-ControlCenter-Screenshots.zip`؛ هر سه دکمه در 820×640 قابل مشاهده‌اند. Footer در دو زبان واقعاً به پایین صفحه Dock شده است.
+- اندازه‌گیری Native HWND در UI run #71: Device صفحهٔ 910×675 به 1030×735 resize شد و Group/Probe مقدار +60px تغییر کرد؛ Paper/Quality و Layout از 1050×694 به 1170×754 resize شدند و Preview هر کدام +116px در X حرکت کرد؛ Advanced با همان ابعاد، گروه اصلی +120px عریض شد. در هر چهار مورد کنترل داخل صفحه ماند و exact restore موفق بود.
+- Normal installer update و forced ERROR_INVALID_NAME fallback هر دو ExitCode=0 داشتند؛ نصب فایل‌های driver/UI SHA-256 را verify کرد و صف/پورت قبلی را حفظ کرد.
+
+### بستهٔ candidate ساخته‌شده توسط Windows UI run #71
+- Artifact نصب‌کننده: `15986384272`؛ نام artifact: `HOSACO-HC630-V1.3.1.4-Clean-Installer`؛ GitHub artifact digest: `sha256:c111ea881ea74d164e923adff6b9ebafdcadac5a5edcb307f7b6a3d953e73226`.
+- Customer ZIP داخل artifact دقیقاً 9 فایل دارد؛ ZIP integrity PASS.
+- نام: `HOSACO-HC630-V1.3.1.4-Windows-x64.zip`؛ اندازهٔ 68,359,174? bytes باید در خروجی ZIP جداگانه خوانده شود؛ SHA-256: `de46e9503f187b2173b7b72772b0394182cb31a6e579469a8277b27bd8275718`.
+- INF: `DriverVer=12/06/2026,1.3.1.4`. Setup.exe: 162,936,614 bytes. فایل OEM UI با نام محتوامحور `HOSACOUI-V131-75A7228BC173D490.dll` و HOSACOFilter باینری جدید در پکیج وجود دارند.
+- این candidate تست نصب/ارتقا، hash، صفحات Native و UI compact را پاس کرده؛ اما به دلیل شکست مستقل GDI gate در full driver validation نباید بدون ذکر این محدودیت به عنوان Release نهایی کاملاً تأییدشده معرفی شود.
+
+### دوباره‌رسم‌شدن خطوط — PASS در مسیر واقعی XPSDrv
+- `driver-core/src/XpsJobConverter.cpp`: dedup قطعه‌خط exact پس از تبدیل به مختصات صحیح دستگاه، دوطرفه/undirected است؛ فقط قطعه‌های کاملاً یکسان حذف و مسیر در نقاط حذف‌شده split می‌شود.
+- `driver-core/tests/XpsGeometryTests.cpp`: تست‌های exact reverse duplicate، shared-edge بدون اتصال route و حفظ دو خط فیزیکی متفاوت با فاصلهٔ 1 واحد دستگاه افزوده شدند.
+- `driver-core/tests/XpsPipelineSmoke/Program.cs`: CLI `--duplicate-lines-smoke` یک XPS واقعی از دو Path مستقل با دادهٔ یکسان می‌سازد، از طریق صف XPSDrv/File Port چاپ می‌کند و PDL نهایی را می‌سنجد.
+- `.github/workflows/build-windows.yml`: این fixture را در صف capture واقعی V3 XPSDrv اجرا می‌کند و PDL را به صورت `XPS-Duplicate-Lines.pdl` به Evidence می‌افزاید.
+- Full driver run #410، شناسهٔ `47648529673`، commit `5fd78e6261fe3db5258853430561c4ace692d73d`: در `queue-smoke-test.txt`، **V3 XPSDrv WPF/XPS pipeline: PASS** و **V3 XPSDrv duplicate XPS Path line regression: PASS** ثبت شدند. Artifact ID `15987546554`.
+- PDL واقعی fixture با اندازهٔ 42 بایت در `HOSACO-V3-XPSDrv-PDL-Capture/XPS-Duplicate-Lines.pdl` ثبت شد و دقیقاً یک occurrence از `;​PD` (فرمان pen-down) دارد؛ بنابراین دو Path مستقل یکسان در مسیر واقعی فیلتر فقط یک‌بار به plotter فرستاده شدند.
+- Windows core run #410، CMake/Build/CTest و package test موفق شد. تست‌ها شامل حفظ خطوط نزدیک ولی متفاوت نیز هستند.
+
+### Gate مستقل GDI که همچنان باز است
+- همان full driver run #410 در سطح کلی **FAIL** است چون `V3 XPSDrv Win32 GDI pipeline: FAIL` و `V3 XPSDrv GDI control (HC-630 CUSTOMSIZE / Unidrv): FAIL` هستند؛ WPF/XPS و duplicate Path regression موفق‌اند.
+- GDI A/B evidence نشان داد دو variant بدون OEM UI، PDL برداری معتبر برای media پیش‌فرض و CUSTOM300x400 تولید کردند (OEMOFF: 103/96 bytes؛ LEGACY-OEMOFF: 103/97 bytes)، اما کنترل empty GDI StartDoc/CUSTOMSIZE در خود فیلتر با fatal pipeline error `0x80076A06` شکست خورد؛ OEM-ON diagnostic نیز به علت ثبت نشدن HOSACOUI.dll به‌عنوان DependentFile کامل نشد.
+- به‌علت این GDI gate، مرحلهٔ کلی standalone installer/file-capture چاپ در full driver workflow skipped شد. بنابراین این run، تست واقعی XPS duplicate path را پاس کرده اما کل GDI/driver matrix را پاس نکرده است.
+- CI روی Local File Port اجرا شده و هیچ COM یا پلاتر واقعی را حرکت نمی‌دهد؛ پذیرش فیزیکی روی HC-630 از این run نتیجه‌گیری نمی‌شود.
+
+### وضعیت تحویل
+- تغییرات رابط و حذف exact duplicate segments در سورس branch ثبت شده‌اند. Customer ZIP V1.3.1.4 candidate ساخته و normal/forced installer-upgrade tests را پاس کرده است.
+- برای انتشار بدون قید، GDI/CUSTOMSIZE pipeline regression باید جداگانه رفع شود. نباید شکست GDI را با PASS شدن XPS duplicate test پنهان کرد و نباید نسخهٔ candidate را به عنوان چاپ فیزیکیِ تأییدشده معرفی کرد.
