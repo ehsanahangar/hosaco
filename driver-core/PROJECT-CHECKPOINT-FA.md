@@ -4950,11 +4950,11 @@ Artifact V1.3 با شناسهٔ 15831570140 و Run #18 همچنان مدرک bui
 - Auto-detect فقط از `GetAvailableComPorts()` واقعی، metadata صف HOSACO و metadata مبدل USB-Serial استفاده می‌کند؛ گزینه‌های synthetic COM1..256 هرگز باعث انتخاب خودکار نمی‌شوند.
 - اگر صف HOSACO از قبل COMی مانند COM9 را ثبت کرده اما enumeration لحظه‌ای آن را نمی‌بیند، همان assignment در UI حفظ می‌شود و پیام هشدار می‌دهد Windows فعلاً آن را enumerate نمی‌کند.
 - برچسب UI صریحاً امکان انتخاب COM1–COM256 یا ورود دستی را نمایش می‌دهد.
-- آزمون `--verify-installer-ui` اکنون وجود COM1/9/27/256 در selector و پذیرش COM999 بدون PnP/سخت‌افزار را بررسی می‌کند؛ COM0 و LPT1 رد می‌شوند.
+- آزمون `--verify-installer-ui` اکنون وجود تک‌تک گزینه‌های COM1 تا COM256 در selector و پذیرش COM999 بدون PnP/سخت‌افزار را بررسی می‌کند؛ COM0 و LPT1 رد می‌شوند.
 - `tools/HOSACO-ControlCenter/Build-V131-CI.ps1`: INF DriverVer به `12/06/2026,1.3.1.3` افزایش یافت تا Windows نسخهٔ جدید را به‌عنوان ارتقا ببیند.
 - `tools/HOSACO-ControlCenter/README.md`: سیاست selectable range و تفاوت انتخاب دستی با تشخیص فیزیکی مستند شد.
 - Commitهای این سری: MainForm `65785ba7e268b58aa9eaa5e8d2a343971e8a9bc9`; Build script `7e183686cf92c76d998ba53849d9e0ca860d48be`; README `c3583834e5b8f448c392bf4b7a6728ebdb3f7a05`.
-- Workflow نهایی این commitها: run `47623097153` (run قبلی `47623082330` با commit بعدی طبق cancel-in-progress لغو شد). در زمان ثبت این checkpoint: **QUEUED / NOT YET VERIFIED**. هنوز هیچ artifact نسخهٔ 1.3.1.3 قابل تحویل نیست و PASS فرض نشود.
+- Workflow نهایی: commit assertion کامل `761d25661245bd8763d3adb6e748e3618ab85261`; run `47623157293` (#48). Run قبلی `47623097153` (#47) هنگام WDK restore با cancel-in-progress لغو شد. وضعیت run #48 در زمان ثبت: **PENDING / NOT YET VERIFIED**. هنوز هیچ artifact نسخهٔ 1.3.1.3 قابل تحویل نیست و PASS فرض نشود.
 
 ### قاعدهٔ ایمنی/تشخیص
 - انتخاب یا تخصیص COM شماره‌ای، شناسایی وجود سخت‌افزار نیست. Auto-detect تنها از Windows metadata استفاده می‌کند.
