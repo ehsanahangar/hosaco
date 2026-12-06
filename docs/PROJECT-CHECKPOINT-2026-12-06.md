@@ -54,7 +54,7 @@ Do not call the project complete or issue a release package until all of these a
 - UI is compact and responsive at tested display sizes/DPI;
 - one controlled physical HC-630 test completes correctly without repeated lines.
 
-**Current conclusion:** the installer/Control Center exists and some packaging/upgrade checks pass, but printer settings persistence, reliable rendering, duplicate-line elimination, UI quality, and physical plotting are not verified. The current package must not be represented as a finished driver.
+**Current conclusion:** the installer/Control Center exists and some packaging/upgrade checks pass, but reliable rendering, duplicate-line elimination, full job-origin behavior, UI quality, and broad physical plotting acceptance are not verified. A limited 40 x 40 mm pen-square protocol test is documented as physically completed; it does not validate long-width jobs, FreeHand/HyCAD text orientation, manual-jog origin, or repeat-pass behavior. The current package must not be represented as a finished driver.
 
 
 ## New diagnosis — page axes, rotation and mirror (2026-12-06)
@@ -80,3 +80,37 @@ Diagnostic procedure before changing production code:
 6. If the job still has a true 45-degree transform while Windows Layout is Portrait and HOSACO rotation is zero, inspect the XPS RenderTransform emitted by FreeHand; do not compensate by swapping the paper dimensions.
 
 Microsoft orientation reference: https://learn.microsoft.com/en-us/windows-hardware/drivers/print/specifying-paper-orientation
+
+
+## New hardware-behavior diagnosis — axes, origin and repeat traversal (2026-12-06)
+
+User's clarified acceptance behavior:
+- Custom width/length is per-job; permanent Windows paper forms are not required.
+- X is roll width. Y is feed direction/length. A 500 mm X width must remain the horizontal width axis; a 1000 mm Y feed length must remain vertical on the design page.
+- Persian text baseline should follow X (right-to-left along the width), not be rotated to run down Y.
+- The job origin should be the actual head/pen position at the start of the job after the operator has positioned/stopped it using the plotter's physical controls. The driver must not add hidden page margins or silently substitute another origin.
+- A full 500 mm preliminary traverse/return followed by a second drawn image is observed. A move with the pen up must be distinguished from a second pen-down rendering pass.
+
+### Confirmed source-level causes / risks
+
+1. **The current origin contract contradicts the user's requirement.** In `driver-core/src/HosacoProtocol.cpp`, `JobBuilder::begin()` starts every job with `IN;PA0,0`; `JobBuilder::end()` appends `PU0,0;!PG;`. Thus the current PDL explicitly initializes the controller, uses absolute plotter coordinates, and commands a pen-up return to absolute (0,0) at job end. It does not preserve the operator's current manually parked head position as a local job origin. No current-position query or explicit per-job origin capture is implemented.
+2. **HP-GL semantics support this diagnosis, but HC-630-specific behavior must still be physically confirmed.** HP documentation defines `IN` as initialization and `PA` as absolute plotting; `PR` is relative plotting from the current pen position. One HP-GL/2 reference explicitly says IN moves the pen from the anchor point to the HP-GL origin. This supports why current code may move away from a manual park point. Do not silently replace commands until the HC-630 protocol is tested with a pen.
+3. **The current native filter emits one PDL stream once for one XPS page.** It accumulates FixedPage output in `wholeJob`, refuses jobs unless exactly one page is present, and calls `WriteAll(writer_, wholeJob)` once. Therefore multi-page iteration is not an explanation for the reported duplicate image in this source version. A duplicate may already exist in the source XPS geometry, may be introduced by a second job submission, or may be caused by controller interpretation of the end-of-job protocol. No complete successful PRN/serial capture of the user's repeated 500 mm job is currently available to distinguish these causes.
+4. **The pen-up return is real and should not be confused with duplicate drawing.** The `PU0,0` in `JobBuilder::end()` explicitly commands travel back to absolute zero after the vector geometry. It can explain a return traversal, but it cannot alone prove why a second pen-down drawing is observed.
+5. **The orientation pipeline must be made explicit.** The diagnostic V4 GPD in `driver-core/package-template/HOSACO-HC630.gpd` declares `LANDSCAPE_CC90`. Microsoft's driver documentation states that a portrait-only printer must use `LANDSCAPE_CC270` for landscape jobs; `LANDSCAPE_CC90` is for printers that switch their hardware into landscape coordinate mode, and without the required landscape-mode command it can produce garbled output. The production V3 GPD is generated from Windows' Generic / Text Only TTY GPD and only its PaperSize feature is replaced; its Orientation feature is inherited rather than explicitly defined for HC-630. Thus the active V3 orientation must be inspected, not assumed.
+6. **Mirror is not an axis rotation.** `MirrorWidth` reflects X only. The current UI and OEM DEVMODE default it to enabled, and a missing settings.ini also defaults the filter to mirrored output. This can reverse left/right text but cannot rotate it to run along Y. It must be OFF during orientation diagnosis.
+7. **The source margin defaults are zero, but job transforms can still shift/crop output.** `PageOptions` defaults margin and offsets to zero; filter default settings also set margin 0; the custom GPD block sets printable origin and cursor origin to (0,0) and printable size to the requested media width/length. The `MaxPrintableWidth: 1` value is valid for Microsoft's relative CUSTOMSIZE method and is required by the parser; it is not itself evidence of a 1-unit printable width. Nonzero HOSACO Layout margin/offset, a Windows/Unidrv orientation or printable-area transform, or a RenderTransform in the app-generated XPS can still move the art. Capture the actual job PrintTicket and FixedPage bounds before adjusting margins by guesswork.
+
+### Required diagnostic and implementation sequence
+
+1. Identify the exact installed queue, driver model, INF, and registered GPD path/hash on the PC. Inspect that GPD's Orientation feature. Do not infer the active GPD from the Control Center version.
+2. Make an asymmetric one-page fixture with labeled X and Y axes, an arrow, a Persian text line converted to outlines, and a 500 x 1000 mm media ticket. Capture the original XPS/PrintTicket and final spool PDL to file before connecting to COM. Record FixedPage Width/Height, standard PageOrientation, HOSACO RotationDegrees, MirrorWidth, MarginMm, OffsetXmm, OffsetYmm, placement mode, RenderTransform matrices, and PDL coordinate bounds.
+3. For the portrait-only roll coordinate system, explicitly define the correct Windows GPD Orientation mapping (do not blindly inherit Generic/Text Only orientation and do not use CC90 without a hardware landscape command). Ensure the normal portrait job preserves X=width and Y=feed length. Keep HOSACO rotation at 0 for this baseline.
+4. Establish origin semantics as a product decision: current physical head position at the beginning of each job is local (0,0), unless the owner explicitly selects fixed device origin. A candidate relative-coordinate implementation may use `PR` deltas and omit `IN`/absolute return, but must be tested on hardware with a pen and safe travel area before release. Never send an unvalidated test to the blade.
+5. Separate the reported first traverse, return, and second drawing by instrumenting the full PDL: count `IN`, `PA`, `PR`, `PU`, `PD`, and `!PG`; identify pen-up versus pen-down movement; compare the exact vector geometry sequence for duplicates. Then capture serial bytes or an equivalent safe device-side trace. If PDL has one pen-down geometry set but the device draws twice, investigate the end marker/controller protocol. If PDL contains two sets, trace XPS/PrintTicket/source app before changing controller commands.
+6. After file-only evidence shows one correct geometry set and correct coordinate bounds, perform one controlled physical pen test at a small size first, then the 500 mm width test. Verify that manually jogging/parking the head defines the expected start point and that the job does not return to a stale absolute zero.
+
+References:
+- Microsoft GPD orientation: https://learn.microsoft.com/en-us/windows-hardware/drivers/print/specifying-paper-orientation
+- Microsoft CUSTOMSIZE printable-origin rules: https://learn.microsoft.com/en-us/windows-hardware/drivers/print/supporting-user-defined-paper-sizes
+- HP-GL/2 command semantics: https://www.hp.com/ctg/Manual/bpl13211.pdf
