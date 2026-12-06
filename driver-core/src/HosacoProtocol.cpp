@@ -6,7 +6,8 @@
 
 namespace hosaco {
 
-JobBuilder::JobBuilder(double unitsPerMm) : scale_(unitsPerMm) {
+JobBuilder::JobBuilder(double unitsPerMm, OriginMode originMode)
+    : scale_(unitsPerMm), originMode_(originMode) {
     if (!std::isfinite(scale_) || scale_ <= 0.0 || scale_ > 100000.0)
         throw std::invalid_argument("unitsPerMm must be finite and positive");
 }
@@ -20,6 +21,14 @@ std::int32_t JobBuilder::coord(double mm) const {
     return static_cast<std::int32_t>(raw);
 }
 
+std::int32_t JobBuilder::relativeCoord(std::int32_t target, std::int32_t current) const {
+    const std::int64_t delta = static_cast<std::int64_t>(target) - current;
+    if (delta < static_cast<std::int64_t>(std::numeric_limits<std::int32_t>::min()) ||
+        delta > static_cast<std::int64_t>(std::numeric_limits<std::int32_t>::max()))
+        throw std::out_of_range("relative coordinate exceeds controller integer range");
+    return static_cast<std::int32_t>(delta);
+}
+
 std::string JobBuilder::pair(std::int32_t x, std::int32_t y) {
     return std::to_string(x) + "," + std::to_string(y);
 }
@@ -27,14 +36,24 @@ std::string JobBuilder::pair(std::int32_t x, std::int32_t y) {
 void JobBuilder::begin() {
     if (begun_) throw std::logic_error("job already started");
     begun_ = true;
-    output_ = "\r\n;IN;PA0,0";
+    currentX_ = 0;
+    currentY_ = 0;
+    output_ = originMode_ == OriginMode::CurrentHeadRelative
+        ? "\r\n;PR;PU"
+        : "\r\n;IN;PA0,0";
 }
 
 void JobBuilder::moveTo(PointMm p) {
     if (!begun_ || ended_) throw std::logic_error("job is not active");
     const auto x = coord(p.x);
     const auto y = coord(p.y);
-    output_ += ";PU" + pair(x, y);
+    const auto commandX = originMode_ == OriginMode::CurrentHeadRelative
+        ? relativeCoord(x, currentX_) : x;
+    const auto commandY = originMode_ == OriginMode::CurrentHeadRelative
+        ? relativeCoord(y, currentY_) : y;
+    output_ += ";PU" + pair(commandX, commandY);
+    currentX_ = x;
+    currentY_ = y;
     penDown_ = false;
 }
 
@@ -42,17 +61,25 @@ void JobBuilder::lineTo(PointMm p) {
     if (!begun_ || ended_) throw std::logic_error("job is not active");
     const auto x = coord(p.x);
     const auto y = coord(p.y);
+    const auto commandX = originMode_ == OriginMode::CurrentHeadRelative
+        ? relativeCoord(x, currentX_) : x;
+    const auto commandY = originMode_ == OriginMode::CurrentHeadRelative
+        ? relativeCoord(y, currentY_) : y;
     if (!penDown_) {
-        output_ += ";PD" + pair(x, y);
+        output_ += ";PD" + pair(commandX, commandY);
         penDown_ = true;
     } else {
-        output_ += "," + pair(x, y);
+        output_ += "," + pair(commandX, commandY);
     }
+    currentX_ = x;
+    currentY_ = y;
 }
 
 void JobBuilder::end() {
     if (!begun_ || ended_) throw std::logic_error("job is not active");
-    output_ += ";PU0,0;!PG;";
+    output_ += originMode_ == OriginMode::CurrentHeadRelative
+        ? ";PU;!PG;"
+        : ";PU0,0;!PG;";
     penDown_ = false;
     ended_ = true;
 }
