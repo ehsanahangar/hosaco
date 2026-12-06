@@ -995,13 +995,13 @@ static void CreatePersianRtlXpsPackage(string xpsPath)
     var text = new TextBlock
     {
         Text = "\u0633\u0644\u0627\u0645 \u062F\u0646\u06CC\u0627",
-        FontFamily = new FontFamily("Segoe UI"),
+        FontFamily = new System.Windows.Media.FontFamily("Segoe UI"),
         FontSize = 72.0,
-        FlowDirection = FlowDirection.RightToLeft,
+        FlowDirection = System.Windows.FlowDirection.RightToLeft,
         Language = System.Windows.Markup.XmlLanguage.GetLanguage("fa-IR"),
         TextAlignment = TextAlignment.Right,
         TextWrapping = TextWrapping.NoWrap,
-        Foreground = Brushes.Black,
+        Foreground = System.Windows.Media.Brushes.Black,
         Width = 620.0,
         Height = 128.0
     };
