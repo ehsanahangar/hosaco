@@ -44,7 +44,7 @@ internal sealed class MainForm : Form
     private readonly TextBox log = new();
     private readonly ComboBox ports = new();
     private readonly CheckBox trust = new(), safeFileOutput = new();
-    private readonly Button language = new(), inspect = new(), install = new(), refresh = new();
+    private readonly Button language = new(), inspect = new(), install = new(), refresh = new(), autoDetect = new();
     private readonly Button updatePort = new(), openProperties = new(), openPreferences = new(), portHelp = new();
     private readonly GroupBox packageGroup = new(), connectionGroup = new(), pageSetupGroup = new();
     private readonly Label pageSetupInfo = new(), materialLabel = new(), widthLabel = new(), lengthLabel = new(), materialNote = new();
@@ -182,6 +182,8 @@ internal sealed class MainForm : Form
         Add(connectionGroup, ports);
         refresh.AutoSize = true; refresh.Click += (_, _) => { RefreshPorts(); RefreshPrinterQueueStatus(); };
         Add(connectionGroup, refresh);
+        autoDetect.AutoSize = true; autoDetect.Click += (_, _) => AutoDetectPort(true);
+        Add(connectionGroup, autoDetect);
         updatePort.AutoSize = true; updatePort.Click += async (_, _) => await RequestPortUpdate();
         Add(connectionGroup, updatePort);
         openProperties.AutoSize = true; openProperties.Click += (_, _) => OpenPrinterProperties();
@@ -277,10 +279,7 @@ internal sealed class MainForm : Form
         packageReady = ExtractEmbeddedPackage();
         LoadSettings();
         if (!IsClipTestBuild)
-        {
-            RefreshPorts();
-            RefreshPrinterQueueStatus();
-        }
+            AutoDetectPort(false);
         CheckPackage(false);
 
         Shown += async (_, _) =>
@@ -483,8 +482,8 @@ internal sealed class MainForm : Form
                 if (!IsValidPort(port))
                 {
                     MessageBox.Show(this,
-                        fa ? "پورت سخت‌افزاری معتبر نیست یا COM9 مسدود است."
-                           : "The hardware port is invalid or COM9 is blocked.",
+                        fa ? "پورت سریال معتبر نیست یا در حال حاضر در ویندوز موجود نیست."
+                           : "The serial COM port is invalid or is not currently available in Windows.",
                         "HOSACO HC-630", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     Close();
                     return;
@@ -1287,8 +1286,8 @@ internal sealed class MainForm : Form
                 if (!IsValidPort(ports.SelectedItem?.ToString()))
                 {
                     MessageBox.Show(this, fa
-                        ? "پورت COM متصل به HC-630 را انتخاب کنید. COM9 در این برنامه مسدود است."
-                        : "Select the COM port connected to the HC-630. COM9 is blocked.",
+                        ? "پورت COM متصل به HC-630 را انتخاب کنید یا تشخیص خودکار را اجرا کنید."
+                        : "Select the COM port connected to the HC-630, or use Auto-detect.",
                         "HOSACO HC-630", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     return;
                 }
@@ -1595,10 +1594,13 @@ internal sealed class MainForm : Form
         safeFileOutput.Text = fa
             ? "ذخیرهٔ خروجی چاپ در فایل (بدون اتصال دستگاه)"
             : "Save print output to a file (no physical device connection)";
-        portLabel.Text = fa ? "پورت CH341 متصل به HC-630:" : "CH341 COM port connected to HC-630:";
+        portLabel.Text = fa ? "پورت سریال COM:" : "Serial COM port:";
         portLabel.Enabled = !safeFileOutput.Checked;
         ports.Enabled = !safeFileOutput.Checked;
         refresh.Enabled = !safeFileOutput.Checked;
+        autoDetect.Enabled = !safeFileOutput.Checked;
+        refresh.Text = fa ? "بازخوانی پورت‌ها" : "Refresh ports";
+        autoDetect.Text = fa ? "تشخیص خودکار" : "Auto-detect";
         updatePort.Enabled = !safeFileOutput.Checked;
         openProperties.Enabled = !safeFileOutput.Checked;
         portHelp.Enabled = !safeFileOutput.Checked;
@@ -1883,32 +1885,144 @@ internal sealed class MainForm : Form
     {
         var previous = ports.SelectedItem?.ToString();
         var all = SerialPort.GetPortNames()
-            .Where(port => !IsCom9(port))
+            .Where(IsComPortName)
+            .Select(port => port.Trim().ToUpperInvariant())
             .Distinct(StringComparer.OrdinalIgnoreCase)
-            .OrderBy(x => x, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(port => port, StringComparer.OrdinalIgnoreCase)
             .ToList();
-        var ch341 = FindCh341Ports().Where(port => !IsCom9(port)).ToList();
+        var usbSerial = FindUsbSerialAdapterPorts()
+            .Where(port => all.Contains(port, StringComparer.OrdinalIgnoreCase))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
         ports.Items.Clear();
-        foreach (var port in ch341.Concat(all).Distinct(StringComparer.OrdinalIgnoreCase))
+        foreach (var port in usbSerial.Concat(all).Distinct(StringComparer.OrdinalIgnoreCase))
             ports.Items.Add(port);
 
-        if (previous != null && ports.Items.Contains(previous)) ports.SelectedItem = previous;
-        else if (ch341.Count == 1 && ports.Items.Contains(ch341[0])) ports.SelectedItem = ch341[0];
-        else if (ports.Items.Contains("COM8")) ports.SelectedItem = "COM8";
-        else if (ports.Items.Contains("COM7")) ports.SelectedItem = "COM7";
-        else if (ports.Items.Count > 0) ports.SelectedIndex = 0;
+        // Refresh preserves an explicit user choice but never guesses COM7/COM8.
+        if (previous != null && ports.Items.Contains(previous))
+            ports.SelectedItem = previous;
 
         var found = ports.Items.Cast<string>().ToArray();
         var portList = found.Length == 0 ? "none" : string.Join(", ", found);
-        WriteLog("Available ports: " + portList, "پورت‌های موجود: " + (found.Length == 0 ? "هیچ‌کدام" : string.Join(", ", found)));
-        if (ch341.Count == 1)
-            WriteLog("CH341 adapter detected: " + ch341[0], "مبدل CH341 شناسایی شد: " + ch341[0]);
-        else if (ch341.Count > 1)
-            WriteLog("Several CH341 adapters found; select the one connected to the plotter.", "چند مبدل CH341 یافت شد؛ پورت مربوط به پلاتر را انتخاب کنید.");
+        WriteLog("Available COM ports: " + portList,
+            "پورت‌های COM موجود: " + (found.Length == 0 ? "هیچ‌کدام" : string.Join(", ", found)));
+
+        if (usbSerial.Count > 0)
+            WriteLog("USB-to-serial adapter candidate(s): " + string.Join(", ", usbSerial),
+                "مبدل(های) USB به سریال شناسایی‌شده: " + string.Join(", ", usbSerial));
         UpdateDashboardSummaries();
     }
 
-    private static List<string> FindCh341Ports()
+    private void AutoDetectPort(bool showFeedback)
+    {
+        var previous = ports.SelectedItem?.ToString();
+        RefreshPorts();
+
+        var available = ports.Items.Cast<string>().ToList();
+        var usbCandidates = FindUsbSerialAdapterPorts()
+            .Where(port => available.Contains(port, StringComparer.OrdinalIgnoreCase))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        string? selectedPort = null;
+        string message;
+
+        var queuePort = FindExistingHosacoComPort();
+        if (queuePort != null && available.Contains(queuePort, StringComparer.OrdinalIgnoreCase))
+        {
+            selectedPort = queuePort;
+            message = fa
+                ? "پورت صف فعلی HOSACO شناسایی و انتخاب شد: " + queuePort + "."
+                : "Selected the COM port currently assigned to the HOSACO queue: " + queuePort + ".";
+        }
+        else if (usbCandidates.Count == 1)
+        {
+            selectedPort = usbCandidates[0];
+            message = fa
+                ? "یک مبدل USB به سریال شناسایی شد و انتخاب شد: " + selectedPort +
+                  ". هویت خود پلاتر بدون ارتباط پروتکلی تأیید نشده است."
+                : "One USB-to-serial adapter was detected and selected: " + selectedPort +
+                  ". The plotter itself is not protocol-verified.";
+        }
+        else if (usbCandidates.Count > 1)
+        {
+            message = fa
+                ? "چند مبدل USB به سریال پیدا شد: " + string.Join(", ", usbCandidates) +
+                  ". برای جلوگیری از انتخاب اشتباه، پورت به‌صورت خودکار تغییر نکرد؛ پورت متصل به HC-630 را انتخاب کنید."
+                : "Multiple USB-to-serial adapters were found: " + string.Join(", ", usbCandidates) +
+                  ". No port was selected automatically; choose the one connected to the HC-630.";
+            if (previous != null && available.Contains(previous, StringComparer.OrdinalIgnoreCase))
+                ports.SelectedItem = previous;
+            else
+                ports.SelectedIndex = -1;
+        }
+        else if (available.Count == 1)
+        {
+            selectedPort = available[0];
+            message = fa
+                ? "تنها پورت سریال موجود انتخاب شد: " + selectedPort +
+                  ". اتصال واقعی پلاتر هنوز تأیید نشده است."
+                : "The only available serial port was selected: " + selectedPort +
+                  ". The physical plotter connection is not yet verified.";
+        }
+        else if (previous != null && available.Contains(previous, StringComparer.OrdinalIgnoreCase))
+        {
+            ports.SelectedItem = previous;
+            message = fa
+                ? "مبدل اختصاصی یا صف فعال به‌طور یکتا شناسایی نشد؛ انتخاب قبلی حفظ شد: " + previous + "."
+                : "No unique adapter or active queue was identified; the previous selection was kept: " + previous + ".";
+        }
+        else if (available.Count == 0)
+        {
+            message = fa
+                ? "هیچ پورت COM در ویندوز شناسایی نشد. اتصال USB، درایور مبدل و Device Manager را بررسی کنید."
+                : "Windows did not report any COM ports. Check the USB connection, adapter driver and Device Manager.";
+        }
+        else
+        {
+            message = fa
+                ? "چند پورت COM موجود است، اما آداپتور اختصاصی یا صف فعال HOSACO به‌طور یکتا شناسایی نشد. لطفاً پورت صحیح را دستی انتخاب کنید."
+                : "Several COM ports are available, but no unique HOSACO queue or USB serial adapter was identified. Select the correct port manually.";
+            ports.SelectedIndex = -1;
+        }
+
+        RefreshPrinterQueueStatus();
+        UpdateDashboardSummaries();
+        if (showFeedback)
+            MessageBox.Show(this, message, fa ? "تشخیص خودکار پورت" : "Automatic port detection",
+                MessageBoxButtons.OK, MessageBoxIcon.Information);
+        WriteLog(message);
+    }
+
+    private static string? FindExistingHosacoComPort()
+    {
+        try
+        {
+            using var searcher = new ManagementObjectSearcher(
+                "SELECT Name, PortName FROM Win32_Printer");
+            foreach (ManagementObject printer in searcher.Get())
+            {
+                try
+                {
+                    if (!string.Equals(printer["Name"]?.ToString(), PrinterName,
+                        StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    var port = printer["PortName"]?.ToString()?.Trim().TrimEnd(':');
+                    return IsComPortName(port) ? port!.ToUpperInvariant() : null;
+                }
+                finally
+                {
+                    printer.Dispose();
+                }
+            }
+        }
+        catch { }
+        return null;
+    }
+
+    private static List<string> FindUsbSerialAdapterPorts()
     {
         var found = new List<string>();
         try
@@ -1916,14 +2030,28 @@ internal sealed class MainForm : Form
             using var searcher = new ManagementObjectSearcher(
                 "SELECT Name, PNPDeviceID FROM Win32_PnPEntity WHERE " +
                 "Name LIKE '%CH341%' OR Name LIKE '%CH340%' OR " +
+                "Name LIKE '%USB Serial%' OR Name LIKE '%USB-SERIAL%' OR " +
+                "Name LIKE '%FTDI%' OR Name LIKE '%Prolific%' OR " +
+                "Name LIKE '%CP210%' OR Name LIKE '%Silicon Labs%' OR " +
                 "PNPDeviceID LIKE '%VID_1A86&PID_7523%' OR " +
-                "PNPDeviceID LIKE '%VID_4348&PID_5523%'");
+                "PNPDeviceID LIKE '%VID_1A86&PID_5523%' OR " +
+                "PNPDeviceID LIKE '%VID_4348&PID_5523%' OR " +
+                "PNPDeviceID LIKE '%VID_0403%' OR " +
+                "PNPDeviceID LIKE '%VID_067B%' OR " +
+                "PNPDeviceID LIKE '%VID_10C4%'");
             foreach (ManagementObject device in searcher.Get())
             {
-                var name = device["Name"]?.ToString() ?? "";
-                var match = Regex.Match(name, @"\((COM\d+)\)", RegexOptions.IgnoreCase);
-                if (match.Success) found.Add(match.Groups[1].Value.ToUpperInvariant());
-                device.Dispose();
+                try
+                {
+                    var name = device["Name"]?.ToString() ?? "";
+                    var match = Regex.Match(name, @"\((COM\d+)\)", RegexOptions.IgnoreCase);
+                    if (match.Success)
+                        found.Add(match.Groups[1].Value.ToUpperInvariant());
+                }
+                finally
+                {
+                    device.Dispose();
+                }
             }
         }
         catch { }
@@ -2257,18 +2385,17 @@ internal sealed class MainForm : Form
     {
         var message = fa
             ? "تنظیم ارتباط سریال HC-630:\n\n" +
-              "1) در پنجرهٔ Printer Properties زبانهٔ Ports را باز کنید.\n" +
-              "2) پورت COM فعال چاپگر را انتخاب و Configure Port را بزنید.\n" +
-              "3) مقدارها را دقیقاً چنین قرار دهید:\n" +
-              "   Bits per second: 9600\n   Data bits: 8\n   Parity: None\n   Stop bits: 1\n   Flow control: Xon / Xoff\n" +
-              "4) DTR و RTS باید خاموش باشند، اگر گزینه‌شان نمایش داده شد.\n\n" +
-              "اگر شمارهٔ COM تغییر کرد، فقط صف مستقل HOSACO HC-630 (Standalone) را از همین پنجره و به‌صورت دستی تنظیم کنید. این ابزار عمداً پورت هیچ صفی را خودکار تغییر نمی‌دهد. COM9 نیز در این ابزار مسدود است."
-            : "HC-630 serial settings:\n\n" +
-              "1) In Printer Properties, open the Ports tab.\n" +
-              "2) Select the COM port for the standalone HOSACO queue and click Configure Port.\n" +
-              "3) Set: 9600 baud, 8 data bits, None parity, 1 stop bit, Xon/Xoff flow control.\n" +
-              "4) Keep DTR and RTS disabled if those options are shown.\n\n" +
-              "When the COM number changes, configure only the separate HOSACO HC-630 (Standalone) queue manually in this dialog. This tool never changes a queue port automatically. COM9 is blocked in this tool.";
+              "1) همهٔ پورت‌های COM شناسایی‌شده در فهرست قابل انتخاب هستند.\n" +
+              "2) برای تشخیص خودکار، دکمهٔ «تشخیص خودکار» را بزنید؛ برنامه ابتدا پورت صف HOSACO و سپس مبدل‌های USB به سریال شناخته‌شده را بررسی می‌کند.\n" +
+              "3) اگر چند مبدل یا چند پورت مشابه وجود داشته باشد، پورت صحیح را دستی انتخاب کنید.\n" +
+              "4) برای تنظیم سرعت و Flow Control، از Printer Properties > Ports > Configure Port استفاده کنید.\n\n" +
+              "تشخیص خودکار فقط از اطلاعات ویندوز و شناسهٔ مبدل استفاده می‌کند؛ پورت را باز نمی‌کند و فرمانی به دستگاه نمی‌فرستد. بنابراین شناسایی مبدل به‌تنهایی اثبات ارتباط با خود پلاتر نیست."
+            : "HC-630 serial connection:\n\n" +
+              "1) Every COM port reported by Windows is listed and selectable.\n" +
+              "2) Select Auto-detect to check the existing HOSACO queue first, then known USB-to-serial adapters.\n" +
+              "3) When multiple adapters or ports are present, choose the one connected to the plotter manually.\n" +
+              "4) Configure baud rate and flow control in Printer Properties > Ports > Configure Port.\n\n" +
+              "Auto-detection uses Windows device and adapter metadata only. It does not open the port or send commands, so detecting an adapter does not prove communication with the plotter.";
         MessageBox.Show(this, message, fa ? "راهنمای پورت سریال" : "Serial port guide",
             MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
@@ -2454,14 +2581,16 @@ internal sealed class MainForm : Form
     }
 
     private static string PsQuote(string value) => value.Replace("'", "''");
-    private static bool IsCom9(string? port) =>
-        string.Equals(port?.Trim(), "COM9", StringComparison.OrdinalIgnoreCase);
 
-    private static bool IsValidPort(string? port) =>
-        !string.IsNullOrWhiteSpace(port) &&
-        !IsCom9(port) &&
-        Regex.IsMatch(port.Trim(), @"^COM\d+$", RegexOptions.IgnoreCase) &&
-        SerialPort.GetPortNames().Contains(port.Trim(), StringComparer.OrdinalIgnoreCase);
+    private static bool IsComPortName(string? port) =>
+        Regex.IsMatch(port?.Trim() ?? "", @"^COM\d+$", RegexOptions.IgnoreCase);
+
+    private static bool IsValidPort(string? port)
+    {
+        var candidate = port?.Trim();
+        return IsComPortName(candidate) &&
+            SerialPort.GetPortNames().Contains(candidate, StringComparer.OrdinalIgnoreCase);
+    }
 
     private static void AddCertificate(StoreName name, X509Certificate2 cert)
     {
