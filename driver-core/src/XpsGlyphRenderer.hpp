@@ -15,6 +15,7 @@ struct XpsGlyphRun {
     std::vector<UINT16> glyphIndices;
     std::vector<FLOAT> advancesDip;
     std::vector<DWRITE_GLYPH_OFFSET> offsetsDip;
+    bool isRightToLeft{false};
 };
 
 enum class XpsGlyphFillValidation : unsigned {
@@ -33,14 +34,17 @@ XpsGlyphFillValidation validateXpsGlyphFill(
     std::size_t* invalidDigitIndex = nullptr) noexcept;
 
 
-// Builds only a strict one-BMP-code-unit to one-glyph left-to-right run.
-// Complex clusters, surrogate pairs and shaping-dependent text are rejected.
+// Builds a BMP glyph run from XPS Indices, including validated multi-code-unit
+// clusters supplied by the print producer. RTL runs require explicit Indices so
+// contextual shaping is not guessed from nominal Unicode cmap mappings.
+// Surrogate pairs and arbitrary Unicode shaping remain unsupported.
 HRESULT buildXpsGlyphRun(
     IDWriteFontFace* fontFace,
     const std::wstring& unicodeString,
     const std::wstring& indices,
     FLOAT fontRenderingEmSize,
-    XpsGlyphRun& run) noexcept;
+    XpsGlyphRun& run,
+    bool isRightToLeft = false) noexcept;
 
 // Converts a DirectWrite outline into closed, bounded vector contours.
 // DirectWrite's upward-positive outline Y axis is inverted to XPS page Y.
