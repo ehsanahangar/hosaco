@@ -10,9 +10,14 @@ on:
       - 'tools/HOSACO-ControlCenter/Build-V131-CI.ps1'
       - 'tools/HOSACO-ControlCenter/MainForm.cs'
       - 'tools/HOSACO-ControlCenter/HOSACO.ControlCenter.csproj'
+      - 'tools/HOSACO-ControlCenter/Verify-PrinterProperties.ps1'
       - 'driver-core/windows-ui/**'
       - 'driver-core/tests/XpsPipelineSmoke/**'
       - 'driver-core/scripts/Invoke-GdiAbDiagnostics.ps1'
+
+concurrency:
+  group: hosaco-v131-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   actions: read
