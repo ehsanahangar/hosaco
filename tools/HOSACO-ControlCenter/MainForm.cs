@@ -562,8 +562,8 @@ internal sealed class MainForm : Form
                 if (!IsValidPort(port))
                 {
                     MessageBox.Show(this,
-                        fa ? "پورت سریال معتبر نیست یا در حال حاضر در ویندوز موجود نیست."
-                           : "The serial COM port is invalid or is not currently available in Windows.",
+                        fa ? "نام پورت نامعتبر است. یک شمارهٔ مثبت مانند COM9 وارد کنید."
+                           : "Invalid COM port name. Enter a positive COM number such as COM9.",
                         "HOSACO HC-630", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     Close();
                     return;
@@ -2194,13 +2194,20 @@ internal sealed class MainForm : Form
                 : "Approve the local driver-signing certificate before installation.");
             return;
         }
+        var portDetected = fileCaptureTest || GetAvailableComPorts()
+            .Contains(selected, StringComparer.OrdinalIgnoreCase);
+        var portDetectionNote = !fileCaptureTest && !portDetected
+            ? (fa
+                ? "توجه: این شمارهٔ COM برای صف قابل انتخاب است، اما فعلاً در فهرست دستگاه‌های شناسایی‌شدهٔ Windows نیست. تا اتصال/شناسایی مبدل، ارتباط با پلاتر برقرار نخواهد شد.\n\n"
+                : "Note: this COM number can be assigned to the queue, but Windows is not currently enumerating it. Communication will not be available until the adapter is connected/detected.\n\n")
+            : "";
         var prompt = fileCaptureTest
             ? (fa
                 ? $"صف مستقل «{FileTestPrinterName}» برای آزمون خروجی فایل ساخته می‌شود. خروجی چاپ فقط در این فایل ذخیره می‌شود:\n{selected}\nهیچ پورت COM یا دستگاه فیزیکی استفاده نمی‌شود. صف‌های قبلی تغییر نمی‌کنند. ادامه؟"
                 : $"A separate '{FileTestPrinterName}' queue will be created for file-output testing. Print output will be saved only to:\n{selected}\nNo COM port or physical device will be used. Existing queues will not be changed. Continue?")
             : (fa
-                ? $"صف هدف «{PrinterName}» با پورت {selected} بررسی و آماده می‌شود. در صورت نبود صف سازگار، صف مستقل ایجاد خواهد شد؛ صف هم‌نام با مشخصات متفاوت بدون تغییر می‌ماند و نصب متوقف می‌شود. نصب هیچ فرمانی به دستگاه نمی‌فرستد و پورت COM را برای آزمون باز نمی‌کند. چاپ بعدی از این صف روی پورت واقعی ممکن است هد را حرکت دهد. صف‌های دیگر دست‌نخورده می‌مانند. ادامه؟"
-                : $"The '{PrinterName}' queue will be checked and prepared for {selected}. A separate queue is created only if no matching queue exists; a same-name queue with conflicting settings is left untouched and stops installation. Setup sends no device command and does not open the COM port for testing. A later print to this queue on a real serial port may move the plotter head. Other queues remain untouched. Continue?");
+                ? portDetectionNote + $"صف هدف «{PrinterName}» با پورت {selected} بررسی و آماده می‌شود. در صورت نبود صف سازگار، صف مستقل ایجاد خواهد شد؛ صف هم‌نام با مشخصات متفاوت بدون تغییر می‌ماند و نصب متوقف می‌شود. نصب هیچ فرمانی به دستگاه نمی‌فرستد و پورت COM را برای آزمون باز نمی‌کند. چاپ بعدی از این صف روی پورت واقعی ممکن است هد را حرکت دهد. صف‌های دیگر دست‌نخورده می‌مانند. ادامه؟"
+                : portDetectionNote + $"The '{PrinterName}' queue will be checked and prepared for {selected}. A separate queue is created only if no matching queue exists; a same-name queue with conflicting settings is left untouched and stops installation. Setup sends no device command and does not open the COM port for testing. A later print to this queue on a real serial port may move the plotter head. Other queues remain untouched. Continue?");
         if (!skipHardwareConfirmation &&
             MessageBox.Show(this, prompt, "HOSACO HC-630", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
             return;
@@ -2256,7 +2263,7 @@ internal sealed class MainForm : Form
         }
         else if (!IsValidPort(selected))
         {
-            throw new ArgumentException("Invalid or unavailable COM port.");
+            throw new ArgumentException("Invalid COM port name; expected COM followed by a positive number.");
         }
         if (!IsAdmin()) throw new InvalidOperationException("Administrator rights are required.");
 
