@@ -264,8 +264,14 @@ function Test-PropertySheet {
             if ($null -eq $preferencesButton) {
                 throw 'The HOSACO Device page does not expose an accessible Printing Preferences button.'
             }
-            $invoke = $preferencesButton.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern)
-            $invoke.Invoke()
+            # Queue BM_CLICK rather than invoking the synchronous provider inline:
+            # DocumentProperties(DM_PROMPT) is modal and may block until its dialog closes.
+            $buttonHandle = [IntPtr]::new([long]$preferencesButton.Current.NativeWindowHandle)
+            if ($buttonHandle -eq [IntPtr]::Zero -or
+                -not [HOSACO.NativeClick]::PostMessage($buttonHandle, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero)) {
+                $win32 = [Runtime.InteropServices.Marshal]::GetLastWin32Error()
+                throw "Could not post BM_CLICK to the Device page Preferences button (Win32 $win32)."
+            }
 
             $expectedPreferences = @('HOSACO Paper/Quality','HOSACO Layout','HOSACO Advanced')
             $preferencesWindow = Find-WindowWithTabs -ExpectedTabs $expectedPreferences -Deadline (Get-Date).AddSeconds(35) -ExcludeWindow $window
@@ -312,6 +318,10 @@ try {
     Add-Type -AssemblyName UIAutomationTypes
     Add-Type -AssemblyName System.Drawing
     Add-Type -AssemblyName System.Windows.Forms
+    Add-Type -Namespace HOSACO -Name NativeClick -MemberDefinition @'
+        [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError=true)]
+        public static extern bool PostMessage(System.IntPtr hWnd, uint message, System.IntPtr wParam, System.IntPtr lParam);
+'@
 
     @(
         'HOSACO HC-630 — actual Windows Printer Properties runtime test'
