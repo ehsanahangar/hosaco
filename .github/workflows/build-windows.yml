@@ -278,8 +278,6 @@ jobs:
           Get-FileHash '.\artifacts\HOSACO-PrintStudio-NoPT\HOSACOUI-PT-OFF.dll' -Algorithm SHA256 | Format-List
 
       - name: Set up .NET 8 for the self-contained HOSACO installer
-
-      - name: Set up .NET 8 for the self-contained HOSACO installer
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
