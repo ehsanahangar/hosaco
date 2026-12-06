@@ -5043,3 +5043,19 @@ Artifact V1.3 با شناسهٔ 15831570140 و Run #18 همچنان مدرک bui
 - اصلاح test بعدی: ارتفاع در حالت اصلی نگه داشته می‌شود و تنها عرض +96px request می‌شود؛ success بر اساس افزایش عرض واقعی و حفظ ارتفاع بررسی، سپس restore exact width/height بررسی می‌شود. علت محدودیت ارتفاع در comment test ثبت شده است. این به تست مستقل از UIA CanResize تبدیل می‌شود.
 - تا PASS کامل Windows workflow، artifact مشتری ساخته/تأیید و screenshot واقعی بازبینی نشود، هیچ ادعای آماده‌بودن یا لینک دانلود نسخهٔ جدید صادر نشود.
 - آزمون #50 نسخهٔ 1.3.1.3 همچنان مبنای نسخهٔ قبلی باقی می‌ماند. تست‌های قدیمی فقط به‌عنوان regression suite وابسته به تغییر جدید اجرا می‌شوند، نه به‌عنوان ادعای جدید برای چاپ فیزیکی.
+
+
+## تکمیل آزمون Resize و اصلاح چرخهٔ بستن پنجره‌ها — 2026-12-06
+
+### شواهد واقعی Windows run #55
+- Run `47632603032`، commit `4cb34208ccb09b70e4f9023c77fbfa972e424402`؛ build native OEM DLL، WinForms و نصب/ارتقای درایور موفق بودند؛ آزمون property UI در پایان **FAIL** شد، بستهٔ مشتری منتشر نشد.
+- این اجرا اولین تأیید مستقل و واقعی Resize است: UIA مقدار CanResize=False برگرداند، ولی HWND style برابر `0x94CD0044` بود و `WS_THICKFRAME=True`. با `SetWindowPos` عرض از **891 به 987px** افزایش یافت، ارتفاع در حد 788px ثابت ماند و Restore دقیق ابعاد اولیه موفق شد. محدودیت ارتفاع دسکتاپ hosted runner علت انتخاب resize افقی بود.
+- UIA در همین پنجره وجود فهرست Presets، فیلد نام، دکمه‌های Save preset/Delete، برچسب‌های Width X و Feed Length Y و ترتیب دیداری صحیح آن‌ها را تأیید کرد. screenshotهای واقعی `Custom-Media-Size-Presets.png` و `Custom-Media-Size-Resized.png` نشان می‌دهند فرم در دو عرض مختلف درست reflow می‌شود.
+- علت شکست بعدی harness: `Close-PropertyDialog` فقط `WindowPattern.Close` را صدا می‌زد و بررسی نمی‌کرد HWND واقعاً از بین رفته باشد. بنابراین Custom Media Size modal پس از تست باقی ماند و در screenshot بعدیِ موسوم به Print Queue هنوز همان پنجره نمایش داده می‌شد. Finder نیز تنها QueueName را می‌جست و به اشتباه پنجرهٔ Printing Preferences را به‌عنوان queue قبول می‌کرد. این یک PASS کاذب در مرحلهٔ queue و آلودگی آزمون بعدی ایجاد می‌کرد؛ هیچ نتیجه‌ای از run #55 برای queue یا Document Properties معتبر نیست.
+- اصلاح جدید در `Verify-PrinterProperties.ps1`:
+  - ابتدا دکمهٔ Cancel/Close واقعی modal با BM_CLICK زده می‌شود؛ سپس `IsWindow` تا نابودی HWND بررسی می‌شود؛ در صورت نیاز WindowPattern.Close و WM_CLOSE fallback انجام می‌شود.
+  - custom modal و Preferences باید پیش از ادامه واقعاً destroy شده باشند؛ در غیر این صورت pipeline fail-fast می‌کند.
+  - queue finder هر دو HWND متعلق به Device Properties و Preferences را exclude می‌کند و عنوان‌های Printing Preferences/Custom Media Size/Printer Properties را برای Print Queue رد می‌کند؛ پس دیگر screenshot modal نمی‌تواند به نام صف چاپ ثبت شود.
+  - گزارش پس از کلیک /o نام و HWND همهٔ پنجره‌های قابل مشاهده را برای عیب‌یابی ثبت می‌کند.
+- Blob جدید `Verify-PrinterProperties.ps1`: `2b50b198ea516d8b8d162288d5b1fc36234a9728`.
+- وضعیت فعلی: این اصلاح تستی در blob ایجاد شده و باید با commit تازه اجرا شود. هنوز **هیچ installer قابل تحویل برای V1.3.1.4 وجود ندارد**. پس از SUCCESS، screenshotهای run نهایی، آزمون واقعی Save/Load/Delete، و سلامت ZIP مشتری قبل از انتشار بررسی شوند.
