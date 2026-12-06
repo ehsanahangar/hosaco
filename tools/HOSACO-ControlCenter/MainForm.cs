@@ -6,6 +6,7 @@ using System.IO;
 using System.Globalization;
 using System.IO.Ports;
 using System.Linq;
+using Microsoft.Win32;
 using System.Management;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
@@ -86,17 +87,39 @@ internal sealed class MainForm : Form
     private static readonly string SettingsFile = Path.Combine(SettingsDirectory, "settings.ini");
     private static readonly string[] MaterialKeys = { "General", "Vinyl", "Paper", "HeatTransfer", "Other" };
 
-    private static readonly (string Resource, string RelativePath)[] PackageFiles =
+    private static string UiPackageFileName
     {
-        (ResourcePrefix + "HOSACO-HC630-V3.inf", "HOSACO-HC630-V3.inf"),
-        (ResourcePrefix + "HOSACO-HC630-V3.cat", "HOSACO-HC630-V3.cat"),
-        (ResourcePrefix + "HOSACO-HC630-V3.gpd", "HOSACO-HC630-V3.gpd"),
-        (ResourcePrefix + "HOSACO-HC630-pipelineconfig.xml", "HOSACO-HC630-pipelineconfig.xml"),
-        (ResourcePrefix + "HOSACO-HC630-V3.ini", "HOSACO-HC630-V3.ini"),
-        (ResourcePrefix + "HOSACOUI-V131.dll", "HOSACOUI-V131.dll"),
-        (ResourcePrefix + "HOSACO-HC630-TestSigning.cer", "HOSACO-HC630-TestSigning.cer"),
-        (ResourcePrefix + "HOSACOFilter.dll", Path.Combine("amd64", "HOSACOFilter.dll"))
-    };
+        get
+        {
+            var prefix = ResourcePrefix + "HOSACOUI-V131-";
+            var matches = typeof(MainForm).Assembly.GetManifestResourceNames()
+                .Where(name => name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) &&
+                               name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+                .ToArray();
+            if (matches.Length != 1)
+                throw new InvalidDataException("Expected exactly one content-versioned HOSACO OEM UI DLL resource; found " + matches.Length + ".");
+            return matches[0][ResourcePrefix.Length..];
+        }
+    }
+
+    private static (string Resource, string RelativePath)[] PackageFiles
+    {
+        get
+        {
+            var uiFileName = UiPackageFileName;
+            return new[]
+            {
+                (ResourcePrefix + "HOSACO-HC630-V3.inf", "HOSACO-HC630-V3.inf"),
+                (ResourcePrefix + "HOSACO-HC630-V3.cat", "HOSACO-HC630-V3.cat"),
+                (ResourcePrefix + "HOSACO-HC630-V3.gpd", "HOSACO-HC630-V3.gpd"),
+                (ResourcePrefix + "HOSACO-HC630-pipelineconfig.xml", "HOSACO-HC630-pipelineconfig.xml"),
+                (ResourcePrefix + "HOSACO-HC630-V3.ini", "HOSACO-HC630-V3.ini"),
+                (ResourcePrefix + uiFileName, uiFileName),
+                (ResourcePrefix + "HOSACO-HC630-TestSigning.cer", "HOSACO-HC630-TestSigning.cer"),
+                (ResourcePrefix + "HOSACOFilter.dll", Path.Combine("amd64", "HOSACOFilter.dll"))
+            };
+        }
+    }
 
     public MainForm(string[] args)
     {
@@ -178,7 +201,10 @@ internal sealed class MainForm : Form
         queueInfo.Padding = new Padding(8);
         queueInfo.BackColor = Color.FromArgb(236, 241, 247);
         Add(connectionGroup, queueInfo);
-        ports.DropDownStyle = ComboBoxStyle.DropDownList; ports.Width = 210;
+        ports.DropDownStyle = ComboBoxStyle.DropDown;
+        ports.AutoCompleteMode = AutoCompleteMode.SuggestAppend;
+        ports.AutoCompleteSource = AutoCompleteSource.ListItems;
+        ports.Width = 210;
         Add(connectionGroup, ports);
         refresh.AutoSize = true; refresh.Click += (_, _) => { RefreshPorts(); RefreshPrinterQueueStatus(); };
         Add(connectionGroup, refresh);
@@ -323,30 +349,40 @@ internal sealed class MainForm : Form
                                          IsComPortName("COM9") &&
                                          IsComPortName("COM27") &&
                                          !IsComPortName("LPT1");
+                var syntheticComPorts = NormalizeComPortCandidates(new[]
+                {
+                    "COM1", "COM9", "COM27", "USB Serial Port (COM14)", "LPT1"
+                });
+                var syntheticComPolicyValid = syntheticComPorts.SequenceEqual(
+                    new[] { "COM1", "COM9", "COM14", "COM27" }, StringComparer.OrdinalIgnoreCase);
                 RefreshPorts();
-                var windowsComPorts = SerialPort.GetPortNames()
-                    .Select(port => port.Trim().ToUpperInvariant())
-                    .Distinct(StringComparer.OrdinalIgnoreCase)
-                    .ToArray();
+                var windowsComPorts = GetAvailableComPorts();
                 var listedComPorts = ports.Items.Cast<string>().ToArray();
                 var allWindowsPortsListed = windowsComPorts.All(port =>
                     listedComPorts.Contains(port, StringComparer.OrdinalIgnoreCase));
                 var allWindowsPortsValid = windowsComPorts.All(IsValidPort);
+                var initialPageValid = wizardTabs.SelectedIndex == 0 && wizardPageIndex == 0;
+                SetWizardPage(3);
+                var portSelectorReachable = connectionGroup.Visible && ports.Visible && ports.Enabled &&
+                                            autoDetect.Visible && autoDetect.Enabled &&
+                                            ports.DropDownStyle == ComboBoxStyle.DropDown &&
+                                            ports.AutoCompleteSource == AutoCompleteSource.ListItems;
                 var autoDetectConfigured = autoDetect.Enabled &&
-                                           string.Equals(autoDetect.Text, "Auto-detect", StringComparison.Ordinal) &&
-                                           ports.DropDownStyle == ComboBoxStyle.DropDownList;
+                                           string.Equals(autoDetect.Text, "Auto-detect", StringComparison.Ordinal);
+                SetWizardPage(0);
 
                 var valid = wizardTabs.TabPages.Count == expectedPages.Length &&
                             actualPages.SequenceEqual(expectedPages, StringComparer.Ordinal) &&
                             actualHeadings.SequenceEqual(expectedHeadings, StringComparer.Ordinal) &&
-                            wizardTabs.SelectedIndex == 0 && wizardPageIndex == 0 &&
+                            initialPageValid &&
                             navOverview.Enabled && navMaterial.Enabled &&
                             navPreview.Enabled && navDevice.Enabled && navAbout.Enabled &&
                             !safeFileOutput.Visible &&
                             installProgress.Style == ProgressBarStyle.Blocks &&
                             progressHeading.AutoSize &&
-                            comNamePolicyValid && allWindowsPortsListed &&
-                            allWindowsPortsValid && autoDetectConfigured;
+                            comNamePolicyValid && syntheticComPolicyValid &&
+                            allWindowsPortsListed && allWindowsPortsValid &&
+                            portSelectorReachable && autoDetectConfigured;
 
                 var report = new StringBuilder()
                     .AppendLine("Dashboard verification: " + (valid ? "PASS" : "FAIL"))
@@ -356,9 +392,11 @@ internal sealed class MainForm : Form
                     .AppendLine("Navigation: " + string.Join(", ", new[] { navOverview, navMaterial, navPreview, navDevice, navAbout }.Select(button => button.Enabled ? "enabled" : "disabled")))
                     .AppendLine("Internal File Output hidden: " + !safeFileOutput.Visible)
                     .AppendLine("COM name policy COM1/COM9/COM27 accepted; LPT1 rejected: " + (comNamePolicyValid ? "PASS" : "FAIL"))
-                    .AppendLine("Windows COM ports: " + (windowsComPorts.Length == 0 ? "none reported" : string.Join(", ", windowsComPorts)))
+                    .AppendLine("Windows COM ports (SerialPort + registry + WMI): " + (windowsComPorts.Length == 0 ? "none reported" : string.Join(", ", windowsComPorts)))
+                    .AppendLine("Synthetic COM1/COM9/COM14/COM27 enumeration; LPT1 excluded: " + (syntheticComPolicyValid ? "PASS" : "FAIL"))
                     .AppendLine("All Windows COM ports listed: " + (allWindowsPortsListed ? "PASS" : "FAIL"))
                     .AppendLine("All Windows COM ports selectable/valid: " + (allWindowsPortsValid ? "PASS" : "FAIL"))
+                    .AppendLine("Device & Port selector visible/enabled/editable: " + (portSelectorReachable ? "PASS" : "FAIL"))
                     .AppendLine("Auto-detect control wired into UI: " + (autoDetectConfigured ? "PASS" : "FAIL"))
                     .AppendLine("Dedicated installation progress control: " + (installProgress.Style == ProgressBarStyle.Blocks && progressHeading.AutoSize));
                 try { File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "ci-ui-verification.txt"), report.ToString(), Encoding.UTF8); } catch { }
@@ -514,7 +552,7 @@ internal sealed class MainForm : Form
                     Close();
                     return;
                 }
-                if (ports.Items.Contains(port)) ports.SelectedItem = port;
+                if (ports.Items.Contains(port)) ports.SelectedItem = port; else ports.Text = port;
                 trust.Checked = true;
                 UpdateReviewSummary();
                 SetWizardPage(3);
@@ -1309,7 +1347,8 @@ internal sealed class MainForm : Form
                 SetWizardPage(1);
                 break;
             case 1:
-                if (!IsValidPort(ports.SelectedItem?.ToString()))
+                var selectedPort = GetSelectedPortName();
+                if (!IsValidPort(selectedPort))
                 {
                     MessageBox.Show(this, fa
                         ? "پورت COM متصل به HC-630 را انتخاب کنید یا تشخیص خودکار را اجرا کنید."
@@ -1343,7 +1382,8 @@ internal sealed class MainForm : Form
     private void UpdateReviewSummary()
     {
         if (wizardTabs.TabPages.Count != 6) return;
-        var selectedPort = ports.SelectedItem?.ToString() ?? (fa ? "انتخاب نشده" : "Not selected");
+        var selectedPort = GetSelectedPortName();
+        if (string.IsNullOrWhiteSpace(selectedPort)) selectedPort = fa ? "انتخاب نشده" : "Not selected";
         reviewSummary.Text = fa
             ? $"درایور: HOSACO HC-630 Independent V1.2\nصف چاپ: {PrinterName}\nپورت انتخابی: {selectedPort}\n\nوضعیت صف فعلی:\n{queueInfo.Text}\n\nاقدام نصب: ثبت بستهٔ V3 در Driver Store و ایجاد صف مستقل فقط در صورت نبود صف سازگار."
             : $"Driver: HOSACO HC-630 Independent V1.2\nPrinter queue: {PrinterName}\nSelected port: {selectedPort}\n\nCurrent queue status:\n{queueInfo.Text}\n\nInstallation action: stage the V3 package in the Driver Store and create a separate queue only when no matching queue exists.";
@@ -1620,7 +1660,7 @@ internal sealed class MainForm : Form
         safeFileOutput.Text = fa
             ? "ذخیرهٔ خروجی چاپ در فایل (بدون اتصال دستگاه)"
             : "Save print output to a file (no physical device connection)";
-        portLabel.Text = fa ? "پورت سریال COM:" : "Serial COM port:";
+        portLabel.Text = fa ? "پورت سریال COM (انتخاب یا ورود دستی):" : "Serial COM port (select or type):";
         portLabel.Enabled = !safeFileOutput.Checked;
         ports.Enabled = !safeFileOutput.Checked;
         refresh.Enabled = !safeFileOutput.Checked;
@@ -1909,13 +1949,8 @@ internal sealed class MainForm : Form
 
     private void RefreshPorts()
     {
-        var previous = ports.SelectedItem?.ToString();
-        var all = SerialPort.GetPortNames()
-            .Where(IsComPortName)
-            .Select(port => port.Trim().ToUpperInvariant())
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .OrderBy(port => port, StringComparer.OrdinalIgnoreCase)
-            .ToList();
+        var previous = GetSelectedPortName();
+        var all = GetAvailableComPorts().ToList();
         var usbSerial = FindUsbSerialAdapterPorts()
             .Where(port => all.Contains(port, StringComparer.OrdinalIgnoreCase))
             .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -1926,8 +1961,13 @@ internal sealed class MainForm : Form
             ports.Items.Add(port);
 
         // Refresh preserves an explicit user choice but never guesses COM7/COM8.
-        if (previous != null && ports.Items.Contains(previous))
-            ports.SelectedItem = previous;
+        if (!string.IsNullOrWhiteSpace(previous))
+        {
+            var matchingPort = ports.Items.Cast<string>()
+                .FirstOrDefault(port => string.Equals(port, previous, StringComparison.OrdinalIgnoreCase));
+            if (matchingPort != null) ports.SelectedItem = matchingPort;
+            else if (IsComPortName(previous)) ports.Text = previous.ToUpperInvariant();
+        }
 
         var found = ports.Items.Cast<string>().ToArray();
         var portList = found.Length == 0 ? "none" : string.Join(", ", found);
@@ -1942,7 +1982,7 @@ internal sealed class MainForm : Form
 
     private void AutoDetectPort(bool showFeedback)
     {
-        var previous = ports.SelectedItem?.ToString();
+        var previous = GetSelectedPortName();
         RefreshPorts();
 
         var available = ports.Items.Cast<string>().ToList();
@@ -2090,7 +2130,7 @@ internal sealed class MainForm : Form
         if (IsClipTestBuild && !safeFileOutput.Checked)
             throw new InvalidOperationException("The PathClip Test installer is restricted to file capture.");
         var fileCaptureTest = safeFileOutput.Checked && IsClipTestBuild;
-        var selected = fileCaptureTest ? CreateUserCaptureFilePath() : ports.SelectedItem?.ToString();
+        var selected = fileCaptureTest ? CreateUserCaptureFilePath() : GetSelectedPortName();
         if (!fileCaptureTest && !IsValidPort(selected))
         {
             MessageBox.Show(this, fa ? "ابتدا پورت COM دستگاه را انتخاب کنید." : "Select the plotter COM port first.");
@@ -2264,15 +2304,18 @@ internal sealed class MainForm : Form
                 "$sourcePackageDir = Split-Path -Parent $sourceInf; " +
                 "function Get-HosacoSha256([string]$Path) { if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { throw ('Hash input is missing: ' + $Path) }; $bytes = [System.IO.File]::ReadAllBytes($Path); $sha = [System.Security.Cryptography.SHA256]::Create(); try { [System.BitConverter]::ToString($sha.ComputeHash($bytes)).Replace('-', '') } finally { $sha.Dispose() } }; " +
                 "$expectedGpdHash = Get-HosacoSha256 (Join-Path $sourcePackageDir 'HOSACO-HC630-V3.gpd'); " +
-                "$expectedUiHash = Get-HosacoSha256 (Join-Path $sourcePackageDir 'HOSACOUI-V131.dll'); " +
+                "$uiPackageFiles = @(Get-ChildItem -LiteralPath $sourcePackageDir -Filter 'HOSACOUI-V131-*.dll' -File); " +
+                "if ($uiPackageFiles.Count -ne 1) { throw ('Expected exactly one build-unique HOSACO OEM UI DLL; found ' + $uiPackageFiles.Count) }; " +
+                "$uiPackageFile = $uiPackageFiles[0]; " +
+                "$expectedUiHash = Get-HosacoSha256 $uiPackageFile.FullName; " +
                 "if (-not (Test-Path -LiteralPath $registeredDriver.DataFile -PathType Leaf)) { throw ('Registered HOSACO GPD is missing: ' + $registeredDriver.DataFile) }; " +
                 "$actualGpdHash = Get-HosacoSha256 $registeredDriver.DataFile; " +
                 "if ($actualGpdHash -ne $expectedGpdHash) { throw ('Installed HOSACO GPD is stale. Expected SHA256=' + $expectedGpdHash + '; actual=' + $actualGpdHash + '; path=' + $registeredDriver.DataFile) }; " +
-                "$installedUiPath = @($registeredDriver.DependentFiles | Where-Object { [System.IO.Path]::GetFileName([string]$_) -ieq 'HOSACOUI-V131.dll' } | Select-Object -First 1); " +
-                "if ($installedUiPath.Count -ne 1 -or -not (Test-Path -LiteralPath $installedUiPath[0] -PathType Leaf)) { throw 'Registered HOSACOUI-V131.dll could not be resolved from the driver dependent files.' }; " +
+                "$installedUiPath = @($registeredDriver.DependentFiles | Where-Object { [System.IO.Path]::GetFileName([string]$_) -ieq $uiPackageFile.Name } | Select-Object -First 1); " +
+                "if ($installedUiPath.Count -ne 1 -or -not (Test-Path -LiteralPath $installedUiPath[0] -PathType Leaf)) { throw ('Registered OEM UI dependency could not be resolved: ' + $uiPackageFile.Name) }; " +
                 "$actualUiHash = Get-HosacoSha256 $installedUiPath[0]; " +
-                "if ($actualUiHash -ne $expectedUiHash) { throw ('Installed HOSACOUI-V131.dll is stale. Expected SHA256=' + $expectedUiHash + '; actual=' + $actualUiHash + '; path=' + $installedUiPath[0]) }; " +
-                "Write-Output ('Verified installed package files. GPD SHA256=' + $actualGpdHash + '; HOSACOUI-V131.dll SHA256=' + $actualUiHash); " +
+                "if ($actualUiHash -ne $expectedUiHash) { throw ('Installed ' + $uiPackageFile.Name + ' is stale. Expected SHA256=' + $expectedUiHash + '; actual=' + $actualUiHash + '; path=' + $installedUiPath[0]) }; " +
+                "Write-Output ('Verified installed package files. GPD SHA256=' + $actualGpdHash + '; ' + $uiPackageFile.Name + ' SHA256=' + $actualUiHash); " +
                 "if ($existingDriver) { Write-Output ('Existing HOSACO driver package refreshed and file hashes verified: ' + $driver) } else { Write-Output ('New HOSACO driver package installed and file hashes verified: ' + $driver) }; " +
                 "if ($existingQueue) { " +
                 "  $q = $existingQueue; " +
@@ -2611,11 +2654,79 @@ internal sealed class MainForm : Form
     private static bool IsComPortName(string? port) =>
         Regex.IsMatch(port?.Trim() ?? "", @"^COM\d+$", RegexOptions.IgnoreCase);
 
+    private string GetSelectedPortName() =>
+        (ports.Text ?? ports.SelectedItem?.ToString() ?? "").Trim().ToUpperInvariant();
+
+    private static string[] NormalizeComPortCandidates(IEnumerable<string?> candidates)
+    {
+        var found = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var raw in candidates)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) continue;
+            var value = raw.Trim().TrimEnd(':').ToUpperInvariant();
+            if (IsComPortName(value))
+            {
+                found.Add(value);
+                continue;
+            }
+
+            var match = Regex.Match(value, @"\((COM\d+)\)", RegexOptions.IgnoreCase);
+            if (match.Success) found.Add(match.Groups[1].Value.ToUpperInvariant());
+        }
+
+        return found
+            .OrderBy(port => int.TryParse(port.AsSpan(3), NumberStyles.None, CultureInfo.InvariantCulture, out var number) ? number : int.MaxValue)
+            .ThenBy(port => port, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+    }
+
+    private static string[] GetAvailableComPorts()
+    {
+        var candidates = new List<string>();
+
+        try { candidates.AddRange(SerialPort.GetPortNames()); }
+        catch { }
+
+        try
+        {
+            using var serialMap = Registry.LocalMachine.OpenSubKey(@"HARDWARE\DEVICEMAP\SERIALCOMM", writable: false);
+            if (serialMap != null)
+                foreach (var valueName in serialMap.GetValueNames())
+                    candidates.Add(serialMap.GetValue(valueName)?.ToString() ?? "");
+        }
+        catch { }
+
+        try
+        {
+            using var searcher = new ManagementObjectSearcher("SELECT DeviceID FROM Win32_SerialPort");
+            foreach (ManagementObject device in searcher.Get())
+            {
+                try { candidates.Add(device["DeviceID"]?.ToString() ?? ""); }
+                finally { device.Dispose(); }
+            }
+        }
+        catch { }
+
+        try
+        {
+            using var searcher = new ManagementObjectSearcher(
+                "SELECT Name FROM Win32_PnPEntity WHERE Name LIKE '%(COM%'");
+            foreach (ManagementObject device in searcher.Get())
+            {
+                try { candidates.Add(device["Name"]?.ToString() ?? ""); }
+                finally { device.Dispose(); }
+            }
+        }
+        catch { }
+
+        return NormalizeComPortCandidates(candidates);
+    }
+
     private static bool IsValidPort(string? port)
     {
         var candidate = port?.Trim();
         return IsComPortName(candidate) &&
-            SerialPort.GetPortNames().Contains(candidate, StringComparer.OrdinalIgnoreCase);
+            GetAvailableComPorts().Contains(candidate, StringComparer.OrdinalIgnoreCase);
     }
 
     private static void AddCertificate(StoreName name, X509Certificate2 cert)
