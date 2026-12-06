@@ -5,6 +5,11 @@
 
 namespace hosaco {
 
+enum class OriginMode {
+    AbsoluteMedia,
+    CurrentHeadRelative
+};
+
 struct PointMm {
     double x;
     double y;
@@ -12,7 +17,8 @@ struct PointMm {
 
 class JobBuilder {
 public:
-    explicit JobBuilder(double unitsPerMm = 40.0);
+    explicit JobBuilder(double unitsPerMm = 40.0,
+                        OriginMode originMode = OriginMode::AbsoluteMedia);
     void begin();
     void moveTo(PointMm p);   // pen up
     void lineTo(PointMm p);   // pen down
@@ -21,8 +27,12 @@ public:
 
 private:
     std::int32_t coord(double mm) const;
+    std::int32_t relativeCoord(std::int32_t target, std::int32_t current) const;
     static std::string pair(std::int32_t x, std::int32_t y);
     double scale_;
+    OriginMode originMode_;
+    std::int32_t currentX_ = 0;
+    std::int32_t currentY_ = 0;
     bool begun_ = false;
     bool ended_ = false;
     bool penDown_ = false;
