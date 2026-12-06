@@ -139,46 +139,47 @@ foreach ($arg in @('--verify-package','--verify-installer-ui','--verify-powershe
   if ($p.ExitCode -ne 0) { throw "$arg failed: $($p.ExitCode)" }
 }
 
-# Recreate the user's pre-hotfix state: the same HOSACO model/queue and
-# DriverVer 1.3.1.1, with the old fixed OEM UI basename HOSACOUI-V131.dll.
-# The hotfix below is DriverVer 1.3.1.2 and must replace that dependency.
+# Recreate the exact pre-hotfix package installed by the user's failed update.
+# This previous V1.3.1.1 artifact contains the reported stale DLL byte-for-byte.
+$previousArtifactPackageDir = Join-Path $root 'artifacts\previous-v131\HOSACO-V3-XPSDrv-Serial'
+if (-not (Test-Path -LiteralPath $previousArtifactPackageDir -PathType Container)) {
+  throw "Exact previous V1.3.1.1 package artifact folder is missing: $previousArtifactPackageDir"
+}
 $previousPackageDir = Join-Path $env:RUNNER_TEMP 'HOSACO-HC630-V131-Previous'
 if (Test-Path -LiteralPath $previousPackageDir) {
   Remove-Item -LiteralPath $previousPackageDir -Recurse -Force
 }
-Copy-Item $baselineInf.Directory.FullName $previousPackageDir -Recurse -Force
+Copy-Item $previousArtifactPackageDir $previousPackageDir -Recurse -Force
 $previousInf = Join-Path $previousPackageDir 'HOSACO-HC630-V3.inf'
 $previousIni = Join-Path $previousPackageDir 'HOSACO-HC630-V3.ini'
 $previousLegacyUi = Join-Path $previousPackageDir 'HOSACOUI-V131.dll'
-$previousOriginalUi = Join-Path $previousPackageDir 'HOSACOUI.dll'
-if (-not (Test-Path -LiteralPath $previousOriginalUi -PathType Leaf)) {
-  throw 'Previous-package fixture is missing HOSACOUI.dll.'
+$previousCertPath = Join-Path $previousPackageDir 'HOSACO-HC630-TestSigning.cer'
+foreach ($requiredPrevious in @($previousInf,$previousIni,$previousLegacyUi,$previousCertPath,(Join-Path $previousPackageDir 'HOSACO-HC630-V3.cat'))) {
+  if (-not (Test-Path -LiteralPath $requiredPrevious -PathType Leaf)) {
+    throw "Exact previous V1.3.1.1 package file is missing: $requiredPrevious"
+  }
 }
-Copy-Item $previousOriginalUi $previousLegacyUi -Force
-$previousInfText = (Get-Content -LiteralPath $previousInf -Raw).Replace('HOSACOUI.dll','HOSACOUI-V131.dll')
-$previousInfText = [regex]::Replace($previousInfText,'(?im)^DriverVer=[^\r\n]*','DriverVer=12/05/2026,1.3.1.1')
-if (-not $previousInfText.Contains('HOSACOUI-V131.dll') -or $previousInfText.Contains('HOSACOUI.dll')) {
-  throw 'Previous-driver fixture INF did not switch to the old fixed V131 filename.'
+$reportedOldUiHash = '983D4DC6B2AE66DBB3B83FD1508E2B4A33B3FFE54AA62E0A612D4600F6B8E82F'
+$previousPackageUiHash = (Get-FileHash $previousLegacyUi -Algorithm SHA256).Hash
+if ($previousPackageUiHash -ne $reportedOldUiHash) {
+  throw "Previous-package UI DLL does not match the user's reported stale bytes. Expected=$reportedOldUiHash Actual=$previousPackageUiHash"
 }
-[IO.File]::WriteAllText($previousInf,$previousInfText,[Text.Encoding]::ASCII)
+$previousInfText = Get-Content -LiteralPath $previousInf -Raw
+if (-not $previousInfText.Contains('DriverVer=12/05/2026,1.3.1.1') -or
+    -not $previousInfText.Contains('HOSACOUI-V131.dll') -or
+    $previousInfText.Contains('HOSACOUI.dll')) {
+  throw 'Downloaded previous V1.3.1.1 INF is not the fixed-name package expected by the regression test.'
+}
 $previousIniText = Get-Content -LiteralPath $previousIni -Raw
-if (-not $previousIniText.Contains('OEMConfigFile1=HOSACOUI.dll')) {
-  throw 'Previous-driver fixture INI is missing OEMConfigFile1=HOSACOUI.dll.'
+if (-not $previousIniText.Contains('OEMConfigFile1=HOSACOUI-V131.dll')) {
+  throw 'Downloaded previous V1.3.1.1 OEM INI does not reference HOSACOUI-V131.dll.'
 }
-$previousIniText = $previousIniText.Replace('OEMConfigFile1=HOSACOUI.dll','OEMConfigFile1=HOSACOUI-V131.dll')
-[IO.File]::WriteAllText($previousIni,$previousIniText,[Text.Encoding]::ASCII)
-Remove-Item -LiteralPath $previousOriginalUi -Force
-Get-ChildItem -LiteralPath $previousPackageDir -Filter '*.cat' -File | Remove-Item -Force
-& $inf2cat.FullName "/driver:$previousPackageDir" "/os:$targets"
-if ($LASTEXITCODE -ne 0) { throw "Inf2Cat previous 1.3.1.1 fixture failed: $LASTEXITCODE" }
-$previousCat = Join-Path $previousPackageDir 'HOSACO-HC630-V3.cat'
-& $signtool.FullName sign /fd SHA256 /sha1 $env:CERT_THUMBPRINT $previousCat
-if ($LASTEXITCODE -ne 0) { throw "Previous 1.3.1.1 fixture catalog signing failed: $LASTEXITCODE" }
-
+Import-Certificate $previousCertPath -CertStoreLocation 'Cert:\LocalMachine\Root' | Out-Null
+Import-Certificate $previousCertPath -CertStoreLocation 'Cert:\LocalMachine\TrustedPublisher' | Out-Null
 Import-Certificate $certPath -CertStoreLocation 'Cert:\LocalMachine\Root' | Out-Null
 Import-Certificate $certPath -CertStoreLocation 'Cert:\LocalMachine\TrustedPublisher' | Out-Null
 & pnputil.exe /add-driver $previousInf
-if ($LASTEXITCODE -ne 0) { throw 'Could not stage the previous HOSACO V1.3.1.1 package.' }
+if ($LASTEXITCODE -ne 0) { throw 'Could not stage the exact previous HOSACO V1.3.1.1 package.' }
 $previousInfHash = (Get-FileHash $previousInf).Hash
 $published = Get-ChildItem (Join-Path $env:windir 'INF') -Filter 'oem*.inf' -File |
   Where-Object { (Get-FileHash $_.FullName).Hash -eq $previousInfHash } | Select-Object -First 1
@@ -193,7 +194,10 @@ if ($legacyStaleUiPaths.Count -ne 1 -or -not (Test-Path -LiteralPath $legacyStal
 }
 $legacyStaleUiPath = [string]$legacyStaleUiPaths[0]
 $legacyStaleUiHash = (Get-FileHash $legacyStaleUiPath -Algorithm SHA256).Hash
-Write-Host "Previous fixed-name DLL fixture installed: $legacyStaleUiPath SHA256=$legacyStaleUiHash"
+if ($legacyStaleUiHash -ne $reportedOldUiHash) {
+  throw "Spooler did not load the exact old OEM UI bytes. Expected=$reportedOldUiHash Actual=$legacyStaleUiHash Path=$legacyStaleUiPath"
+}
+Write-Host "Previous V1.3.1.1 package installed with exact user-reported stale DLL: $legacyStaleUiPath SHA256=$legacyStaleUiHash"
 $capture = Join-Path $env:RUNNER_TEMP 'HOSACO-V131-LocalPort.prn'
 $port = [IO.Path]::GetFullPath($capture)
 $queue = 'HOSACO HC-630 (File Output Test V1.2)'
