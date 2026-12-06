@@ -34,6 +34,9 @@ std::string JobBuilder::pair(std::int32_t x, std::int32_t y) {
 }
 
 void JobBuilder::begin() {
+    // The XPS driver defaults to the operator-set current-head origin. In this
+    // mode PR selects relative coordinates; do not initialize the controller
+    // or return to an absolute (0,0) at job completion.
     if (begun_) throw std::logic_error("job already started");
     begun_ = true;
     currentX_ = 0;
