@@ -2096,6 +2096,14 @@ internal sealed class MainForm : Form
             ports.SelectedIndex = -1;
         }
 
+        if (!string.IsNullOrWhiteSpace(selectedPort))
+        {
+            var matchingPort = ports.Items.Cast<string>()
+                .FirstOrDefault(port => string.Equals(port, selectedPort, StringComparison.OrdinalIgnoreCase));
+            if (matchingPort != null) ports.SelectedItem = matchingPort;
+            else ports.Text = selectedPort;
+        }
+
         RefreshPrinterQueueStatus();
         UpdateDashboardSummaries();
         if (showFeedback)
