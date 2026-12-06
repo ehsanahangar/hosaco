@@ -194,3 +194,42 @@ Run #47658355886 targets current HEAD 4ce8ddd43245cde31a7b217dcba912940bffe1f6:
 4. Confirm the generated PDL starts with CR/LF + PR + PU and does not send IN, PA0,0 or an absolute PU0,0 page-end return.
 5. Before any release, run a small pen-only 20x20 mm origin/axis test on the actual HC-630. Relative mode has not yet been hardware-verified. Do not send a large traverse or knife job until that passes.
 6. Confirm FreeHand's own XPS output for Persian text (Glyphs Indices, BidiLevel, clusters or outlined Path geometry). Current DirectWrite RTL support is limited to already-shaped explicit XPS Indices; no auto Arabic/Persian shaping is claimed.
+
+## GDI pipeline findings — Windows run 47658355886 (2026-12-06)
+
+Source commit tested: 4ce8ddd43245cde31a7b217dcba912940bffe1f6. The WDK-built native filter and OEM preferences plugin compiled, the signed V3 package and standalone installer were assembled, and the primary V3 queue registered. Final V3 gate still failed.
+
+Observed:
+- WPF/XPS path: PASS; produced a 1,092-byte HC-630 PDL.
+- Duplicate-XPS-path regression: PASS; fixture contained two identical Path elements and the resulting PDL contained exactly one HP-GL pen-down segment.
+- Main production V3 queue GDI (default and custom 300x400): FAIL. The generic .NET PrintDocument path throws Win32Exception 0x80004005 at StandardPrintController.OnEndPage (The operation completed successfully). This is distinct from the Core software geometry tests.
+- Main production V3 queue's empty GDI StartDoc control and custom-size empty control also fail at OnEndPage. The generic inbox GDI StartDoc control passes; the HC-630 custom Unidrv paper-size queue's empty control fails earlier with invalid handle.
+- Isolated V3 OEM-UI-OFF clone: empty default/custom-size controls PASS without output; visible GDI vector jobs PASS for default and custom size, producing 70-byte HP-GL PDL.
+- Isolated legacy-CUSTOMSIZE + OEM-UI-OFF clone: same visible GDI vector probes PASS (70/72-byte PDL).
+- OEM-UI-ON variants did not reach print tests in this run because the A/B script incorrectly required a legacy HOSACOUI.dll name in addition to the unique DLL filename it had deliberately staged. This was an invalid harness assertion, not a product test result.
+
+Interpretation:
+- Generic GDI-to-HC-630 vector output is achievable in the V3 filter pipeline. The OEM-UI-OFF isolated queue passes both default and custom-size vector tests.
+- The production queue's GDI failure is not caused by the generic PrintDocument fixture alone; identical vector probe passes in the OEM-UI-OFF clone.
+- OEM UI remains a leading but unproven cause until the OEM-UI-ON A/B clone actually runs. Do not remove the production OEM UI based on this evidence alone.
+- The blank-page no-op code works in the OEM-UI-OFF test variant. It does not repair the main production queue by itself; that queue still reports OnEndPage failure.
+- The 70-byte output is a controlled synthetic rectangle/diagonal, not the user's FreeHand/HyCAD print and not a physical plotter test.
+
+A/B harness correction:
+- Commit cb6e96bf1819b7d1c4a6d0db5d4e2e44e94388cc removed the contradictory legacy DLL-name assertion. OEM-ON now checks the unique renamed OEM DLL actually listed in the driver package dependencies. The next full V3 workflow must be allowed to complete before drawing conclusions.
+
+### Latest branch/CI state at checkpoint update
+
+- Active development branch HEAD: cb6e96bf1819b7d1c4a6d0db5d4e2e44e94388cc.
+- Core Windows x64 job for run 47658608382 passed (ProtocolTests, XpsGeometryTests, XpsDirectWriteFontTests).
+- Driver package job 146110924499 in run 47658608382 had completed filter build/signing, OEM UI plugin verification, WPF XPS smoke utility build, V3 GPD and installer build; it was still executing the INF/queue isolation sequence before the final GDI A/B and final pipeline gates.
+- Separate UI/upgrade job in run 47658608521 was still running. No fresh customer release package is claimed.
+- No COM port was opened and no serial bytes were sent in these CI runs. No physical HC-630 relative-origin, RTL or 500 mm traverse test has been done.
+
+### Durable known output from A/B run 47658355886
+
+Artifact HOSACO-GDI-Vector-Diagnostics.zip (artifact ID 15991621871) contains:
+- OEMOFF default and CUSTOM300X400 vector PDL: 70 bytes each, identical SHA256 95FECF27663B4CE7B7D599D876CC0B39F8BB3CF0BC2E74775D8B2F81982DACFE.
+- LEGACY-OEMOFF default PDL: 70 bytes; CUSTOM300X400 PDL: 72 bytes.
+- Empty CUSTOM300X400 page: 0 bytes (expected, no plotter commands).
+- OEMON A/B was blocked by the false DLL-name assertion; no OEMON print result exists in this run.
