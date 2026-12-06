@@ -115,7 +115,7 @@ $newSection = "[HOSACO_V3_INSTALL]`r`n" + $body
 $infText = $infText.Substring(0,$sect.Index) + $newSection + $infText.Substring($sect.Index+$sect.Length)
 $dv = [regex]::Matches($infText,'(?im)^DriverVer=[^\r\n]*')
 if ($dv.Count -ne 1) { throw "Expected one DriverVer, found $($dv.Count)." }
-$infText = [regex]::Replace($infText,'(?im)^DriverVer=[^\r\n]*','DriverVer=12/06/2026,1.3.1.2')
+$infText = [regex]::Replace($infText,'(?im)^DriverVer=[^\r\n]*','DriverVer=12/06/2026,1.3.1.3')
 [IO.File]::WriteAllText($inf,$infText,[Text.Encoding]::ASCII)
 Get-ChildItem $pkg -Filter '*.cat' -File | Remove-Item -Force
 $inf2cat = Get-ChildItem '.\packages' -Filter 'Inf2Cat.exe' -File -Recurse | Sort-Object FullName -Descending | Select-Object -First 1
