@@ -1677,7 +1677,7 @@ static void VerifyPdl(string path, string pipelineName)
     // XPS/GDI jobs now use the operator-set current head as their local
     // origin. Require the relative-coordinate stream and explicitly reject
     // legacy initialize/absolute-home commands.
-    if (!pdl.StartsWith("\\r\\n;PR;PU", StringComparison.Ordinal))
+    if (!pdl.StartsWith("\r\n;PR;PU", StringComparison.Ordinal))
         throw new InvalidDataException(pipelineName + " output must begin in current-head relative mode (CR/LF;PR;PU).");
 
     var required = new[]
