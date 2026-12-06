@@ -294,3 +294,40 @@ Latest implementation branch at this update: `hc630-standalone-driver-v1`, sourc
 
 - Control Center fresh Mirror default is OFF, but one install-success status string still claimed it is ON. Commit after this checkpoint should correct the text; do not infer actual state from that stale status string.
 - CI upgrade evidence used a temporary Local File Port only. No COM port was opened and no serial bytes were sent. No physical HC-630 test was performed.
+
+
+## Follow-up CI results — UI upgrade passes; production OEM-ON GDI remains blocked (2026-12-06)
+
+Current development branch HEAD at the time of this update: `0d35b2bdd6d6ec19823e90a453f0d63a80224b77`. This HEAD adds only the UI-upgrade smoke contract correction; it does not change the production filter or OEM UI implementation from the tested driver build.
+
+### UI upgrade / native settings workflow — PASS
+
+Run `47660004144` on current branch HEAD `0d35b2b...` completed successfully.
+
+- The exact previous V1.3.1.1 package with the stale `HOSACOUI-V131.dll` was installed first; its old hash was verified.
+- Upgrade reused the existing queue and verified the versioned replacement OEM UI DLL hash `AB5D312161198C92D4EC8D5C0DAD4CEB5D79D3BA20DC7607A5E51C9BA3F3178E`.
+- All native Windows Printer Properties / Printing Preferences pages appeared.
+- The actual native Windows reflow/resize checks passed for the Device, Paper/Quality, Layout and Advanced pages. The custom paper modal also passed its HWND resize/restore and width-X-before-feed-length-Y checks.
+- Native Win32 GDI vector test produced 137 bytes and passed against the previous V1.3.1.1 absolute-coordinate filter.
+- Direct XPS Path.Data/PathGeometry smoke produced 1,416 bytes of HC-630 PDL and passed against that same previous filter.
+- The workflow's earlier false failure was fixed by adding a legacy-contract switch exclusively to the UI-upgrade test. The strict current-head relative-origin test remains unchanged for current production-driver workflows.
+- A clean V1.3.1.4 installer artifact was produced by this UI workflow. Do not distribute it as a complete HC-630 driver release: its test basis includes the previous filter package and it does not pass the full production driver gate.
+
+### Full current-filter validation — FAIL / not release-ready
+
+Run `47659703323` tests source commit `5f3168d449fa221a7990b35f2db67553ea6ecb27`, which contains the OEM UI `DeviceCapabilities` correction.
+
+- Core build and all three test suites passed; native filter, OEM UI, driver package, GPD validation and V3 installer build completed.
+- The production V3 queue: WPF/XPS output PASS; duplicate XPS Path regression PASS; GDI control/vector path FAIL. The overall mandatory V3 combined WPF/XPS + GDI gate failed. V4 still did not create the intended HOSACO queue.
+- Controlled OEM-UI A/B: OEMOFF default and CUSTOM300X400 vector probes both PASS (70-byte HP-GL PDL each); legacy-CUSTOMSIZE OEMOFF also PASS (70/72 bytes). OEMON fails GDI even on the empty-page control at StandardPrintController.OnEndPage; default and custom vector probes likewise fail and create no PDL. Legacy-CUSTOMSIZE OEMON also fails. Thus the failure is reproduced with both modern and legacy CUSTOMSIZE declarations and is strongly associated with OEM UI being enabled in this V3 package.
+- The source-level `IPrintOemUI::DeviceCapabilities` pass-through correction was necessary to satisfy the documented API contract, but the OEMON A/B result proves it is not sufficient to resolve the production V3 GDI failure.
+- The positive GDI result in the UI-only upgrade workflow does not contradict the failing OEMON A/B: that UI workflow used the previous filter package and a different existing queue/upgrade configuration. It does not substitute for the controlled OEMON clone on the current production V3 package.
+
+### Next targeted investigation
+
+1. Do not rerun OEMOFF or legacy-OEMOFF controls unchanged; they have clear passing captures and hashes.
+2. Instrument the OEM UI plug-in's `DevMode` and `IPrintOemPrintTicketProvider` callbacks (entry, mode, pointers/buffer sizes, and HRESULT) and preserve per-variant logs in the GDI A/B artifact. Current trace captures `GetInfo`, `PublishDriverInterface`, and property-sheet entry only; it does not identify whether the DEVMODE or PrintTicket provider path causes the OEMON EndPage failure.
+3. Build one controlled diagnostic clone with the PrintTicket provider interface withheld but the OEM UI pages/DEVMODE path retained. Compare against normal OEMON and OEMOFF. This isolates provider callbacks without removing the whole UI module as a production workaround.
+4. Only when OEMON GDI passes on the current V3 package should the full combined gate be rerun and considered eligible to proceed to target-PC installation review.
+
+No COM port or serial commands were used in these workflows. No physical HC-630 test was performed.
