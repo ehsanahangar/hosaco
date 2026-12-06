@@ -275,7 +275,10 @@ if ($LASTEXITCODE -ne 0) { throw 'Native GDI/HP-GL smoke failed.' }
 Copy-Item $capture (Join-Path $runtime 'Production-GDI-HPGL.prn') -Force
 Remove-Printer -Name $gdiQueue -ErrorAction SilentlyContinue
 if (Test-Path $capture) { Remove-Item $capture -Force }
-& $smoke --pathgeometry-property-smoke $queue $capture
+# This UI-only upgrade test still uses the previous filter DLL, so it must
+# validate that legacy filter contract. The current driver workflow separately
+# requires relative-origin output from the new filter.
+& $smoke --pathgeometry-property-smoke-legacy $queue $capture
 if ($LASTEXITCODE -ne 0) { throw 'Production XPS PathGeometry smoke failed.' }
 Copy-Item $capture (Join-Path $runtime 'Production-XPS-PathGeometry.prn') -Force
 
