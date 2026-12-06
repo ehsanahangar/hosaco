@@ -52,7 +52,6 @@ constexpr int kMaxLengthMm = 4980;
 constexpr int kMaxMarginMm = 100;
 constexpr int kMaxOffsetMm = 1000;
 constexpr wchar_t kPrivateNamespace[] = L"https://ashkghalam.ir/printschema/hc630/1";
-constexpr wchar_t kPrivateFeature[] = L"h:HC630Settings";
 constexpr wchar_t kPsfNamespace[] = L"http://schemas.microsoft.com/windows/2003/08/printing/printschemaframework";
 constexpr wchar_t kPskNamespace[] = L"http://schemas.microsoft.com/windows/2003/08/printing/printschemakeywords";
 
@@ -365,6 +364,180 @@ std::wstring ReadElementAttribute(IXMLDOMElement* element, const wchar_t* name) 
     return result;
 }
 
+HRESULT FindNamespacePrefix(IXMLDOMDocument2* document, const wchar_t* namespaceUri,
+                           std::wstring& prefix) {
+    if (!document || !namespaceUri) return E_POINTER;
+    prefix.clear();
+
+    IXMLDOMElement* root = nullptr;
+    HRESULT hr = document->get_documentElement(&root);
+    if (FAILED(hr) || !root) return FAILED(hr) ? hr : E_INVALIDARG;
+
+    IXMLDOMNamedNodeMap* attributes = nullptr;
+    hr = root->get_attributes(&attributes);
+    root->Release();
+    if (FAILED(hr) || !attributes) return FAILED(hr) ? hr : E_FAIL;
+
+    long count = 0;
+    hr = attributes->get_length(&count);
+    if (FAILED(hr)) {
+        attributes->Release();
+        return hr;
+    }
+
+    bool hasDefaultNamespace = false;
+    bool foundPrefix = false;
+    for (long i = 0; i < count; ++i) {
+        IXMLDOMNode* attribute = nullptr;
+        if (FAILED(attributes->get_item(i, &attribute)) || !attribute) continue;
+
+        BSTR rawName = nullptr;
+        HRESULT nameHr = attribute->get_nodeName(&rawName);
+        VARIANT rawValue;
+        VariantInit(&rawValue);
+        HRESULT valueHr = attribute->get_nodeValue(&rawValue);
+
+        std::wstring attributeName;
+        if (SUCCEEDED(nameHr) && rawName)
+            attributeName.assign(rawName, SysStringLen(rawName));
+        if (rawName) SysFreeString(rawName);
+
+        std::wstring attributeValue;
+        if (SUCCEEDED(valueHr)) {
+            VARIANT converted;
+            VariantInit(&converted);
+            if (SUCCEEDED(VariantChangeType(&converted, &rawValue, 0, VT_BSTR)) &&
+                converted.bstrVal) {
+                attributeValue.assign(converted.bstrVal, SysStringLen(converted.bstrVal));
+            }
+            VariantClear(&converted);
+        }
+        VariantClear(&rawValue);
+
+        if (attributeValue == namespaceUri) {
+            if (attributeName.rfind(L"xmlns:", 0) == 0) {
+                prefix = attributeName.substr(6);
+                foundPrefix = !prefix.empty();
+                attribute->Release();
+                if (foundPrefix) break;
+            } else if (attributeName == L"xmlns") {
+                hasDefaultNamespace = true;
+            }
+        }
+        attribute->Release();
+    }
+    attributes->Release();
+
+    if (foundPrefix) return S_OK;
+    // QueryDeviceDefaultNamespace requires the core driver to publish a usable
+    // namespace prefix. Do not invent a private prefix in the OEM plug-in.
+    UNREFERENCED_PARAMETER(hasDefaultNamespace);
+    return HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
+}
+
+HRESULT BuildQualifiedName(IXMLDOMDocument2* document, const wchar_t* namespaceUri,
+                           const wchar_t* localName, std::wstring& qualifiedName) {
+    if (!localName || !*localName) return E_INVALIDARG;
+    std::wstring prefix;
+    HRESULT hr = FindNamespacePrefix(document, namespaceUri, prefix);
+    if (FAILED(hr)) return hr;
+    qualifiedName = prefix;
+    qualifiedName += L":";
+    qualifiedName += localName;
+    return S_OK;
+}
+
+HRESULT ResolveNamespaceForQualifiedName(IXMLDOMDocument2* document, const wchar_t* qualifiedName,
+                                         std::wstring& namespaceUri) {
+    if (!document || !qualifiedName) return E_POINTER;
+    namespaceUri.clear();
+
+    const std::wstring name(qualifiedName);
+    const auto colon = name.find(L':');
+    if (colon == std::wstring::npos) return S_OK;
+
+    const std::wstring prefix = name.substr(0, colon);
+    std::wstring declarationName = L"xmlns:";
+    declarationName += prefix;
+
+    IXMLDOMElement* root = nullptr;
+    HRESULT hr = document->get_documentElement(&root);
+    if (FAILED(hr) || !root) return FAILED(hr) ? hr : E_INVALIDARG;
+    namespaceUri = ReadElementAttribute(root, declarationName.c_str());
+    root->Release();
+    return namespaceUri.empty() ? HRESULT_FROM_WIN32(ERROR_NOT_FOUND) : S_OK;
+}
+
+HRESULT SetElementAttribute(IXMLDOMDocument2* document, IXMLDOMElement* element,
+                            const wchar_t* attributeName, const wchar_t* attributeValue) {
+    if (!document || !element || !attributeName || !attributeValue) return E_POINTER;
+
+    const std::wstring name(attributeName);
+    const auto colon = name.find(L':');
+    BSTR value = SysAllocString(attributeValue);
+    if (!value) return E_OUTOFMEMORY;
+
+    if (colon == std::wstring::npos) {
+        BSTR attr = SysAllocString(attributeName);
+        if (!attr) {
+            SysFreeString(value);
+            return E_OUTOFMEMORY;
+        }
+        VARIANT v;
+        VariantInit(&v);
+        v.vt = VT_BSTR;
+        v.bstrVal = value;
+        HRESULT hr = element->setAttribute(attr, v);
+        SysFreeString(attr);
+        VariantClear(&v);
+        return hr;
+    }
+
+    std::wstring namespaceUri;
+    HRESULT hr = ResolveNamespaceForQualifiedName(document, attributeName, namespaceUri);
+    if (FAILED(hr)) {
+        SysFreeString(value);
+        return hr;
+    }
+
+    BSTR attrName = SysAllocString(attributeName);
+    BSTR attrNamespace = SysAllocString(namespaceUri.c_str());
+    if (!attrName || !attrNamespace) {
+        if (attrName) SysFreeString(attrName);
+        if (attrNamespace) SysFreeString(attrNamespace);
+        SysFreeString(value);
+        return E_OUTOFMEMORY;
+    }
+
+    VARIANT nodeType;
+    VariantInit(&nodeType);
+    nodeType.vt = VT_I4;
+    nodeType.lVal = NODE_ATTRIBUTE;
+    IXMLDOMNode* rawAttribute = nullptr;
+    hr = document->createNode(nodeType, attrName, attrNamespace, &rawAttribute);
+    SysFreeString(attrName);
+    SysFreeString(attrNamespace);
+
+    IXMLDOMAttribute* createdAttribute = nullptr;
+    if (SUCCEEDED(hr) && rawAttribute) {
+        hr = rawAttribute->QueryInterface(
+            IID_IXMLDOMAttribute, reinterpret_cast<void**>(&createdAttribute));
+    } else if (SUCCEEDED(hr)) {
+        hr = E_FAIL;
+    }
+    if (rawAttribute) rawAttribute->Release();
+
+    if (SUCCEEDED(hr) && createdAttribute) hr = createdAttribute->put_text(value);
+    SysFreeString(value);
+
+    IXMLDOMAttribute* replacedAttribute = nullptr;
+    if (SUCCEEDED(hr) && createdAttribute)
+        hr = element->setAttributeNode(createdAttribute, &replacedAttribute);
+    if (replacedAttribute) replacedAttribute->Release();
+    if (createdAttribute) createdAttribute->Release();
+    return hr;
+}
+
 std::wstring LocalKeyword(const std::wstring& name) {
     const auto colon = name.find_last_of(L':');
     return colon == std::wstring::npos ? name : name.substr(colon + 1);
@@ -413,36 +586,47 @@ void RemoveFeature(IXMLDOMDocument2* document, const wchar_t* featureName) {
 
 HRESULT CreateElement(IXMLDOMDocument2* document, const wchar_t* name, const wchar_t* attribute,
                       const wchar_t* attributeValue, const wchar_t* text, IXMLDOMElement** output) {
-    if (!document || !output) return E_POINTER;
+    if (!document || !name || !output) return E_POINTER;
     *output = nullptr;
+
+    std::wstring namespaceUri;
+    HRESULT hr = ResolveNamespaceForQualifiedName(document, name, namespaceUri);
+    if (FAILED(hr)) return hr;
+
     BSTR elementName = SysAllocString(name);
-    if (!elementName) return E_OUTOFMEMORY;
-    HRESULT hr = document->createElement(elementName, output);
+    BSTR elementNamespace = SysAllocString(namespaceUri.c_str());
+    if (!elementName || !elementNamespace) {
+        if (elementName) SysFreeString(elementName);
+        if (elementNamespace) SysFreeString(elementNamespace);
+        return E_OUTOFMEMORY;
+    }
+
+    VARIANT nodeType;
+    VariantInit(&nodeType);
+    nodeType.vt = VT_I4;
+    nodeType.lVal = NODE_ELEMENT;
+    IXMLDOMNode* rawElement = nullptr;
+    hr = document->createNode(nodeType, elementName, elementNamespace, &rawElement);
     SysFreeString(elementName);
+    SysFreeString(elementNamespace);
+
+    if (SUCCEEDED(hr) && rawElement) {
+        hr = rawElement->QueryInterface(IID_IXMLDOMElement, reinterpret_cast<void**>(output));
+    } else if (SUCCEEDED(hr)) {
+        hr = E_FAIL;
+    }
+    if (rawElement) rawElement->Release();
     if (FAILED(hr) || !*output) return FAILED(hr) ? hr : E_FAIL;
+
     if (attribute && attributeValue) {
-        BSTR attr = SysAllocString(attribute);
-        BSTR value = SysAllocString(attributeValue);
-        if (!attr || !value) {
-            if (attr) SysFreeString(attr);
-            if (value) SysFreeString(value);
-            (*output)->Release();
-            *output = nullptr;
-            return E_OUTOFMEMORY;
-        }
-        VARIANT v;
-        VariantInit(&v);
-        v.vt = VT_BSTR;
-        v.bstrVal = value;
-        hr = (*output)->setAttribute(attr, v);
-        SysFreeString(attr);
-        VariantClear(&v);
+        hr = SetElementAttribute(document, *output, attribute, attributeValue);
         if (FAILED(hr)) {
             (*output)->Release();
             *output = nullptr;
             return hr;
         }
     }
+
     if (text) {
         BSTR value = SysAllocString(text);
         if (!value) {
@@ -489,27 +673,39 @@ HRESULT SetPrivateTicketFeature(IXMLDOMDocument2* document, const HOSACO_PRIVATE
     HRESULT hr = document->get_documentElement(&root);
     if (FAILED(hr) || !root) return FAILED(hr) ? hr : E_INVALIDARG;
 
-    BSTR nsAttr = SysAllocString(L"xmlns:h");
-    VARIANT nsValue;
-    VariantInit(&nsValue);
-    nsValue.vt = VT_BSTR;
-    nsValue.bstrVal = SysAllocString(kPrivateNamespace);
-    if (nsAttr && nsValue.bstrVal) root->setAttribute(nsAttr, nsValue);
-    if (nsAttr) SysFreeString(nsAttr);
-    VariantClear(&nsValue);
+    std::wstring featureName;
+    hr = BuildQualifiedName(document, kPrivateNamespace, L"HC630Settings", featureName);
+    if (FAILED(hr)) {
+        root->Release();
+        TraceOemUi(L"SetPrivateTicketFeature: core PrintTicket namespace prefix was not available.");
+        return hr;
+    }
 
-    RemoveFeature(document, kPrivateFeature);
+    std::wstring propertyPrefix;
+    hr = FindNamespacePrefix(document, kPrivateNamespace, propertyPrefix);
+    if (FAILED(hr)) {
+        root->Release();
+        return hr;
+    }
+    std::wstring propertyName = propertyPrefix + L":";
+
+    RemoveFeature(document, featureName.c_str());
     IXMLDOMElement* feature = nullptr;
-    hr = CreateElement(document, L"psf:Feature", L"name", kPrivateFeature, nullptr, &feature);
-    if (SUCCEEDED(hr)) hr = AppendScoredProperty(document, feature, L"h:MediaWidthMm", std::to_wstring(s.mediaWidthMm));
-    if (SUCCEEDED(hr)) hr = AppendScoredProperty(document, feature, L"h:MediaLengthMm", std::to_wstring(s.mediaLengthMm));
-    if (SUCCEEDED(hr)) hr = AppendScoredProperty(document, feature, L"h:MarginMm", std::to_wstring(s.marginMm));
-    if (SUCCEEDED(hr)) hr = AppendScoredProperty(document, feature, L"h:OffsetXmm", std::to_wstring(s.offsetXmm));
-    if (SUCCEEDED(hr)) hr = AppendScoredProperty(document, feature, L"h:OffsetYmm", std::to_wstring(s.offsetYmm));
-    if (SUCCEEDED(hr)) hr = AppendScoredProperty(document, feature, L"h:RotationDegrees", std::to_wstring(s.rotationDegrees));
-    if (SUCCEEDED(hr)) hr = AppendScoredProperty(document, feature, L"h:PlacementMode", std::to_wstring(s.placementMode));
-    if (SUCCEEDED(hr)) hr = AppendScoredProperty(document, feature, L"h:MaterialProfile", std::to_wstring(s.materialProfile));
-    if (SUCCEEDED(hr)) hr = AppendScoredProperty(document, feature, L"h:MirrorWidth", std::to_wstring(s.mirrorWidth));
+    hr = CreateElement(document, L"psf:Feature", L"name", featureName.c_str(), nullptr, &feature);
+
+    auto appendPrivateProperty = [&](const wchar_t* localName, const std::wstring& value) -> HRESULT {
+        std::wstring qualifiedProperty = propertyName + localName;
+        return AppendScoredProperty(document, feature, qualifiedProperty.c_str(), value);
+    };
+    if (SUCCEEDED(hr)) hr = appendPrivateProperty(L"MediaWidthMm", std::to_wstring(s.mediaWidthMm));
+    if (SUCCEEDED(hr)) hr = appendPrivateProperty(L"MediaLengthMm", std::to_wstring(s.mediaLengthMm));
+    if (SUCCEEDED(hr)) hr = appendPrivateProperty(L"MarginMm", std::to_wstring(s.marginMm));
+    if (SUCCEEDED(hr)) hr = appendPrivateProperty(L"OffsetXmm", std::to_wstring(s.offsetXmm));
+    if (SUCCEEDED(hr)) hr = appendPrivateProperty(L"OffsetYmm", std::to_wstring(s.offsetYmm));
+    if (SUCCEEDED(hr)) hr = appendPrivateProperty(L"RotationDegrees", std::to_wstring(s.rotationDegrees));
+    if (SUCCEEDED(hr)) hr = appendPrivateProperty(L"PlacementMode", std::to_wstring(s.placementMode));
+    if (SUCCEEDED(hr)) hr = appendPrivateProperty(L"MaterialProfile", std::to_wstring(s.materialProfile));
+    if (SUCCEEDED(hr)) hr = appendPrivateProperty(L"MirrorWidth", std::to_wstring(s.mirrorWidth));
     if (SUCCEEDED(hr)) hr = AppendChild(root, feature);
     if (feature) feature->Release();
     root->Release();
@@ -517,7 +713,10 @@ HRESULT SetPrivateTicketFeature(IXMLDOMDocument2* document, const HOSACO_PRIVATE
 }
 
 bool ReadPrivateTicketFeature(IXMLDOMDocument2* document, HOSACO_PRIVATE_DEVMODE& s) {
-    IXMLDOMElement* feature = FindFeature(document, kPrivateFeature);
+    std::wstring featureName;
+    if (FAILED(BuildQualifiedName(document, kPrivateNamespace, L"HC630Settings", featureName)))
+        return false;
+    IXMLDOMElement* feature = FindFeature(document, featureName.c_str());
     if (!feature) return false;
     BSTR tag = SysAllocString(L"psf:ScoredProperty");
     IXMLDOMNodeList* properties = nullptr;
@@ -687,34 +886,61 @@ HRESULT SetPageMediaSizeTicket(IXMLDOMDocument2* document, const HOSACO_PRIVATE_
     HRESULT hr = document->get_documentElement(&root);
     if (FAILED(hr) || !root) return FAILED(hr) ? hr : E_INVALIDARG;
 
-    RemoveFeature(document, L"psk:PageMediaSize");
-    hr = RemoveParameterInit(document, L"psk:PageMediaSizeMediaSizeWidth");
-    if (SUCCEEDED(hr)) hr = RemoveParameterInit(document, L"psk:PageMediaSizeMediaSizeHeight");
+    std::wstring pageMediaSizeName;
+    std::wstring widthParameterName;
+    std::wstring heightParameterName;
+    std::wstring mediaWidthName;
+    std::wstring mediaHeightName;
+    std::wstring customMediaSizeName;
+    std::wstring noneName;
+    hr = BuildQualifiedName(document, kPskNamespace, L"PageMediaSize", pageMediaSizeName);
+    if (SUCCEEDED(hr)) hr = BuildQualifiedName(document, kPskNamespace,
+        L"PageMediaSizeMediaSizeWidth", widthParameterName);
+    if (SUCCEEDED(hr)) hr = BuildQualifiedName(document, kPskNamespace,
+        L"PageMediaSizeMediaSizeHeight", heightParameterName);
+    if (SUCCEEDED(hr)) hr = BuildQualifiedName(document, kPskNamespace, L"MediaSizeWidth", mediaWidthName);
+    if (SUCCEEDED(hr)) hr = BuildQualifiedName(document, kPskNamespace, L"MediaSizeHeight", mediaHeightName);
+    if (SUCCEEDED(hr)) hr = BuildQualifiedName(document, kPskNamespace, L"CustomMediaSize", customMediaSizeName);
+    if (SUCCEEDED(hr)) hr = BuildQualifiedName(document, kPskNamespace, L"None", noneName);
+    if (FAILED(hr)) {
+        root->Release();
+        return hr;
+    }
+
+    RemoveFeature(document, pageMediaSizeName.c_str());
+    hr = RemoveParameterInit(document, widthParameterName.c_str());
+    if (SUCCEEDED(hr)) hr = RemoveParameterInit(document, heightParameterName.c_str());
     if (SUCCEEDED(hr)) hr = AppendParameterInit(document, root,
-        L"psk:PageMediaSizeMediaSizeWidth", settings.mediaWidthMm * 1000);
+        widthParameterName.c_str(), settings.mediaWidthMm * 1000);
     if (SUCCEEDED(hr)) hr = AppendParameterInit(document, root,
-        L"psk:PageMediaSizeMediaSizeHeight", settings.mediaLengthMm * 1000);
+        heightParameterName.c_str(), settings.mediaLengthMm * 1000);
 
     IXMLDOMElement* feature = nullptr;
     if (SUCCEEDED(hr)) hr = CreateElement(document, L"psf:Feature", L"name",
-        L"psk:PageMediaSize", nullptr, &feature);
+        pageMediaSizeName.c_str(), nullptr, &feature);
     if (SUCCEEDED(hr) && feature) {
         IXMLDOMElement* option = nullptr;
         hr = CreateElement(document, L"psf:Option", L"name",
-            L"psk:CustomMediaSize", nullptr, &option);
+            customMediaSizeName.c_str(), nullptr, &option);
         if (SUCCEEDED(hr) && option) {
             BSTR attribute = SysAllocString(L"constrained");
             VARIANT value;
             VariantInit(&value);
             value.vt = VT_BSTR;
-            value.bstrVal = SysAllocString(L"psk:None");
-            if (attribute && value.bstrVal) option->setAttribute(attribute, value);
-            if (attribute) SysFreeString(attribute);
-            VariantClear(&value);
-            hr = AppendParameterReference(document, option, L"psk:MediaSizeWidth",
-                L"psk:PageMediaSizeMediaSizeWidth");
-            if (SUCCEEDED(hr)) hr = AppendParameterReference(document, option, L"psk:MediaSizeHeight",
-                L"psk:PageMediaSizeMediaSizeHeight");
+            value.bstrVal = SysAllocString(noneName.c_str());
+            if (!attribute || !value.bstrVal) {
+                if (attribute) SysFreeString(attribute);
+                VariantClear(&value);
+                hr = E_OUTOFMEMORY;
+            } else {
+                hr = option->setAttribute(attribute, value);
+                SysFreeString(attribute);
+                VariantClear(&value);
+            }
+            if (SUCCEEDED(hr)) hr = AppendParameterReference(document, option,
+                mediaWidthName.c_str(), widthParameterName.c_str());
+            if (SUCCEEDED(hr)) hr = AppendParameterReference(document, option,
+                mediaHeightName.c_str(), heightParameterName.c_str());
             if (SUCCEEDED(hr)) hr = AppendChild(feature, option);
         }
         if (option) option->Release();
@@ -770,9 +996,17 @@ bool ReadParameterInit(IXMLDOMDocument2* document, const wchar_t* parameterName,
 }
 
 bool ParseTicketMediaSize(IXMLDOMDocument2* document, DWORD& widthMm, DWORD& lengthMm) {
+    std::wstring widthParameterName;
+    std::wstring heightParameterName;
+    if (FAILED(BuildQualifiedName(document, kPskNamespace,
+            L"PageMediaSizeMediaSizeWidth", widthParameterName)) ||
+        FAILED(BuildQualifiedName(document, kPskNamespace,
+            L"PageMediaSizeMediaSizeHeight", heightParameterName)))
+        return false;
+
     DWORD widthMicrons = 0, lengthMicrons = 0;
-    if (!ReadParameterInit(document, L"psk:PageMediaSizeMediaSizeWidth", widthMicrons) ||
-        !ReadParameterInit(document, L"psk:PageMediaSizeMediaSizeHeight", lengthMicrons))
+    if (!ReadParameterInit(document, widthParameterName.c_str(), widthMicrons) ||
+        !ReadParameterInit(document, heightParameterName.c_str(), lengthMicrons))
         return false;
     widthMm = (widthMicrons + 500) / 1000;
     lengthMm = (lengthMicrons + 500) / 1000;
@@ -2270,7 +2504,18 @@ public:
             settings->mediaLengthMm = static_cast<DWORD>((publicMode->dmPaperLength + 5) / 10);
         if (!ValidateSettings(*settings)) return E_INVALIDARG;
         HRESULT hr = SetPrivateTicketFeature(ticket, *settings);
-        if (SUCCEEDED(hr)) hr = SetPageMediaSizeTicket(ticket, *settings);
+        wchar_t trace[256]{};
+        StringCchPrintfW(trace, ARRAYSIZE(trace),
+            L"ConvertDevModeToPrintTicket SetPrivateTicketFeature HRESULT=0x%08lX",
+            static_cast<unsigned long>(hr));
+        TraceOemUi(trace);
+        if (FAILED(hr)) return hr;
+
+        hr = SetPageMediaSizeTicket(ticket, *settings);
+        StringCchPrintfW(trace, ARRAYSIZE(trace),
+            L"ConvertDevModeToPrintTicket SetPageMediaSizeTicket HRESULT=0x%08lX",
+            static_cast<unsigned long>(hr));
+        TraceOemUi(trace);
         return hr;
     }
     HRESULT STDMETHODCALLTYPE CompletePrintCapabilities(IXMLDOMDocument2* ticket, IXMLDOMDocument2* capabilities) override {
