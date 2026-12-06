@@ -108,12 +108,18 @@ bool splitBmpUnicodeString(const std::wstring& text,
 }
 
 bool parseGlyphMapping(std::wstring_view entry,
+                       bool& hasClusterMapping,
+                       UINT32& clusterCodeUnits,
+                       UINT32& clusterGlyphs,
                        bool& hasGlyphIndex,
                        UINT16& glyphIndex,
                        bool& hasAdvance,
                        double& advanceWidth,
                        double& uOffset,
                        double& vOffset) {
+    hasClusterMapping = false;
+    clusterCodeUnits = 1;
+    clusterGlyphs = 1;
     hasGlyphIndex = false;
     glyphIndex = 0;
     hasAdvance = false;
@@ -140,8 +146,13 @@ bool parseGlyphMapping(std::wstring_view entry,
                 return false;
             }
         }
-        // Only a strict one-code-unit/one-glyph cluster is accepted.
-        if (codeUnits != 1 || glyphs != 1) return false;
+        if (codeUnits == 0 || glyphs == 0 ||
+            codeUnits > kMaxGlyphsPerRun || glyphs > kMaxGlyphsPerRun) {
+            return false;
+        }
+        hasClusterMapping = true;
+        clusterCodeUnits = codeUnits;
+        clusterGlyphs = glyphs;
         position = close + 1;
     }
 
@@ -425,7 +436,8 @@ HRESULT buildXpsGlyphRun(
     const std::wstring& unicodeString,
     const std::wstring& indices,
     FLOAT fontRenderingEmSize,
-    XpsGlyphRun& run) noexcept {
+    XpsGlyphRun& run,
+    bool isRightToLeft) noexcept {
     run = XpsGlyphRun{};
     if (!fontFace || !std::isfinite(fontRenderingEmSize) ||
         fontRenderingEmSize <= 0.0f || fontRenderingEmSize > 4096.0f) {
@@ -468,6 +480,13 @@ HRESULT buildXpsGlyphRun(
         vOffsetHundredthsEm.reserve(codePoints.size());
 
         if (indices.empty()) {
+            if (isRightToLeft)
+                return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+
+            for (UINT16 glyph : cmapGlyphs) {
+                if (glyph == 0 || glyph >= glyphCountLimit)
+                    return HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
+            }
             selectedGlyphs = std::move(cmapGlyphs);
             hasAdvance.assign(selectedGlyphs.size(), false);
             advanceHundredthsEm.assign(selectedGlyphs.size(), 0.0);
@@ -475,6 +494,8 @@ HRESULT buildXpsGlyphRun(
             vOffsetHundredthsEm.assign(selectedGlyphs.size(), 0.0);
         } else {
             std::size_t start = 0;
+            std::size_t consumedCodeUnits = 0;
+            UINT32 remainingClusterGlyphs = 0;
             while (start <= indices.size()) {
                 const std::size_t separator = indices.find(L';', start);
                 const std::size_t length = separator == std::wstring::npos
@@ -482,22 +503,55 @@ HRESULT buildXpsGlyphRun(
                     : separator - start;
                 const std::wstring_view entry(indices.data() + start, length);
 
+                bool hasClusterMapping = false;
+                UINT32 clusterCodeUnits = 1;
+                UINT32 clusterGlyphs = 1;
                 bool hasGlyphIndex = false;
                 UINT16 glyphIndex = 0;
                 bool hasExplicitAdvance = false;
                 double advance = 0.0, u = 0.0, v = 0.0;
-                if (!parseGlyphMapping(entry, hasGlyphIndex, glyphIndex,
+                if (!parseGlyphMapping(entry, hasClusterMapping,
+                                       clusterCodeUnits, clusterGlyphs,
+                                       hasGlyphIndex, glyphIndex,
                                        hasExplicitAdvance, advance, u, v)) {
                     return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
                 }
 
-                const std::size_t mappingIndex = selectedGlyphs.size();
-                if (mappingIndex >= codePoints.size())
-                    return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
+                if (selectedGlyphs.size() >= kMaxGlyphsPerRun)
+                    return HRESULT_FROM_WIN32(ERROR_FILE_TOO_LARGE);
 
+                std::size_t cmapIndex = consumedCodeUnits;
+                if (hasClusterMapping) {
+                    if (remainingClusterGlyphs != 0 ||
+                        clusterCodeUnits > codePoints.size() - consumedCodeUnits) {
+                        return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
+                    }
+                    if ((clusterCodeUnits != 1 || clusterGlyphs != 1) &&
+                        !hasGlyphIndex) {
+                        // Contextual/ligature clusters must carry explicit glyph
+                        // indices from the XPS producer; cmap substitution is not
+                        // a valid way to guess Arabic/Persian shaping.
+                        return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+                    }
+                    consumedCodeUnits += clusterCodeUnits;
+                    remainingClusterGlyphs = clusterGlyphs - 1;
+                } else if (remainingClusterGlyphs != 0) {
+                    if (!hasGlyphIndex)
+                        return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+                    --remainingClusterGlyphs;
+                    cmapIndex = codePoints.size();
+                } else {
+                    if (consumedCodeUnits >= codePoints.size())
+                        return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
+                    cmapIndex = consumedCodeUnits;
+                    ++consumedCodeUnits;
+                }
+
+                if (!hasGlyphIndex && cmapIndex >= cmapGlyphs.size())
+                    return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
                 const UINT16 resolvedGlyph = hasGlyphIndex
                     ? glyphIndex
-                    : cmapGlyphs[mappingIndex];
+                    : cmapGlyphs[cmapIndex];
                 if (resolvedGlyph == 0 || resolvedGlyph >= glyphCountLimit)
                     return HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
 
@@ -510,7 +564,7 @@ HRESULT buildXpsGlyphRun(
                 if (separator == std::wstring::npos) break;
                 start = separator + 1;
             }
-            if (selectedGlyphs.size() != codePoints.size())
+            if (remainingClusterGlyphs != 0 || consumedCodeUnits != codePoints.size())
                 return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
         }
 
@@ -550,6 +604,7 @@ HRESULT buildXpsGlyphRun(
                 static_cast<FLOAT>(v)
             });
         }
+        run.isRightToLeft = isRightToLeft;
         return S_OK;
     } catch (const std::bad_alloc&) {
         run = XpsGlyphRun{};
@@ -587,7 +642,7 @@ HRESULT renderXpsGlyphRunOutline(
         run.offsetsDip.data(),
         static_cast<UINT32>(run.glyphIndices.size()),
         FALSE,
-        FALSE,
+        run.isRightToLeft ? TRUE : FALSE,
         sink.Get());
     if (FAILED(outlineHr)) return outlineHr;
 
