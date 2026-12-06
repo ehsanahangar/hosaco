@@ -4811,3 +4811,12 @@ Artifact V1.3 با شناسهٔ 15831570140 و Run #18 همچنان مدرک bui
 - Blob فعلی MainForm: `03529689164137064ff956ca790c7047a865e20f`
 - Windows CI تازه روی این commit: run `47616963462`؛ هنگام این ثبت در وضعیت **PENDING**. اجرای قبلی `47616851655` نباید به‌عنوان تأیید نسخهٔ نهایی تلقی شود؛ نسخهٔ دارای assertionهای جدید، معیار نهایی است.
 - این آزمون‌ها صرفاً enumeration و UI را بررسی می‌کنند؛ هیچ پورت COM واقعی باز یا نوشته نمی‌شود و هیچ دستگاهی فرمان نمی‌گیرد.
+
+### خطای کامپایل CI و اصلاح آن — 2026-12-06
+- Windows CI run `47616963462` روی commit `29ef48d73f9ba75d7dcb1c41c55fdcd5b03c26e4`، بعد از ساخت موفق HOSACOUI native DLL و امضای Catalog، هنگام `dotnet publish` برنامه متوقف شد.
+- خطای تازه: `MainForm.cs(314,22) CS1929`؛ فراخوانی `args.Contains("--verify-installer-ui", StringComparison.OrdinalIgnoreCase)` برای آرایهٔ string overload معتبری نداشت.
+- اصلاح: استفاده از `StringComparer.OrdinalIgnoreCase` که با دیگر فراخوانی‌های آرایه‌ای پروژه سازگار است.
+- commit اصلاح: `f96f71a672d6553cf082838ac484462e40113a06`.
+- Blob اصلاح‌شده MainForm: `398bc28a33752fc4799f67e5c573d9da0b6c7f10`.
+- در Run شکست‌خورده هیچ EXE تازه‌ای تولید/آپلود نشد؛ Artifact فقط شواهد CI و package signing evidence بود و artifact نصب مشتری ایجاد نشد.
+- معیار ادامه: CI جدیدی که از commit اصلاح‌شده شروع شده باید ابتدا EXE publish و `--verify-installer-ui` را PASS کند، سپس upgrade/UI runtime و خروجی‌های بسته را بررسی کند. تکرار upgrade logic فقط چون CI fail شده لازم نیست مگر مرحلهٔ تازه نشان دهد به آن رسیده یا شکست مربوط به آن است.
