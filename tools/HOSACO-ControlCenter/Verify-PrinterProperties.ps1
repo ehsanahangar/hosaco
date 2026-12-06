@@ -432,12 +432,19 @@ function Test-PropertySheet {
                 $widthLabelElement.Current.BoundingRectangle.Top -lt $feedLabelElement.Current.BoundingRectangle.Top
             $customWindowPattern = $customSizeWindow.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern)
             $customResizable = [bool]$customWindowPattern.Current.CanResize
-            if (-not $hasPresetUi -or -not $hasSaveDelete -or -not $axisOrderValid -or -not $customResizable) {
-                throw "Custom media dialog regression: presets=$hasPresetUi save/delete=$hasSaveDelete width-before-length=$axisOrderValid resizable=$customResizable; controls=$($customNames -join ' | ')"
-            }
+            $customHwnd = [IntPtr]::new([long]$customSizeWindow.Current.NativeWindowHandle)
+            $customNativeStyle = [HOSACO.NativeClick]::GetWindowLongPtrW($customHwnd, -16).ToInt64()
+            $hasThickFrame = ($customNativeStyle -band 0x00040000) -ne 0
+            Add-Content -LiteralPath $reportPath -Value ('[Custom media] UIA CanResize=' + $customResizable +
+                '; HWND style=0x' + $customNativeStyle.ToString('X') + '; WS_THICKFRAME=' + $hasThickFrame)
             $customImage = Join-Path $OutputDirectory 'Custom-Media-Size-Presets.png'
             Save-WindowScreenshot -Window $customSizeWindow -Path $customImage
-            Add-Content -LiteralPath $reportPath -Value ('[Custom media] PASS: resizable preset dialog, save/delete controls, width X before feed length Y; screenshot: ' + $customImage)
+            Add-Content -LiteralPath $reportPath -Value ('[Custom media] Screenshot: ' + $customImage)
+            if (-not $hasPresetUi -or -not $hasSaveDelete -or -not $axisOrderValid -or
+                -not $customResizable -or -not $hasThickFrame) {
+                throw "Custom media dialog regression: presets=$hasPresetUi save/delete=$hasSaveDelete width-before-length=$axisOrderValid UIA-CanResize=$customResizable WS-THICKFRAME=$hasThickFrame; controls=$($customNames -join ' | ')"
+            }
+            Add-Content -LiteralPath $reportPath -Value '[Custom media] PASS: resizable preset dialog, save/delete controls and width X before feed length Y.'
             Close-PropertyDialog -Window $customSizeWindow
             $customSizeWindow = $null
 
@@ -499,6 +506,8 @@ try {
     Add-Type -Namespace HOSACO -Name NativeClick -MemberDefinition @'
         [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError=true)]
         public static extern bool PostMessage(System.IntPtr hWnd, uint message, System.IntPtr wParam, System.IntPtr lParam);
+        [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint="GetWindowLongPtrW", SetLastError=true)]
+        public static extern System.IntPtr GetWindowLongPtrW(System.IntPtr hWnd, int index);
 '@
 
     @(

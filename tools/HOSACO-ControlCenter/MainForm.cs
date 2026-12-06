@@ -455,13 +455,13 @@ internal sealed class MainForm : Form
                                              navOverview.Visible && navMaterial.Visible &&
                                              savedMediaPresets.Visible && mediaPresetName.Visible &&
                                              materialWidth.Visible && materialLength.Visible;
-                var widthAxisTop = widthLabel.Parent.PointToScreen(widthLabel.Location).Y;
-                var lengthAxisTop = lengthLabel.Parent.PointToScreen(lengthLabel.Location).Y;
+                var widthAxisTop = widthLabel.PointToScreen(Point.Empty).Y;
+                var lengthAxisTop = lengthLabel.PointToScreen(Point.Empty).Y;
                 var widthBeforeFeedLength = widthAxisTop < lengthAxisTop;
                 if (!fa) language.PerformClick();
                 Application.DoEvents();
-                var persianAxisTop = widthLabel.Parent.PointToScreen(widthLabel.Location).Y;
-                var persianFeedTop = lengthLabel.Parent.PointToScreen(lengthLabel.Location).Y;
+                var persianAxisTop = widthLabel.PointToScreen(Point.Empty).Y;
+                var persianFeedTop = lengthLabel.PointToScreen(Point.Empty).Y;
                 var persianOrderValid = persianAxisTop < persianFeedTop;
                 if (fa != originalLanguageState) language.PerformClick();
                 Size = originalWindowSize;

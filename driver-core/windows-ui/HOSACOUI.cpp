@@ -1178,6 +1178,14 @@ INT_PTR CALLBACK CustomMediaSizeProc(HWND dialog, UINT message, WPARAM wParam, L
         context = reinterpret_cast<CUSTOM_SIZE_CONTEXT*>(lParam);
         SetWindowLongPtrW(dialog, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(context));
         if (!context || !context->page) return FALSE;
+        // DS_MODALFRAME creates a fixed modal border on some Windows builds.
+        // Reconfigure the actual HWND as a thick-frame resizable dialog.
+        LONG_PTR windowStyle = GetWindowLongPtrW(dialog, GWL_STYLE);
+        windowStyle &= ~static_cast<LONG_PTR>(DS_MODALFRAME);
+        windowStyle |= WS_THICKFRAME | WS_MAXIMIZEBOX | WS_SYSMENU;
+        SetWindowLongPtrW(dialog, GWL_STYLE, windowStyle);
+        SetWindowPos(dialog, nullptr, 0, 0, 0, 0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
         const wchar_t* units[] = {L"Millimeters (mm)", L"Inches (in)"};
         FillCombo(dialog, IDC_CUSTOM_UNITS, units, _countof(units), 0);
         WriteCustomDimension(dialog, IDC_CUSTOM_WIDTH, context->page->pendingWidthMm, false);
