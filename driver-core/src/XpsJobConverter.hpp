@@ -1,5 +1,6 @@
 #pragma once
 #include "XpsGeometry.hpp"
+#include "HosacoProtocol.hpp"
 #include <string>
 #include <vector>
 
@@ -17,10 +18,12 @@ struct PageOptions {
     unsigned rotationDegrees{0}; // rotate artwork within the selected roll media
     unsigned placementMode{0};   // 0=start edge, 1=center, 2=fit to sheet
     bool mirrorWidth{false};
+    hosaco::OriginMode originMode{hosaco::OriginMode::CurrentHeadRelative};
 };
 
 // Converts flattened FixedPage coordinates (96-DPI DIPs) to one HC-630 page job.
-// X is roll width; Y is feed length. The default origin is the media/head-stop edge.
+// X is roll width; Y is feed length. By default, page (0,0) is the operator-set
+// current head position at the start of the job; no absolute home/return is commanded.
 std::string buildPageJob(const std::vector<Figure>& figures,
                          double pageWidthDip,
                          double pageHeightDip,
