@@ -4667,3 +4667,17 @@ Artifact V1.3 با شناسهٔ 15831570140 و Run #18 همچنان مدرک bui
 - وضعیت زمان ثبت: Setup/checkout/.NET موفق؛ WDK/SDK restore در حال اجرا؛ هنوز هیچ نتیجه‌ای برای دکمه‌ها ثبت نشده است.
 - پس از completion باید evidence screenshot جدید، Device button → Preferences و Device button → Open Print Queue را بازبینی کنی.
 - اگر این run قبل از رسیدن به latest UIA test script checkout شده باشد، از آن صرفاً برای build/UI height evidence استفاده کن و rerun نهایی روی HEAD فعلی انجام بده.
+
+
+## تشخیص قطعی مسیر دکمهٔ Printing Preferences و تغییر به PrintUIEntry — 2026-12-06
+- در اجرای Windows روی دیالوگ 520×360، screenshot واقعی نشان داد دکمه‌های `Open Print Queue` و `Printing Preferences...` هر دو داخل قاب و قابل مشاهده‌اند؛ clipping برطرف شده است.
+- با وجود نمایش دکمه، ارسال `BM_CLICK` به مسیر قبلی که `DocumentPropertiesW(DM_PROMPT)` را از callback صفحهٔ Device صدا می‌زد، پنجرهٔ جداگانهٔ Document Preferences را باز نکرد. این نتیجه برای تکرار در CI ثبت شد؛ آن پیاده‌سازی به‌عنوان عملکرد تأییدشده باقی نمی‌ماند.
+- مستند رسمی Microsoft برای `rundll32 printui.dll,PrintUIEntry`، گزینهٔ `/e` را برای نمایش Printing Preferences و `/o` را برای نمایش Print Queue تعریف می‌کند: https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/rundll32-printui
+- کد دکمهٔ Preferences اکنون:
+  1. نام صف را بررسی می‌کند.
+  2. با `OpenPrinterW` وجود صف را بررسی و handle را می‌بندد.
+  3. با `ShellExecuteW` فرمان `rundll32.exe printui.dll,PrintUIEntry /e /n "<queue>"` را اجرا می‌کند.
+  4. کد خطای ShellExecute را به کاربر نشان می‌دهد و تلاش موفق/ناموفق را در `OEMUI-runtime.log` trace می‌کند.
+- commit این تغییر: `ef28aabd0015f4bfdd76eed0b7d18f2e7d97073b`.
+- Windows validation run: `47606944770`, job `145947599297`; وضعیت آغاز: Set up/checkout/.NET موفق، WDK/SDK restore در حال اجرا.
+- این مسیر باید با UI Automation از همان تب Device کلیک شود و پنجرهٔ جدید شامل سه صفحهٔ Paper/Quality، Layout و Advanced شناسایی گردد. بازکردن مستقل Preferences از بیرون صفحه به‌تنهایی کافی نیست.
