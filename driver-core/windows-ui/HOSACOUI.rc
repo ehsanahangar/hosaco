@@ -69,7 +69,7 @@ BEGIN
     LTEXT "Copies", IDC_COPIES_LABEL, 34, 80, 120, 18
     EDITTEXT IDC_COPIES_VALUE, 190, 76, 80, 22, ES_READONLY | WS_DISABLED
     LTEXT "Only one copy is exposed by the current GPD (*MaxCopies = 1).",
-        -1, 290, 80, 270, 36
+        IDC_COPIES_NOTE, 290, 80, 270, 36
 
     LTEXT "Cutting speed", IDC_SPEED_LABEL, 34, 132, 190, 18
     EDITTEXT IDC_SPEED, 240, 128, 100, 22, ES_READONLY | WS_DISABLED
