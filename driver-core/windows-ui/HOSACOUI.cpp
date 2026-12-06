@@ -2760,12 +2760,46 @@ extern "C" __declspec(dllexport) HRESULT WINAPI HosacoVerifyPlugin() {
             if (SUCCEEDED(hr) && (count != 1 || !versions || versions[0] != 1)) hr = E_FAIL;
             if (versions) CoTaskMemFree(versions);
 
+            // Mirror the spooler's namespace contract in this standalone verifier:
+            // ask the provider for its URI, then declare it using a prefix owned
+            // by the simulated core driver. A hard-coded provider prefix must fail.
+            BSTR defaultPrivateNamespace = nullptr;
+            if (SUCCEEDED(hr))
+                hr = provider->QueryDeviceDefaultNamespace(&defaultPrivateNamespace);
+            if (SUCCEEDED(hr) && (!defaultPrivateNamespace || SysStringLen(defaultPrivateNamespace) == 0))
+                hr = E_INVALIDARG;
+
+            INT namespaceCount = 0;
+            BSTR* namespaces = nullptr;
+            OEMPTOPTS bindOptions{};
+            if (SUCCEEDED(hr))
+                hr = provider->BindPrinter(nullptr, 1, &bindOptions, &namespaceCount, &namespaces);
+            if (SUCCEEDED(hr) && (bindOptions != OEMPT_NOSNAPSHOT || namespaceCount != 1 ||
+                !namespaces || !namespaces[0] ||
+                _wcsicmp(namespaces[0], defaultPrivateNamespace) != 0))
+                hr = E_FAIL;
+            if (namespaces) {
+                for (INT index = 0; index < namespaceCount; ++index)
+                    if (namespaces[index]) SysFreeString(namespaces[index]);
+                CoTaskMemFree(namespaces);
+            }
+
+            std::wstring privateNamespaceText;
+            if (SUCCEEDED(hr))
+                privateNamespaceText.assign(defaultPrivateNamespace, SysStringLen(defaultPrivateNamespace));
+
             IXMLDOMDocument2* ticket = nullptr;
             if (SUCCEEDED(hr)) hr = CoCreateInstance(CLSID_DOMDocument60, nullptr, CLSCTX_INPROC_SERVER,
                 IID_IXMLDOMDocument2, reinterpret_cast<void**>(&ticket));
             if (SUCCEEDED(hr) && ticket) {
-                const wchar_t* xml = L"<psf:PrintTicket xmlns:psf='http://schemas.microsoft.com/windows/2003/08/printing/printschemaframework' xmlns:psk='http://schemas.microsoft.com/windows/2003/08/printing/printschemakeywords' xmlns:xsi='http://www.w3.org/2001/XMLSchema-instance' xmlns:xsd='http://www.w3.org/2001/XMLSchema'/>";
-                BSTR markup = SysAllocString(xml);
+                const std::wstring xml =
+                    L"<psf:PrintTicket "
+                    L"xmlns:psf='http://schemas.microsoft.com/windows/2003/08/printing/printschemaframework' "
+                    L"xmlns:psk='http://schemas.microsoft.com/windows/2003/08/printing/printschemakeywords' "
+                    L"xmlns:xsi='http://www.w3.org/2001/XMLSchema-instance' "
+                    L"xmlns:xsd='http://www.w3.org/2001/XMLSchema' "
+                    L"xmlns:corePrivate='" + privateNamespaceText + L"'/>";
+                BSTR markup = SysAllocString(xml.c_str());
                 VARIANT_BOOL loaded = VARIANT_FALSE;
                 if (!markup) hr = E_OUTOFMEMORY;
                 else {
@@ -2801,6 +2835,7 @@ extern "C" __declspec(dllexport) HRESULT WINAPI HosacoVerifyPlugin() {
                     settings.materialProfile != 3 || settings.mirrorWidth != 0)) hr = E_FAIL;
                 if (ticket) ticket->Release();
             }
+            if (defaultPrivateNamespace) SysFreeString(defaultPrivateNamespace);
             provider->Release();
         }
         ui->Release();
