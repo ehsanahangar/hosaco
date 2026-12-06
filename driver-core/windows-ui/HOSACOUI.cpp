@@ -2445,7 +2445,12 @@ public:
         *namespaceCount = 0;
         *namespaces = nullptr;
         if (version != 1) return E_VERSION_NOT_SUPPORTED;
+#if defined(HOSACO_DIAG_PT_USE_DEFAULT_SNAPSHOT)
+        *options = OEMPT_DEFAULT;
+        TraceOemUi(L"IPrintOemPrintTicketProvider::BindPrinter selected OEMPT_DEFAULT (diagnostic).");
+#else
         *options = OEMPT_NOSNAPSHOT;
+#endif
         auto* array = static_cast<BSTR*>(CoTaskMemAlloc(sizeof(BSTR)));
         if (!array) return E_OUTOFMEMORY;
         array[0] = SysAllocString(kPrivateNamespace);
@@ -2503,19 +2508,27 @@ public:
         if ((publicMode->dmFields & DM_PAPERLENGTH) && publicMode->dmPaperLength > 0)
             settings->mediaLengthMm = static_cast<DWORD>((publicMode->dmPaperLength + 5) / 10);
         if (!ValidateSettings(*settings)) return E_INVALIDARG;
-        HRESULT hr = SetPrivateTicketFeature(ticket, *settings);
+        HRESULT hr = S_OK;
         wchar_t trace[256]{};
+#if defined(HOSACO_DIAG_PT_NO_PRIVATE_FEATURE)
+        TraceOemUi(L"ConvertDevModeToPrintTicket skipped private feature (diagnostic).");
+#else
+        hr = SetPrivateTicketFeature(ticket, *settings);
         StringCchPrintfW(trace, ARRAYSIZE(trace),
             L"ConvertDevModeToPrintTicket SetPrivateTicketFeature HRESULT=0x%08lX",
             static_cast<unsigned long>(hr));
         TraceOemUi(trace);
         if (FAILED(hr)) return hr;
-
+#endif
+#if defined(HOSACO_DIAG_PT_NO_PAGE_MEDIA_SIZE)
+        TraceOemUi(L"ConvertDevModeToPrintTicket skipped PageMediaSize feature (diagnostic).");
+#else
         hr = SetPageMediaSizeTicket(ticket, *settings);
         StringCchPrintfW(trace, ARRAYSIZE(trace),
             L"ConvertDevModeToPrintTicket SetPageMediaSizeTicket HRESULT=0x%08lX",
             static_cast<unsigned long>(hr));
         TraceOemUi(trace);
+#endif
         return hr;
     }
     HRESULT STDMETHODCALLTYPE CompletePrintCapabilities(IXMLDOMDocument2* ticket, IXMLDOMDocument2* capabilities) override {
