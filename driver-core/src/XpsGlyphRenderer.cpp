@@ -458,11 +458,6 @@ HRESULT buildXpsGlyphRun(
             static_cast<UINT32>(codePoints.size()),
             cmapGlyphs.data());
         if (FAILED(hr)) return hr;
-        for (UINT16 glyph : cmapGlyphs) {
-            if (glyph == 0 || glyph >= glyphCountLimit)
-                return HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
-        }
-
         DWRITE_FONT_METRICS fontMetrics{};
         fontFace->GetMetrics(&fontMetrics);
         if (fontMetrics.designUnitsPerEm == 0)
