@@ -193,6 +193,7 @@ function Test-PropertySheet {
     $script:openedProcesses.Add($proc)
     $window = $null
     $preferencesWindow = $null
+    $queueWindow = $null
     $modeMissing = New-Object System.Collections.Generic.List[string]
     try {
         $deadline = (Get-Date).AddSeconds(35)
@@ -356,11 +357,13 @@ function Test-PropertySheet {
             $script:printQueueOpenedFromDevice = $true
             Add-Content -LiteralPath $reportPath -Value ('[Device button] PASS: Open Print Queue displayed a separate Windows queue window; screenshot: ' + $queueImage)
             Close-PropertyDialog -Window $queueWindow
+            $queueWindow = $null
         }
     } catch {
         $script:failures.Add("[$Mode] " + $_.Exception.Message)
     } finally {
         if ($null -ne $preferencesWindow) { Close-PropertyDialog -Window $preferencesWindow }
+        if ($null -ne $queueWindow) { Close-PropertyDialog -Window $queueWindow }
         Close-PropertyDialog -Window $window
         if ($proc -and -not $proc.HasExited) {
             try { $proc.CloseMainWindow() | Out-Null } catch {}
