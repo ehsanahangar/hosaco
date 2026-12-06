@@ -5085,3 +5085,14 @@ Artifact V1.3 با شناسهٔ 15831570140 و Run #18 همچنان مدرک bui
 - تابع بستن پنجره در blob `23bbfe64f541c37777a62c913f2c25fdde5ebcd3` به‌طور کامل بازنویسی شد؛ یکپارچگی ساختاری فایل دوباره بررسی شد (یک Test-PropertySheet، یک main try، یک NativeClick Add-Type، یک Close helper و یک IsWindow P/Invoke).
 - تغییر تازهٔ Build script قبل از build درایور، خود PowerShell Parser را روی Verify-PrinterProperties.ps1 اجرا می‌کند و هر خطا را با محل دقیق گزارش می‌دهد؛ بنابراین ParserErrorهای بعدی زود و بدون نصب/ارتقای بیهوده متوقف می‌شوند.
 - نتیجهٔ این نسخهٔ اصلاحی هنوز pending است؛ تا parse PASS و سپس UI runtime PASS، بستهٔ مشتری منتشر نشود.
+
+
+## Windows run #59 — آزمون‌های درایور و native UI موفق، شمارندهٔ screenshot اصلاح لازم داشت — 2026-12-06
+
+- Run `47634640113` / #59 روی commit `75acef1e5278f607caa5143639b9e65b77bc157d`. پیش‌بررسی PowerShell Parser عبور کرد؛ native OEM UI و WinForms build شدند؛ بستهٔ قدیمی با hash دقیق DLL گزارش‌شده نصب شد و ارتقای صف موجود با DLL نسخه‌دار hash-verified موفق بود.
+- تست Windows Printer Properties پس از اصلاح teardown اکنون **PASS** شد: پنجره‌های Device، Printing Preferences، Custom Media Size و Print Queue باز و بسته شدند؛ modal Custom Media Size واقعاً بسته شد؛ پنجره‌های stale اشتباه به‌عنوان queue استفاده نشدند. Trace واقعی OEMUI ثبت کرد DialogBoxParam وارد WM_INITDIALOG شد و پس از بسته‌شدن برگشت.
+- آزمون‌های خروجی: native Win32 GDI vector به PDL برابر 152 bytes؛ XPS PathGeometry به PDL برابر 1416 bytes. این‌ها Local File Port capture هستند و چاپ فیزیکی نیستند.
+- شکست run #59 فقط در capture تصاویر Control Center رخ داد. علت قطعی از سورس مشخص شد: پس از اضافه‌شدن 4 compact screenshot، MainForm هنوز برای ExitCode تعداد قدیمی 12 را می‌خواست؛ Build pipeline انتظار 16 داشت. بنابراین با 16 تصویر موفق هم برنامه به اشتباه ExitCode=1 برمی‌گرداند.
+- اصلاح تازهٔ MainForm شمارنده را از 12 به 16 تغییر می‌دهد و متن گزارش را روشن می‌کند: 12 تصویر استاندارد + 4 تصویر فشرده. Blob: `9362acdff14d51730e2529ec9ba41b8b5a1dfec5`.
+- Evidence artifact run #59: `15981501882`. اسناد واقعی native UI/printing test و OEM trace در آن قرار دارد؛ screenshotهای Control Center تولید نشدند چون مرحلهٔ capture به‌اشتباه ExitCode=1 داد. Customer installer هنوز منتشر نشده است.
+- اجرای بعدی باید همان آزمون‌ها را با این شمارندهٔ اصلاح‌شده اجرا کند؛ تا PASS و بررسی ZIP نهایی، نسخهٔ 1.3.1.4 آمادهٔ تحویل محسوب نمی‌شود.

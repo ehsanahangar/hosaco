@@ -530,8 +530,8 @@ internal sealed class MainForm : Form
                     foreach (var file in files)
                         report.AppendLine(file.Name + " | " + file.Length + " bytes");
                     File.WriteAllText(reportPath, report.ToString(), Encoding.UTF8);
-                    WriteLog("Actual Control Center screenshots captured for five dashboard pages and installation status in English and Persian.");
-                    Environment.ExitCode = files.Length == 12 && files.All(file => file.Length >= 10000) ? 0 : 1;
+                    WriteLog("Actual Control Center screenshots captured: 12 standard English/Persian images plus four compact 820x640 images.");
+                    Environment.ExitCode = files.Length == 16 && files.All(file => file.Length >= 10000) ? 0 : 1;
                 }
                 catch (Exception ex)
                 {
