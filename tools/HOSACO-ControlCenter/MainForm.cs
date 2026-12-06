@@ -471,25 +471,40 @@ internal sealed class MainForm : Form
                                              navOverview.Visible && navMaterial.Visible &&
                                              savedMediaPresets.Visible && mediaPresetName.Visible &&
                                              materialWidth.Visible && materialLength.Visible;
-                var materialContentPanel = pageSetupGroup.Controls.Count > 0
-                    ? pageSetupGroup.Controls[0] as FlowLayoutPanel
-                    : null;
-                var compactActionsRow = materialContentPanel?.Controls
-                    .OfType<FlowLayoutPanel>()
+                var materialContentPanel = pageSetupGroup.Controls.OfType<FlowLayoutPanel>()
+                    .FirstOrDefault(panel => panel.Name != "mediaActionsRow");
+                var compactActionsRow = pageSetupGroup.Controls.OfType<FlowLayoutPanel>()
                     .FirstOrDefault(row => row.Name == "mediaActionsRow");
-                var compactActionsVisible = materialContentPanel != null &&
-                    compactActionsRow != null && compactActionsRow.Visible &&
-                    compactActionsRow.Bottom <= materialContentPanel.ClientSize.Height &&
-                    compactActionsRow.Controls.OfType<Button>().Count() == 3 &&
-                    compactActionsRow.Controls.OfType<Button>().All(button => button.Visible);
+                bool IsCompactActionFooterVisible()
+                {
+                    if (materialContentPanel == null || compactActionsRow == null ||
+                        !materialContentPanel.Visible || !compactActionsRow.Visible)
+                        return false;
+
+                    var footerInsideGroup = compactActionsRow.Top >= 0 &&
+                        compactActionsRow.Bottom <= pageSetupGroup.ClientSize.Height &&
+                        compactActionsRow.Left >= 0 &&
+                        compactActionsRow.Right <= pageSetupGroup.ClientSize.Width;
+                    var scrollAreaStopsAboveFooter = materialContentPanel.Bottom <= compactActionsRow.Top;
+                    var buttonsInsideFooter = compactActionsRow.Controls.OfType<Button>().Count() == 3 &&
+                        compactActionsRow.Controls.OfType<Button>().All(button =>
+                            button.Visible && button.Left >= 0 && button.Top >= 0 &&
+                            button.Right <= compactActionsRow.ClientSize.Width &&
+                            button.Bottom <= compactActionsRow.ClientSize.Height);
+                    return footerInsideGroup && scrollAreaStopsAboveFooter && buttonsInsideFooter;
+                }
+
+                var compactActionsVisibleEnglish = IsCompactActionFooterVisible();
                 var widthAxisTop = widthLabel.PointToScreen(Point.Empty).Y;
                 var lengthAxisTop = lengthLabel.PointToScreen(Point.Empty).Y;
                 var widthBeforeFeedLength = widthAxisTop < lengthAxisTop;
                 if (!fa) language.PerformClick();
                 Application.DoEvents();
+                var compactActionsVisiblePersian = IsCompactActionFooterVisible();
                 var persianAxisTop = widthLabel.PointToScreen(Point.Empty).Y;
                 var persianFeedTop = lengthLabel.PointToScreen(Point.Empty).Y;
                 var persianOrderValid = persianAxisTop < persianFeedTop;
+                var compactActionsVisible = compactActionsVisibleEnglish && compactActionsVisiblePersian;
                 if (fa != originalLanguageState) language.PerformClick();
                 Size = originalWindowSize;
                 SetWizardPage(originalPageIndex);
@@ -527,7 +542,9 @@ internal sealed class MainForm : Form
                     .AppendLine("Device & Port selector visible/enabled; every COM1-COM256 option present; manual COM999 accepted without PnP: " + (portSelectorReachable ? "PASS" : "FAIL"))
                     .AppendLine("Auto-detect control wired into UI: " + (autoDetectConfigured ? "PASS" : "FAIL"))
                     .AppendLine("Responsive 820x640 compact navigation and workspace: " + (compactNavigationValid ? "PASS" : "FAIL"))
-                    .AppendLine("Material & Size compact actions remain fully visible inside the viewport: " + (compactActionsVisible ? "PASS" : "FAIL"))
+                    .AppendLine("Material & Size docked action footer fits in the compact English and Persian viewport: " + (compactActionsVisible ? "PASS" : "FAIL"))
+                     .AppendLine("Compact action footer English: " + (compactActionsVisibleEnglish ? "PASS" : "FAIL"))
+                     .AppendLine("Compact action footer Persian: " + (compactActionsVisiblePersian ? "PASS" : "FAIL"))
                     .AppendLine("Width X precedes Feed Length Y in English and Persian: " + (widthBeforeFeedLength && persianOrderValid ? "PASS" : "FAIL"))
                     .AppendLine("Named media preset registry round-trip (123 x 4567 mm, exact axes): " + (mediaPresetStorageValid ? "PASS" : "FAIL"))
                     .AppendLine("Dedicated installation progress control: " + (installProgress.Style == ProgressBarStyle.Blocks && progressHeading.AutoSize));
@@ -1063,6 +1080,22 @@ internal sealed class MainForm : Form
                 row.AutoSize = true;
                 row.AutoSizeMode = AutoSizeMode.GrowAndShrink;
             }
+
+            // The input rows can scroll, but the three primary actions stay docked
+            // to the bottom of the group so short windows never clip the controls.
+            var actionsFooter = materialControls.Controls
+                .OfType<FlowLayoutPanel>()
+                .FirstOrDefault(row => row.Name == "mediaActionsRow");
+            if (actionsFooter != null)
+            {
+                materialControls.Controls.Remove(actionsFooter);
+                actionsFooter.Dock = DockStyle.Bottom;
+                actionsFooter.AutoSize = true;
+                actionsFooter.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+                actionsFooter.Margin = new Padding(6, 3, 6, 4);
+                actionsFooter.Padding = new Padding(4, 2, 4, 2);
+                pageSetupGroup.Controls.Add(actionsFooter);
+            }
         }
         materialContent.Controls.Add(pageSetupGroup);
 
@@ -1425,7 +1458,9 @@ internal sealed class MainForm : Form
             var hostWidth = splitDeviceColumn
                 ? (group.ClientSize.Width > 0 ? group.ClientSize.Width : Math.Max(220, (pageWidth - 12) / 2))
                 : pageWidth;
-            if (group.Controls.Count > 0 && group.Controls[0] is FlowLayoutPanel content)
+            var content = group.Controls.OfType<FlowLayoutPanel>()
+                .FirstOrDefault(panel => panel.Name != "mediaActionsRow");
+            if (content != null)
             {
                 content.Width = Math.Max(splitDeviceColumn ? 190 : 420, hostWidth - 28);
                 foreach (Control child in content.Controls)
