@@ -4650,3 +4650,12 @@ Artifact V1.3 با شناسهٔ 15831570140 و Run #18 همچنان مدرک bui
 - گزارش آزمون در حالت fail اکنون علت داخلی تعامل Device را همراه جزئیات درج می‌کند: commit `d42b9e34d423c5dbb2a52bebd5347ebfe1ff9530`.
 - Failure evidence artifact از اجرای قبلی: ID `15969446873`. این اجرا اثبات کرد Device callback/تب، queue metadata retrieval و نسخهٔ 1.3.1.1 کار می‌کنند؛ اما به‌دلیل clip شدن دکمه‌ها، interaction gate را PASS نکرد. نباید به‌عنوان تأیید دو دکمه گزارش شود.
 - اجرای بعدی باید روی HEAD شامل عرض 520 و test script دارای asynchronous `BM_CLICK` برای هر دو دکمه انجام شود. انتظار می‌رود test screenshot جدید Device، پنجرهٔ Preferences بازشده از خود تب Device و پنجرهٔ Print Queue را ثبت کند.
+
+
+## یافتهٔ دوم دربارهٔ clipping و اصلاح ارتفاع Device page — 2026-12-06
+- اجرای جدیدتر run `47606213552`، artifact شواهد `15969631756`، ثابت کرد عرض 520 واحدی دو ستون را کامل در پنجره نمایش می‌دهد و queue metadata/version `1.3.1.1` درست می‌آید.
+- با این حال screenshot نشان داد ناحیهٔ عمودی native property sheet برای ارتفاع 420 واحد کافی نیست؛ status note نزدیک لبهٔ پایین دیده می‌شد و دو دکمه در پایین قاب بریده بودند. بنابراین کلیک Preferences به پنجرهٔ مقصد نرسید و interaction test fail شد.
+- Device dialog به `520 × 360` واحد کاهش یافت؛ ارتفاع GroupBoxها و خطوط اطلاعات بازچینی شد و status note + دو دکمه در نوار پایین، داخل ناحیهٔ قابل مشاهده قرار گرفتند.
+- commit اصلاح ارتفاع: `e0570b667a173de3c3335c61c23f4d1a52569fb4`.
+- این یک اصلاح UI مبتنی بر تصویر واقعی و runtime است، نه تغییر سهل‌گیرانه در assertion آزمون.
+- تأیید بعدی باید screenshot جدید را بازبینی کند و دو دکمه را با UI automation از خود صفحه Device کلیک کند. تا آن زمان Device page را «نمایش و داده‌های صف PASS؛ interaction هنوز در انتظار آزمون» ثبت کن.
