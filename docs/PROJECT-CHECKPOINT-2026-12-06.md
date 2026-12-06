@@ -410,3 +410,38 @@ Build one more isolated flavour where:
 This will separate provider class registration/activation from provider interface availability. A pass would implicate the provider IID/interface contract; a failure while the PT-OFF class-blocked variant passes would implicate class activation or discovery. No production behaviour changes until per-job custom media and PrintTicket roundtrip are revalidated.
 
 No COM port or physical HC-630 command was used in run 47661406644. The main release gate remains failed; no installer release is approved.
+
+
+## Second PrintTicket isolation variant committed (2026-12-06)
+
+New source commit: `8780e0206fe1c0b6a2290de2bb964fd275e7a92e`  
+New main driver CI run: `47662434579`  
+Focused diagnostic target: distinguish provider CLSID/class activation from provider IID availability.
+
+The prior PT-OFF evidence is confirmed:
+- The PT-OFF queue registered with the same production V3 GPD and XPS filter, OEM UI enabled, private DEVMODE retained, and provider CLSID + IID blocked.
+- Empty-page default and CUSTOM300X400 controls passed.
+- Vector default and CUSTOM300X400 jobs both passed with 70 bytes and identical SHA256 `95FECF27663B4CE7B7D599D876CC0B39F8BB3CF0BC2E74775D8B2F81982DACFE`.
+- Runtime trace contained 1,572 DevMode entries, all logged HRESULT values `0x00000000`; 24 provider CLSID denial entries; no PrintTicket provider callback entries. The OEM UI GetInfo and PublishDriverInterface calls were observed.
+- Artifact `HOSACO-GDI-Vector-Diagnostics.zip`, ID `15993525609`, has been inspected directly. The two 70-byte vector PDL files are byte-identical; this does not prove physical geometry correctness.
+
+### New diagnostic variant: PT-IID-OFF
+
+- Normal production OEM UI remains untouched.
+- The existing PT-OFF macro remains for the prior class-blocked case.
+- New macro `HOSACO_DISABLE_PRINTTICKET_INTERFACE_ONLY` rejects `IID_IPrintOemPrintTicketProvider` from `QueryInterface` but deliberately leaves `CLSID_OEMPTPROVIDER` registered and its class factory available.
+- The new native self-test checks both sides:
+  - class factory lookup for `CLSID_OEMPTPROVIDER` must succeed;
+  - factory CreateInstance for `IID_IPrintOemPrintTicketProvider` must return `E_NOINTERFACE` with a null output pointer;
+  - OEM UI and private DEVMODE size/convert/merge tests must still pass.
+- A separate build output folder `NoPrintTicketInterfaceOnly` prevents overwriting the regular or previous PT-OFF diagnostic DLL.
+- The GDI script has a focused `-OnlyPrintTicketInterfaceVariant` mode and will create only the `PT-IID-OFF` clone. It uses the same default/custom empty controls and default/custom vector captures. No OEMOFF/OEMON control repeats are scheduled.
+- Runtime callback logs and the interface-only DLL/hash will be uploaded as evidence.
+
+### Current state
+
+- Source commit `8780e0206fe1c0b6a2290de2bb964fd275e7a92e` has been pushed.
+- Main driver Windows CI run `47662434579` has started; core job `146122770374` was in x64 configuration at checkpoint time.
+- UI/upgrade workflow `47662434609` also started because the shared OEM UI source changed; its outcome is separate from the driver/PT-IID diagnostic.
+- No PT-IID-OFF build/self-test or GDI capture result is available yet.
+- Production remains blocked; no release installer has been approved. No physical HC-630 or COM test was performed.
