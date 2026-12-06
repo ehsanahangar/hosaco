@@ -66,7 +66,7 @@
 ### بستهٔ candidate ساخته‌شده توسط Windows UI run #71
 - Artifact نصب‌کننده: `15986384272`؛ نام artifact: `HOSACO-HC630-V1.3.1.4-Clean-Installer`؛ GitHub artifact digest: `sha256:c111ea881ea74d164e923adff6b9ebafdcadac5a5edcb307f7b6a3d953e73226`.
 - Customer ZIP داخل artifact دقیقاً 9 فایل دارد؛ ZIP integrity PASS.
-- نام: `HOSACO-HC630-V1.3.1.4-Windows-x64.zip`؛ اندازهٔ 68,359,174? bytes باید در خروجی ZIP جداگانه خوانده شود؛ SHA-256: `de46e9503f187b2173b7b72772b0394182cb31a6e579469a8277b27bd8275718`.
+- نام: `HOSACO-HC630-V1.3.1.4-Windows-x64.zip`؛ اندازهٔ 68,541,296 bytes؛ SHA-256: `de46e9503f187b2173b7b72772b0394182cb31a6e579469a8277b27bd8275718`.
 - INF: `DriverVer=12/06/2026,1.3.1.4`. Setup.exe: 162,936,614 bytes. فایل OEM UI با نام محتوامحور `HOSACOUI-V131-75A7228BC173D490.dll` و HOSACOFilter باینری جدید در پکیج وجود دارند.
 - این candidate تست نصب/ارتقا، hash، صفحات Native و UI compact را پاس کرده؛ اما به دلیل شکست مستقل GDI gate در full driver validation نباید بدون ذکر این محدودیت به عنوان Release نهایی کاملاً تأییدشده معرفی شود.
 
