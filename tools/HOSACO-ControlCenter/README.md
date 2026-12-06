@@ -66,7 +66,7 @@ FreeHand's preview represents the design-app page and placement. The driver appl
 - If the queue is absent, it creates a separate Add-only HOSACO queue.
 - If a same-named queue has conflicting driver, port, processor or datatype details, installation stops and reports the conflict.
 - Unrelated printer queues and their ports are not removed or rewritten.
-- **COM9 is blocked.** Installation performs no plotter movement and sends no controller command.
+- **All Windows COM ports are available.** COM9 is not blacklisted; every COM port reported by Windows is listed and can be selected. Auto-detect first checks the existing HOSACO queue assignment, then known USB-to-serial adapter metadata. When detection is ambiguous, it asks the user to choose. Auto-detect reads Windows metadata only and does not open the serial port or send controller commands. Installation performs no plotter movement.
 - Trust of the locally issued driver-signing certificate requires explicit user consent. The package is test-signed with a local self-signed certificate; it is not WHQL-certified or signed by a commercially trusted certificate authority.
 - Speed and tool pressure are not offered.
 
