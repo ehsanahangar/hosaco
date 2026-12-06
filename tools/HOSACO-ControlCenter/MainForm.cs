@@ -367,10 +367,15 @@ internal sealed class MainForm : Form
                 var allWindowsPortsValid = windowsComPorts.All(IsValidPort);
                 var initialPageValid = wizardTabs.SelectedIndex == 0 && wizardPageIndex == 0;
                 SetWizardPage(3);
+                var originalPortText = ports.Text;
+                ports.Text = "COM999";
+                var manualComEntryEnabled = string.Equals(ports.Text, "COM999", StringComparison.OrdinalIgnoreCase);
+                ports.Text = originalPortText;
                 var portSelectorReachable = connectionGroup.Visible && ports.Visible && ports.Enabled &&
                                             autoDetect.Visible && autoDetect.Enabled &&
                                             ports.DropDownStyle == ComboBoxStyle.DropDown &&
-                                            ports.AutoCompleteSource == AutoCompleteSource.ListItems;
+                                            ports.AutoCompleteSource == AutoCompleteSource.ListItems &&
+                                            manualComEntryEnabled;
                 var autoDetectConfigured = autoDetect.Enabled &&
                                            string.Equals(autoDetect.Text, "Auto-detect", StringComparison.Ordinal);
                 SetWizardPage(0);
@@ -400,7 +405,7 @@ internal sealed class MainForm : Form
                     .AppendLine("Synthetic COM1/COM9/COM14/COM27 enumeration; LPT1 excluded: " + (syntheticComPolicyValid ? "PASS" : "FAIL"))
                     .AppendLine("All Windows COM ports listed: " + (allWindowsPortsListed ? "PASS" : "FAIL"))
                     .AppendLine("All Windows COM ports selectable/valid: " + (allWindowsPortsValid ? "PASS" : "FAIL"))
-                    .AppendLine("Device & Port selector visible/enabled/editable: " + (portSelectorReachable ? "PASS" : "FAIL"))
+                    .AppendLine("Device & Port selector visible/enabled; manual COM entry enabled: " + (portSelectorReachable ? "PASS" : "FAIL"))
                     .AppendLine("Auto-detect control wired into UI: " + (autoDetectConfigured ? "PASS" : "FAIL"))
                     .AppendLine("Dedicated installation progress control: " + (installProgress.Style == ProgressBarStyle.Blocks && progressHeading.AutoSize));
                 try { File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "ci-ui-verification.txt"), report.ToString(), Encoding.UTF8); } catch { }
