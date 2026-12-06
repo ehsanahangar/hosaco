@@ -478,3 +478,54 @@ Verified in the Windows runner:
 - WPF/XPS smoke utility, signed driver test bundle, V4 diagnostics, production V3 package, baseline V3 packages, GPD syntax validation, standalone V3 installer and isolated PathClip package all built successfully.
 
 The job has entered `Smoke-test native driver registration and queue creation`. This is a package-build/self-test success only; the focused PT-IID-OFF queue registration/GDI captures have not completed yet. No physical plotter or COM port was used.
+
+
+## PT-IID-OFF GDI isolation — second narrower test passes (2026-12-06)
+
+Windows Actions run: `47662803294`  
+Source: `25fd70ecffa77ec6b4dbb67b79bf60ad7b2d5a54`  
+Run URL: https://github.com/ehsanahangar/hosaco/actions/runs/47662803294  
+Evidence artifact: `HOSACO-GDI-Vector-Diagnostics.zip`, artifact ID `15992708189`  
+PT-IID-OFF OEM UI DLL SHA256: `7FD601EBBFBA711C39478AEBA940C3D356896D21A86DDB2C078C6DE3D9F52545`
+
+### Focused queue — PASS
+
+- The diagnostic V3 package registered successfully, using the exact same current V3 GPD and `HOSACOFilter.dll`, with OEM UI pages and private DEVMODE retained.
+- The diagnostic kept `CLSID_OEMPTPROVIDER` / its class factory available and made only `QueryInterface(IID_IPrintOemPrintTicketProvider)` return `E_NOINTERFACE`.
+- The OEM UI / DEVMODE / provider-class-factory self-test passed before queue registration.
+- The unique OEM UI DLL was verified in the queue's dependent-file list; queue name `HOSACO-CI-GDI-AB-PT-IID-OFF`, print processor `winprint` RAW, dedicated Local File Port.
+- GDI empty default control PASS.
+- GDI empty CUSTOM300X400 control PASS (zero bytes is expected for an empty page).
+- GDI vector default media PASS: 70-byte HP-GL payload.
+- GDI vector CUSTOM300X400 PASS: 70-byte HP-GL payload.
+- Default and custom PDL files are byte-identical; SHA256 `95FECF27663B4CE7B7D599D876CC0B39F8BB3CF0BC2E74775D8B2F81982DACFE`. This is a pipeline-validity smoke, not a physical plotting/geometry acceptance test.
+- PrintService Operational events 307 and 842 confirm the two vector jobs were processed successfully with Win32 error 0.
+- Runtime trace is UTF-16LE and has 3,248 lines:
+  - 302 calls logged as `DllGetClassObject invoked`;
+  - 270 `QueryInterface(IPrintOemUI) returned S_OK`;
+  - 24 `QueryInterface(IPrintOemPrintTicketProvider) denied: diagnostic build`;
+  - 786 `DevMode` entries, all with HRESULT `0x00000000`;
+  - zero provider callback entries. The provider interface was not exposed, so provider methods were not invoked.
+- This is the second strong A/B result: the broad PT-OFF flavour (provider CLSID + IID blocked) and the narrow PT-IID-OFF flavour (provider CLSID available, IID blocked) both restore GDI. Therefore simply registering/activating the provider class factory is not sufficient to trigger the failure. The failure is associated with exposing/obtaining/using the `IPrintOemPrintTicketProvider` interface or with one of its methods/callbacks.
+
+### Overall driver run remains failed
+
+- Core build/tests passed and the OEM UI + both diagnostic DLL builds/self-tests passed.
+- Normal V3 production queue GDI still fails at `StandardPrintController.OnEndPage`; normal V3 WPF/XPS path passes and duplicate-XPS-Path regression still produces exactly one pen-down segment.
+- V4 HOSACO queue creation still fails on the Windows runner: native AddPrinterW error 1003 (`0x800703EB`, "Cannot complete this function") and PrintUIEntry did not create the expected queue. This is a separate registration/queue blocker; V4 path was skipped.
+- The workflow's combined release gate remains red. The PT-IID-OFF pass is diagnostic evidence only and does not approve any production package.
+- No COM port or physical HC-630 was used.
+
+### Next targeted diagnostic
+
+Do **not** disable PrintTicket in production. It contains the per-job conversion path required for paper width X, feed length Y and layout settings.
+
+Build one instrumented OEMON diagnostic variant with the provider interface fully enabled, while recording:
+- `DllGetClassObject` CLSID and requested IID / HRESULT;
+- `IClassFactory::CreateInstance` requested IID and HRESULT;
+- each PrintTicket provider callback entry **and exit HRESULT** (GetSupportedVersions, BindPrinter, QueryDeviceDefaultNamespace, PublishPrintTicketHelperInterface, ConvertPrintTicketToDevMode, ConvertDevModeToPrintTicket, CompletePrintCapabilities, ExpandIntentOptions, ValidatePrintTicket);
+- relevant parameters such as schema version, namespace count, PrintTicket/private-DEVMODE sizes, and returned pointers (no sensitive job content).
+
+Run only this instrumented OEMON case on an isolated V3 queue (do not repeat OEMOFF, OEMON legacy-CUSTOMSIZE or PT-IID-OFF controls). It should identify which provider callback is reached and whether any method returns a failure before GDI `EndPage`. Then correct the failing callback while preserving per-job PrintTicket behaviour and re-run the focused OEMON GDI test plus width/length PrintTicket roundtrip.
+
+No release installer is approved until the normal provider-enabled production queue and complete WPF/XPS+GDI gate pass, V4/queue installation issue is handled or V3 standalone path accepted, and physical HC-630 tests are performed.
