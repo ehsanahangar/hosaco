@@ -2369,7 +2369,7 @@ extern "C" __declspec(dllexport) HRESULT WINAPI HosacoVerifyPlugin() {
         param.pOEMDMOut = &settings;
         if (SUCCEEDED(hr)) hr = ui->DevMode(OEMDM_DEFAULT, &param);
         if (SUCCEEDED(hr) && (settings.mediaWidthMm != 630 || settings.mediaLengthMm != 1000 ||
-                              settings.mirrorWidth != 1 || settings.marginMm != 0))
+                              settings.mirrorWidth != 0 || settings.marginMm != 0))
             hr = E_FAIL;
         IPrintOemPrintTicketProvider* provider = nullptr;
         if (SUCCEEDED(hr)) hr = ui->QueryInterface(IID_IPrintOemPrintTicketProvider, reinterpret_cast<void**>(&provider));
