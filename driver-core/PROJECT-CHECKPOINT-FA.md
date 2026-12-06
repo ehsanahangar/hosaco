@@ -4999,3 +4999,42 @@ Artifact V1.3 با شناسهٔ 15831570140 و Run #18 همچنان مدرک bui
 - Auto-detect metadata-only است؛ هیچ COM در CI باز یا نوشته نشد و هیچ فرمان حرکتی ارسال نشد. انتخاب دستیِ یک COM که Windows enumerate نکرده، در مرحلهٔ تأیید نصب با هشدار عدم شناسایی همراه است.
 - گواهی بسته self-signed است و WHQL/Microsoft-trusted commercial signing نیست؛ Windows ممکن است هشدار trust نشان دهد. نصب روی PC کاربر باید با آگاهی از این موضوع انجام شود.
 - از این پس آزمون‌های #50 مبنای نسخهٔ 1.3.1.3 هستند و بی‌دلیل تکرار نشوند؛ هر آزمون آتی روی PC کاربر/پلاتر واقعی جدا از CI ثبت شود.
+
+## اصلاح رابط و پروفایل‌های کاغذ نام‌دار — نسخهٔ هدف 1.3.1.4 — 2026-12-06
+
+### درخواست‌های جدید کاربر
+- صفحه/منوی تنظیمات در پنجره‌های کوچک و اندازه‌های مختلف ریسپانسیو باشد.
+- اندازه‌های کاغذ سفارشی با نام مشخص ذخیره شوند و در استفاده‌های بعدی قابل انتخاب باشند.
+- جایگاه و ترتیب عرض و طول در همهٔ زبان‌ها یکسان، بدون جابه‌جایی ناشی از RTL باشد.
+
+### علت ریشه‌ای
+- داشبورد قبلی حداقل اندازهٔ 1080×760 داشت و Sidebar اصلی 232px ثابت بود؛ در عرض‌های کوچک فضای کار مفید باقی نمی‌ماند.
+- دکمهٔ Save Media Profile فقط مقادیر پیش‌فرض عمومی را در settings.ini نگه می‌داشت. هیچ مجموعه پروفایل رسانه‌ای نام‌دار برای بازیابی از Control Center یا Paper/Quality وجود نداشت.
+- ورودی‌های عرض و طول کنار هم قرار گرفته بودند؛ در چیدمان RTL ترتیب دیداری می‌توانست برای کاربر مبهم/متفاوت شود.
+
+### تغییرهای سورس آماده‌شده برای CI
+- Control Center حداقل اندازهٔ پنجره را به 760×620 کاهش می‌دهد؛ Sidebar زیر عرض 1120 به نوار شماره‌دار 64px تبدیل می‌شود؛ محتوای صفحه، پنل‌ها، برچسب‌ها و کنترل‌ها با تغییر اندازه reflow/resize می‌شوند.
+- چهار screenshot فشردهٔ واقعی در 820×640 به 12 screenshot قبلی افزوده شده‌اند؛ مجموع مورد انتظار 16 تصویر انگلیسی/فارسی است.
+- در Material & Size، پروفایل‌های کاغذ نام‌دار تا سقف 32 مورد ذخیره/بازخوانی/حذف می‌شوند.
+- Native OEM Custom Media Size نیز resizable شده است (حداقل track size برابر 570×620px) و همان registry store و باینری مشترک را به‌کار می‌برد.
+- قرارداد داده در هر دو رابط یکسان است: دو DWORD میلی‌متری در REG_BINARY هشت‌بایتی؛ مقدار اول عرض X (30..630mm) و مقدار دوم طول تغذیه Y (30..4980mm). محل ذخیره: HKCU\\Software\\HOSACO\\HC-630\\MediaPresets. سقف 32 پروفایل؛ نام 1..48 نویسه.
+- در دو UI، ردیف اول همیشه Media Width X و ردیف دوم Feed Length Y است. این جداسازی عمودی مستقل از LTR/RTL است.
+- آزمون نامتقارن 123×4567mm در هر دو مسیر managed و native به‌کار رفته تا جابه‌جایی محورها مشخص شود.
+- آرگومان --verify-installer-ui اکنون compact layout 820×640، دیدپذیری کنترل‌های پروفایل، ترتیب محور در هر دو زبان و registry round-trip را assert می‌کند.
+- Verify-PrinterProperties.ps1 پنجرهٔ واقعی Custom Media Size را از Paper/Quality باز می‌کند و preset controls، Save/Delete، ترتیب X/Y و قابلیت Resize را با UI Automation بررسی و screenshot می‌گیرد.
+- Windows workflow INF DriverVer را به 1.3.1.4 افزایش می‌دهد و پیش از بسته‌بندی دقیقاً 16 screenshot معتبر لازم دارد.
+
+### فایل‌ها و blobهای آماده‌شده
+- tools/HOSACO-ControlCenter/MainForm.cs: 95250375d4ff0d23cc6ef4d5a6342b922d5245a2
+- driver-core/windows-ui/HOSACOUI.cpp: e95dac36288f15951dca83a5e0c274dd0d10f980
+- driver-core/windows-ui/HOSACOUI.rc: 2adc9f9a9e64f5a551250bdf8b26825ce396dee3
+- driver-core/windows-ui/resource.h: 891b175cbc267b57e000ab768bcff36fb5256b9a
+- tools/HOSACO-ControlCenter/Verify-PrinterProperties.ps1: 55bc69686be36edad54797148caa0eca7ff529ee
+- tools/HOSACO-ControlCenter/Build-V131-CI.ps1: 7f7635116578e10b64e906512358522720cec6a6
+- .github/workflows/build-controlcenter-v131.yml: 999c2ccb560e0bac980da01ff203d321ac37d207
+- نسخهٔ هدف release archive: HOSACO-HC630-V1.3.1.4-Windows-x64.zip
+
+### وضعیت
+- تغییرات تا پیش از commit فقط در GitHub blobها آماده شده‌اند؛ build/test هنوز اجرا نشده است.
+- تا PASS کامل Windows workflow، artifact مشتری ساخته/تأیید و screenshot واقعی بازبینی نشود، هیچ ادعای آماده‌بودن یا لینک دانلود نسخهٔ جدید صادر نشود.
+- آزمون #50 نسخهٔ 1.3.1.3 همچنان مبنای نسخهٔ قبلی باقی می‌ماند. تست‌های قدیمی فقط به‌عنوان regression suite وابسته به تغییر جدید اجرا می‌شوند، نه به‌عنوان ادعای جدید برای چاپ فیزیکی.

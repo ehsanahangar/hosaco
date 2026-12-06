@@ -1,18 +1,18 @@
-# HOSACO HC-630 V1.3.1 — Control Center 1.5.0
+# HOSACO HC-630 V1.3.1.4 — Control Center 1.3.1.4
 
 **Windows target:** Windows 10/11 x64  
 **Driver:** HOSACO HC-630 Independent V1.2 (production V3 XPSDrv)  
 **Developer:** Ehsan Ahangar (احسان آهنگر)  
 **Website:** https://ashkghalam.ir
 
-HOSACO Control Center is the independent Windows installation and control application for the HC-630. It does not depend on Inkcut, LibreCAD, or a separate design application. The V1.3.1 executable embeds the updated V3 package and native OEM UI, and opens in English (LTR) with a Persian (RTL) language switch. The spooler model/queue identity is intentionally retained as Independent V1.2 for safe in-place upgrade.
+HOSACO Control Center is the independent Windows installation and control application for the HC-630. It does not depend on Inkcut, LibreCAD, or a separate design application. The V1.3.1.4 executable embeds the updated V3 package and native OEM UI, and opens in English (LTR) with a Persian (RTL) language switch. The dashboard collapses its sidebar for compact windows and the custom-media dialog is resizable. The spooler model/queue identity is intentionally retained as Independent V1.2 for safe in-place upgrade.
 
 ## Approved interface
 
 The application has five primary dashboard sections and an installation-status page:
 
 1. **Overview** — printer and queue status, selected material, media size, Mirror state, port, quick actions and version.
-2. **Material & Size** — select a workflow material profile, set optional Control Center defaults, save the profile, and open the real Windows HOSACO per-document printer properties.
+2. **Material & Size** — select a workflow material profile, set optional defaults, save named paper presets, load/delete them, and open the real Windows HOSACO per-document printer properties.
 3. **Print Preview** — proportional sheet and printable-boundary reference, media details, Mirror state and direct guidance to the real design-application preview.
 4. **Device & Port** — inspect the driver/queue, select the CH341 port, review certificate trust and run the safe Add-only installation/reuse flow.
 5. **About** — product version, developer and website.
@@ -28,6 +28,10 @@ The installer stages the signed INF with PnPUtil, then calls `UploadPrinterDrive
 The Windows GPD continues to supply its supported standard media-size choices in the standard Windows paper-size control. The HOSACO **Paper/Quality** OEM page adds the custom roll-size action without inventing additional standard forms. Custom paper dimensions are defined after installation in the real Windows **Printer Properties / Document Properties** pages supplied by the HOSACO OEM driver plug-in. The **HOSACO Paper/Quality** page accepts paper width (30–630 mm) and feed length (30–4980 mm) in millimetres. These dimensions are attached to the current document's DEVMODE/PrintTicket and apply to that print job; the driver does **not** create a permanent Windows paper form and does not require the user to register a Windows Form or have administrator rights just to set a document size.
 
 The Control Center's **Material & Size** dashboard can save optional workflow defaults (material label, width/length defaults and Mirror default). This is separate from the actual per-document dimensions. Saving this profile does not create a Windows form and does not replace setting the dimensions in the print dialog.
+
+The Control Center also supports **named paper presets** shared with the native HOSACO **Custom Media Size** dialog. A preset stores its name and two separate DWORD millimetre values in the current user's registry at `HKCU\\Software\\HOSACO\\HC-630\\MediaPresets`: **Width X** first, then **Feed Length Y**. Up to 32 presets can be saved, selected, overwritten by name or deleted. Both interfaces read the same binary format, so a preset saved in one is available in the other. The values remain per Windows user and selecting a preset only fills the current document's custom-size fields; no permanent Windows paper form is created.
+
+The axis order is explicit and vertical in both English and Persian: **1 — Media width X (across the roll)**, then **2 — Feed length Y (direction of feed)**. The layout keeps these as separate rows so right-to-left alignment cannot exchange the two fields. The Control Center sidebar collapses to a compact numbered navigation rail on narrower windows, and the native Custom Media Size dialog can be resized.
 
 The native HOSACO OEM property pages are implemented in the V3 driver plug-in. The V1.3.1 design adds a separate Custom Media Size dialog and a Device Properties page. The Device page displays product version **V1.3.1**, reads only Windows queue metadata, and does not query whether the physical plotter is online. Native plugin compilation, resource checks and PrintTicket round-trip are CI-verifiable; exact rendering/loading in an installed Windows Printer Properties sheet and from FreeHand still require a real Windows target check and must not be inferred from resource verification alone. The pages provide:
 
@@ -107,7 +111,7 @@ The dedicated Windows workflow downloads the most recent validated V3 driver pac
 - `--verify-powershell-error-decoder`
 - `--capture-ui-screenshots --screenshots-dir <folder>`
 
-The screenshot capture renders the five dashboard sections and installation-status page from the running WinForms application in both languages. These are real application captures, not generated UI mock-ups. The app writes `ci-screenshot-capture.txt` with each PNG name and byte size; CI uses the process exit code and requires exactly 12 PNGs of at least 10 KB each before packaging.
+The screenshot capture renders the five dashboard sections and installation-status page from the running WinForms application in both languages, plus compact 820×640 captures of Overview and Material & Size in both languages. These are real application captures, not generated UI mock-ups. The app writes `ci-screenshot-capture.txt` with each PNG name and byte size; CI requires exactly 16 PNGs of at least 10 KB each before packaging.
 
 
 ## December 6, 2026 hotfix notes — COM selector and OEM UI package identity
@@ -135,3 +139,13 @@ The test-signing certificate remains self-signed and is not WHQL or Microsoft-tr
 The Device & Port selector now always contains COM1–COM256 and includes any additional COM names Windows reports. A manually entered positive `COM<number>` name is accepted by the wizard even if the current PnP/serial enumeration APIs do not report it. The installer can assign that port to the HOSACO queue; successful assignment is not proof the adapter or plotter is connected. Auto-detect uses only the actual Windows-enumerated COM list and existing HOSACO queue metadata, so the synthetic selector range cannot cause a false automatic choice.
 
 The driver INF version is `1.3.1.3`. No serial port is opened or written during detection or installation, and no movement command is sent. Actual adapter presence and printing remain subject to verification on the target PC.
+
+
+## V1.3.1.4 responsive settings and saved paper presets — 6 December 2026
+
+- The Control Center now supports compact layouts: the 224 px sidebar collapses to a 64 px numbered rail below the wide-layout threshold, and content panels, preset controls and dimension fields reflow/resize. The minimum main window is 760×620.
+- Width X and Feed Length Y are separate stacked rows in Material & Size and in Custom Media Size, with consistent axis numbering and orientation in both English and Persian.
+- Named presets are stored per Windows user under `HKCU\\Software\\HOSACO\\HC-630\\MediaPresets`, as two DWORD millimetre values in the order width then feed length. Control Center and the native OEM dialog share the same registry values; each supports selecting, saving/updating and deleting up to 32 presets.
+- Custom Media Size is resizable with a 570×620 minimum tracking size and retains the distinction between a reusable saved preset and the dimensions applied to the current print job.
+- New Windows CI assertions cover 820×640 compact Control Center layout, width/feed order in both languages, asymmetric 123×4567 mm registry round-trip in managed and native code, and UI Automation of the actual Custom Media Size dialog (preset fields/buttons, axis order, resizable window). Screenshots are expanded to 16, including four compact captures.
+- **Validation status:** source changes are prepared for Windows CI; do not mark the release as verified or distribute a new installer until the new workflow is fully successful and the actual screenshots/artifacts have been inspected.

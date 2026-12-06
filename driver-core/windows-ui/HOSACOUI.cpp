@@ -21,7 +21,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 #include <cwchar>
+#include <cwctype>
 #include <new>
 #include <string>
 #include <vector>
@@ -36,6 +38,7 @@
 #pragma comment(lib, "user32.lib")
 #pragma comment(lib, "msxml6.lib")
 #pragma comment(lib, "shell32.lib")
+#pragma comment(lib, "advapi32.lib")
 
 namespace {
 constexpr DWORD kSignature = 0x41434F48; // HOCA
@@ -122,10 +125,134 @@ struct PAGE_CONTEXT {
     bool queueMetadataRead = false;
 };
 
+struct MEDIA_PRESET {
+    std::wstring name;
+    DWORD widthMm = 0;
+    DWORD lengthMm = 0;
+};
+
 struct CUSTOM_SIZE_CONTEXT {
     PAGE_CONTEXT* page;
     bool inches = false;
+    std::vector<MEDIA_PRESET> presets;
 };
+
+constexpr wchar_t kMediaPresetsRegistryPath[] = L"Software\\HOSACO\\HC-630\\MediaPresets";
+constexpr wchar_t kMediaPresetsTestRegistryPath[] = L"Software\\HOSACO\\HC-630\\__CI_TestMediaPresets";
+constexpr DWORD kMaximumMediaPresets = 32;
+
+bool IsValidMediaPresetDimensions(DWORD widthMm, DWORD lengthMm) {
+    return widthMm >= kMinWidthMm && widthMm <= kMaxWidthMm &&
+           lengthMm >= kMinLengthMm && lengthMm <= kMaxLengthMm;
+}
+
+bool IsValidMediaPresetName(const std::wstring& name) {
+    if (name.empty() || name.size() > 48) return false;
+    for (wchar_t ch : name) {
+        if (ch < 32 || ch == L'\\' || ch == L'/' || ch == L':' || ch == L'*' ||
+            ch == L'?' || ch == L'"' || ch == L'<' || ch == L'>' || ch == L'|')
+            return false;
+    }
+    return true;
+}
+
+bool LoadMediaPresetsFromRegistry(std::vector<MEDIA_PRESET>& presets,
+                                  const wchar_t* registryPath = kMediaPresetsRegistryPath) {
+    presets.clear();
+    HKEY key = nullptr;
+    LONG status = RegOpenKeyExW(HKEY_CURRENT_USER, registryPath, 0, KEY_QUERY_VALUE, &key);
+    if (status == ERROR_FILE_NOT_FOUND) return true;
+    if (status != ERROR_SUCCESS) return false;
+
+    for (DWORD index = 0; index < kMaximumMediaPresets + 64; ++index) {
+        wchar_t name[256]{};
+        DWORD nameLength = static_cast<DWORD>(_countof(name));
+        DWORD type = 0;
+        BYTE data[sizeof(DWORD) * 2]{};
+        DWORD dataLength = sizeof(data);
+        status = RegEnumValueW(key, index, name, &nameLength, nullptr, &type, data, &dataLength);
+        if (status == ERROR_NO_MORE_ITEMS) break;
+        if (status != ERROR_SUCCESS) continue;
+        if (type != REG_BINARY || dataLength != sizeof(data) || nameLength == 0) continue;
+
+        DWORD dimensions[2]{};
+        std::memcpy(dimensions, data, sizeof(dimensions));
+        if (IsValidMediaPresetName(name) &&
+            IsValidMediaPresetDimensions(dimensions[0], dimensions[1])) {
+            presets.push_back({name, dimensions[0], dimensions[1]});
+        }
+    }
+    RegCloseKey(key);
+    std::sort(presets.begin(), presets.end(), [](const MEDIA_PRESET& left, const MEDIA_PRESET& right) {
+        return _wcsicmp(left.name.c_str(), right.name.c_str()) < 0;
+    });
+    return true;
+}
+
+bool SaveMediaPresetToRegistry(const std::wstring& name, DWORD widthMm, DWORD lengthMm,
+                               const wchar_t* registryPath = kMediaPresetsRegistryPath) {
+    if (!IsValidMediaPresetName(name) || !IsValidMediaPresetDimensions(widthMm, lengthMm))
+        return false;
+    HKEY key = nullptr;
+    DWORD disposition = 0;
+    LONG status = RegCreateKeyExW(HKEY_CURRENT_USER, registryPath, 0, nullptr, 0,
+        KEY_QUERY_VALUE | KEY_SET_VALUE, nullptr, &key, &disposition);
+    if (status != ERROR_SUCCESS) return false;
+    if (disposition != REG_CREATED_NEW_KEY && disposition != REG_OPENED_EXISTING_KEY) {
+        RegCloseKey(key);
+        return false;
+    }
+
+    DWORD valueCount = 0;
+    RegQueryInfoKeyW(key, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
+                     &valueCount, nullptr, nullptr, nullptr, nullptr);
+    DWORD existingType = 0;
+    DWORD existingSize = 0;
+    const LONG existingStatus = RegQueryValueExW(key, name.c_str(), nullptr,
+        &existingType, nullptr, &existingSize);
+    const bool alreadyExists = existingStatus == ERROR_SUCCESS;
+    if (existingStatus != ERROR_SUCCESS && existingStatus != ERROR_FILE_NOT_FOUND) {
+        RegCloseKey(key);
+        return false;
+    }
+    if (!alreadyExists && valueCount >= kMaximumMediaPresets) {
+        RegCloseKey(key);
+        return false;
+    }
+
+    const DWORD dimensions[2] = {widthMm, lengthMm};
+    status = RegSetValueExW(key, name.c_str(), 0, REG_BINARY,
+        reinterpret_cast<const BYTE*>(dimensions), sizeof(dimensions));
+    RegCloseKey(key);
+    return status == ERROR_SUCCESS;
+}
+
+bool DeleteMediaPresetFromRegistry(const std::wstring& name,
+                                   const wchar_t* registryPath = kMediaPresetsRegistryPath) {
+    if (!IsValidMediaPresetName(name)) return false;
+    HKEY key = nullptr;
+    LONG status = RegOpenKeyExW(HKEY_CURRENT_USER, registryPath, 0, KEY_SET_VALUE, &key);
+    if (status == ERROR_FILE_NOT_FOUND) return true;
+    if (status != ERROR_SUCCESS) return false;
+    status = RegDeleteValueW(key, name.c_str());
+    RegCloseKey(key);
+    return status == ERROR_SUCCESS || status == ERROR_FILE_NOT_FOUND;
+}
+
+bool VerifyMediaPresetStorage() {
+    RegDeleteTreeW(HKEY_CURRENT_USER, kMediaPresetsTestRegistryPath);
+    const bool saved = SaveMediaPresetToRegistry(L"CI-Asymmetric-Width-Feed", 123, 4567,
+                                                  kMediaPresetsTestRegistryPath);
+    std::vector<MEDIA_PRESET> loaded;
+    const bool read = saved && LoadMediaPresetsFromRegistry(loaded, kMediaPresetsTestRegistryPath);
+    const bool matched = read && loaded.size() == 1 &&
+        loaded[0].name == L"CI-Asymmetric-Width-Feed" &&
+        loaded[0].widthMm == 123 && loaded[0].lengthMm == 4567;
+    const bool deleted = DeleteMediaPresetFromRegistry(L"CI-Asymmetric-Width-Feed",
+                                                         kMediaPresetsTestRegistryPath);
+    RegDeleteTreeW(HKEY_CURRENT_USER, kMediaPresetsTestRegistryPath);
+    return matched && deleted;
+}
 
 void ApplyRtl(HWND dialog, bool rtl) {
     LONG_PTR style = GetWindowLongPtrW(dialog, GWL_EXSTYLE);
@@ -726,12 +853,19 @@ void UpdateLanguage(HWND dialog, bool persian, HOSACO_PAGE_KIND kind) {
     SetControlText(dialog, IDC_LANGUAGE, persian ? L"EN" : L"FA");
 }
 
+void LayoutCustomMediaDialog(HWND dialog);
+
 void UpdateCustomSizeLanguage(HWND dialog, bool persian) {
     ApplyRtl(dialog, persian);
     SetWindowTextW(dialog, persian ? L"\u0627\u0646\u062f\u0627\u0632\u0647\u0654 \u0633\u0641\u0627\u0631\u0634\u06cc \u0645\u062f\u06cc\u0627" : L"Custom Media Size");
-    SetControlText(dialog, IDC_CUSTOM_WIDTH_LABEL, persian ? L"\u0639\u0631\u0636 \u0645\u062f\u06cc\u0627 (X)" : L"Media Width (X)");
-    SetControlText(dialog, IDC_CUSTOM_LENGTH_LABEL, persian ? L"\u0637\u0648\u0644 \u062a\u063a\u0630\u06cc\u0647 (Y)" : L"Feed Length (Y)");
+    SetControlText(dialog, IDC_CUSTOM_PRESET_LABEL, persian ? L"\u067e\u0631\u0648\u0641\u0627\u06cc\u0644\u200c\u0647\u0627\u06cc \u0630\u062e\u06cc\u0631\u0647\u200c\u0634\u062f\u0647\u0654 \u06a9\u0627\u063a\u0630" : L"Saved paper presets");
+    SetControlText(dialog, IDC_CUSTOM_PRESET_NAME_LABEL, persian ? L"\u0646\u0627\u0645 \u067e\u0631\u0648\u0641\u0627\u06cc\u0644" : L"Preset name");
+    SetControlText(dialog, IDC_CUSTOM_SAVE_PRESET, persian ? L"\u0630\u062e\u06cc\u0631\u0647" : L"Save preset");
+    SetControlText(dialog, IDC_CUSTOM_DELETE_PRESET, persian ? L"\u062d\u0630\u0641" : L"Delete");
+    SetControlText(dialog, IDC_CUSTOM_WIDTH_LABEL, persian ? L"\u0639\u0631\u0636 \u0645\u062f\u06cc\u0627 (X \u00b7 \u0639\u0631\u0636\u06cc)" : L"Media Width (X — across media)");
+    SetControlText(dialog, IDC_CUSTOM_LENGTH_LABEL, persian ? L"\u0637\u0648\u0644 \u062a\u063a\u0630\u06cc\u0647 (Y \u00b7 \u062c\u0647\u062a \u062a\u063a\u0630\u06cc\u0647)" : L"Feed Length (Y — feed direction)");
     SetControlText(dialog, IDC_CUSTOM_UNITS_LABEL, persian ? L"\u0648\u0627\u062d\u062f \u0627\u0646\u062f\u0627\u0632\u0647\u200c\u06af\u06cc\u0631\u06cc" : L"Units");
+    SetControlText(dialog, IDC_CUSTOM_STATUS, L"");
     SetControlText(dialog, IDC_CUSTOM_RANGE, persian
         ? L"\u0645\u062d\u062f\u0648\u062f\u0647\u0654 \u0646\u0631\u0645\u200c\u0627\u0641\u0632\u0627\u0631\u06cc: \u0639\u0631\u0636 \u06f3\u06f0 \u062a\u0627 \u06f6\u06f3\u06f0\u061b \u0637\u0648\u0644 \u062a\u063a\u0630\u06cc\u0647 \u06f3\u06f0 \u062a\u0627 \u06f4\u06f9\u06f8\u06f0 \u0645\u06cc\u0644\u06cc\u200c\u0645\u062a\u0631"
         : L"Software range: Width 30\u2013630 mm; Feed length 30\u20134980 mm");
@@ -748,6 +882,7 @@ void UpdateCustomSizeLanguage(HWND dialog, bool persian) {
         persian ? L"\u0627\u06cc\u0646\u0686 (in)" : L"Inches (in)"
     };
     FillCombo(dialog, IDC_CUSTOM_UNITS, unitOptions, _countof(unitOptions), selectedUnit < 0 ? 0 : selectedUnit);
+    LayoutCustomMediaDialog(dialog);
 }
 
 void FillCombo(HWND dialog, int id, const wchar_t* const* values, int count, int selected) {
@@ -878,22 +1013,156 @@ void WriteCustomDimension(HWND dialog, int id, DWORD millimeters, bool inches) {
     SetDlgItemTextW(dialog, id, buffer);
 }
 
-bool CommitCustomDialog(HWND dialog, CUSTOM_SIZE_CONTEXT* context) {
-    if (!context || !context->page) return false;
-    double widthMm = 0.0, lengthMm = 0.0;
-    if (!ReadCustomDimension(dialog, IDC_CUSTOM_WIDTH, context->inches, widthMm) ||
-        !ReadCustomDimension(dialog, IDC_CUSTOM_LENGTH, context->inches, lengthMm))
+void SetCustomPresetStatus(HWND dialog, const std::wstring& status) {
+    SetControlText(dialog, IDC_CUSTOM_STATUS, status.c_str());
+}
+
+void RefreshCustomPresetCombo(HWND dialog, CUSTOM_SIZE_CONTEXT* context, const std::wstring& selectedName = {}) {
+    if (!context) return;
+    HWND combo = GetDlgItem(dialog, IDC_CUSTOM_PRESETS);
+    if (!combo) return;
+    SendMessageW(combo, CB_RESETCONTENT, 0, 0);
+    int selected = -1;
+    for (size_t i = 0; i < context->presets.size(); ++i) {
+        const auto& preset = context->presets[i];
+        SendMessageW(combo, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(preset.name.c_str()));
+        if (!selectedName.empty() && _wcsicmp(preset.name.c_str(), selectedName.c_str()) == 0)
+            selected = static_cast<int>(i);
+    }
+    SendMessageW(combo, CB_SETCURSEL, selected, 0);
+}
+
+bool ReadCustomDimensionsMm(HWND dialog, CUSTOM_SIZE_CONTEXT* context, DWORD& widthMm, DWORD& lengthMm) {
+    if (!context) return false;
+    double width = 0.0, length = 0.0;
+    if (!ReadCustomDimension(dialog, IDC_CUSTOM_WIDTH, context->inches, width) ||
+        !ReadCustomDimension(dialog, IDC_CUSTOM_LENGTH, context->inches, length))
         return false;
-    const long roundedWidth = static_cast<long>(std::llround(widthMm));
-    const long roundedLength = static_cast<long>(std::llround(lengthMm));
+    const long roundedWidth = static_cast<long>(std::llround(width));
+    const long roundedLength = static_cast<long>(std::llround(length));
     if (roundedWidth < kMinWidthMm || roundedWidth > kMaxWidthMm ||
         roundedLength < kMinLengthMm || roundedLength > kMaxLengthMm)
         return false;
-    context->page->pendingWidthMm = static_cast<DWORD>(roundedWidth);
-    context->page->pendingLengthMm = static_cast<DWORD>(roundedLength);
+    widthMm = static_cast<DWORD>(roundedWidth);
+    lengthMm = static_cast<DWORD>(roundedLength);
+    return true;
+}
+
+void SaveCustomMediaPreset(HWND dialog, CUSTOM_SIZE_CONTEXT* context) {
+    if (!context) return;
+    wchar_t nameBuffer[128]{};
+    GetDlgItemTextW(dialog, IDC_CUSTOM_PRESET_NAME, nameBuffer, _countof(nameBuffer));
+    std::wstring name(nameBuffer);
+    while (!name.empty() && std::iswspace(name.front())) name.erase(name.begin());
+    while (!name.empty() && std::iswspace(name.back())) name.pop_back();
+    DWORD widthMm = 0, lengthMm = 0;
+    if (!IsValidMediaPresetName(name)) {
+        SetCustomPresetStatus(dialog, context->page && context->page->persian
+            ? L"نام باید 1 تا 48 کاراکت بدون نشانه‌های ممنوع باشد."
+            : L"Enter a name of 1–48 characters; file-system symbols are not allowed.");
+        return;
+    }
+    if (!ReadCustomDimensionsMm(dialog, context, widthMm, lengthMm)) {
+        SetCustomPresetStatus(dialog, context->page && context->page->persian
+            ? L"ابعاد معتبر وارد کنید: عرض 30–630 و طول تغذیه 30–4980 میلی‌متر."
+            : L"Enter valid dimensions: width 30–630 mm and feed length 30–4980 mm.");
+        return;
+    }
+    if (!SaveMediaPresetToRegistry(name, widthMm, lengthMm)) {
+        SetCustomPresetStatus(dialog, context->page && context->page->persian
+            ? L"ذخیره ناموفق بود. حداکثر 32 پروفایل مجاز است."
+            : L"Could not save. A maximum of 32 presets is allowed.");
+        return;
+    }
+    auto found = std::find_if(context->presets.begin(), context->presets.end(),
+        [&](const MEDIA_PRESET& preset) { return _wcsicmp(preset.name.c_str(), name.c_str()) == 0; });
+    if (found == context->presets.end()) context->presets.push_back({name, widthMm, lengthMm});
+    else { found->name = name; found->widthMm = widthMm; found->lengthMm = lengthMm; }
+    std::sort(context->presets.begin(), context->presets.end(),
+        [](const MEDIA_PRESET& a, const MEDIA_PRESET& b) { return _wcsicmp(a.name.c_str(), b.name.c_str()) < 0; });
+    RefreshCustomPresetCombo(dialog, context, name);
+    SetCustomPresetStatus(dialog, context->page && context->page->persian
+        ? L"پروفایل کاغذ ذخیره شد."
+        : L"Paper preset saved for reuse.");
+}
+
+void DeleteCustomMediaPreset(HWND dialog, CUSTOM_SIZE_CONTEXT* context) {
+    if (!context) return;
+    const LRESULT selected = SendDlgItemMessageW(dialog, IDC_CUSTOM_PRESETS, CB_GETCURSEL, 0, 0);
+    if (selected < 0 || static_cast<size_t>(selected) >= context->presets.size()) {
+        SetCustomPresetStatus(dialog, context->page && context->page->persian
+            ? L"ابتدا یک پروفایل را انتخاب کنید."
+            : L"Select a saved preset to delete.");
+        return;
+    }
+    const auto name = context->presets[static_cast<size_t>(selected)].name;
+    const int answer = MessageBoxW(dialog,
+        context->page && context->page->persian
+            ? L"این پروفایل ذخیره‌شده حذف شود؟"
+            : L"Delete this saved paper preset?",
+        L"HOSACO HC-630", MB_YESNO | MB_ICONQUESTION);
+    if (answer != IDYES) return;
+    if (!DeleteMediaPresetFromRegistry(name)) {
+        SetCustomPresetStatus(dialog, context->page && context->page->persian
+            ? L"حذف پروفایل ناموفق بود."
+            : L"Could not delete the selected preset.");
+        return;
+    }
+    context->presets.erase(context->presets.begin() + selected);
+    RefreshCustomPresetCombo(dialog, context);
+    SetCustomPresetStatus(dialog, context->page && context->page->persian
+        ? L"پروفایل حذف شد."
+        : L"Preset deleted.");
+}
+
+void LayoutCustomMediaDialog(HWND dialog) {
+    RECT client{};
+    if (!GetClientRect(dialog, &client)) return;
+    const int width = client.right - client.left;
+    const int height = client.bottom - client.top;
+    if (width < 320 || height < 420) return;
+    const int margin = 18;
+    const int rowWidth = width - margin * 2;
+    auto place = [&](int id, int x, int y, int w, int h) {
+        HWND control = GetDlgItem(dialog, id);
+        if (control) SetWindowPos(control, nullptr, x, y, (std::max)(1, w), (std::max)(1, h),
+            SWP_NOZORDER | SWP_NOACTIVATE);
+    };
+    place(IDC_CUSTOM_LANGUAGE, width - margin - 82, 8, 82, 28);
+    place(IDC_CUSTOM_PRESET_LABEL, margin, 40, rowWidth, 20);
+    place(IDC_CUSTOM_PRESETS, margin, 61, rowWidth, 28);
+    place(IDC_CUSTOM_PRESET_NAME_LABEL, margin, 98, rowWidth, 20);
+    const int deleteWidth = 82, saveWidth = 92, buttonGap = 8;
+    const int nameWidth = (std::max)(130, rowWidth - deleteWidth - saveWidth - buttonGap * 2);
+    place(IDC_CUSTOM_PRESET_NAME, margin, 120, nameWidth, 28);
+    place(IDC_CUSTOM_SAVE_PRESET, margin + nameWidth + buttonGap, 120, saveWidth, 30);
+    place(IDC_CUSTOM_DELETE_PRESET, margin + nameWidth + buttonGap + saveWidth + buttonGap,
+        120, deleteWidth, 30);
+    place(IDC_CUSTOM_WIDTH_LABEL, margin, 160, rowWidth, 20);
+    place(IDC_CUSTOM_WIDTH, margin, 181, rowWidth, 28);
+    place(IDC_CUSTOM_LENGTH_LABEL, margin, 220, rowWidth, 20);
+    place(IDC_CUSTOM_LENGTH, margin, 241, rowWidth, 28);
+    place(IDC_CUSTOM_UNITS_LABEL, margin, 280, rowWidth, 20);
+    place(IDC_CUSTOM_UNITS, margin, 301, (std::min)(260, rowWidth), 28);
+    place(IDC_CUSTOM_RANGE, margin, 340, rowWidth, 38);
+    place(IDC_CUSTOM_JOB_ONLY, margin, 382, rowWidth, 44);
+    place(IDC_CUSTOM_STATUS, margin, 430, rowWidth, 34);
+    const int buttonWidth = 84, buttonHeight = 30, gap = 8, bottom = 12;
+    const int buttonY = (std::max)(height - buttonHeight - bottom, 470);
+    place(IDC_CUSTOM_OK, width - margin - buttonWidth, buttonY, buttonWidth, buttonHeight);
+    place(IDC_CUSTOM_APPLY, width - margin - (buttonWidth + gap) * 2 + gap, buttonY, buttonWidth, buttonHeight);
+    place(IDC_CUSTOM_CANCEL, width - margin - (buttonWidth + gap) * 3 + gap, buttonY, buttonWidth, buttonHeight);
+}
+
+bool CommitCustomDialog(HWND dialog, CUSTOM_SIZE_CONTEXT* context) {
+    if (!context || !context->page) return false;
+    DWORD widthMm = 0, lengthMm = 0;
+    if (!ReadCustomDimensionsMm(dialog, context, widthMm, lengthMm)) return false;
+    context->page->pendingWidthMm = widthMm;
+    context->page->pendingLengthMm = lengthMm;
     if (context->page->settings) {
-        context->page->settings->mediaWidthMm = static_cast<DWORD>(roundedWidth);
-        context->page->settings->mediaLengthMm = static_cast<DWORD>(roundedLength);
+        context->page->settings->mediaWidthMm = widthMm;
+        context->page->settings->mediaLengthMm = lengthMm;
     }
     SetMediaSummary(GetParent(dialog), context->page);
     HWND preview = GetDlgItem(GetParent(dialog), IDC_PREVIEW);
@@ -912,13 +1181,52 @@ INT_PTR CALLBACK CustomMediaSizeProc(HWND dialog, UINT message, WPARAM wParam, L
         FillCombo(dialog, IDC_CUSTOM_UNITS, units, _countof(units), 0);
         WriteCustomDimension(dialog, IDC_CUSTOM_WIDTH, context->page->pendingWidthMm, false);
         WriteCustomDimension(dialog, IDC_CUSTOM_LENGTH, context->page->pendingLengthMm, false);
+        const bool presetsLoaded = LoadMediaPresetsFromRegistry(context->presets);
+        RefreshCustomPresetCombo(dialog, context);
         UpdateCustomSizeLanguage(dialog, context->page->persian);
+        if (!presetsLoaded)
+            SetCustomPresetStatus(dialog, context->page->persian
+                ? L"\u062e\u0648\u0627\u0646\u062f\u0646 \u067e\u0631\u0648\u0641\u0627\u06cc\u0644\u200c\u0647\u0627 \u0627\u0645\u06a9\u0627\u0646\u200c\u067e\u0630\u06cc\u0631 \u0646\u06cc\u0633\u062a."
+                : L"Saved presets could not be read from this Windows user profile.");
+        LayoutCustomMediaDialog(dialog);
         return TRUE;
     }
+    case WM_GETMINMAXINFO: {
+        auto* limits = reinterpret_cast<MINMAXINFO*>(lParam);
+        if (limits) {
+            limits->ptMinTrackSize.x = 570;
+            limits->ptMinTrackSize.y = 620;
+        }
+        return TRUE;
+    }
+    case WM_SIZE:
+        LayoutCustomMediaDialog(dialog);
+        return TRUE;
     case WM_COMMAND:
         if (LOWORD(wParam) == IDC_CUSTOM_LANGUAGE && HIWORD(wParam) == BN_CLICKED && context && context->page) {
             context->page->persian = !context->page->persian;
             UpdateCustomSizeLanguage(dialog, context->page->persian);
+            return TRUE;
+        }
+        if (LOWORD(wParam) == IDC_CUSTOM_PRESETS && HIWORD(wParam) == CBN_SELCHANGE && context) {
+            const LRESULT selected = SendDlgItemMessageW(dialog, IDC_CUSTOM_PRESETS, CB_GETCURSEL, 0, 0);
+            if (selected >= 0 && static_cast<size_t>(selected) < context->presets.size()) {
+                const auto& preset = context->presets[static_cast<size_t>(selected)];
+                WriteCustomDimension(dialog, IDC_CUSTOM_WIDTH, preset.widthMm, context->inches);
+                WriteCustomDimension(dialog, IDC_CUSTOM_LENGTH, preset.lengthMm, context->inches);
+                SetDlgItemTextW(dialog, IDC_CUSTOM_PRESET_NAME, preset.name.c_str());
+                SetCustomPresetStatus(dialog, context->page && context->page->persian
+                    ? L"\u067e\u0631\u0648\u0641\u0627\u06cc\u0644 \u0628\u0631\u0627\u06cc \u0627\u06cc\u0646 \u06a9\u0627\u0631 \u0627\u0646\u062a\u062e\u0627\u0628 \u0634\u062f."
+                    : L"Preset loaded into the current job fields.");
+            }
+            return TRUE;
+        }
+        if (LOWORD(wParam) == IDC_CUSTOM_SAVE_PRESET && HIWORD(wParam) == BN_CLICKED && context) {
+            SaveCustomMediaPreset(dialog, context);
+            return TRUE;
+        }
+        if (LOWORD(wParam) == IDC_CUSTOM_DELETE_PRESET && HIWORD(wParam) == BN_CLICKED && context) {
+            DeleteCustomMediaPreset(dialog, context);
             return TRUE;
         }
         if (LOWORD(wParam) == IDC_CUSTOM_UNITS && HIWORD(wParam) == CBN_SELCHANGE && context) {
@@ -1750,6 +2058,8 @@ extern "C" __declspec(dllexport) HRESULT WINAPI HosacoVerifyPlugin() {
         !FindResourceW(g_instance, MAKEINTRESOURCEW(IDD_HOSACO_CUSTOM_SIZE), RT_DIALOG) ||
         !FindResourceW(g_instance, MAKEINTRESOURCEW(IDD_HOSACO_DEVICE), RT_DIALOG))
         return HRESULT_FROM_WIN32(ERROR_RESOURCE_DATA_NOT_FOUND);
+    if (!VerifyMediaPresetStorage())
+        return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
 
     HRESULT init = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     const bool uninitialize = SUCCEEDED(init);

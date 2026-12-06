@@ -115,7 +115,7 @@ $newSection = "[HOSACO_V3_INSTALL]`r`n" + $body
 $infText = $infText.Substring(0,$sect.Index) + $newSection + $infText.Substring($sect.Index+$sect.Length)
 $dv = [regex]::Matches($infText,'(?im)^DriverVer=[^\r\n]*')
 if ($dv.Count -ne 1) { throw "Expected one DriverVer, found $($dv.Count)." }
-$infText = [regex]::Replace($infText,'(?im)^DriverVer=[^\r\n]*','DriverVer=12/06/2026,1.3.1.3')
+$infText = [regex]::Replace($infText,'(?im)^DriverVer=[^\r\n]*','DriverVer=12/06/2026,1.3.1.4')
 [IO.File]::WriteAllText($inf,$infText,[Text.Encoding]::ASCII)
 Get-ChildItem $pkg -Filter '*.cat' -File | Remove-Item -Force
 $inf2cat = Get-ChildItem '.\packages' -Filter 'Inf2Cat.exe' -File -Recurse | Sort-Object FullName -Descending | Select-Object -First 1
@@ -271,13 +271,13 @@ New-Item -ItemType Directory -Force -Path $shots | Out-Null
 $shot = Start-Process $exe -ArgumentList @('--capture-ui-screenshots','--screenshots-dir',$shots) -Wait -PassThru
 if ($shot.ExitCode -ne 0) { throw 'Control Center UI screenshot capture failed.' }
 $images = @(Get-ChildItem $shots -Filter '*.png' -File)
-if ($images.Count -ne 12 -or ($images | Where-Object Length -lt 10000)) { throw "Expected 12 valid English/Persian UI images; found $($images.Count)." }
+if ($images.Count -ne 16 -or ($images | Where-Object Length -lt 10000)) { throw "Expected 16 valid English/Persian and compact UI images; found $($images.Count)." }
 Compress-Archive -Path (Join-Path $shots '*') -DestinationPath '.\artifacts\HOSACO-ControlCenter-Screenshots.zip' -Force
 
-$dist = '.\artifacts\HOSACO-HC630-V1.3.1-Windows-x64'
+$dist = '.\artifacts\HOSACO-HC630-V1.3.1.4-Windows-x64'
 if (Test-Path -LiteralPath $dist) { Remove-Item -LiteralPath $dist -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $dist | Out-Null
-Copy-Item $exe (Join-Path $dist 'HOSACO-HC630-V1.3.1-Setup.exe') -Force
+Copy-Item $exe (Join-Path $dist 'HOSACO-HC630-V1.3.1.4-Setup.exe') -Force
 
 # The executable already embeds all eight package resources. Keep a matching
 # external DriverPackage folder for manual inspection / alternative deployment.
@@ -314,7 +314,7 @@ if ($releaseCertHash -ne $embeddedCertHash) {
   throw "Release certificate mismatch: external=$releaseCertHash embedded=$embeddedCertHash"
 }
 
-Compress-Archive -Path (Join-Path $dist '*') -DestinationPath '.\artifacts\HOSACO-HC630-V1.3.1-Windows-x64.zip' -Force
-Get-FileHash '.\artifacts\HOSACO-HC630-V1.3.1-Windows-x64.zip' -Algorithm SHA256
+Compress-Archive -Path (Join-Path $dist '*') -DestinationPath '.\artifacts\HOSACO-HC630-V1.3.1.4-Windows-x64.zip' -Force
+Get-FileHash '.\artifacts\HOSACO-HC630-V1.3.1.4-Windows-x64.zip' -Algorithm SHA256
 Remove-Printer -Name $queue -ErrorAction SilentlyContinue
 Remove-PrinterPort -Name $port -ErrorAction SilentlyContinue

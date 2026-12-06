@@ -206,6 +206,7 @@ function Test-PropertySheet {
     $window = $null
     $preferencesWindow = $null
     $queueWindow = $null
+    $customSizeWindow = $null
     $modeMissing = New-Object System.Collections.Generic.List[string]
     try {
         $deadline = (Get-Date).AddSeconds(35)
@@ -334,6 +335,72 @@ function Test-PropertySheet {
             if ($null -eq $paperTab) { throw 'Paper/Quality tab was not accessible after using the Device page button.' }
             $paperTab.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
             Start-Sleep -Milliseconds 600
+            $customButton = $null
+            $paperButtons = $preferencesWindow.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+                [System.Windows.Automation.PropertyCondition]::new(
+                    [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+                    [System.Windows.Automation.ControlType]::Button))
+            foreach ($candidateButton in $paperButtons) {
+                try {
+                    if ([string]$candidateButton.Current.Name -match '(?i)^Custom Size') {
+                        $customButton = $candidateButton
+                        break
+                    }
+                } catch {}
+            }
+            if ($null -eq $customButton) {
+                throw 'The HOSACO Paper/Quality page does not expose its Custom Size dialog button.'
+            }
+            $customHandle = [IntPtr]::new([long]$customButton.Current.NativeWindowHandle)
+            if ($customHandle -eq [IntPtr]::Zero -or
+                -not [HOSACO.NativeClick]::PostMessage($customHandle, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero)) {
+                $win32 = [Runtime.InteropServices.Marshal]::GetLastWin32Error()
+                throw "Could not open Custom Media Size dialog (Win32 $win32)."
+            }
+            $customSizeWindow = Find-WindowWithTitle -TitleFragment 'Custom Media Size' -Deadline (Get-Date).AddSeconds(15) -ExcludeWindow $preferencesWindow
+            if ($null -eq $customSizeWindow) {
+                throw 'Custom Media Size did not open from the HOSACO Paper/Quality page.'
+            }
+            $customControls = $customSizeWindow.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+                [System.Windows.Automation.Condition]::TrueCondition)
+            $customNames = @()
+            foreach ($control in $customControls) {
+                try { if ($control.Current.Name) { $customNames += [string]$control.Current.Name } } catch {}
+            }
+            $hasPresetUi = ($customNames -contains 'Saved paper presets') -and
+                           ($customNames -contains 'Preset name') -and
+                           ($customNames -contains 'Media Width (X — across media)') -and
+                           ($customNames -contains 'Feed Length (Y — feed direction)')
+            $customButtons = $customSizeWindow.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+                [System.Windows.Automation.PropertyCondition]::new(
+                    [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+                    [System.Windows.Automation.ControlType]::Button))
+            $customButtonNames = @()
+            foreach ($control in $customButtons) {
+                try { $customButtonNames += [string]$control.Current.Name } catch {}
+            }
+            $hasSaveDelete = ($customButtonNames -contains 'Save preset') -and ($customButtonNames -contains 'Delete')
+            $widthLabelElement = $null
+            $feedLabelElement = $null
+            foreach ($control in $customControls) {
+                try {
+                    if ([string]$control.Current.Name -eq 'Media Width (X — across media)') { $widthLabelElement = $control }
+                    if ([string]$control.Current.Name -eq 'Feed Length (Y — feed direction)') { $feedLabelElement = $control }
+                } catch {}
+            }
+            $axisOrderValid = $null -ne $widthLabelElement -and $null -ne $feedLabelElement -and
+                $widthLabelElement.Current.BoundingRectangle.Top -lt $feedLabelElement.Current.BoundingRectangle.Top
+            $customWindowPattern = $customSizeWindow.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern)
+            $customResizable = [bool]$customWindowPattern.Current.CanResize
+            if (-not $hasPresetUi -or -not $hasSaveDelete -or -not $axisOrderValid -or -not $customResizable) {
+                throw "Custom media dialog regression: presets=$hasPresetUi save/delete=$hasSaveDelete width-before-length=$axisOrderValid resizable=$customResizable; controls=$($customNames -join ' | ')"
+            }
+            $customImage = Join-Path $OutputDirectory 'Custom-Media-Size-Presets.png'
+            Save-WindowScreenshot -Window $customSizeWindow -Path $customImage
+            Add-Content -LiteralPath $reportPath -Value ('[Custom media] PASS: resizable preset dialog, save/delete controls, width X before feed length Y; screenshot: ' + $customImage)
+            Close-PropertyDialog -Window $customSizeWindow
+            $customSizeWindow = $null
+
             $buttonImage = Join-Path $OutputDirectory 'Device-Button-Opened-Printing-Preferences.png'
             Save-WindowScreenshot -Window $preferencesWindow -Path $buttonImage
             $script:preferencesOpenedFromDevice = $true
@@ -374,6 +441,7 @@ function Test-PropertySheet {
     } catch {
         $script:failures.Add("[$Mode] " + $_.Exception.Message)
     } finally {
+        if ($null -ne $customSizeWindow) { Close-PropertyDialog -Window $customSizeWindow }
         if ($null -ne $preferencesWindow) { Close-PropertyDialog -Window $preferencesWindow }
         if ($null -ne $queueWindow) { Close-PropertyDialog -Window $queueWindow }
         Close-PropertyDialog -Window $window

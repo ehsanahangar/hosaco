@@ -1,4 +1,4 @@
-name: HOSACO HC-630 V1.3.1 versioned UI Windows runtime validation
+name: HOSACO HC-630 V1.3.1.4 responsive UI and media preset Windows validation
 # Canonical automatic Windows x64 validation for the versioned HOSACOUI-V131 package.
 
 on:
@@ -75,14 +75,14 @@ jobs:
         shell: pwsh
         run: |
           & '.\tools\HOSACO-ControlCenter\Build-V131-CI.ps1'
-          if ($LASTEXITCODE -ne 0) { throw "V1.3.1 Windows build/runtime pipeline failed: $LASTEXITCODE" }
+          if ($LASTEXITCODE -ne 0) { throw "V1.3.1.4 Windows build/runtime pipeline failed: $LASTEXITCODE" }
 
       - name: Upload clean end-user package
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: HOSACO-HC630-V1.3.1-Clean-Installer
-          path: artifacts/HOSACO-HC630-V1.3.1-Windows-x64.zip
+          name: HOSACO-HC630-V1.3.1.4-Clean-Installer
+          path: artifacts/HOSACO-HC630-V1.3.1.4-Windows-x64.zip
           if-no-files-found: error
           retention-days: 30
 
@@ -90,7 +90,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: HOSACO-HC630-V1.3.1-CI-Evidence
+          name: HOSACO-HC630-V1.3.1.4-CI-Evidence
           path: |
             artifacts/HOSACO-ControlCenter-Screenshots.zip
             artifacts/PrinterPropertiesRuntime/

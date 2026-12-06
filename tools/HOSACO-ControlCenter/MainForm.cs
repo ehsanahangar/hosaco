@@ -33,7 +33,7 @@ internal sealed class MainForm : Form
     private const string PrinterName = "HOSACO HC-630 (Independent V1.2)";
     private const string FileTestPrinterName = "HOSACO HC-630 (File Output Test V1.2)";
     private const string DriverName = "HOSACO HC-630 Independent V1.2";
-    private const string PackageVersionDirectory = "1.3.1-independent-v1.3.1";
+    private const string PackageVersionDirectory = "1.3.1.4-independent-v1.3.1.4";
 #endif
     private const string ResourcePrefix = "Hosaco.Package.";
     private static readonly string PackageRoot = Path.Combine(
@@ -51,6 +51,10 @@ internal sealed class MainForm : Form
     private readonly Label pageSetupInfo = new(), materialLabel = new(), widthLabel = new(), lengthLabel = new(), materialNote = new();
     private readonly ComboBox materialProfile = new();
     private readonly NumericUpDown materialWidth = new(), materialLength = new();
+    private readonly Label savedMediaPresetLabel = new(), mediaPresetNameLabel = new();
+    private readonly ComboBox savedMediaPresets = new();
+    private readonly TextBox mediaPresetName = new();
+    private readonly Button saveNamedMediaPreset = new(), deleteNamedMediaPreset = new();
     private readonly CheckBox mirrorOutput = new();
     private readonly Button saveMediaProfile = new(), previewGuide = new();
     private readonly TabControl wizardTabs = new();
@@ -65,6 +69,10 @@ internal sealed class MainForm : Form
     private readonly Button previewPreferencesAction = new(), previewGuideAction = new();
     private readonly Label appTitle = new(), appSubtitle = new(), designBadge = new();
     private readonly Label sidebarDeviceTitle = new(), sidebarDeviceStatus = new();
+    private Panel dashboardSideStack = new(), dashboardSidebarDivider = new();
+    private FlowLayoutPanel dashboardSideNav = new();
+    private Label dashboardSidebarHeading = new(), dashboardSidebarDeveloper = new();
+    private readonly ToolTip navigationToolTip = new();
     private readonly Label overviewQueueStatus = new(), dashboardMaterialValue = new(), dashboardSheetValue = new();
     private readonly Label dashboardMirrorValue = new(), dashboardPortValue = new();
     private readonly Label previewSizeValue = new(), previewOrientationValue = new();
@@ -75,7 +83,7 @@ internal sealed class MainForm : Form
     private readonly List<(Label Control, string English, string Persian)> dashboardTranslations = new();
     private readonly List<(DateTime Timestamp, string English, string Persian)> logHistory = new();
     private readonly GroupBox diagnosticsGroup = new();
-    private bool fa = false, busy, ciInstallTestMode, suppressSettingsEvents, installFailed;
+    private bool fa = false, busy, ciInstallTestMode, suppressSettingsEvents, installFailed, suppressMediaPresetSelection;
     private int wizardPageIndex;
     private string packageText = "", completionMessage = "";
     private bool packageReady;
@@ -86,6 +94,8 @@ internal sealed class MainForm : Form
         Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "HOSACO", "HC-630");
     private static readonly string SettingsFile = Path.Combine(SettingsDirectory, "settings.ini");
     private static readonly string[] MaterialKeys = { "General", "Vinyl", "Paper", "HeatTransfer", "Other" };
+    private const string MediaPresetsRegistryPath = @"Software\HOSACO\HC-630\MediaPresets";
+    private const int MaximumSavedMediaPresets = 32;
 
     private static string UiPackageFileName
     {
@@ -127,10 +137,10 @@ internal sealed class MainForm : Form
 
     public MainForm(string[] args)
     {
-        Text = "HOSACO HC-630 | Plotter Control Center 1.5.0";
+        Text = "HOSACO HC-630 | Plotter Control Center 1.3.1.4";
         StartPosition = FormStartPosition.CenterScreen;
-        MinimumSize = new Size(1080, 760);
-        Size = new Size(1360, 900);
+        MinimumSize = new Size(760, 620);
+        Size = new Size(1240, 840);
         Font = new Font("Segoe UI", 9F);
         BackColor = Color.FromArgb(245, 247, 250);
         var root = new FlowLayoutPanel
@@ -155,7 +165,7 @@ internal sealed class MainForm : Form
         });
         header.Controls.Add(new Label
         {
-            Text = "Independent Driver Setup Wizard  |  Version 1.4.0",
+            Text = "Independent Driver Setup Wizard  |  Version 1.3.1.4",
             AutoSize = true, ForeColor = Color.FromArgb(92, 105, 121),
             Margin = new Padding(0, 18, 20, 0)
         });
@@ -241,20 +251,67 @@ internal sealed class MainForm : Form
         materialProfile.SelectedIndex = 0;
         materialRow.Controls.Add(materialProfile);
         Add(pageSetupGroup, materialRow);
-        var sizeRow = new FlowLayoutPanel
+        var presetSelectRow = new FlowLayoutPanel
         {
-            Width = 1020, Height = 38, WrapContents = false, FlowDirection = FlowDirection.LeftToRight,
-            Margin = new Padding(0, 2, 0, 0)
+            Width = 1020, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            WrapContents = true, FlowDirection = FlowDirection.LeftToRight,
+            Margin = new Padding(0, 4, 0, 0), Padding = new Padding(0, 2, 0, 2)
+        };
+        savedMediaPresetLabel.AutoSize = true;
+        savedMediaPresetLabel.Margin = new Padding(3, 8, 8, 0);
+        presetSelectRow.Controls.Add(savedMediaPresetLabel);
+        savedMediaPresets.DropDownStyle = ComboBoxStyle.DropDownList;
+        savedMediaPresets.Width = 260;
+        savedMediaPresets.SelectedIndexChanged += (_, _) => LoadSelectedMediaPreset();
+        presetSelectRow.Controls.Add(savedMediaPresets);
+        Add(pageSetupGroup, presetSelectRow);
+
+        var presetNameRow = new FlowLayoutPanel
+        {
+            Width = 1020, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            WrapContents = true, FlowDirection = FlowDirection.LeftToRight,
+            Margin = new Padding(0, 2, 0, 0), Padding = new Padding(0, 2, 0, 2)
+        };
+        mediaPresetNameLabel.AutoSize = true;
+        mediaPresetNameLabel.Margin = new Padding(3, 8, 8, 0);
+        presetNameRow.Controls.Add(mediaPresetNameLabel);
+        mediaPresetName.MaxLength = 48;
+        mediaPresetName.Width = 220;
+        presetNameRow.Controls.Add(mediaPresetName);
+        saveNamedMediaPreset.AutoSize = true;
+        saveNamedMediaPreset.Click += (_, _) => SaveNamedMediaPreset();
+        presetNameRow.Controls.Add(saveNamedMediaPreset);
+        deleteNamedMediaPreset.AutoSize = true;
+        deleteNamedMediaPreset.Click += (_, _) => DeleteNamedMediaPreset();
+        presetNameRow.Controls.Add(deleteNamedMediaPreset);
+        Add(pageSetupGroup, presetNameRow);
+
+        // Logical axis order is vertical and stable in both LTR and RTL layouts.
+        var widthRow = new FlowLayoutPanel
+        {
+            Width = 1020, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            WrapContents = true, FlowDirection = FlowDirection.LeftToRight,
+            Margin = new Padding(0, 3, 0, 0), Padding = new Padding(0, 2, 0, 2)
         };
         widthLabel.AutoSize = true; widthLabel.Margin = new Padding(3, 8, 5, 0);
-        sizeRow.Controls.Add(widthLabel);
+        widthRow.Controls.Add(widthLabel);
         ConfigureMillimetres(materialWidth, 630m, MaximumMediaWidthMm);
-        sizeRow.Controls.Add(materialWidth);
-        lengthLabel.AutoSize = true; lengthLabel.Margin = new Padding(10, 8, 5, 0);
-        sizeRow.Controls.Add(lengthLabel);
+        materialWidth.Width = 160;
+        widthRow.Controls.Add(materialWidth);
+        Add(pageSetupGroup, widthRow);
+
+        var lengthRow = new FlowLayoutPanel
+        {
+            Width = 1020, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            WrapContents = true, FlowDirection = FlowDirection.LeftToRight,
+            Margin = new Padding(0, 2, 0, 0), Padding = new Padding(0, 2, 0, 2)
+        };
+        lengthLabel.AutoSize = true; lengthLabel.Margin = new Padding(3, 8, 5, 0);
+        lengthRow.Controls.Add(lengthLabel);
         ConfigureMillimetres(materialLength, 1000m, MaximumMediaLengthMm);
-        sizeRow.Controls.Add(materialLength);
-        Add(pageSetupGroup, sizeRow);
+        materialLength.Width = 160;
+        lengthRow.Controls.Add(materialLength);
+        Add(pageSetupGroup, lengthRow);
         materialNote.AutoSize = true; materialNote.MaximumSize = new Size(780, 0);
         Add(pageSetupGroup, materialNote);
         saveMediaProfile.AutoSize = true;
@@ -308,6 +365,7 @@ internal sealed class MainForm : Form
         Translate();
         packageReady = ExtractEmbeddedPackage();
         LoadSettings();
+        RefreshSavedMediaPresets();
         if (!IsClipTestBuild)
             AutoDetectPort(false);
         CheckPackage(false);
@@ -386,7 +444,34 @@ internal sealed class MainForm : Form
                                            string.Equals(autoDetect.Text, "Auto-detect", StringComparison.Ordinal);
                 SetWizardPage(0);
 
+                var originalWindowSize = Size;
+                var originalLanguageState = fa;
+                var originalPageIndex = wizardPageIndex;
+                Size = new Size(820, 640);
+                SetWizardPage(1);
+                Application.DoEvents();
+                var compactNavigationValid = dashboardSidebar.Width <= 100 &&
+                                             dashboardWorkspace.ClientSize.Width >= 480 &&
+                                             navOverview.Visible && navMaterial.Visible &&
+                                             savedMediaPresets.Visible && mediaPresetName.Visible &&
+                                             materialWidth.Visible && materialLength.Visible;
+                var widthAxisTop = widthLabel.Parent.PointToScreen(widthLabel.Location).Y;
+                var lengthAxisTop = lengthLabel.Parent.PointToScreen(lengthLabel.Location).Y;
+                var widthBeforeFeedLength = widthAxisTop < lengthAxisTop;
+                if (!fa) language.PerformClick();
+                Application.DoEvents();
+                var persianAxisTop = widthLabel.Parent.PointToScreen(widthLabel.Location).Y;
+                var persianFeedTop = lengthLabel.Parent.PointToScreen(lengthLabel.Location).Y;
+                var persianOrderValid = persianAxisTop < persianFeedTop;
+                if (fa != originalLanguageState) language.PerformClick();
+                Size = originalWindowSize;
+                SetWizardPage(originalPageIndex);
+                Application.DoEvents();
+                var mediaPresetStorageValid = VerifyMediaPresetStorageRoundTrip();
+
                 var valid = wizardTabs.TabPages.Count == expectedPages.Length &&
+                            compactNavigationValid && widthBeforeFeedLength && persianOrderValid &&
+                            mediaPresetStorageValid &&
                             actualPages.SequenceEqual(expectedPages, StringComparer.Ordinal) &&
                             actualHeadings.SequenceEqual(expectedHeadings, StringComparer.Ordinal) &&
                             initialPageValid &&
@@ -414,6 +499,9 @@ internal sealed class MainForm : Form
                     .AppendLine("All Windows-detected COM ports listed and valid: " + (allWindowsPortsValid && allWindowsPortsListed ? "PASS" : "FAIL"))
                     .AppendLine("Device & Port selector visible/enabled; every COM1-COM256 option present; manual COM999 accepted without PnP: " + (portSelectorReachable ? "PASS" : "FAIL"))
                     .AppendLine("Auto-detect control wired into UI: " + (autoDetectConfigured ? "PASS" : "FAIL"))
+                    .AppendLine("Responsive 820x640 compact navigation and workspace: " + (compactNavigationValid ? "PASS" : "FAIL"))
+                    .AppendLine("Width X precedes Feed Length Y in English and Persian: " + (widthBeforeFeedLength && persianOrderValid ? "PASS" : "FAIL"))
+                    .AppendLine("Named media preset registry round-trip (123 x 4567 mm, exact axes): " + (mediaPresetStorageValid ? "PASS" : "FAIL"))
                     .AppendLine("Dedicated installation progress control: " + (installProgress.Style == ProgressBarStyle.Blocks && progressHeading.AutoSize));
                 try { File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "ci-ui-verification.txt"), report.ToString(), Encoding.UTF8); } catch { }
                 WriteLog(report.ToString());
@@ -690,15 +778,15 @@ internal sealed class MainForm : Form
         dashboardBody.Controls.Add(dashboardWorkspace);
         dashboardBody.Controls.Add(dashboardSidebar);
 
-        var sideStack = new Panel { Dock = DockStyle.Fill, Padding = new Padding(12, 24, 12, 16), BackColor = dashboardSidebar.BackColor };
-        var sideTitle = new Label
+        dashboardSideStack = new Panel { Dock = DockStyle.Fill, Padding = new Padding(12, 24, 12, 16), BackColor = dashboardSidebar.BackColor };
+        dashboardSidebarHeading = new Label
         {
             Text = "WORKSPACE",
             Dock = DockStyle.Top, Height = 26, ForeColor = Color.FromArgb(151, 169, 191),
             Font = new Font("Segoe UI", 7.5F, FontStyle.Bold), Padding = new Padding(8, 4, 0, 0)
         };
-        RegisterDashboardTranslation(sideTitle, "WORKSPACE", "فضای کاری");
-        var sideNav = new FlowLayoutPanel
+        RegisterDashboardTranslation(dashboardSidebarHeading, "WORKSPACE", "فضای کاری");
+        dashboardSideNav = new FlowLayoutPanel
         {
             Dock = DockStyle.Top, Height = 250, FlowDirection = FlowDirection.TopDown,
             WrapContents = false, Padding = new Padding(0, 6, 0, 0), Margin = new Padding(0),
@@ -714,9 +802,14 @@ internal sealed class MainForm : Form
         navPreview.Click += (_, _) => SetWizardPage(2);
         navDevice.Click += (_, _) => SetWizardPage(3);
         navAbout.Click += (_, _) => SetWizardPage(4);
-        sideNav.Controls.AddRange(new Control[] { navOverview, navMaterial, navPreview, navDevice, navAbout });
+        dashboardSideNav.Controls.AddRange(new Control[] { navOverview, navMaterial, navPreview, navDevice, navAbout });
+        navigationToolTip.SetToolTip(navOverview, "Overview");
+        navigationToolTip.SetToolTip(navMaterial, "Material & sheet size");
+        navigationToolTip.SetToolTip(navPreview, "Print preview");
+        navigationToolTip.SetToolTip(navDevice, "Device & port");
+        navigationToolTip.SetToolTip(navAbout, "About HOSACO");
 
-        var sideDivider = new Panel { Dock = DockStyle.Top, Height = 1, BackColor = Color.FromArgb(56, 76, 100), Margin = new Padding(0, 18, 0, 12) };
+        dashboardSidebarDivider = new Panel { Dock = DockStyle.Top, Height = 1, BackColor = Color.FromArgb(56, 76, 100), Margin = new Padding(0, 18, 0, 12) };
         sidebarDeviceTitle.Text = "HOSACO HC-630";
         sidebarDeviceTitle.Dock = DockStyle.Top;
         sidebarDeviceTitle.Height = 28;
@@ -730,20 +823,20 @@ internal sealed class MainForm : Form
         sidebarDeviceStatus.Font = new Font("Segoe UI", 7.5F, FontStyle.Bold);
         sidebarDeviceStatus.Padding = new Padding(7, 6, 0, 0);
 
-        var sideDeveloper = new Label
+        dashboardSidebarDeveloper = new Label
         {
             Dock = DockStyle.Bottom, Height = 44,
             Text = "Ehsan Ahangar\nashkghalam.ir",
             ForeColor = Color.FromArgb(176, 191, 209),
             Font = new Font("Segoe UI", 8F), Padding = new Padding(7, 4, 0, 0)
         };
-        sideStack.Controls.Add(sideDeveloper);
-        sideStack.Controls.Add(sidebarDeviceStatus);
-        sideStack.Controls.Add(sidebarDeviceTitle);
-        sideStack.Controls.Add(sideDivider);
-        sideStack.Controls.Add(sideNav);
-        sideStack.Controls.Add(sideTitle);
-        dashboardSidebar.Controls.Add(sideStack);
+        dashboardSideStack.Controls.Add(dashboardSidebarDeveloper);
+        dashboardSideStack.Controls.Add(sidebarDeviceStatus);
+        dashboardSideStack.Controls.Add(sidebarDeviceTitle);
+        dashboardSideStack.Controls.Add(dashboardSidebarDivider);
+        dashboardSideStack.Controls.Add(dashboardSideNav);
+        dashboardSideStack.Controls.Add(dashboardSidebarHeading);
+        dashboardSidebar.Controls.Add(dashboardSideStack);
 
         wizardTabs.SuspendLayout();
         wizardTabs.TabPages.Clear();
@@ -931,12 +1024,17 @@ internal sealed class MainForm : Form
         {
             materialControls.Dock = DockStyle.Fill;
             materialControls.AutoScroll = true;
-            materialControls.Padding = new Padding(18);
-            materialProfile.Width = 270;
-            materialWidth.Width = 160;
-            materialLength.Width = 160;
+            materialControls.Padding = new Padding(14);
+            materialProfile.Width = 240;
+            materialWidth.Width = 150;
+            materialLength.Width = 150;
             foreach (var row in materialControls.Controls.OfType<FlowLayoutPanel>())
+            {
                 row.Width = 900;
+                row.WrapContents = true;
+                row.AutoSize = true;
+                row.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            }
         }
         materialContent.Controls.Add(pageSetupGroup);
 
@@ -1254,38 +1352,60 @@ internal sealed class MainForm : Form
     private void ResizeWizardLayout(
         FlowLayoutPanel root, FlowLayoutPanel header, GroupBox logGroup, FlowLayoutPanel logPanel)
     {
-        var availableWidth = Math.Max(960,
+        var availableWidth = Math.Max(680,
             root.ClientSize.Width - root.Padding.Horizontal - SystemInformation.VerticalScrollBarWidth - 8);
-        var availableHeight = Math.Max(560, root.ClientSize.Height - root.Padding.Vertical - header.Height - attribution.Height - 20);
+        var availableHeight = Math.Max(420,
+            root.ClientSize.Height - root.Padding.Vertical - header.Height - attribution.Height - 20);
+        var compactNavigation = availableWidth < 1120;
+        var sidebarWidth = compactNavigation ? 64 : 224;
+
         header.Width = availableWidth;
         dashboardBody.Width = availableWidth;
         dashboardBody.Height = availableHeight;
-        dashboardSidebar.Width = 232;
+        dashboardSidebar.Width = sidebarWidth;
         dashboardSidebar.Height = availableHeight;
-        dashboardWorkspace.Width = Math.Max(700, availableWidth - dashboardSidebar.Width);
+        dashboardWorkspace.Width = Math.Max(480, availableWidth - sidebarWidth);
         dashboardWorkspace.Height = availableHeight;
         wizardTabs.Width = dashboardWorkspace.ClientSize.Width;
         wizardTabs.Height = dashboardWorkspace.ClientSize.Height;
 
-        var pageWidth = Math.Max(700, wizardTabs.ClientSize.Width - 52);
+        dashboardSideStack.Padding = compactNavigation ? new Padding(4, 18, 4, 12) : new Padding(12, 24, 12, 16);
+        dashboardSidebarHeading.Visible = !compactNavigation;
+        dashboardSidebarDivider.Visible = !compactNavigation;
+        dashboardSidebarDeveloper.Visible = !compactNavigation;
+        sidebarDeviceTitle.Visible = !compactNavigation;
+        sidebarDeviceStatus.Visible = !compactNavigation;
+        var navButtons = new[] { navOverview, navMaterial, navPreview, navDevice, navAbout };
+        var fullLabels = fa
+            ? new[] { "  ۰۱   نمای کلی", "  ۰۲   متریال و اندازه", "  ۰۳   پیش‌نمایش چاپ", "  ۰۴   دستگاه و پورت", "  ۰۵   درباره" }
+            : new[] { "  01   Overview", "  02   Material & Size", "  03   Print Preview", "  04   Device & Port", "  05   About" };
+        for (var i = 0; i < navButtons.Length; i++)
+        {
+            navButtons[i].Width = compactNavigation ? 46 : 194;
+            navButtons[i].Padding = compactNavigation ? new Padding(0) : new Padding(12, 0, 8, 0);
+            navButtons[i].TextAlign = compactNavigation ? ContentAlignment.MiddleCenter : (fa ? ContentAlignment.MiddleRight : ContentAlignment.MiddleLeft);
+            navButtons[i].Text = compactNavigation ? (i + 1).ToString("00", CultureInfo.InvariantCulture) : fullLabels[i];
+            navButtons[i].Font = new Font("Segoe UI", compactNavigation ? 8F : 9F);
+        }
+        designBadge.Visible = !compactNavigation;
+
+        var pageWidth = Math.Max(460, wizardTabs.ClientSize.Width - 36);
         foreach (var group in new[] { packageGroup, connectionGroup, pageSetupGroup, reviewGroup, logGroup })
         {
             var splitDeviceColumn = group == packageGroup || group == connectionGroup;
-            if (!splitDeviceColumn)
-                group.Width = pageWidth;
-
+            if (!splitDeviceColumn) group.Width = pageWidth;
             var hostWidth = splitDeviceColumn
-                ? (group.ClientSize.Width > 0 ? group.ClientSize.Width : Math.Max(280, (pageWidth - 12) / 2))
+                ? (group.ClientSize.Width > 0 ? group.ClientSize.Width : Math.Max(220, (pageWidth - 12) / 2))
                 : pageWidth;
             if (group.Controls.Count > 0 && group.Controls[0] is FlowLayoutPanel content)
             {
-                content.Width = Math.Max(splitDeviceColumn ? 260 : 620, hostWidth - 28);
+                content.Width = Math.Max(splitDeviceColumn ? 190 : 420, hostWidth - 28);
                 foreach (Control child in content.Controls)
                 {
                     if (child is FlowLayoutPanel row)
-                        row.Width = Math.Max(splitDeviceColumn ? 240 : 600, content.ClientSize.Width - 18);
+                        row.Width = Math.Max(splitDeviceColumn ? 180 : 400, content.ClientSize.Width - 18);
                     else if (child is Label label && label.AutoSize)
-                        label.MaximumSize = new Size(Math.Max(splitDeviceColumn ? 220 : 520, content.ClientSize.Width - 34), 0);
+                        label.MaximumSize = new Size(Math.Max(splitDeviceColumn ? 170 : 260, content.ClientSize.Width - 34), 0);
                 }
             }
         }
@@ -1294,17 +1414,21 @@ internal sealed class MainForm : Form
             if (panel.Controls.Count > 0 && panel.Controls[0] is FlowLayoutPanel contentPanel)
                 contentPanel.AutoScroll = true;
 
-        var mainWidth = Math.Max(760, dashboardWorkspace.ClientSize.Width - 48);
+        var mainWidth = Math.Max(440, dashboardWorkspace.ClientSize.Width - 36);
         overviewQueueStatus.Width = mainWidth;
-        dashboardPortValue.MaximumSize = new Size(180, 0);
-        previewBoundsValue.MaximumSize = new Size(Math.Max(220, mainWidth * 3 / 10), 0);
-        previewSurface.MinimumSize = new Size(280, 300);
+        dashboardPortValue.MaximumSize = new Size(170, 0);
+        previewBoundsValue.MaximumSize = new Size(Math.Max(150, mainWidth * 3 / 10), 0);
+        previewSurface.MinimumSize = new Size(180, 220);
+        savedMediaPresets.Width = Math.Clamp(mainWidth - 240, 170, 300);
+        mediaPresetName.Width = Math.Clamp(mainWidth - 360, 130, 230);
+        materialWidth.Width = Math.Clamp(mainWidth / 4, 110, 160);
+        materialLength.Width = Math.Clamp(mainWidth / 4, 110, 160);
 
-        logGroup.Height = Math.Max(180, wizardTabs.ClientSize.Height - 225);
-        logPanel.Width = Math.Max(600, pageWidth - 28);
+        logGroup.Height = Math.Max(160, wizardTabs.ClientSize.Height - 210);
+        logPanel.Width = Math.Max(420, pageWidth - 28);
         foreach (Control child in logPanel.Controls)
             if (child is TextBox textBox)
-                textBox.Width = Math.Max(560, logPanel.ClientSize.Width - 20);
+                textBox.Width = Math.Max(380, logPanel.ClientSize.Width - 20);
     }
 
     private void SetWizardPage(int page)
@@ -1524,6 +1648,7 @@ internal sealed class MainForm : Form
         Directory.CreateDirectory(directory);
         var originalLanguage = fa;
         var originalPage = wizardPageIndex;
+        var originalSize = Size;
         var pages = new (int Index, string Name)[]
         {
             (0, "overview"),
@@ -1560,9 +1685,35 @@ internal sealed class MainForm : Form
                         throw new IOException("The rendered Control Center screenshot is missing or unexpectedly small: " + filePath);
                 }
             }
+
+            // Add compact-window captures in both languages so the responsive layout is
+            // covered by visual evidence as well as the automated 820x640 assertion.
+            Size = new Size(820, 640);
+            foreach (var languageState in new[] { (Persian: false, Prefix: "en"), (Persian: true, Prefix: "fa") })
+            {
+                if (fa != languageState.Persian)
+                    language.PerformClick();
+                foreach (var page in new[] { (Index: 0, Name: "overview"), (Index: 1, Name: "material-size") })
+                {
+                    SetWizardPage(page.Index);
+                    PerformLayout();
+                    wizardTabs.PerformLayout();
+                    Application.DoEvents();
+                    Refresh();
+                    Application.DoEvents();
+                    var filePath = Path.Combine(directory, languageState.Prefix + "-" + page.Name + "-compact.png");
+                    using var bitmap = new Bitmap(Width, Height);
+                    DrawToBitmap(bitmap, new Rectangle(Point.Empty, Size));
+                    bitmap.Save(filePath, System.Drawing.Imaging.ImageFormat.Png);
+                    var info = new FileInfo(filePath);
+                    if (!info.Exists || info.Length < 10000)
+                        throw new IOException("The compact Control Center screenshot is missing or unexpectedly small: " + filePath);
+                }
+            }
         }
         finally
         {
+            Size = originalSize;
             if (fa != originalLanguage)
                 language.PerformClick();
             SetWizardPage(originalPage);
@@ -1632,8 +1783,12 @@ internal sealed class MainForm : Form
             : "These are Control Center defaults. After installation, enter each document's custom dimensions in Printer Properties > HOSACO Paper/Quality; no permanent Windows form is required.";
         mirrorOutput.Text = fa ? "خروجی آینه‌ای" : "Mirror output";
         materialLabel.Text = fa ? "نوع متریال:" : "Material profile:";
-        widthLabel.Text = fa ? "عرض (میلی‌متر):" : "Width (mm):";
-        lengthLabel.Text = fa ? "طول (میلی‌متر):" : "Length (mm):";
+        savedMediaPresetLabel.Text = fa ? "کاغذهای ذخیره‌شده:" : "Saved paper presets:";
+        mediaPresetNameLabel.Text = fa ? "نام کاغذ:" : "Paper name:";
+        saveNamedMediaPreset.Text = fa ? "ذخیرهٔ کاغذ" : "Save paper";
+        deleteNamedMediaPreset.Text = fa ? "حذف" : "Delete";
+        widthLabel.Text = fa ? "۱ ـ عرض مدیا X (میلی‌متر):" : "1 — Media width X (mm):";
+        lengthLabel.Text = fa ? "۲ ـ طول تغذیه Y (میلی‌متر):" : "2 — Feed length Y (mm):";
         var selectedMaterialIndex = Math.Max(0, materialProfile.SelectedIndex);
         materialProfile.Items.Clear();
         materialProfile.Items.AddRange(fa
@@ -1652,8 +1807,8 @@ internal sealed class MainForm : Form
         quickPreviewAction.Text = fa ? "  پیش‌نمایش چاپ               ←" : "  Print Preview                    OPEN";
         quickDeviceAction.Text = fa ? "  دستگاه و پورت               ←" : "  Device & Port                    OPEN";
         aboutInfo.Text = fa
-            ? "HOSACO HC-630 V1.3.1 — مرکز کنترل مستقل چاپگر\n\nWindows 10/11 x64 • رابط و بستهٔ تنظیمات چاپ V1.3.1\n\nزبان پیش‌فرض انگلیسی است و رابط فارسی نیز در دسترس است.\n\nتوسعه‌دهنده: احسان آهنگر\nوب‌سایت: https://ashkghalam.ir\n\nهویت قدیمی نام درایور صف برای به‌روزرسانی امن حفظ می‌شود. ابعاد موقت هر سند از تب HOSACO Paper/Quality و پنجرهٔ Custom Media Size وارد می‌شود؛ فرم دائمی Windows ساخته نمی‌شود. تنظیمات Device Properties از تنظیمات همان سند جداست. پیش‌نمایش واقعی طرح و جای‌گذاری پیش از چاپ در FreeHand یا HyCAD انجام می‌شود."
-            : "HOSACO HC-630 V1.3.1 — Independent Printer Control Center\n\nWindows 10/11 x64 • V1.3.1 driver preferences and installation package\n\nEnglish is the default interface language. Persian is available from the language switch.\n\nDeveloper: Ehsan Ahangar\nWebsite: https://ashkghalam.ir\n\nThe existing spooler driver model name is retained for safe in-place package upgrade. Enter per-job dimensions in HOSACO Paper/Quality and the Custom Media Size dialog; no permanent Windows Form is created. Device Properties remain separate from per-document settings. Actual artwork preview and positioning remain in FreeHand or HyCAD.";
+            ? "HOSACO HC-630 V1.3.1.4 — مرکز کنترل مستقل چاپگر\n\nWindows 10/11 x64 • رابط و بستهٔ تنظیمات چاپ V1.3.1\n\nزبان پیش‌فرض انگلیسی است و رابط فارسی نیز در دسترس است.\n\nتوسعه‌دهنده: احسان آهنگر\nوب‌سایت: https://ashkghalam.ir\n\nهویت قدیمی نام درایور صف برای به‌روزرسانی امن حفظ می‌شود. ابعاد موقت هر سند از تب HOSACO Paper/Quality و پنجرهٔ Custom Media Size وارد می‌شود؛ فرم دائمی Windows ساخته نمی‌شود. تنظیمات Device Properties از تنظیمات همان سند جداست. پیش‌نمایش واقعی طرح و جای‌گذاری پیش از چاپ در FreeHand یا HyCAD انجام می‌شود."
+            : "HOSACO HC-630 V1.3.1.4 — Independent Printer Control Center\n\nWindows 10/11 x64 • V1.3.1 driver preferences and installation package\n\nEnglish is the default interface language. Persian is available from the language switch.\n\nDeveloper: Ehsan Ahangar\nWebsite: https://ashkghalam.ir\n\nThe existing spooler driver model name is retained for safe in-place package upgrade. Enter per-job dimensions in HOSACO Paper/Quality and the Custom Media Size dialog; no permanent Windows Form is created. Device Properties remain separate from per-document settings. Actual artwork preview and positioning remain in FreeHand or HyCAD.";
         attribution.Text = fa
             ? "توسعه‌دهنده: احسان آهنگر | وب‌سایت: https://ashkghalam.ir"
             : "Developer: Ehsan Ahangar | Website: https://ashkghalam.ir";
@@ -1700,6 +1855,7 @@ internal sealed class MainForm : Form
         SetWizardPage(wizardPageIndex);
         UpdateDashboardSummaries();
         RefreshPrinterQueueStatus();
+        UpdateResponsiveNavigation();
     }
 
     private void UpdateDashboardSummaries()
@@ -1886,6 +2042,175 @@ internal sealed class MainForm : Form
         }
         catch (Exception ex) { ShowError(ex); }
         return Task.CompletedTask;
+    }
+
+    private void UpdateResponsiveNavigation()
+    {
+        if (dashboardSideNav.Controls.Count == 0) return;
+        var compact = dashboardSidebar.Width < 120;
+        var buttons = new[] { navOverview, navMaterial, navPreview, navDevice, navAbout };
+        var labels = fa
+            ? new[] { "  ۰۱   نمای کلی", "  ۰۲   متریال و اندازه", "  ۰۳   پیش‌نمایش چاپ", "  ۰۴   دستگاه و پورت", "  ۰۵   درباره" }
+            : new[] { "  01   Overview", "  02   Material & Size", "  03   Print Preview", "  04   Device & Port", "  05   About" };
+        for (var i = 0; i < buttons.Length; i++)
+        {
+            buttons[i].Text = compact ? (i + 1).ToString("00", CultureInfo.InvariantCulture) : labels[i];
+            buttons[i].Width = compact ? 46 : 194;
+            buttons[i].TextAlign = compact ? ContentAlignment.MiddleCenter : (fa ? ContentAlignment.MiddleRight : ContentAlignment.MiddleLeft);
+            navigationToolTip.SetToolTip(buttons[i], labels[i].Trim());
+        }
+        dashboardSidebarHeading.Visible = !compact;
+        dashboardSidebarDivider.Visible = !compact;
+        dashboardSidebarDeveloper.Visible = !compact;
+        sidebarDeviceTitle.Visible = !compact;
+        sidebarDeviceStatus.Visible = !compact;
+        dashboardSideStack.Padding = compact ? new Padding(4, 18, 4, 12) : new Padding(12, 24, 12, 16);
+        designBadge.Visible = !compact;
+    }
+
+    private static bool IsInvalidMediaPresetNameCharacter(char ch) =>
+        char.IsControl(ch) || ch == '\\' || ch == '/' || ch == ':' || ch == '*' ||
+        ch == '?' || ch == '"' || ch == '<' || ch == '>' || ch == '|';
+
+    private static Dictionary<string, (decimal WidthMm, decimal FeedLengthMm)> ReadSavedMediaPresets()
+    {
+        var result = new Dictionary<string, (decimal WidthMm, decimal FeedLengthMm)>(StringComparer.OrdinalIgnoreCase);
+        using var key = Registry.CurrentUser.OpenSubKey(MediaPresetsRegistryPath, writable: false);
+        if (key == null) return result;
+        foreach (var name in key.GetValueNames().OrderBy(value => value, StringComparer.OrdinalIgnoreCase))
+        {
+            if (string.IsNullOrWhiteSpace(name) || name.Length > 48 || name.Any(IsInvalidMediaPresetNameCharacter))
+                continue;
+            try
+            {
+                if (key.GetValueKind(name) != RegistryValueKind.Binary) continue;
+                if (key.GetValue(name, null, RegistryValueOptions.DoNotExpandEnvironmentNames) is not byte[] bytes ||
+                    bytes.Length != sizeof(uint) * 2) continue;
+                var width = BitConverter.ToUInt32(bytes, 0);
+                var feedLength = BitConverter.ToUInt32(bytes, sizeof(uint));
+                if (width < (uint)MinimumMediaMm || width > (uint)MaximumMediaWidthMm ||
+                    feedLength < (uint)MinimumMediaMm || feedLength > (uint)MaximumMediaLengthMm)
+                    continue;
+                result[name] = (width, feedLength);
+            }
+            catch (ArgumentException) { }
+        }
+        return result;
+    }
+
+    private void RefreshSavedMediaPresets(string? preferredName = null)
+    {
+        var previous = preferredName ?? savedMediaPresets.SelectedItem as string;
+        var values = ReadSavedMediaPresets();
+        suppressMediaPresetSelection = true;
+        try
+        {
+            savedMediaPresets.BeginUpdate();
+            savedMediaPresets.Items.Clear();
+            foreach (var name in values.Keys.OrderBy(value => value, StringComparer.OrdinalIgnoreCase))
+                savedMediaPresets.Items.Add(name);
+            if (!string.IsNullOrEmpty(previous) && savedMediaPresets.Items.Contains(previous))
+                savedMediaPresets.SelectedItem = previous;
+        }
+        finally
+        {
+            savedMediaPresets.EndUpdate();
+            suppressMediaPresetSelection = false;
+        }
+    }
+
+    private void LoadSelectedMediaPreset()
+    {
+        if (suppressMediaPresetSelection || savedMediaPresets.SelectedItem is not string name) return;
+        var values = ReadSavedMediaPresets();
+        if (!values.TryGetValue(name, out var preset)) return;
+        materialWidth.Value = Math.Clamp(preset.WidthMm, materialWidth.Minimum, materialWidth.Maximum);
+        materialLength.Value = Math.Clamp(preset.FeedLengthMm, materialLength.Minimum, materialLength.Maximum);
+        mediaPresetName.Text = name;
+        UpdateDashboardSummaries();
+        SetStatus(fa
+            ? "ابعاد کاغذ ذخیره‌شده بارگذاری شد؛ عرض X و طول تغذیه Y جداگانه نگه داشته شده‌اند."
+            : "Saved paper size loaded. Width X and feed length Y were restored separately.");
+    }
+
+    private void SaveNamedMediaPreset()
+    {
+        var name = mediaPresetName.Text.Trim();
+        if (name.Length is < 1 or > 48 || name.Any(IsInvalidMediaPresetNameCharacter))
+        {
+            MessageBox.Show(this, fa
+                ? "نام کاغذ باید ۱ تا ۴۸ نویسه باشد و شامل نشانه‌های ممنوع نباشد."
+                : "Enter a paper name of 1–48 characters without reserved symbols.",
+                "HOSACO HC-630", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            mediaPresetName.Focus();
+            return;
+        }
+        try
+        {
+            using var key = Registry.CurrentUser.CreateSubKey(MediaPresetsRegistryPath, writable: true);
+            if (key == null) throw new InvalidOperationException("Could not open the current user's HOSACO paper preset store.");
+            var exists = key.GetValueNames().Contains(name, StringComparer.OrdinalIgnoreCase);
+            if (!exists && key.GetValueNames().Length >= MaximumSavedMediaPresets)
+                throw new InvalidOperationException(fa
+                    ? "حداکثر ۳۲ پروفایل کاغذ قابل ذخیره است."
+                    : "A maximum of 32 named paper presets can be saved.");
+            var bytes = BitConverter.GetBytes((uint)materialWidth.Value)
+                .Concat(BitConverter.GetBytes((uint)materialLength.Value)).ToArray();
+            key.SetValue(name, bytes, RegistryValueKind.Binary);
+            RefreshSavedMediaPresets(name);
+            SetStatus(fa
+                ? $"کاغذ «{name}» با عرض {materialWidth.Value} و طول تغذیه {materialLength.Value} میلی‌متر ذخیره شد."
+                : $"Paper “{name}” saved: width {materialWidth.Value} mm × feed length {materialLength.Value} mm.");
+        }
+        catch (Exception ex) { ShowError(ex); }
+    }
+
+    private void DeleteNamedMediaPreset()
+    {
+        if (savedMediaPresets.SelectedItem is not string name)
+        {
+            SetStatus(fa ? "ابتدا یک کاغذ ذخیره‌شده را انتخاب کنید." : "Select a saved paper preset first.");
+            return;
+        }
+        var confirm = MessageBox.Show(this, fa
+            ? $"کاغذ ذخیره‌شدهٔ «{name}» حذف شود؟"
+            : $"Delete saved paper preset “{name}”?",
+            "HOSACO HC-630", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+        if (confirm != DialogResult.Yes) return;
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(MediaPresetsRegistryPath, writable: true);
+            key?.DeleteValue(name, throwOnMissingValue: false);
+            RefreshSavedMediaPresets();
+            mediaPresetName.Clear();
+            SetStatus(fa ? "پروفایل کاغذ حذف شد." : "Paper preset deleted.");
+        }
+        catch (Exception ex) { ShowError(ex); }
+    }
+
+    private static bool VerifyMediaPresetStorageRoundTrip()
+    {
+        const string testPath = @"Software\HOSACO\HC-630\__CI_TestMediaPresets";
+        try
+        {
+            Registry.CurrentUser.DeleteSubKeyTree(testPath, throwOnMissingSubKey: false);
+            using (var key = Registry.CurrentUser.CreateSubKey(testPath, writable: true))
+            {
+                if (key == null) return false;
+                var raw = BitConverter.GetBytes(123u).Concat(BitConverter.GetBytes(4567u)).ToArray();
+                key.SetValue("CI-Asymmetric-Width-Feed", raw, RegistryValueKind.Binary);
+            }
+            using var verify = Registry.CurrentUser.OpenSubKey(testPath, writable: false);
+            if (verify?.GetValue("CI-Asymmetric-Width-Feed") is not byte[] bytes || bytes.Length != 8)
+                return false;
+            return BitConverter.ToUInt32(bytes, 0) == 123u &&
+                   BitConverter.ToUInt32(bytes, 4) == 4567u;
+        }
+        catch { return false; }
+        finally
+        {
+            try { Registry.CurrentUser.DeleteSubKeyTree(testPath, throwOnMissingSubKey: false); } catch { }
+        }
     }
 
     private void ShowFreeHandPreviewGuide()
