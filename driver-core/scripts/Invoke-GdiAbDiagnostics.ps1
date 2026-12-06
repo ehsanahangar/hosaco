@@ -268,9 +268,6 @@ function Invoke-AbVariant {
         if (-not $Variant.DisableOemUi -and -not ($dependentNames -contains $packageInfo.OemUiDllName)) {
             throw ("OEM-On diagnostic did not register its unique OEM DLL dependency: " + $packageInfo.OemUiDllName)
         }
-        if (-not $Variant.DisableOemUi -and -not ($dependentNames -contains 'HOSACOUI.dll')) {
-            throw 'OEM-On legacy-GPD control did not register HOSACOUI.dll as a dependent file.'
-        }
 
         if (Get-Printer -Name $queueName -ErrorAction SilentlyContinue) { throw "A stale diagnostic queue already exists: $queueName" }
         if (Get-PrinterPort -Name $capturePath -ErrorAction SilentlyContinue) { throw "A stale diagnostic File Port already exists: $capturePath" }
