@@ -144,6 +144,18 @@ if ($LASTEXITCODE -ne 0) { throw 'Could not stage old baseline driver.' }
 $baseHash = (Get-FileHash $baselineInf.FullName).Hash
 $published = Get-ChildItem (Join-Path $env:windir 'INF') -Filter 'oem*.inf' -File | Where-Object { (Get-FileHash $_.FullName).Hash -eq $baseHash } | Select-Object -First 1
 if (-not $published) { throw 'Could not resolve old published OEM INF.' }
+
+# Regression: leave an older fixed-name OEM UI DLL in Spooler\x64\3.
+# The new package must register its content-versioned filename instead of
+# accidentally treating this leftover file as the current dependency.
+$spoolDriverDir = Join-Path $env:windir 'System32\spool\drivers\x64\3'
+New-Item -ItemType Directory -Force -Path $spoolDriverDir | Out-Null
+$legacyStaleUiPath = Join-Path $spoolDriverDir 'HOSACOUI-V131.dll'
+if (-not (Test-Path -LiteralPath $legacyStaleUiPath -PathType Leaf)) {
+  Copy-Item (Join-Path $baselineInf.Directory.FullName 'HOSACOUI.dll') $legacyStaleUiPath -Force
+}
+$legacyStaleUiHash = (Get-FileHash $legacyStaleUiPath -Algorithm SHA256).Hash
+
 Add-PrinterDriver -Name 'HOSACO HC-630 Independent V1.2' -InfPath $published.FullName -PrinterEnvironment 'Windows x64' -ErrorAction Stop
 $capture = Join-Path $env:RUNNER_TEMP 'HOSACO-V131-LocalPort.prn'
 $port = [IO.Path]::GetFullPath($capture)
@@ -176,6 +188,10 @@ if ($uiPath.Count -ne 1) { throw "Build-unique UI dependency $($uiPackageFile.Na
 $expected = (Get-FileHash $uiPackageFile.FullName).Hash
 $actual = (Get-FileHash $uiPath[0]).Hash
 if ($actual -ne $expected) { throw "Installed $($uiPackageFile.Name) is stale. Expected=$expected Actual=$actual Path=$($uiPath[0])" }
+$legacyStaleAfterHash = (Get-FileHash $legacyStaleUiPath -Algorithm SHA256).Hash
+if ($legacyStaleAfterHash -ne $legacyStaleUiHash) {
+  throw "The legacy same-basename spool DLL was unexpectedly modified. Before=$legacyStaleUiHash After=$legacyStaleAfterHash"
+}
 $queueInfo = Get-Printer -Name $queue
 if ($queueInfo.DriverName -ne 'HOSACO HC-630 Independent V1.2' -or $queueInfo.PortName -ne $port -or $queueInfo.PrintProcessor -ne 'WinPrint' -or $queueInfo.Datatype -ne 'RAW') { throw 'Existing RAW queue was not preserved.' }
 Write-Host "PASS: existing queue updated and installed $($uiPackageFile.Name) hash verified: $actual"
