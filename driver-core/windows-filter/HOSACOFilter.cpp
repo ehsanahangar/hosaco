@@ -415,32 +415,32 @@ HRESULT MakeMemoryStream(const std::string& bytes, ComPtr<IStream>& stream) {
 bool ReadConfiguredDefaultMirror() noexcept {
     // ProgramData\\HOSACO\\HC-630\\settings.ini is writable by standard users
     // through the ACL created by the Add-only installer. Missing configuration
-    // deliberately defaults to mirrored output.
+    // defaults to normal, unmirrored output.
     try {
         wchar_t programData[MAX_PATH + 1]{};
         const DWORD length = GetEnvironmentVariableW(L"ProgramData", programData, MAX_PATH);
-        if (!length || length >= MAX_PATH) return true;
+        if (!length || length >= MAX_PATH) return false;
         std::wstring settingsPath(programData, length);
         settingsPath += L"\\HOSACO\\HC-630\\settings.ini";
         HANDLE file = CreateFileW(settingsPath.c_str(), GENERIC_READ,
             FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
             OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-        if (file == INVALID_HANDLE_VALUE) return true;
+        if (file == INVALID_HANDLE_VALUE) return false;
         LARGE_INTEGER size{};
         if (!GetFileSizeEx(file, &size) || size.QuadPart <= 0 || size.QuadPart > 8192) {
             CloseHandle(file);
-            return true;
+            return false;
         }
         std::vector<char> bytes(static_cast<size_t>(size.QuadPart) + 1, '\0');
         DWORD read = 0;
         const BOOL ok = ReadFile(file, bytes.data(), static_cast<DWORD>(size.QuadPart), &read, nullptr);
         CloseHandle(file);
-        if (!ok) return true;
+        if (!ok) return false;
         const std::string contents(bytes.data(), read);
         const auto section = contents.find("[Print]");
-        if (section == std::string::npos) return true;
+        if (section == std::string::npos) return false;
         auto cursor = contents.find('\n', section);
-        if (cursor == std::string::npos) return true;
+        if (cursor == std::string::npos) return false;
         ++cursor;
         while (cursor < contents.size()) {
             const auto end = contents.find('\n', cursor);
@@ -459,9 +459,9 @@ bool ReadConfiguredDefaultMirror() noexcept {
             if (end == std::string::npos) break;
             cursor = end + 1;
         }
-        return true;
+        return false;
     } catch (...) {
-        return true;
+        return false;
     }
 }
 
@@ -1266,7 +1266,7 @@ public:
         hosaco::xps::PageOptions defaultJobSettings;
         defaultJobSettings.mediaWidthMm = 630.0;
         defaultJobSettings.mediaLengthMm = 1000.0;
-        defaultJobSettings.marginMm = 0.0; // the media edge is the head-stop reference origin.
+        defaultJobSettings.marginMm = 0.0; // page coordinates are relative to the operator-set current head.
         defaultJobSettings.mirrorWidth = ReadConfiguredDefaultMirror();
         hosaco::xps::PageOptions sequenceSettings = defaultJobSettings;
         hosaco::xps::PageOptions documentSettings = sequenceSettings;
