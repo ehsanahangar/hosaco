@@ -1674,20 +1674,30 @@ static void VerifyPdl(string path, string pipelineName)
         throw new IOException(pipelineName + " capture file is empty.");
 
     var pdl = Encoding.ASCII.GetString(bytes);
+    // XPS/GDI jobs now use the operator-set current head as their local
+    // origin. Require the relative-coordinate stream and explicitly reject
+    // legacy initialize/absolute-home commands.
+    if (!pdl.StartsWith("\\r\\n;PR;PU", StringComparison.Ordinal))
+        throw new InvalidDataException(pipelineName + " output must begin in current-head relative mode (CR/LF;PR;PU).");
+
     var required = new[]
     {
-        ";IN;",
-        ";PA0,0",
+        ";PR;",
         ";PU",
         ";PD",
-        ";PU0,0;!PG;"
+        ";PU;!PG;"
     };
 
     foreach (var marker in required)
     {
         if (!pdl.Contains(marker, StringComparison.Ordinal))
-            throw new InvalidDataException(pipelineName + " output is missing HC-630 PDL marker: " + marker);
+            throw new InvalidDataException(pipelineName + " output is missing current-head relative PDL marker: " + marker);
     }
+
+    if (pdl.Contains(";IN;", StringComparison.Ordinal) ||
+        pdl.Contains(";PA0,0", StringComparison.Ordinal) ||
+        pdl.Contains(";PU0,0;!PG;", StringComparison.Ordinal))
+        throw new InvalidDataException(pipelineName + " output unexpectedly initializes or returns to absolute device origin.");
 
     if (!pdl.TrimEnd().EndsWith("!PG;", StringComparison.Ordinal))
         throw new InvalidDataException(pipelineName + " output does not terminate with the HC-630 end-of-page command !PG;.");
