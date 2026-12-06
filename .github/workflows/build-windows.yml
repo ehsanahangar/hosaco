@@ -703,6 +703,11 @@ jobs:
             throw 'The V3 XPSDrv GPD must retain the known-good PrinterType TTY.'
           }
 
+          $orientationBlock = Get-GpdFeatureBlock -Text $v3Gpd -FeatureName 'Orientation'
+          if (-not $orientationBlock.Contains('*Option: LANDSCAPE_CC270') -or
+              $orientationBlock.Contains('*Option: LANDSCAPE_CC90')) {
+            throw 'Production V3 GPD must retain LANDSCAPE_CC270 for portrait-coordinate HC-630 hardware.'
+          }
           [System.IO.File]::WriteAllText(
             (Join-Path $diagDir 'HOSACO-HC630-V3.gpd'),
             $v3Gpd,
@@ -907,7 +912,7 @@ jobs:
               {
                   *rcNameID: =PORTRAIT_DISPLAY
               }
-              *Option: LANDSCAPE_CC90
+              *Option: LANDSCAPE_CC270
               {
                   *rcNameID: =LANDSCAPE_DISPLAY
               }
@@ -1165,6 +1170,10 @@ jobs:
           }
           if ($gpdText -match '(?im)^\s*\*PrinterType\s*:') {
             throw 'This V4 XPS filter GPD intentionally omits the Unidrv PrinterType directive.'
+          }
+          if (-not $gpdText.Contains('*Option: LANDSCAPE_CC270') -or
+              $gpdText.Contains('*Option: LANDSCAPE_CC90')) {
+            throw 'HC-630 is portrait-coordinate only: V4 GPD must use LANDSCAPE_CC270 and must not use CC90.'
           }
           foreach ($displayName in @('*Name: "Orientation"','*Name: "Portrait"','*Name: "Landscape"','*Name: "Paper size"','*Name: "User-defined size"')) {
             if (-not $gpdText.Contains($displayName)) { throw "Required V4 GPD display name is missing: $displayName" }
