@@ -190,6 +190,25 @@ if (args.Length == 3 && args[0].Equals("--glyphs-embedded-font-smoke", StringCom
     }
 }
 
+if (args.Length == 3 && args[0].Equals("--persian-rtl-smoke", StringComparison.OrdinalIgnoreCase))
+{
+    try
+    {
+        var rtlJobId = 0;
+        RunSta(() => rtlJobId = PrintPersianRtlSmoke(args[1], args[2]));
+        VerifyPersianRtlPdl(args[2], args[1], rtlJobId);
+        Console.WriteLine("PASS: Persian RTL WPF/XPS text reached the native filter and produced horizontal HC-630 PDL.");
+        Console.WriteLine("Fixture: " + args[2] + ".persian-rtl-fixture.xps");
+        return 0;
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine("Persian RTL XPS Glyphs smoke: FAIL");
+        Console.Error.WriteLine(ex);
+        return 1;
+    }
+}
+
 if (args.Length == 3 && args[0].Equals("--duplicate-lines-smoke", StringComparison.OrdinalIgnoreCase))
 {
     try
@@ -928,6 +947,230 @@ static void VerifyGlyphsPdl(string path, string printerName, int jobIdentifier)
     Console.WriteLine("PASS: Glyphs PDL contains " + contourCount +
                       " pen-down contours and " + coordinatePairCount +
                       " coordinate pairs (not merely a non-empty capture).");
+}
+
+static int PrintPersianRtlSmoke(string printerName, string outputPath)
+{
+    var capturePath = System.IO.Path.GetFullPath(outputPath);
+    PrepareCapturePath(capturePath);
+
+    var fixturePath = capturePath + ".persian-rtl-fixture.xps";
+    if (File.Exists(fixturePath))
+        File.Delete(fixturePath);
+
+    CreatePersianRtlXpsPackage(fixturePath);
+    VerifyPersianRtlXpsPackage(fixturePath);
+
+    using var server = new LocalPrintServer();
+    using var queue = server.GetPrintQueue(printerName);
+    queue.Refresh();
+    if (!string.Equals(queue.Name, printerName, StringComparison.Ordinal))
+        throw new InvalidOperationException("The Persian RTL test queue could not be opened: " + printerName);
+
+    var queuePort = System.IO.Path.GetFullPath(queue.QueuePort.Name);
+    if (!string.Equals(queuePort, capturePath, StringComparison.OrdinalIgnoreCase))
+        throw new InvalidOperationException(
+            "The Persian RTL capture path must match the selected queue's existing File Port. Queue port: " +
+            queuePort + "; requested capture: " + capturePath);
+
+    var job = queue.AddJob("HOSACO Persian RTL horizontal Glyphs fixture", fixturePath, false);
+    Console.WriteLine("Submitted Persian RTL WPF/XPS Glyphs job. Job ID: " + job.JobIdentifier);
+    Console.WriteLine("Persian RTL queue: " + queue.Name);
+    Console.WriteLine("Persian RTL queue port: " + queue.QueuePort.Name);
+    return job.JobIdentifier;
+}
+
+static void CreatePersianRtlXpsPackage(string xpsPath)
+{
+    const double pageWidthDip = 816.0;
+    const double pageHeightDip = 1056.0;
+
+    var document = new FixedDocument();
+    document.DocumentPaginator.PageSize = new System.Windows.Size(pageWidthDip, pageHeightDip);
+    var page = new FixedPage { Width = pageWidthDip, Height = pageHeightDip };
+
+    // Use WPF text layout rather than a hand-authored Glyphs record: this asks
+    // the Windows text stack to shape a real Persian phrase and serialize its
+    // visual result as XPS Glyphs with explicit glyph indices and RTL metadata.
+    var text = new TextBlock
+    {
+        Text = "\u0633\u0644\u0627\u0645 \u062F\u0646\u06CC\u0627",
+        FontFamily = new FontFamily("Segoe UI"),
+        FontSize = 72.0,
+        FlowDirection = FlowDirection.RightToLeft,
+        Language = System.Windows.Markup.XmlLanguage.GetLanguage("fa-IR"),
+        TextAlignment = TextAlignment.Right,
+        TextWrapping = TextWrapping.NoWrap,
+        Foreground = Brushes.Black,
+        Width = 620.0,
+        Height = 128.0
+    };
+    FixedPage.SetLeft(text, 96.0);
+    FixedPage.SetTop(text, 220.0);
+    page.Children.Add(text);
+    document.Pages.Add(new PageContent { Child = page });
+
+    var xpsDocument = new XpsDocument(xpsPath, FileAccess.ReadWrite);
+    try
+    {
+        var writer = XpsDocument.CreateXpsDocumentWriter(xpsDocument);
+        writer.Write(document);
+    }
+    finally
+    {
+        xpsDocument.Close();
+    }
+
+    Console.WriteLine("Created WPF/XPS Persian text fixture: سلام دنیا (fa-IR, FlowDirection=RightToLeft).");
+}
+
+static void VerifyPersianRtlXpsPackage(string xpsPath)
+{
+    using var archive = ZipFile.OpenRead(xpsPath);
+    var pageEntries = archive.Entries
+        .Where(entry => entry.FullName.EndsWith(".fpage", StringComparison.OrdinalIgnoreCase))
+        .ToArray();
+    if (pageEntries.Length != 1)
+        throw new InvalidDataException(
+            "The Persian RTL fixture must contain exactly one FixedPage part; found " + pageEntries.Length + ".");
+
+    XDocument pageDocument;
+    using (var pageStream = pageEntries[0].Open())
+        pageDocument = XDocument.Load(pageStream);
+
+    var pageRoot = pageDocument.Root
+        ?? throw new InvalidDataException("The Persian RTL FixedPage has no XML root.");
+    var glyphElements = pageRoot.DescendantsAndSelf()
+        .Where(element => element.Name.LocalName == "Glyphs")
+        .ToArray();
+    if (glyphElements.Length == 0)
+        throw new InvalidDataException("The WPF Persian text fixture was not serialized as XPS Glyphs.");
+
+    var rtlGlyphRuns = glyphElements.Where(element =>
+    {
+        var bidiText = (string?)element.Attribute("BidiLevel");
+        return int.TryParse(bidiText, out var bidiLevel) && (bidiLevel & 1) == 1;
+    }).ToArray();
+
+    if (rtlGlyphRuns.Length == 0)
+        throw new InvalidDataException(
+            "The XPS fixture contains no odd-BidiLevel Glyphs run; it does not prove right-to-left shaping.");
+
+    foreach (var glyph in rtlGlyphRuns)
+    {
+        var indices = (string?)glyph.Attribute("Indices");
+        if (string.IsNullOrWhiteSpace(indices))
+            throw new InvalidDataException(
+                "An RTL Glyphs run has no explicit Indices mapping; the native filter cannot shape it safely.");
+
+        var sideways = (string?)glyph.Attribute("IsSideways");
+        if (string.Equals(sideways, "true", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException(
+                "The Persian RTL fixture unexpectedly serializes IsSideways=true instead of horizontal text.");
+    }
+
+    var hasPersianUnicode = rtlGlyphRuns.Any(glyph =>
+    {
+        var value = (string?)glyph.Attribute("UnicodeString") ?? string.Empty;
+        return value.Any(ch => ch >= '\u0600' && ch <= '\u06FF');
+    });
+    if (!hasPersianUnicode)
+        throw new InvalidDataException(
+            "Odd-BidiLevel Glyphs were found, but none retains the expected Arabic/Persian Unicode text.");
+
+    Console.WriteLine("PASS: XPS package contains " + rtlGlyphRuns.Length +
+        " shaped Persian RTL Glyphs run(s), odd BidiLevel, explicit Indices and IsSideways=false.");
+}
+
+static void VerifyPersianRtlPdl(string path, string printerName, int jobIdentifier)
+{
+    try
+    {
+        VerifyPdl(path, "XPS Persian RTL Glyphs");
+    }
+    catch
+    {
+        DumpGlyphsPrintJobState(printerName, jobIdentifier);
+        throw;
+    }
+
+    var pdl = Encoding.ASCII.GetString(File.ReadAllBytes(System.IO.Path.GetFullPath(path)));
+    long currentX = 0;
+    long currentY = 0;
+    long minX = long.MaxValue;
+    long minY = long.MaxValue;
+    long maxX = long.MinValue;
+    long maxY = long.MinValue;
+    var penDownPointCount = 0;
+
+    // The production protocol is in PR mode, so integrate each coordinate pair
+    // as a delta. Bounds are measured only while the pen is down; PU travel to
+    // the current-head-relative page position is not part of the text outline.
+    foreach (var rawCommand in pdl.Split(';'))
+    {
+        var command = rawCommand.Trim();
+        var penDown = false;
+        string coordinates;
+
+        if (command.StartsWith("PD", StringComparison.Ordinal))
+        {
+            penDown = true;
+            coordinates = command.Substring(2);
+        }
+        else if (command.StartsWith("PU", StringComparison.Ordinal))
+        {
+            coordinates = command.Substring(2);
+        }
+        else
+        {
+            continue;
+        }
+
+        if (string.IsNullOrWhiteSpace(coordinates))
+            continue;
+
+        var values = coordinates.Split(',');
+        if (values.Length == 0 || values.Length % 2 != 0)
+            throw new InvalidDataException("Persian RTL PDL contains an incomplete relative coordinate pair.");
+
+        for (var index = 0; index < values.Length; index += 2)
+        {
+            if (!long.TryParse(values[index], System.Globalization.NumberStyles.Integer,
+                    System.Globalization.CultureInfo.InvariantCulture, out var deltaX) ||
+                !long.TryParse(values[index + 1], System.Globalization.NumberStyles.Integer,
+                    System.Globalization.CultureInfo.InvariantCulture, out var deltaY))
+                throw new InvalidDataException("Persian RTL PDL contains a non-integer device coordinate.");
+
+            currentX = checked(currentX + deltaX);
+            currentY = checked(currentY + deltaY);
+            if (!penDown)
+                continue;
+
+            penDownPointCount++;
+            minX = Math.Min(minX, currentX);
+            minY = Math.Min(minY, currentY);
+            maxX = Math.Max(maxX, currentX);
+            maxY = Math.Max(maxY, currentY);
+        }
+    }
+
+    if (penDownPointCount < 60 || minX == long.MaxValue || minY == long.MaxValue)
+        throw new InvalidDataException(
+            "Persian RTL Glyphs did not produce enough pen-down outline coordinates. Points=" +
+            penDownPointCount + ".");
+
+    var horizontalSpan = maxX - minX;
+    var verticalSpan = maxY - minY;
+    if (horizontalSpan <= verticalSpan * 1.25)
+        throw new InvalidDataException(
+            "Persian RTL text outline is not demonstrably horizontal. X span=" + horizontalSpan +
+            "; Y span=" + verticalSpan + "; required X/Y ratio > 1.25.");
+
+    var ratio = ((double)horizontalSpan / Math.Max(1L, verticalSpan))
+        .ToString("F2", System.Globalization.CultureInfo.InvariantCulture);
+    Console.WriteLine("PASS: Persian RTL outline remains horizontal in HC-630 PDL. " +
+        "X span=" + horizontalSpan + "; Y span=" + verticalSpan +
+        "; X/Y=" + ratio + "; pen-down points=" + penDownPointCount + ".");
 }
 
 static void CreatePathGeometryXpsPackage(string xpsPath)
