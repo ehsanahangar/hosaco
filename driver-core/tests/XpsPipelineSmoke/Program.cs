@@ -66,13 +66,23 @@ if ((args.Length == 3 || args.Length == 5) &&
 }
 
 if (args.Length == 3 &&
-    args[0].Equals("--gdi-native-pdl-smoke", StringComparison.OrdinalIgnoreCase))
+    (args[0].Equals("--gdi-native-pdl-smoke", StringComparison.OrdinalIgnoreCase) ||
+     args[0].Equals("--gdi-native-pdl-smoke-legacy", StringComparison.OrdinalIgnoreCase)))
 {
+    // The legacy switch is used only by the V1.3.1.x UI-upgrade regression:
+    // that test deliberately starts from the old signed V3 filter package and
+    // replaces only its OEM UI DLL. All current driver-package tests must use
+    // --gdi-native-pdl-smoke and therefore require the relative current-head
+    // PDL contract.
+    var requireCurrentHeadOrigin =
+        !args[0].Equals("--gdi-native-pdl-smoke-legacy", StringComparison.OrdinalIgnoreCase);
     try
     {
-        RunNativeGdiVectorFilePortSmoke(args[1], args[2]);
-        VerifyPdl(args[2], "Native Win32 GDI");
-        Console.WriteLine("Native Win32 GDI HC-630 PDL: PASS (" + new FileInfo(args[2]).Length + " bytes; HP-GL markers verified).");
+        RunNativeGdiVectorFilePortSmoke(args[1], args[2], requireCurrentHeadOrigin);
+        Console.WriteLine("Native Win32 GDI HC-630 PDL: PASS (" +
+            new FileInfo(args[2]).Length + " bytes; " +
+            (requireCurrentHeadOrigin ? "current-head relative" : "legacy absolute") +
+            " HP-GL contract verified).");
         return 0;
     }
     catch (Exception ex)
@@ -1242,7 +1252,7 @@ static void PrintGdiCustomSizeControl(string printerName, int widthHundredthsInc
         throw new InvalidOperationException("GDI CUSTOMSIZE control returned without reaching PrintPage.");
 }
 
-static void RunNativeGdiVectorFilePortSmoke(string printerName, string capturePath)
+static void RunNativeGdiVectorFilePortSmoke(string printerName, string capturePath, bool requireCurrentHeadOrigin = true)
 {
     var fullCapturePath = System.IO.Path.GetFullPath(capturePath);
     using (var server = new LocalPrintServer())
@@ -1260,7 +1270,7 @@ static void RunNativeGdiVectorFilePortSmoke(string printerName, string capturePa
 
     PrepareCapturePath(fullCapturePath);
     PrintNativeGdiVector(printerName);
-    VerifyPdl(fullCapturePath, "Native Win32 GDI");
+    VerifyPdl(fullCapturePath, "Native Win32 GDI", requireCurrentHeadOrigin);
 }
 
 static IntPtr CreatePrinterDeviceContext(string printerName)
@@ -1640,7 +1650,7 @@ static void PreserveCapture(string sourcePath, string snapshotPath, string pipel
     }
 }
 
-static void VerifyPdl(string path, string pipelineName)
+static void VerifyPdl(string path, string pipelineName, bool requireCurrentHeadOrigin = true)
 {
     var outputPath = System.IO.Path.GetFullPath(path);
     long previousLength = -1;
@@ -1674,30 +1684,54 @@ static void VerifyPdl(string path, string pipelineName)
         throw new IOException(pipelineName + " capture file is empty.");
 
     var pdl = Encoding.ASCII.GetString(bytes);
-    // XPS/GDI jobs now use the operator-set current head as their local
-    // origin. Require the relative-coordinate stream and explicitly reject
-    // legacy initialize/absolute-home commands.
-    if (!pdl.StartsWith("\r\n;PR;PU", StringComparison.Ordinal))
-        throw new InvalidDataException(pipelineName + " output must begin in current-head relative mode (CR/LF;PR;PU).");
-
-    var required = new[]
+    if (requireCurrentHeadOrigin)
     {
-        ";PR;",
-        ";PU",
-        ";PD",
-        ";PU;!PG;"
-    };
+        // Current XPS/GDI jobs use the operator-set current head as their local
+        // origin. Require the relative-coordinate stream and explicitly reject
+        // legacy initialize/absolute-home commands.
+        if (!pdl.StartsWith("\r\n;PR;PU", StringComparison.Ordinal))
+            throw new InvalidDataException(pipelineName + " output must begin in current-head relative mode (CR/LF;PR;PU).");
 
-    foreach (var marker in required)
-    {
-        if (!pdl.Contains(marker, StringComparison.Ordinal))
-            throw new InvalidDataException(pipelineName + " output is missing current-head relative PDL marker: " + marker);
+        var requiredRelative = new[]
+        {
+            ";PR;",
+            ";PU",
+            ";PD",
+            ";PU;!PG;"
+        };
+        foreach (var marker in requiredRelative)
+        {
+            if (!pdl.Contains(marker, StringComparison.Ordinal))
+                throw new InvalidDataException(pipelineName + " output is missing current-head relative PDL marker: " + marker);
+        }
+
+        if (pdl.Contains(";IN;", StringComparison.Ordinal) ||
+            pdl.Contains(";PA0,0", StringComparison.Ordinal) ||
+            pdl.Contains(";PU0,0;!PG;", StringComparison.Ordinal))
+            throw new InvalidDataException(pipelineName + " output unexpectedly initializes or returns to absolute device origin.");
     }
+    else
+    {
+        // The isolated V1.3.1.1 upgrade fixture deliberately retains the old
+        // filter DLL; this mode validates its known absolute-coordinate output
+        // without weakening the current-driver tests.
+        if (!pdl.StartsWith("\r\n;IN;PA0,0", StringComparison.Ordinal))
+            throw new InvalidDataException(pipelineName + " legacy-upgrade fixture must retain the original absolute PDL prefix (CR/LF;IN;PA0,0).");
 
-    if (pdl.Contains(";IN;", StringComparison.Ordinal) ||
-        pdl.Contains(";PA0,0", StringComparison.Ordinal) ||
-        pdl.Contains(";PU0,0;!PG;", StringComparison.Ordinal))
-        throw new InvalidDataException(pipelineName + " output unexpectedly initializes or returns to absolute device origin.");
+        var requiredLegacy = new[]
+        {
+            ";IN;",
+            ";PA0,0",
+            ";PU",
+            ";PD",
+            ";PU0,0;!PG;"
+        };
+        foreach (var marker in requiredLegacy)
+        {
+            if (!pdl.Contains(marker, StringComparison.Ordinal))
+                throw new InvalidDataException(pipelineName + " legacy-upgrade fixture is missing the original absolute PDL marker: " + marker);
+        }
+    }
 
     if (!pdl.TrimEnd().EndsWith("!PG;", StringComparison.Ordinal))
         throw new InvalidDataException(pipelineName + " output does not terminate with the HC-630 end-of-page command !PG;.");
