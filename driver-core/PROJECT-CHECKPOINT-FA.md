@@ -4897,3 +4897,43 @@ Artifact V1.3 با شناسهٔ 15831570140 و Run #18 همچنان مدرک bui
 - تشخیص خودکار فقط Windows queue/PnP/registry metadata می‌خواند؛ ارتباط پروتکلی یا آنلاین بودن خود HC-630 ثابت نمی‌شود.
 - هیچ COM واقعی باز نشده، دادهٔ سریال ارسال نشده، فرمان حرکتی و چاپ فیزیکی اجرا نشده‌اند.
 - پس از موفقیت CI، گواهی self-signed همچنان WHQL/تجاری نیست و هنگام نصب روی PC کاربر نیازمند بررسی اعتماد گواهی است.
+
+
+## نتیجهٔ نهایی Hotfix دقیق 1.3.1.2 — 2026-12-06
+
+<badge>Windows CI SUCCESS — exact prior DLL regression reproduced and resolved</badge>
+
+### اجرای قطعی
+- Workflow run: `47622249158` — SUCCESS؛ job `145995747881`.
+- Commit آغازکنندهٔ workflow: `65decc3b7f000d3d82905b56a6a6a1351b085acc`.
+- Artifact قبلی واقعی و دقیق: `15951964455` از run `47566404646`; دانلود آن در همین run با SHA-256 آرشیو `a46045c5f2484e16f47377aa1071b8a4826f6e855123d698f54bb9a573ed86d3` تأیید شد.
+- CI هش فایل قدیمی را پیش از نصب و پس از ثبت Driver قبلی در Spooler بررسی کرد؛ هر دو دقیقاً `983D4DC6B2AE66DBB3B83FD1508E2B4A33B3FFE54AA62E0A612D4600F6B8E82F` بود، همان هش گزارش‌شده در PC کاربر.
+- INF نسخهٔ قبلی `DriverVer=12/05/2026,1.3.1.1` و نام ثابت `HOSACOUI-V131.dll` داشت؛ همان صف و همان مدل driver ابتدا با این نسخهٔ قبلی ثبت شد.
+- پس از ارتقای همان صف به `DriverVer=12/06/2026,1.3.1.2`, Windows Driver API مسیر fallback هم تحت آزمون قرار گرفت و `Get-PrinterDriver.DependentFiles` فایل جدید `HOSACOUI-V131-778709F2A5DA0926.dll` را گزارش کرد.
+- SHA-256 فایل جدید روی دیسک بسته و فایل نصب‌شده دقیقاً برابر بود: `778709F2A5DA0926E302E4A5238977DE1945916002B723ED833821A42DB43591`.
+- اسکریپت بعد از ارتقا دوباره hash فایل قدیمی ثابت را خواند و assert کرد که همچنان بدون تغییر باقی مانده؛ اجرای موفق run یعنی این شرط هم PASS شده است. فایل قدیمی دیگر dependency فعال نسخهٔ 1.3.1.2 نیست.
+- دو مسیر نصب normal و forced `ERROR_INVALID_NAME` با موفقیت صف موجود را به‌روزرسانی کردند؛ log هر دو حالت می‌گوید صف موجود reuse شده و نام صف، پورت و تنظیماتش حفظ شده‌اند.
+- تمام چهار صفحهٔ native Printer Properties/Printing Preferences در Windows ظاهر شدند. Native GDI vector به HP-GL/HC-630 PDL با payload برابر 152 bytes و XPS PathGeometry با payload برابر 1416 bytes PASS شدند.
+
+### نتیجهٔ COM selector
+- برنامه پس از Publish با `--verify-installer-ui` با ExitCode صفر اجرا شد؛ در صورت شکست هر assertion، workflow به خطا می‌رفت.
+- assertionها: نام COM1/COM9/COM27 معتبر و LPT1 نامعتبر؛ normalization برچسب USB Serial (COM14)؛ نمایش تمام COMهای واقعی گزارش‌شده توسط Windows؛ معتبر بودن هرکدام؛ حضور و فعال‌بودن کنترل در صفحهٔ Device & Port؛ editable بودن ComboBox و امکان تایپ متن COM؛ حضور/فعال بودن Auto-detect.
+- screenshot واقعی برنامه در دو زبان نشان می‌دهد فیلد `Serial COM port (select or type)`، دکمهٔ `Refresh ports` و `Auto-detect` در صفحهٔ Device & Port قابل‌مشاهده‌اند.
+- Windows runner این CI سخت‌افزار COM فیزیکی نداشت؛ بنابراین خالی‌بودن فهرست در screenshot به معنای غیرفعال بودن کنترل نیست. کنترل editable است و منابع Windows شامل SerialPort، registry SERIALCOMM و WMI/PnP هستند؛ انتخاب/نصب واقعی COM متصل به دستگاه باید در PC کاربر انجام شود.
+- هیچ COM باز یا نوشته نشد و هیچ فرمان حرکتی ارسال نشد.
+
+### بستهٔ تحویل و hashهای مستقل
+- Clean installer Artifact: `HOSACO-HC630-V1.3.1-Clean-Installer`, ID `15975534506`, size `68,298,459` bytes, artifact SHA-256 `c41c6389b1e0002ad5d6dfb80eecfe42a9e28b07d74e32c248300bf1faf7040f`.
+- CI evidence Artifact: `HOSACO-HC630-V1.3.1-CI-Evidence`, ID `15975963338`, size `777,987` bytes, SHA-256 `4e2671d6af6175f8d2ad413476ca4906cbea56a17160840f28241edae35ca117`.
+- فایل مشتری پس از استخراج مستقل از Artifact: `HOSACO-HC630-V1.3.1.2-Windows-x64.zip`, size `68,500,461` bytes, SHA-256 `c7fd5080b6427497cde0bfb077f1d8789ab7dd457acb888bce496e54eb4237bb`.
+- Customer ZIP با `ZipFile.testzip()` سالم بود و دقیقاً 9 فایل داشت: Setup.exe و 8 فایل DriverPackage. هیچ `HOSACOUI-V131.dll` ثابت و هیچ `HOSACOUI.dll` قدیمی در بستهٔ تازه وجود ندارد.
+- Setup: `HOSACO-HC630-V1.3.1-Setup.exe`, size `162,895,654` bytes, SHA-256 `0db3b82141deb9e55fa16aae5df7f9e5c1f136f89c57c56aaba66dfb12e97bb9`; PE32+ x64 machine `0x8664`.
+- INF در بسته دقیقاً `DriverVer=12/06/2026,1.3.1.2` دارد و INF و OEM INI هر دو به `HOSACOUI-V131-778709F2A5DA0926.dll` ارجاع می‌دهند.
+- فایل UI داخل بسته: SHA-256 `778709F2A5DA0926E302E4A5238977DE1945916002B723ED833821A42DB43591`.
+- گواهی این build: Subject/Issuer `CN=HOSACO HC-630 V1.3.1 CI Test Signing`; SHA-1 thumbprint `2AEA9B9C73B90CBEBCD9CBFF27900B4BB595D812`; اعتبار `2026-12-06 07:10:27 UTC` تا `2027-12-06 07:20:26 UTC`. گواهی self-signed، غیر WHQL و فاقد امضای تجاری مورد اعتماد Microsoft است.
+
+### محدودیت نهایی
+- این نسخه از نظر build، شناسایی دقیق DLL قدیمی، ارتقای صف موجود، UI و runtime package verification در Windows CI تأیید شده است.
+- نصب نهایی روی رایانهٔ کاربر، enumeration واقعی USB-Serial/COM روی همان PC، ارتباط HC-630، چاپ FreeHand/HyCAD و چاپ فیزیکی هنوز تأیید نشده‌اند. Auto-detect فقط queue/PnP/registry metadata می‌خواند و آنلاین بودن خود پلاتر را ثابت نمی‌کند.
+- هنگام نصب روی PC کاربر، گواهی جدید self-signed باید با آگاهی از thumbprint بررسی/اعتماد شود؛ تأیید CI جایگزین trust کاربر در Windows نیست.
+- لینک و فایل مشتری در نوبت 2026-12-06: `/mnt/data/HOSACO-HC630-V1.3.1.2-Windows-x64.zip`. SHA-256 فوق پس از استخراج مستقل در container تأیید شد.
