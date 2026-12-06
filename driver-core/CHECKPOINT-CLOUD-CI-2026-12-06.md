@@ -35,3 +35,19 @@ HEAD پیش از ثبت این Checkpoint: `f5787439800ba7905c969332ff69aef9775f
 ## سیاست حفظ
 
 این فایل و Checkpointهای پیشین را حذف یا بازنویسی نکن. در هر milestone یک بخش تاریخ‌دار جدید اضافه کن و SHA commit، run ID، نتیجه، log/artifact و گام بعد را ثبت کن. صرفاً به تاریخچه چت تکیه نکن.
+
+
+## ثبت نتیجهٔ راه‌اندازی اجرای پایدار — 2026-12-06، 18:48 UTC
+
+- commit مستندات و AGENTS: `0b3caca1867328212dbe6ddf6daf21f3d4ee7006`.
+- در پی این commit، Windows workflow به‌صورت خودکار روی همین HEAD اجرا شد: [run 47687372986](https://github.com/ehsanahangar/hosaco/actions/runs/47687372986). در زمان ثبت این بخش هنوز `in_progress` بود؛ نتیجهٔ نهایی آن عمداً پیش‌بینی نشده است.
+- تست event ایمیل برای رویداد شروع همین Windows run به‌صورت خودکار آغاز شد: [notifier run 47687381406](https://github.com/ehsanahangar/hosaco/actions/runs/47687381406). Job موفق شد، اما log صریحاً نشان داد Secrets SMTP هنوز تعریف نشده‌اند و ایمیلی ارسال نشد. این یک **PASS در اجرای notifier و تشخیص نبود Secrets** است، نه PASS ارسال ایمیل.
+- رویداد پایان اجرای UI پیشین نیز یک notifier run جداگانه در صف ایجاد کرد: `47687451117`. این موضوع نشان می‌دهد listener رویداد workflow_run روی main فعال است؛ ارسال واقعی همچنان منتظر Secrets است.
+- برای جلوگیری از اجرای مجدد Windows build صرفاً با تغییرات متنی Checkpoint، مسیر `driver-core/CHECKPOINT-CLOUD-CI-2026-12-06.md` به `paths-ignore` همان workflow افزوده شد. خود فایل workflow نیز از قبل در `paths-ignore` است؛ بنابراین این commit فقط Checkpoint و filter را تغییر می‌دهد و نباید build جدیدی ایجاد کند.
+- workflow notifier در `main` قرار دارد چون workflowهای `workflow_run` باید روی شاخه پیش‌فرض موجود باشند. ایمیل‌ها بر دو event سطح workflow یعنی `in_progress` و `completed` تکیه دارند؛ ایمیل ریزگزارش هر step طراحی نشده است.
+- Codex Cloud provision نشده است: پلن فعلی Free واجد دسترسی Codex Cloud نیست. AGENTS و راهنمای مخزن آماده‌اند تا پس از دسترسی واجد شرایط، محیط روی branch توسعه Publish شود.
+
+### گام بعدی
+1. نتیجهٔ run `47687372986` و artifactهای matrix جدید PrintTicket را بررسی و سپس همین Checkpoint را با نتیجهٔ واقعی تکمیل کن.
+2. Secrets SMTP را در تنظیمات Repository ثبت کن و workflow `HOSACO email run notifications` را با `test_email=true` اجرا کن؛ تا آن زمان Email کانال پیکربندی‌شده اما ارسال واقعی غیرفعال است.
+3. در صورت دسترسی به پلن واجد شرایط، Codex Cloud Environment را روی `ehsanahangar/hosaco` و شاخه `hc630-standalone-driver-v1` ایجاد و Publish کن.

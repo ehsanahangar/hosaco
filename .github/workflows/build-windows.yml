@@ -10,6 +10,7 @@ on:
       - 'driver-core/CHECKPOINT-INSTALL-ERROR-0x8007007B-FA.md'
       - 'driver-core/CHECKPOINT-PRINTER-PROPERTIES-APPROVED-FA.md'
       - 'driver-core/PRINTER-PROPERTIES-RUNTIME-CHECKPOINT-FA.md'
+      - 'driver-core/CHECKPOINT-CLOUD-CI-2026-12-06.md'
       - 'driver-core/windows-ui/**'
       - 'tools/HOSACO-ControlCenter/**'
       - '.github/workflows/build-windows.yml'
