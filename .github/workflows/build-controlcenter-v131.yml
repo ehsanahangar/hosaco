@@ -62,6 +62,15 @@ jobs:
           github-token: ${{ github.token }}
           path: artifacts/driver-baseline
 
+      - name: Download exact previous V1.3.1.1 package containing the reported stale DLL
+        uses: actions/download-artifact@v4
+        with:
+          name: HOSACO-HC630-V1.3.1-Versioned-UI-Windows-x64
+          repository: ${{ github.repository }}
+          run-id: 47566404646
+          github-token: ${{ github.token }}
+          path: artifacts/previous-v131
+
       - name: Build package, run real Windows tests and assemble release
         shell: pwsh
         run: |
