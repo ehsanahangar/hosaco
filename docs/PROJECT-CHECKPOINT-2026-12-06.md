@@ -463,3 +463,18 @@ Do not repeat or count this failed attempt as an IID-only test. The next valid r
 4. default/custom vector PDL captures and trace evidence were saved.
 
 No hardware or COM port was touched in the failed attempt.
+
+
+## PT-IID-OFF corrected CI build/self-test status (2026-12-06 14:50 UTC)
+
+Corrected validation run `47662803294`, source commit `25fd70ecffa77ec6b4dbb67b79bf60ad7b2d5a54`, is active.
+
+Verified in the Windows runner:
+- WDK/SDK restore, Visual Studio location and temporary test certificate succeeded.
+- Native XPS filter build/CAT/sign succeeded.
+- Normal OEM UI plugin built and its full DEVMODE/PrintTicket self-test passed.
+- Broad PT-OFF DLL built and its self-test passed.
+- Narrow PT-IID-OFF DLL built and its self-test passed. Its internal test confirmed the provider class factory remains obtainable for `CLSID_OEMPTPROVIDER`, but creating the object for `IID_IPrintOemPrintTicketProvider` returns `E_NOINTERFACE` with no interface pointer; OEM UI/DEVMODE round-trip remained functional.
+- WPF/XPS smoke utility, signed driver test bundle, V4 diagnostics, production V3 package, baseline V3 packages, GPD syntax validation, standalone V3 installer and isolated PathClip package all built successfully.
+
+The job has entered `Smoke-test native driver registration and queue creation`. This is a package-build/self-test success only; the focused PT-IID-OFF queue registration/GDI captures have not completed yet. No physical plotter or COM port was used.
