@@ -405,8 +405,8 @@ try {
 
     # Full 2x2 matrix: isolate OEM UI presence from legacy CUSTOMSIZE
     # geometry independently. Each variant has a unique model and hardware ID.
-    # PT-OFF is the focused isolation case: OEM UI pages and private DEVMODE remain,
-    # while the alternative DLL exposes neither the provider CLSID nor provider IID.
+    # Focused PT-IID-OFF is narrower than PT-OFF: retain provider CLSID/class factory,
+    # but return E_NOINTERFACE only for IID_IPrintOemPrintTicketProvider.
     if ($OnlyPrintTicketInterfaceVariant) {
         if (-not $PrintTicketProviderInterfaceDisabledDll -or
             -not (Test-Path -LiteralPath $PrintTicketProviderInterfaceDisabledDll -PathType Leaf)) {

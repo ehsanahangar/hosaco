@@ -259,6 +259,18 @@ jobs:
           Copy-Item -LiteralPath $noPtBuilt -Destination $noPtDll -Force
           Get-FileHash $noPtDll -Algorithm SHA256 | Format-List | Out-File (Join-Path $noPtDirectory 'SHA256.txt') -Encoding utf8
 
+          # Build the narrower diagnostic: preserve CLSID/class factory while
+          # QueryInterface deliberately withholds only the PrintTicket provider IID.
+          & $msbuild $solution /m /t:Rebuild /p:Configuration=Release /p:Platform=x64 /p:HosacoDisablePrintTicketInterfaceOnly=true /v:minimal
+          if ($LASTEXITCODE -ne 0) { throw "OEM UI PrintTicket interface-only diagnostic build failed: $LASTEXITCODE" }
+          $iidOffBuilt = '.\driver-core\windows-ui\bin\NoPrintTicketInterfaceOnly\HOSACOUI.dll'
+          if (-not (Test-Path -LiteralPath $iidOffBuilt)) { throw 'Provider-interface-only OEM UI DLL was not produced.' }
+          $iidOffDirectory = '.\artifacts\HOSACO-PrintStudio-NoPTInterface'
+          New-Item -ItemType Directory -Force -Path $iidOffDirectory | Out-Null
+          $iidOffDll = Join-Path $iidOffDirectory 'HOSACOUI-PT-IID-OFF.dll'
+          Copy-Item -LiteralPath $iidOffBuilt -Destination $iidOffDll -Force
+          Get-FileHash $iidOffDll -Algorithm SHA256 | Format-List | Out-File (Join-Path $iidOffDirectory 'SHA256.txt') -Encoding utf8
+
       - name: Verify OEM UI / DEVMODE without PrintTicket provider
         shell: pwsh
         run: |
@@ -276,17 +288,7 @@ jobs:
           if ($hr -ne 0) { throw ('OEM UI/DEVMODE-only verification failed: 0x{0:X8}' -f ($hr -band 0xffffffffL)) }
           Write-Host 'PASS: IPrintOemUI and OEM DEVMODE remain available; PrintTicket provider is unavailable by design.'
           Get-FileHash '.\artifacts\HOSACO-PrintStudio-NoPT\HOSACOUI-PT-OFF.dll' -Algorithm SHA256 | Format-List
-          # Build the narrower diagnostic: preserve CLSID/class factory while
-          # QueryInterface deliberately withholds only the PrintTicket provider IID.
-          & $msbuild $solution /m /t:Rebuild /p:Configuration=Release /p:Platform=x64 /p:HosacoDisablePrintTicketInterfaceOnly=true /v:minimal
-          if ($LASTEXITCODE -ne 0) { throw "OEM UI PrintTicket interface-only diagnostic build failed: $LASTEXITCODE" }
-          $iidOffBuilt = '.\driver-core\windows-ui\bin\NoPrintTicketInterfaceOnly\HOSACOUI.dll'
-          if (-not (Test-Path -LiteralPath $iidOffBuilt)) { throw 'Provider-interface-only OEM UI DLL was not produced.' }
-          $iidOffDirectory = '.\artifacts\HOSACO-PrintStudio-NoPTInterface'
-          New-Item -ItemType Directory -Force -Path $iidOffDirectory | Out-Null
-          $iidOffDll = Join-Path $iidOffDirectory 'HOSACOUI-PT-IID-OFF.dll'
-          Copy-Item -LiteralPath $iidOffBuilt -Destination $iidOffDll -Force
-          Get-FileHash $iidOffDll -Algorithm SHA256 | Format-List | Out-File (Join-Path $iidOffDirectory 'SHA256.txt') -Encoding utf8
+
 
       - name: Verify OEM UI / DEVMODE with provider CLSID but no provider interface
         shell: pwsh
