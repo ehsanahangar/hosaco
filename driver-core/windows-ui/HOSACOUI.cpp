@@ -1174,6 +1174,7 @@ INT_PTR CALLBACK CustomMediaSizeProc(HWND dialog, UINT message, WPARAM wParam, L
     auto* context = reinterpret_cast<CUSTOM_SIZE_CONTEXT*>(GetWindowLongPtrW(dialog, GWLP_USERDATA));
     switch (message) {
     case WM_INITDIALOG: {
+        TraceOemUi(L"CustomMediaSize: WM_INITDIALOG entered");
         context = reinterpret_cast<CUSTOM_SIZE_CONTEXT*>(lParam);
         SetWindowLongPtrW(dialog, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(context));
         if (!context || !context->page) return FALSE;
@@ -1325,8 +1326,19 @@ INT_PTR CALLBACK HOSACOPageProc(HWND dialog, UINT message, WPARAM wParam, LPARAM
         if (LOWORD(wParam) == IDC_CUSTOM_SIZE && HIWORD(wParam) == BN_CLICKED && context &&
             context->kind == HOSACO_PAGE_KIND::Paper) {
             CUSTOM_SIZE_CONTEXT custom{context, false};
-            DialogBoxParamW(g_instance, MAKEINTRESOURCEW(IDD_HOSACO_CUSTOM_SIZE),
+            TraceOemUi(L"CustomMediaSize: entering DialogBoxParamW");
+            SetLastError(ERROR_SUCCESS);
+            const INT_PTR modalResult = DialogBoxParamW(g_instance, MAKEINTRESOURCEW(IDD_HOSACO_CUSTOM_SIZE),
                 dialog, CustomMediaSizeProc, reinterpret_cast<LPARAM>(&custom));
+            if (modalResult == -1) {
+                wchar_t trace[256]{};
+                StringCchPrintfW(trace, _countof(trace),
+                    L"CustomMediaSize: DialogBoxParamW failed; GetLastError=%lu",
+                    static_cast<unsigned long>(GetLastError()));
+                TraceOemUi(trace);
+            } else {
+                TraceOemUi(L"CustomMediaSize: DialogBoxParamW returned after dialog closed");
+            }
             SetMediaSummary(dialog, context);
             InvalidateRect(GetDlgItem(dialog, IDC_PREVIEW), nullptr, TRUE);
             return TRUE;

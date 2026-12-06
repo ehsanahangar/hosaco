@@ -5036,6 +5036,7 @@ Artifact V1.3 با شناسهٔ 15831570140 و Run #18 همچنان مدرک bui
 
 ### وضعیت
 - تغییرهای سورس و CI در commit `24bd903c1a349033480cf8ea5fb1d4fb8fd2854f` روی branch `hc630-standalone-driver-v1` ثبت شده‌اند.
-- Windows workflow run `47630575909` برای commit فوق شروع شده است؛ آخرین وضعیت: WDK/SDK restore در حال اجرا، build و آزمون‌های جدید هنوز pending.
+- Windows workflow run `47630575909` روی commit `24bd903c1a349033480cf8ea5fb1d4fb8fd2854f` کامپایل native OEM DLL و WinForms را با موفقیت انجام داد و upgrade/hash test را نیز گذراند؛ اما UI Automation نتوانست پنجرهٔ Custom Media Size را از فهرست پنجره‌های مستقیم دسکتاپ پیدا کند. شواهد موجود هنوز مشخص نمی‌کند پنجره ساخته نشده یا به‌صورت descendant از پنجرهٔ Printing Preferences expose شده است. آزمون اولیه **FAIL** است و artifact فقط Evidence دارد، نه بستهٔ مشتری.
+- برای رفع ابهام، جست‌وجوی UIA به descendant windowها گسترش یافت، اسکرین‌شات Paper/Quality قبل و بعد کلیک اضافه شد و trace native قبل/بعد از `DialogBoxParamW` و در `WM_INITDIALOG` ثبت می‌شود. اجرای بعدی پس از commit تشخیصی انجام می‌شود.
 - تا PASS کامل Windows workflow، artifact مشتری ساخته/تأیید و screenshot واقعی بازبینی نشود، هیچ ادعای آماده‌بودن یا لینک دانلود نسخهٔ جدید صادر نشود.
 - آزمون #50 نسخهٔ 1.3.1.3 همچنان مبنای نسخهٔ قبلی باقی می‌ماند. تست‌های قدیمی فقط به‌عنوان regression suite وابسته به تغییر جدید اجرا می‌شوند، نه به‌عنوان ادعای جدید برای چاپ فیزیکی.

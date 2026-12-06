@@ -105,8 +105,21 @@ function Find-WindowWithTitle {
         [datetime]$Deadline,
         [System.Windows.Automation.AutomationElement]$ExcludeWindow
     )
+    $windowCondition = [System.Windows.Automation.PropertyCondition]::new(
+        [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+        [System.Windows.Automation.ControlType]::Window)
     do {
-        foreach ($candidate in (Get-DesktopWindows)) {
+        $candidates = New-Object System.Collections.ArrayList
+        foreach ($topLevel in (Get-DesktopWindows)) {
+            [void]$candidates.Add($topLevel)
+            try {
+                # DialogBoxParam-owned modal windows may be exposed as descendants
+                # of the PrintUI host instead of direct desktop children.
+                $descendants = $topLevel.FindAll([System.Windows.Automation.TreeScope]::Descendants, $windowCondition)
+                foreach ($descendant in $descendants) { [void]$candidates.Add($descendant) }
+            } catch {}
+        }
+        foreach ($candidate in $candidates) {
             try {
                 if ($null -ne $ExcludeWindow -and
                     $candidate.Current.NativeWindowHandle -eq $ExcludeWindow.Current.NativeWindowHandle) {
@@ -335,6 +348,9 @@ function Test-PropertySheet {
             if ($null -eq $paperTab) { throw 'Paper/Quality tab was not accessible after using the Device page button.' }
             $paperTab.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
             Start-Sleep -Milliseconds 600
+            $paperPageImage = Join-Path $OutputDirectory 'Device-Paper-Quality-Before-Custom.png'
+            Save-WindowScreenshot -Window $preferencesWindow -Path $paperPageImage
+            Add-Content -LiteralPath $reportPath -Value ('[Custom media] Paper/Quality screenshot: ' + $paperPageImage)
             $customButton = $null
             $paperButtons = $preferencesWindow.FindAll([System.Windows.Automation.TreeScope]::Descendants,
                 [System.Windows.Automation.PropertyCondition]::new(
@@ -352,6 +368,10 @@ function Test-PropertySheet {
                 throw 'The HOSACO Paper/Quality page does not expose its Custom Size dialog button.'
             }
             $customHandle = [IntPtr]::new([long]$customButton.Current.NativeWindowHandle)
+            Add-Content -LiteralPath $reportPath -Value ('[Custom media] Button name=' + $customButton.Current.Name +
+                '; AutomationId=' + $customButton.Current.AutomationId +
+                '; HWND=' + $customButton.Current.NativeWindowHandle +
+                '; PID=' + $customButton.Current.ProcessId)
             if ($customHandle -eq [IntPtr]::Zero -or
                 -not [HOSACO.NativeClick]::PostMessage($customHandle, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero)) {
                 $win32 = [Runtime.InteropServices.Marshal]::GetLastWin32Error()
@@ -359,7 +379,27 @@ function Test-PropertySheet {
             }
             $customSizeWindow = Find-WindowWithTitle -TitleFragment 'Custom Media Size' -Deadline (Get-Date).AddSeconds(15) -ExcludeWindow $preferencesWindow
             if ($null -eq $customSizeWindow) {
-                throw 'Custom Media Size did not open from the HOSACO Paper/Quality page.'
+                $windowCondition = [System.Windows.Automation.PropertyCondition]::new(
+                    [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+                    [System.Windows.Automation.ControlType]::Window)
+                $nestedNames = @()
+                try {
+                    foreach ($nested in $preferencesWindow.FindAll([System.Windows.Automation.TreeScope]::Descendants, $windowCondition)) {
+                        try { $nestedNames += ('Title=' + $nested.Current.Name + '; HWND=' + $nested.Current.NativeWindowHandle) } catch {}
+                    }
+                } catch {}
+                Add-Content -LiteralPath $reportPath -Value ('[Custom media] Descendant windows: ' + ($nestedNames -join ' | '))
+                $desktopScreenshot = Join-Path $OutputDirectory 'Device-Custom-Media-Dialog-NotFound.png'
+                try { Save-WindowScreenshot -Window $preferencesWindow -Path $desktopScreenshot } catch {}
+                Add-Content -LiteralPath $reportPath -Value ('[Custom media] Post-click parent screenshot: ' + $desktopScreenshot)
+                $oemTrace = Join-Path $env:ProgramData 'HOSACO\HC-630\Logs\OEMUI-runtime.log'
+                if (Test-Path -LiteralPath $oemTrace) {
+                    $traceLines = @(Get-Content -LiteralPath $oemTrace -Tail 20)
+                    Add-Content -LiteralPath $reportPath -Value ('[Custom media] OEM UI trace: ' + ($traceLines -join ' | '))
+                } else {
+                    Add-Content -LiteralPath $reportPath -Value '[Custom media] OEM UI trace file was not created.'
+                }
+                throw 'Custom Media Size did not open or could not be discovered in the PrintUI window hierarchy.'
             }
             $customControls = $customSizeWindow.FindAll([System.Windows.Automation.TreeScope]::Descendants,
                 [System.Windows.Automation.Condition]::TrueCondition)
