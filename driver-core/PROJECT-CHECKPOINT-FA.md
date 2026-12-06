@@ -5035,6 +5035,7 @@ Artifact V1.3 با شناسهٔ 15831570140 و Run #18 همچنان مدرک bui
 - نسخهٔ هدف release archive: HOSACO-HC630-V1.3.1.4-Windows-x64.zip
 
 ### وضعیت
-- تغییرات تا پیش از commit فقط در GitHub blobها آماده شده‌اند؛ build/test هنوز اجرا نشده است.
+- تغییرهای سورس و CI در commit `24bd903c1a349033480cf8ea5fb1d4fb8fd2854f` روی branch `hc630-standalone-driver-v1` ثبت شده‌اند.
+- Windows workflow run `47630575909` برای commit فوق شروع شده است؛ آخرین وضعیت: WDK/SDK restore در حال اجرا، build و آزمون‌های جدید هنوز pending.
 - تا PASS کامل Windows workflow، artifact مشتری ساخته/تأیید و screenshot واقعی بازبینی نشود، هیچ ادعای آماده‌بودن یا لینک دانلود نسخهٔ جدید صادر نشود.
 - آزمون #50 نسخهٔ 1.3.1.3 همچنان مبنای نسخهٔ قبلی باقی می‌ماند. تست‌های قدیمی فقط به‌عنوان regression suite وابسته به تغییر جدید اجرا می‌شوند، نه به‌عنوان ادعای جدید برای چاپ فیزیکی.
