@@ -858,10 +858,18 @@ HRESULT RenderFixedPage(IFixedPage* fixedPage, const std::string& markup, std::s
                         return GlyphDiagnosticFailure(diagnosticStage, fillDiagnostic);
                     }
 
-                    std::wstring bidiLevel;
-                    if (GetAttribute(reader.Get(), L"BidiLevel", bidiLevel) && bidiLevel != L"0") {
-                        return GlyphDiagnosticFailure(7, "Glyphs diagnostic stage 0x6307: non-zero BidiLevel.");
+                    unsigned bidiLevelValue = 0;
+                    std::wstring bidiLevelText;
+                    if (GetAttribute(reader.Get(), L"BidiLevel", bidiLevelText)) {
+                        double parsedBidiLevel = 0.0;
+                        if (!ParseFiniteNumber(bidiLevelText, parsedBidiLevel) ||
+                            parsedBidiLevel < 0.0 || parsedBidiLevel > 61.0 ||
+                            std::floor(parsedBidiLevel) != parsedBidiLevel) {
+                            return GlyphDiagnosticFailure(7, "Glyphs diagnostic stage 0x6307: invalid BidiLevel (expected integer 0..61).");
+                        }
+                        bidiLevelValue = static_cast<unsigned>(parsedBidiLevel);
                     }
+                    const bool isRightToLeft = (bidiLevelValue & 1u) != 0;
 
                     std::wstring sideways;
                     bool isSideways = false;
@@ -943,7 +951,8 @@ HRESULT RenderFixedPage(IFixedPage* fixedPage, const std::string& markup, std::s
                         unicodeString,
                         indices,
                         static_cast<FLOAT>(emSize),
-                        glyphRun);
+                        glyphRun,
+                        isRightToLeft);
                     if (FAILED(hr)) {
                         return MapGlyphNotSupported(
                             hr, 12,
