@@ -1342,11 +1342,15 @@ public:
         }
 
         if (SUCCEEDED(hr) && !shutdown_.load()) {
-            if (!pages || wholeJob.empty()) {
+            if (!pages) {
                 hr = FilterStageFailure(HRESULT_FROM_WIN32(ERROR_NOT_FOUND), 11, "StartOperation.NoRenderedPages");
             } else if (pages != 1) {
                 Trace("Multi-page XPS jobs are not enabled until page advance and per-page origin are hardware-verified.");
                 hr = FilterStageFailure(HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED), 12, "StartOperation.MultiPageNotSupported");
+            } else if (wholeJob.empty()) {
+                // A blank FixedPage is a valid no-op. Do not send an empty job,
+                // home, or page-advance command to the physical plotter.
+                Trace("Blank FixedPage completed as a no-op; no plotter commands were emitted.");
             } else {
                 hr = WriteAll(writer_.Get(), wholeJob);
                 if (FAILED(hr))
