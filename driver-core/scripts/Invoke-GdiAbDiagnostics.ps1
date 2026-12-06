@@ -362,10 +362,36 @@ function Invoke-AbVariant {
         Add-Report ("VARIANT " + $Variant.Tag + " SETUP/EXECUTION FAIL: " + $_.Exception.ToString())
     }
     finally {
-        if ($Variant.DisablePrintTicketProvider -and $runtimeLog -and
-            (Test-Path -LiteralPath $runtimeLog)) {
+        if ($runtimeLog -and (Test-Path -LiteralPath $runtimeLog)) {
             $traceEvidence = Join-Path $EvidenceDirectory ($Variant.Tag + '-OEMUI-runtime.log')
             Copy-Item -LiteralPath $runtimeLog -Destination $traceEvidence -Force -ErrorAction SilentlyContinue
+            try {
+                # TraceOemUi writes UTF-16LE without a BOM. Count the provider
+                # callbacks in both A/B variants so the enabled path is not a
+                # black box when its GDI probe fails.
+                $traceText = [System.IO.File]::ReadAllText($runtimeLog, [System.Text.Encoding]::Unicode)
+                $providerMethods = @(
+                    'GetSupportedVersions',
+                    'BindPrinter',
+                    'PublishPrintTicketHelperInterface',
+                    'QueryDeviceDefaultNamespace',
+                    'ConvertPrintTicketToDevMode',
+                    'ConvertDevModeToPrintTicket',
+                    'CompletePrintCapabilities',
+                    'ExpandIntentOptions',
+                    'ValidatePrintTicket'
+                )
+                Add-Report ("  OEM UI runtime trace saved: " + $traceEvidence)
+                foreach ($method in $providerMethods) {
+                    $needle = "IPrintOemPrintTicketProvider::$method entered"
+                    $count = [regex]::Matches($traceText, [regex]::Escape($needle)).Count
+                    Add-Report ("  PrintTicket callback " + $method + "=" + $count)
+                }
+            } catch {
+                Add-Report ("  OEM UI runtime trace analysis warning: " + $_.Exception.Message)
+            }
+        } else {
+            Add-Report ("  OEM UI runtime trace not created for variant " + $Variant.Tag + ".")
         }
         if ($printerCreated) { try { Remove-Printer -Name $queueName -ErrorAction SilentlyContinue } catch {} }
         if ($portCreated) { try { Remove-PrinterPort -Name $capturePath -ErrorAction SilentlyContinue } catch {} }
@@ -405,14 +431,21 @@ try {
 
     # Full 2x2 matrix: isolate OEM UI presence from legacy CUSTOMSIZE
     # geometry independently. Each variant has a unique model and hardware ID.
-    # Focused PT-IID-OFF is narrower than PT-OFF: retain provider CLSID/class factory,
-    # but return E_NOINTERFACE only for IID_IPrintOemPrintTicketProvider.
+    # Run a matched provider-interface A/B pair. PT-IID-ON uses the production
+    # OEM UI DLL unchanged; PT-IID-OFF retains OEM UI/DEVMODE but returns
+    # E_NOINTERFACE only for IID_IPrintOemPrintTicketProvider.
     if ($OnlyPrintTicketInterfaceVariant) {
         if (-not $PrintTicketProviderInterfaceDisabledDll -or
             -not (Test-Path -LiteralPath $PrintTicketProviderInterfaceDisabledDll -PathType Leaf)) {
             throw 'OnlyPrintTicketInterfaceVariant requires the interface-only provider DLL.'
         }
         $variants = @(
+            [PSCustomObject]@{
+                Tag = 'PT-IID-ON'; ModelName = 'HOSACO HC-630 OEM UI On PrintTicket IID On Diagnostic'
+                HardwareId = 'ROOT\HOSACO_HC630_PT_IID_ON_DIAG'
+                DisableOemUi = $false; DisablePrintTicketProvider = $false
+                DisablePrintTicketProviderInterfaceOnly = $false; UseLegacyGeometry = $false
+            },
             [PSCustomObject]@{
                 Tag = 'PT-IID-OFF'; ModelName = 'HOSACO HC-630 OEM UI On PrintTicket IID Off Diagnostic'
                 HardwareId = 'ROOT\HOSACO_HC630_PT_IID_OFF_DIAG'
