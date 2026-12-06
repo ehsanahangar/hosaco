@@ -92,6 +92,16 @@ void TraceOemUi(const wchar_t* eventText) noexcept {
     CloseHandle(file);
 }
 
+void TraceOemResult(const wchar_t* callbackName, HRESULT result) noexcept {
+    wchar_t trace[320]{};
+    if (SUCCEEDED(StringCchPrintfW(trace, ARRAYSIZE(trace),
+        L"%s returned HRESULT 0x%08lX",
+        callbackName ? callbackName : L"OEM callback",
+        static_cast<unsigned long>(result)))) {
+        TraceOemUi(trace);
+    }
+}
+
 HBRUSH g_whiteBrush = nullptr;
 HBRUSH g_navyBrush = nullptr;
 HBRUSH g_editBrush = nullptr;
@@ -1929,11 +1939,17 @@ public:
         *object = nullptr;
         if (iid == IID_IUnknown || iid == IID_IPrintOemUI)
             *object = static_cast<IPrintOemUI*>(this);
-        else if (iid == IID_IPrintOemPrintTicketProvider)
+        else if (iid == IID_IPrintOemPrintTicketProvider) {
+#if defined(HOSACO_DISABLE_PRINTTICKET_PROVIDER)
+            TraceOemUi(L"QueryInterface(IPrintOemPrintTicketProvider) denied: diagnostic build");
+            return E_NOINTERFACE;
+#else
             *object = static_cast<IPrintOemPrintTicketProvider*>(this);
-        else
+#endif
+        } else
             return E_NOINTERFACE;
         AddRef();
+        if (iid == IID_IPrintOemUI) TraceOemUi(L"QueryInterface(IPrintOemUI) returned S_OK");
         return S_OK;
     }
     ULONG STDMETHODCALLTYPE AddRef() override { return static_cast<ULONG>(InterlockedIncrement(&references_)); }
@@ -1982,23 +1998,31 @@ public:
     }
 
     HRESULT STDMETHODCALLTYPE DevMode(DWORD mode, POEMDMPARAM p) override {
-        if (!p) return E_POINTER;
-        if (mode == OEMDM_SIZE) {
+        HRESULT hr = S_OK;
+        const DWORD bufferSize = p ? p->cbBufSize : 0;
+        const void* input = p ? p->pOEMDMIn : nullptr;
+        void* output = p ? p->pOEMDMOut : nullptr;
+        if (!p) {
+            hr = E_POINTER;
+        } else if (mode == OEMDM_SIZE) {
             p->cbBufSize = sizeof(HOSACO_PRIVATE_DEVMODE);
-            return S_OK;
+        } else if (mode == OEMDM_DEFAULT) {
+            if (!p->pOEMDMOut || p->cbBufSize < sizeof(HOSACO_PRIVATE_DEVMODE)) hr = E_INVALIDARG;
+            else SetDefaults(*reinterpret_cast<HOSACO_PRIVATE_DEVMODE*>(p->pOEMDMOut));
+        } else if (mode == OEMDM_CONVERT || mode == OEMDM_MERGE) {
+            if (!p->pOEMDMOut || p->cbBufSize < sizeof(HOSACO_PRIVATE_DEVMODE)) hr = E_INVALIDARG;
+            else CopySettings(reinterpret_cast<HOSACO_PRIVATE_DEVMODE*>(p->pOEMDMOut),
+                              reinterpret_cast<const HOSACO_PRIVATE_DEVMODE*>(p->pOEMDMIn));
+        } else {
+            hr = E_INVALIDARG;
         }
-        if (mode == OEMDM_DEFAULT) {
-            if (!p->pOEMDMOut || p->cbBufSize < sizeof(HOSACO_PRIVATE_DEVMODE)) return E_INVALIDARG;
-            SetDefaults(*reinterpret_cast<HOSACO_PRIVATE_DEVMODE*>(p->pOEMDMOut));
-            return S_OK;
-        }
-        if (mode == OEMDM_CONVERT || mode == OEMDM_MERGE) {
-            if (!p->pOEMDMOut || p->cbBufSize < sizeof(HOSACO_PRIVATE_DEVMODE)) return E_INVALIDARG;
-            CopySettings(reinterpret_cast<HOSACO_PRIVATE_DEVMODE*>(p->pOEMDMOut),
-                         reinterpret_cast<const HOSACO_PRIVATE_DEVMODE*>(p->pOEMDMIn));
-            return S_OK;
-        }
-        return E_INVALIDARG;
+
+        wchar_t trace[320]{};
+        StringCchPrintfW(trace, ARRAYSIZE(trace),
+            L"IPrintOemUI::DevMode mode=%lu cbBufSize=%lu input=%p output=%p HRESULT=0x%08lX",
+            mode, bufferSize, input, output, static_cast<unsigned long>(hr));
+        TraceOemUi(trace);
+        return hr;
     }
 
     HRESULT STDMETHODCALLTYPE PublishDriverInterface(IUnknown* driverInterface) override {
@@ -2172,6 +2196,7 @@ public:
     HRESULT STDMETHODCALLTYPE UpdateExternalFonts(HANDLE, HANDLE, PWSTR) override { return E_NOTIMPL; }
 
     HRESULT STDMETHODCALLTYPE GetSupportedVersions(HANDLE, INT** versions, INT* count) override {
+        TraceOemUi(L"IPrintOemPrintTicketProvider::GetSupportedVersions entered");
         if (!versions || !count) return E_POINTER;
         *versions = static_cast<INT*>(CoTaskMemAlloc(sizeof(INT)));
         if (!*versions) return E_OUTOFMEMORY;
@@ -2180,6 +2205,7 @@ public:
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE BindPrinter(HANDLE, INT version, POEMPTOPTS options, INT* namespaceCount, BSTR** namespaces) override {
+        TraceOemUi(L"IPrintOemPrintTicketProvider::BindPrinter entered");
         if (!options || !namespaceCount || !namespaces) return E_POINTER;
         *namespaceCount = 0;
         *namespaces = nullptr;
@@ -2193,14 +2219,22 @@ public:
         *namespaceCount = 1;
         return S_OK;
     }
-    HRESULT STDMETHODCALLTYPE PublishPrintTicketHelperInterface(IUnknown*) override { return S_OK; }
+    HRESULT STDMETHODCALLTYPE PublishPrintTicketHelperInterface(IUnknown* helper) override {
+        wchar_t trace[192]{};
+        StringCchPrintfW(trace, ARRAYSIZE(trace),
+            L"IPrintOemPrintTicketProvider::PublishPrintTicketHelperInterface helper=%p", helper);
+        TraceOemUi(trace);
+        return S_OK;
+    }
     HRESULT STDMETHODCALLTYPE QueryDeviceDefaultNamespace(BSTR* namespaceUri) override {
+        TraceOemUi(L"IPrintOemPrintTicketProvider::QueryDeviceDefaultNamespace entered");
         if (!namespaceUri) return E_POINTER;
         *namespaceUri = SysAllocString(kPrivateNamespace);
         return *namespaceUri ? S_OK : E_OUTOFMEMORY;
     }
     HRESULT STDMETHODCALLTYPE ConvertPrintTicketToDevMode(IXMLDOMDocument2* ticket, ULONG cbDevmode,
         PDEVMODE publicMode, ULONG privateSize, PVOID privateMode) override {
+        TraceOemUi(L"IPrintOemPrintTicketProvider::ConvertPrintTicketToDevMode entered");
         if (!ticket || !publicMode || !privateMode || privateSize < sizeof(HOSACO_PRIVATE_DEVMODE) ||
             cbDevmode < sizeof(DEVMODEW)) return E_INVALIDARG;
         auto* settings = reinterpret_cast<HOSACO_PRIVATE_DEVMODE*>(privateMode);
@@ -2224,6 +2258,7 @@ public:
     }
     HRESULT STDMETHODCALLTYPE ConvertDevModeToPrintTicket(ULONG cbDevmode, PDEVMODE publicMode,
         ULONG privateSize, PVOID privateMode, IXMLDOMDocument2* ticket) override {
+        TraceOemUi(L"IPrintOemPrintTicketProvider::ConvertDevModeToPrintTicket entered");
         if (!publicMode || !privateMode || !ticket || privateSize < sizeof(HOSACO_PRIVATE_DEVMODE) ||
             cbDevmode < sizeof(DEVMODEW)) return E_INVALIDARG;
         auto* settings = reinterpret_cast<HOSACO_PRIVATE_DEVMODE*>(privateMode);
@@ -2238,13 +2273,18 @@ public:
         return hr;
     }
     HRESULT STDMETHODCALLTYPE CompletePrintCapabilities(IXMLDOMDocument2* ticket, IXMLDOMDocument2* capabilities) override {
+        TraceOemUi(L"IPrintOemPrintTicketProvider::CompletePrintCapabilities entered");
         UNREFERENCED_PARAMETER(ticket);
         // The Unidrv GPD publishes its CUSTOMSIZE option and PageMediaSize
         // parameters. Do not append a duplicate keyword option here.
         return capabilities ? S_OK : E_POINTER;
     }
-    HRESULT STDMETHODCALLTYPE ExpandIntentOptions(IXMLDOMDocument2*) override { return S_OK; }
+    HRESULT STDMETHODCALLTYPE ExpandIntentOptions(IXMLDOMDocument2*) override {
+        TraceOemUi(L"IPrintOemPrintTicketProvider::ExpandIntentOptions entered");
+        return S_OK;
+    }
     HRESULT STDMETHODCALLTYPE ValidatePrintTicket(IXMLDOMDocument2* ticket) override {
+        TraceOemUi(L"IPrintOemPrintTicketProvider::ValidatePrintTicket entered");
         if (!ticket) return E_POINTER;
         HOSACO_PRIVATE_DEVMODE settings;
         SetDefaults(settings);
@@ -2310,6 +2350,12 @@ extern "C" HRESULT WINAPI HosacoDllGetClassObject(REFCLSID clsid, REFIID iid, vo
     TraceOemUi(L"DllGetClassObject invoked");
     if (!object) return E_POINTER;
     *object = nullptr;
+#if defined(HOSACO_DISABLE_PRINTTICKET_PROVIDER)
+    if (clsid == CLSID_OEMPTPROVIDER) {
+        TraceOemUi(L"DllGetClassObject denied CLSID_OEMPTPROVIDER: diagnostic build");
+        return CLASS_E_CLASSNOTAVAILABLE;
+    }
+#endif
     if (clsid != CLSID_OEMUI && clsid != CLSID_OEMPTPROVIDER) return CLASS_E_CLASSNOTAVAILABLE;
     auto* factory = new (std::nothrow) HosacoClassFactory();
     if (!factory) return E_OUTOFMEMORY;
@@ -2392,6 +2438,55 @@ extern "C" __declspec(dllexport) HRESULT WINAPI HosacoVerifyPlugin() {
         if (SUCCEEDED(hr) && ui->DeviceCapabilities(nullptr, nullptr, nullptr, 0,
                 nullptr, nullptr, nullptr, kDeviceCapabilitiesSentinel, nullptr) != E_POINTER)
             hr = E_FAIL;
+#if defined(HOSACO_DISABLE_PRINTTICKET_PROVIDER)
+        // The diagnostic flavour preserves IPrintOemUI and private DEVMODE while
+        // making the PrintTicket provider class and interface unavailable.
+        IPrintOemPrintTicketProvider* provider = nullptr;
+        if (SUCCEEDED(hr)) {
+            const HRESULT queryResult = ui->QueryInterface(
+                IID_IPrintOemPrintTicketProvider, reinterpret_cast<void**>(&provider));
+            if (queryResult != E_NOINTERFACE || provider) hr = E_FAIL;
+        }
+        if (SUCCEEDED(hr)) {
+            IClassFactory* providerFactory = nullptr;
+            const HRESULT classResult = HosacoDllGetClassObject(
+                CLSID_OEMPTPROVIDER, IID_IClassFactory, reinterpret_cast<void**>(&providerFactory));
+            if (classResult != CLASS_E_CLASSNOTAVAILABLE || providerFactory) hr = E_FAIL;
+        }
+        if (SUCCEEDED(hr)) {
+            OEMDMPARAM sizeParam{};
+            hr = ui->DevMode(OEMDM_SIZE, &sizeParam);
+            if (SUCCEEDED(hr) && sizeParam.cbBufSize != sizeof(HOSACO_PRIVATE_DEVMODE)) hr = E_FAIL;
+        }
+        if (SUCCEEDED(hr)) {
+            HOSACO_PRIVATE_DEVMODE source{};
+            HOSACO_PRIVATE_DEVMODE converted{};
+            SetDefaults(source);
+            source.mediaWidthMm = 520;
+            source.mediaLengthMm = 1234;
+            source.offsetXmm = -17;
+            source.mirrorWidth = 1;
+
+            OEMDMPARAM convertParam{};
+            convertParam.cbBufSize = sizeof(converted);
+            convertParam.pOEMDMIn = &source;
+            convertParam.pOEMDMOut = &converted;
+            hr = ui->DevMode(OEMDM_CONVERT, &convertParam);
+            if (SUCCEEDED(hr) && (converted.mediaWidthMm != 520 ||
+                converted.mediaLengthMm != 1234 || converted.offsetXmm != -17 ||
+                converted.mirrorWidth != 1)) hr = E_FAIL;
+
+            HOSACO_PRIVATE_DEVMODE merged{};
+            OEMDMPARAM mergeParam{};
+            mergeParam.cbBufSize = sizeof(merged);
+            mergeParam.pOEMDMIn = &source;
+            mergeParam.pOEMDMOut = &merged;
+            if (SUCCEEDED(hr)) hr = ui->DevMode(OEMDM_MERGE, &mergeParam);
+            if (SUCCEEDED(hr) && (merged.mediaWidthMm != 520 ||
+                merged.mediaLengthMm != 1234 || merged.offsetXmm != -17 ||
+                merged.mirrorWidth != 1)) hr = E_FAIL;
+        }
+#else
         IPrintOemPrintTicketProvider* provider = nullptr;
         if (SUCCEEDED(hr)) hr = ui->QueryInterface(IID_IPrintOemPrintTicketProvider, reinterpret_cast<void**>(&provider));
         if (SUCCEEDED(hr) && provider) {
@@ -2445,6 +2540,7 @@ extern "C" __declspec(dllexport) HRESULT WINAPI HosacoVerifyPlugin() {
             provider->Release();
         }
         ui->Release();
+#endif
     }
     factory->Release();
     if (uninitialize) CoUninitialize();
