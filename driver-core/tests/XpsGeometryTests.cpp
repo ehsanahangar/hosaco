@@ -399,6 +399,14 @@ int main() {
             "\r\n;IN;PA0,0;PU0,0;PD400,0,800,0;PU400,0;PD1200,0;PU0,0;!PG;",
             "shared duplicate segment is suppressed without joining separate route runs");
 
+        auto nearbyDistinctLines = hosaco::xps::parsePathData(
+            "M0,0 L75.5905511811,0 M75.5905511811,0.096 L0,0.096");
+        const auto nearbyDistinctPdl = hosaco::xps::buildPageJob(
+            nearbyDistinctLines, dip40, dip40, duplicateOptions);
+        require(nearbyDistinctPdl ==
+            "\r\n;IN;PA0,0;PU0,0;PD800,0;PU800,1;PD0,1;PU0,0;!PG;",
+            "distinct lines one controller unit apart are preserved as separate physical strokes");
+
         // Oversized vector paths must fail closed instead of exhausting the print-filter process.
         std::string oversizedPath = "M0,0";
         for (size_t i = 1; i <= 250000; ++i) {
