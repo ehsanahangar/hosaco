@@ -66,7 +66,7 @@ FreeHand's preview represents the design-app page and placement. The driver appl
 - If the queue is absent, it creates a separate Add-only HOSACO queue.
 - If a same-named queue has conflicting driver, port, processor or datatype details, installation stops and reports the conflict.
 - Unrelated printer queues and their ports are not removed or rewritten.
-- **All Windows COM ports are available.** COM9 is not blacklisted; every COM port reported by Windows is listed and can be selected. Auto-detect first checks the existing HOSACO queue assignment, then known USB-to-serial adapter metadata. When detection is ambiguous, it asks the user to choose. Auto-detect reads Windows metadata only and does not open the serial port or send controller commands. Installation performs no plotter movement.
+- **All COM numbers are selectable.** The list always includes COM1 through COM256 and adds every additional COM name reported by Windows. Any positive `COM<number>` may also be typed manually, even when PnP enumeration is temporarily missing it; this configures a queue port but does not prove a device is attached. Auto-detect remains separate: it uses only Windows-enumerated ports, first checks the existing HOSACO queue assignment, then known USB-to-serial adapter metadata, and never guesses among ambiguous devices. It reads metadata only and does not open a serial port or send controller commands. Installation performs no plotter movement.
 - Trust of the locally issued driver-signing certificate requires explicit user consent. The package is test-signed with a local self-signed certificate; it is not WHQL-certified or signed by a commercially trusted certificate authority.
 - Speed and tool pressure are not offered.
 
@@ -128,3 +128,10 @@ The Device & Port COM selector is now editable, shows `Refresh ports` and `Auto-
 **Customer package:** `HOSACO-HC630-V1.3.1.2-Windows-x64.zip`, SHA-256 `c7fd5080b6427497cde0bfb077f1d8789ab7dd457acb888bce496e54eb4237bb`. The archive was independently opened and validated; it contains the x64 Setup and eight DriverPackage files. CI artifact IDs: clean installer `15975534506`, evidence `15975963338`.
 
 The test-signing certificate remains self-signed and is not WHQL or Microsoft-trusted commercial signing. The user's PC installation, physical HC-630 connection/printing, and FreeHand/HyCAD acceptance remain unverified.
+
+
+## V1.3.1.3 COM selection hotfix — 6 December 2026
+
+The Device & Port selector now always contains COM1–COM256 and includes any additional COM names Windows reports. A manually entered positive `COM<number>` name is accepted by the wizard even if the current PnP/serial enumeration APIs do not report it. The installer can assign that port to the HOSACO queue; successful assignment is not proof the adapter or plotter is connected. Auto-detect uses only the actual Windows-enumerated COM list and existing HOSACO queue metadata, so the synthetic selector range cannot cause a false automatic choice.
+
+The driver INF version is `1.3.1.3`. No serial port is opened or written during detection or installation, and no movement command is sent. Actual adapter presence and printing remain subject to verification on the target PC.
