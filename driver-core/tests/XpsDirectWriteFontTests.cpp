@@ -159,7 +159,7 @@ int main(int argc, char** argv) {
                     font.get(), L"A", L"65535", 36.0f, rejectedRun)),
                 "Glyph indices outside the embedded font face must be rejected.");
         require(FAILED(hosaco::xps::buildXpsGlyphRun(
-                    font.get(), L"\\U0001F600", L"", 36.0f, rejectedRun)),
+                    font.get(), L"\U0001F600", L"", 36.0f, rejectedRun)),
                 "Surrogate-pair/non-BMP Unicode must fail closed in this first subset.");
 
         UINT32 arabicCodePoints[2]{0x0628u, 0x0627u}; // Beh, Alef
@@ -171,7 +171,7 @@ int main(int argc, char** argv) {
             std::to_wstring(arabicGlyphs[0]) + L";" + std::to_wstring(arabicGlyphs[1]);
         hosaco::xps::XpsGlyphRun rtlRun;
         const HRESULT rtlBuildHr = hosaco::xps::buildXpsGlyphRun(
-            font.get(), L"\\u0628\\u0627", rtlIndices, 36.0f, rtlRun, true);
+            font.get(), L"\u0628\u0627", rtlIndices, 36.0f, rtlRun, true);
         require(SUCCEEDED(rtlBuildHr) && rtlRun.isRightToLeft &&
                 rtlRun.glyphIndices.size() == 2,
                 "A pre-shaped XPS RTL glyph run with explicit Indices must be accepted.");
@@ -181,7 +181,7 @@ int main(int argc, char** argv) {
         require(SUCCEEDED(rtlOutlineHr) && !rtlOutlines.empty(),
                 "DirectWrite must outline an RTL glyph run using right-to-left advances.");
         require(FAILED(hosaco::xps::buildXpsGlyphRun(
-                    font.get(), L"\\u0628\\u0627", L"", 36.0f, rejectedRun, true)),
+                    font.get(), L"\u0628\u0627", L"", 36.0f, rejectedRun, true)),
                 "RTL runs without shaped XPS Indices must fail closed.");
 
         font.reset();
