@@ -23,7 +23,7 @@ int main() {
         "\r\n;PR;PU;PU0,0;PD1600,0,0,1600,-1600,0,0,-1600;PU;!PG;";
     if (relative.command() != expectedRelative) {
         std::cerr << "Current-head relative-origin regression FAILED\nExpected: "
-                  << expectedRelative << "\\nActual:   " << relative.command() << "\\n";
+                  << expectedRelative << "\nActual:   " << relative.command() << "\n";
         return 1;
     }
     if (relative.command().find(";IN;") != std::string::npos ||
@@ -32,6 +32,6 @@ int main() {
         return 1;
     }
     std::cout << "PASS: current-head relative-origin output has no absolute home or return.\n";
-    std::cout << relative.command() << "\\n";
+    std::cout << relative.command() << "\n";
     return 0;
 }
