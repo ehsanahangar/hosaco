@@ -108,3 +108,11 @@ The dedicated Windows workflow downloads the most recent validated V3 driver pac
 - `--capture-ui-screenshots --screenshots-dir <folder>`
 
 The screenshot capture renders the five dashboard sections and installation-status page from the running WinForms application in both languages. These are real application captures, not generated UI mock-ups. The app writes `ci-screenshot-capture.txt` with each PNG name and byte size; CI uses the process exit code and requires exactly 12 PNGs of at least 10 KB each before packaging.
+
+
+## December 6, 2026 hotfix notes — COM selector and OEM UI package identity
+
+- The Device & Port COM selector is editable. Port discovery combines `.NET SerialPort.GetPortNames()`, `HKLM\HARDWARE\DEVICEMAP\SERIALCOMM`, `Win32_SerialPort`, and COM labels from Plug-and-Play device names. A typed COM value is still accepted for installation only when Windows reports it through one of these sources.
+- CI verifies the Device & Port selector is visible and enabled when that page is selected, accepts manual COM entry text, enumerates synthetic COM1/COM9/COM14/COM27 labels and excludes LPT1, and checks all COM ports reported by its Windows runner. These checks do not open serial ports or send device commands.
+- The OEM UI DLL filename is now derived from its SHA-256 content hash (for example `HOSACOUI-V131-<hash>.dll`). The INF, OEM INI, installer resource extraction and installed dependent-file hash verification use the same unique filename. This prevents a different DLL build from colliding with an old fixed-basename file left in `System32\spool\DRIVERS\x64\3`.
+- Windows CI seeds an old `HOSACOUI-V131.dll` into the spooler driver directory and verifies that the new build-specific DLL is installed and hash-matched while the old same-basename file remains unchanged.
