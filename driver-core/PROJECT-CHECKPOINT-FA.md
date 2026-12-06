@@ -4937,3 +4937,25 @@ Artifact V1.3 با شناسهٔ 15831570140 و Run #18 همچنان مدرک bui
 - نصب نهایی روی رایانهٔ کاربر، enumeration واقعی USB-Serial/COM روی همان PC، ارتباط HC-630، چاپ FreeHand/HyCAD و چاپ فیزیکی هنوز تأیید نشده‌اند. Auto-detect فقط queue/PnP/registry metadata می‌خواند و آنلاین بودن خود پلاتر را ثابت نمی‌کند.
 - هنگام نصب روی PC کاربر، گواهی جدید self-signed باید با آگاهی از thumbprint بررسی/اعتماد شود؛ تأیید CI جایگزین trust کاربر در Windows نیست.
 - لینک و فایل مشتری در نوبت 2026-12-06: `/mnt/data/HOSACO-HC630-V1.3.1.2-Windows-x64.zip`. SHA-256 فوق پس از استخراج مستقل در container تأیید شد.
+
+## اصلاح تکمیلی انتخاب پورت‌های COM پس از بازخورد نصب واقعی — 2026-12-06
+
+### دو علت مشخص‌شده
+1. **DLL قدیمی در Windows Spooler:** خطای کاربر با hash دقیق `983D4DC6B2AE66DBB3B83FD1508E2B4A33B3FFE54AA62E0A612D4600F6B8E82F` بازتولید شد و مشخص شد همان DLL نسخهٔ 1.3.1.1 با basename ثابت `HOSACOUI-V131.dll` است. Spooler در ارتقای same-basename فایل قدیمی را نگه می‌داشت.
+2. **COM selector خالی/قفل‌شده:** نسخهٔ قبلی فقط COMهایی را فهرست می‌کرد که APIهای enumeration ویندوز همان لحظه گزارش می‌کردند؛ `IsValidPort` هم ورود دستی را به همین enumeration محدود می‌کرد. در نتیجه تایپ COM9 هم در صورت عدم گزارش PnP/SerialPort رد می‌شد. UI test قبلی editable بودن کنترل را assert می‌کرد، ولی مستقل از آن پذیرش COM دستیِ غایب از enumeration را اثبات نمی‌کرد.
+
+### اصلاح سورس در حال اعتبارسنجی
+- `tools/HOSACO-ControlCenter/MainForm.cs`: فهرست انتخابی اکنون COM1 تا COM256 را به‌صورت پیش‌فرض دارد؛ COMهای واقعی گزارش‌شده توسط Windows، حتی بالاتر از COM256، نیز افزوده می‌شوند.
+- هر نام مثبت `COM<number>` از نظر انتخاب معتبر است؛ اعتبار انتخاب از شناسایی فعلی PnP/SerialPort جدا شده است.
+- Auto-detect فقط از `GetAvailableComPorts()` واقعی، metadata صف HOSACO و metadata مبدل USB-Serial استفاده می‌کند؛ گزینه‌های synthetic COM1..256 هرگز باعث انتخاب خودکار نمی‌شوند.
+- اگر صف HOSACO از قبل COMی مانند COM9 را ثبت کرده اما enumeration لحظه‌ای آن را نمی‌بیند، همان assignment در UI حفظ می‌شود و پیام هشدار می‌دهد Windows فعلاً آن را enumerate نمی‌کند.
+- برچسب UI صریحاً امکان انتخاب COM1–COM256 یا ورود دستی را نمایش می‌دهد.
+- آزمون `--verify-installer-ui` اکنون وجود COM1/9/27/256 در selector و پذیرش COM999 بدون PnP/سخت‌افزار را بررسی می‌کند؛ COM0 و LPT1 رد می‌شوند.
+- `tools/HOSACO-ControlCenter/Build-V131-CI.ps1`: INF DriverVer به `12/06/2026,1.3.1.3` افزایش یافت تا Windows نسخهٔ جدید را به‌عنوان ارتقا ببیند.
+- `tools/HOSACO-ControlCenter/README.md`: سیاست selectable range و تفاوت انتخاب دستی با تشخیص فیزیکی مستند شد.
+- Commitهای این سری: MainForm `65785ba7e268b58aa9eaa5e8d2a343971e8a9bc9`; Build script `7e183686cf92c76d998ba53849d9e0ca860d48be`; README `c3583834e5b8f448c392bf4b7a6728ebdb3f7a05`.
+- Workflow نهایی این commitها: run `47623097153` (run قبلی `47623082330` با commit بعدی طبق cancel-in-progress لغو شد). در زمان ثبت این checkpoint: **QUEUED / NOT YET VERIFIED**. هنوز هیچ artifact نسخهٔ 1.3.1.3 قابل تحویل نیست و PASS فرض نشود.
+
+### قاعدهٔ ایمنی/تشخیص
+- انتخاب یا تخصیص COM شماره‌ای، شناسایی وجود سخت‌افزار نیست. Auto-detect تنها از Windows metadata استفاده می‌کند.
+- هیچ COM در زمان نصب/Auto-detect باز یا نوشته نمی‌شود؛ هیچ فرمانی برای حرکت پلاتر ارسال نمی‌شود. چاپ واقعی فقط پس از اطمینان کاربر از پورت متصل و با آزمون کنترل‌شده انجام می‌شود.
