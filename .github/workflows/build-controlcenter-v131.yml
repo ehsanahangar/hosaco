@@ -63,14 +63,21 @@ jobs:
           & '.\tools\HOSACO-ControlCenter\Build-V131-CI.ps1'
           if ($LASTEXITCODE -ne 0) { throw "V1.3.1 Windows build/runtime pipeline failed: $LASTEXITCODE" }
 
-      - name: Upload Windows runtime evidence and release candidates
+      - name: Upload clean end-user package
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: HOSACO-HC630-V1.3.1-Clean-Installer
+          path: artifacts/HOSACO-HC630-V1.3.1-Windows-x64.zip
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload CI evidence separately (not included in customer ZIP)
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: HOSACO-HC630-V1.3.1-Versioned-UI-Windows-x64
+          name: HOSACO-HC630-V1.3.1-CI-Evidence
           path: |
-            artifacts/HOSACO-ControlCenter/HOSACO-ControlCenter.exe
-            artifacts/HOSACO-HC630-V1.3.1-Windows-x64.zip
             artifacts/HOSACO-ControlCenter-Screenshots.zip
             artifacts/PrinterPropertiesRuntime/
             artifacts/HOSACO-V3-XPSDrv-Serial/
