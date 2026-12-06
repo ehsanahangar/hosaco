@@ -4507,3 +4507,34 @@ Artifact V1.3 با شناسهٔ 15831570140 و Run #18 همچنان مدرک bui
 
 ---
 
+
+
+# چک‌پوینت تکمیلی — بستهٔ تمیز V1.3.1 و تطبیق فایل‌ها — 2026-12-06
+
+## قانون بسته‌بندی کاربر
+- ZIP نهایی مشتری فقط شامل فایل اجرایی Setup و فایل‌های موردنیاز بستهٔ درایور باشد؛ هیچ تصویر، screenshot، runtime proof، log، Build Report، README یا فایل تشخیصی در ZIP تحویلی قرار نگیرد.
+- فهرست مجاز داخل ZIP: `HOSACO-HC630-V1.3.1-Setup.exe` به‌علاوهٔ هشت فایل runtime در `DriverPackage`: INF، CAT، GPD، INI، pipelineconfig XML، `HOSACOUI-V131.dll`، گواهی public test-signing و `amd64/HOSACOFilter.dll`. فایل `gpdparse.log` تشخیصی است و باید حذف شود.
+- شواهد CI و screenshotها فقط در artifact مجزای داخلی نگهداری شوند؛ نه در بستهٔ قابل دانلود مشتری.
+
+## اصلاح CI
+- `tools/HOSACO-ControlCenter/Build-V131-CI.ps1` تغییر کرد تا فقط Setup + هشت فایل واقعی DriverPackage را در ZIP نهایی قرار دهد؛ وجود دقیق همهٔ فایل‌های لازم و نبود فایل اضافه assertion می‌شود.
+- گواهی loose در DriverPackage و گواهی مورد استفاده برای embedded resource در Setup باید SHA-256 یکسان داشته باشند؛ build در صورت mismatch fail می‌شود.
+- فایل workflow `.github/workflows/build-controlcenter-v131.yml` تغییر کرد تا ZIP تمیز مشتری با نام `HOSACO-HC630-V1.3.1-Clean-Installer` جدا از artifact شواهد CI آپلود شود.
+- commitهای تغییر: build script `eca1b6fca8492a053547781a76eafcab6f4ec21a`؛ workflow `3725c415f06fb66177363c1cc3cc7a423733ccf1`.
+- Runهای ناشی از دو commit: `47599121606` و `47599124533`. چون هر دو trigger شدند، فقط نتیجهٔ run نهاییِ دارای clean-artifact را برای تحویل آینده در نظر بگیر؛ این تکرار ناخواستهٔ trigger باید در گزارش ثبت شود.
+
+## بستهٔ تمیز محلی ساخته‌شده از artifact موفق Release Run #12
+- منبع: artifact همان Run #12 که در Windows CI صف موجود را upgrade کرد، DLL نسخه‌دار را hash-verify کرد، و چهار صفحهٔ Printer Properties / Printing Preferences را باز و ثبت کرد.
+- مسیر فایل: `/mnt/data/HOSACO-HC630-V1.3.1-Clean-Package.zip`.
+- ZIP دقیقاً 9 فایل دارد (Setup + 8 فایل runtime در DriverPackage)، CRC test موفق؛ حجم `66,148,164` bytes (~63.1 MiB).
+- ZIP SHA-256: `5ecdc81d01f533d582fb91f31d88370c0f821a076983b71c3a733f7768089d16`.
+- Setup SHA-256: `1d22e838d372787239e85f487ab8447baf5f0ec8baa0523b2b16480256e560be`.
+- Certificate SHA-256: `2a060f955989c68285a25a77fb4242bf64485541bb0abba12bb590edbffdd8b2`.
+- OEM UI DLL SHA-256: `983d4dc6b2ae66dbb3b83fd1508e2b4a33b3ffe54aa62e0a612d4600f6b8e82f`.
+- این Setup و گواهی loose هر دو از یک artifact واحد هستند و hashهای آن‌ها با محتوای بستهٔ Build #12 تطبیق دارد. برداشت قبلی مبنی بر متفاوت‌بودن Run فایل Setup و گواهی برای فایل‌های تحویل‌شده در پاسخ آخر اشتباه بود؛ نباید تکرار شود.
+
+## محدودیت باز — خطای اعتماد گواهی روی رایانهٔ کاربر
+- پیام کاربر: `A certificate chain processed, but terminated in a root certificate which is not trusted by the trust provider.`
+- گواهی همچنان self-signed CI است، نه WHQL/commercial-trusted.
+- کد installer در مسیر نصبِ با رضایت کاربر، گواهی داخل embedded package را به LocalMachine\Root و LocalMachine\TrustedPublisher اضافه می‌کند؛ صرفاً پاک‌کردن DriverStore این خطا را حل نمی‌کند.
+- تا دریافت log دقیق نصب از رایانهٔ کاربر، ریشهٔ خطای محیط کاربر قطعی اعلام نشود. هیچ فایل DriverStore به‌صورت دستی حذف نشود و هیچ bypass امنیت ویندوز پیشنهاد نشود.
