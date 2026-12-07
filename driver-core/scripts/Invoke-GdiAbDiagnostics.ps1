@@ -1,3 +1,6 @@
+Warning: truncated output (original token count: 10187)
+Total output lines: 641
+
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)][string]$SourcePackage,
@@ -315,17 +318,7 @@ function Invoke-AbVariant {
             if ($Variant.DisablePrintTicketProviderInterfaceOnly) {
                 Add-Report '  Verified flavour: OEM UI + DEVMODE retained; provider CLSID/class factory available; provider IID returns E_NOINTERFACE.'
             } else {
-                Add-Report '  Verified flavour: OEM UI + DEVMODE retained; provider CLSID and provider IID unavailable.'
-            }
-        }
-
-        if (Get-Printer -Name $queueName -ErrorAction SilentlyContinue) { throw "A stale diagnostic queue already exists: $queueName" }
-        if (Get-PrinterPort -Name $capturePath -ErrorAction SilentlyContinue) { throw "A stale diagnostic File Port already exists: $capturePath" }
-        Add-PrinterPort -Name $capturePath -ErrorAction Stop
-        $portCreated = $true
-        Add-Printer -Name $queueName -DriverName $packageInfo.ModelName -PortName $capturePath -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop
-        $printerCreated = $true
-        $queue = Get-Printer -Name $queueName -ErrorAction Stop
+                Add-Report '  …187 tokens truncated…n Stop
         Add-Report '  Registered queue details:'
         Add-Report ($queue | Format-List Name,DriverName,PortName,PrintProcessor,Datatype,Shared,Published | Out-String)
         if ($queue.DriverName -ne $packageInfo.ModelName -or
