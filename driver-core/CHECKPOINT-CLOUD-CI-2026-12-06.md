@@ -486,3 +486,25 @@ HEAD پیش از ثبت این Checkpoint: `f5787439800ba7905c969332ff69aef9775f
 3. پس از موفقیت API، callbackهای CompletePrintCapabilities و ValidatePrintTicket را از runtime log بررسی کن و سپس GDI A/B را روی همان variant اجرا کن. فقط اگر نتیجهٔ A/B علت را تأیید کرد، production schema را تغییر بده.
 4. RTL را جداگانه با یک fixture حداقلی تشخیص بده: ابتدا یک Glyphs run ثابت با embedded font و BidiLevel odd/Indices، سپس همان متن با TextBlock/WPF shaping. خطای 0x80076A06 را با حذف/تغییر کنترل‌شدهٔ BidiLevel، Indices، FontUri و IsSideways ایزوله کن؛ مسیر BMP/LTR سالم را حفظ کن.
 5. پس از هر تغییر، artifactهای API و Glyphs را اجباری نگه دار؛ هیچ gate اصلی GDI/V3/V4 را پایین نیاور و RTL یا چاپ سخت‌افزاری را PASS اعلام نکن مگر شاهد مستقیم داشته باشی.
+
+
+
+## ممیزی مستقیم Artifactهای Run 47746716427 — 2026-12-07، 08:11 +01:00
+
+- Run نهایی با HEAD برابر `ab9c2cd5fe9c1b2c3c4f899f4ec1bb1bac91d511` و نتیجهٔ کلی **FAILURE** تأیید شد. Job هسته و تست‌های خودکار **SUCCESS**؛ job بستهٔ XPS driver در گام Glyphs شکست خورد. Build/sign بسته، ساخت OEM UI، ثبت driver/queue و اجرای مستقل PrintTicket API موفق بودند؛ شکست‌های تشخیصی API و Glyphs به‌صورت جداگانه ثبت شدند.
+- Artifactهای run بررسی و دانلود شدند:
+  - PrintTicket API: [artifact 16027314881](https://github.com/ehsanahangar/hosaco/actions/runs/47746716427/artifacts/16027314881)، شامل Default-PrintTicket.xml، Generic-Base-PrintTicket.xml، Private-Feature-Delta-PrintTicket.xml، OEMUI-runtime.log، گزارش API و INF منتشرشده.
+  - Glyphs: [artifact 16028254467](https://github.com/ehsanahangar/hosaco/actions/runs/47746716427/artifacts/16028254467)، شامل XPS/PDL موفق BMP/LTR، manifest، XML و PrintService events.
+  - GDI vector و Spooler Health نیز artifactهای مستقل دارند؛ هیچ gate اصلی بر اساس این ممیزی تغییر نکرد.
+- بازخوانی XML واقعی یک نکتهٔ مهم را دقیق‌تر کرد: نام‌های private در XML دارای namespace prefix هستند (مانند `ns0000:HC630MediaWidthMm` و `ns0000:HC630Settings`)، اما **local name** همچنان با `HC630` آغاز می‌شود. پیام API الزام را برای نام Feature/Parameter در سطح ریشه به شروع نام با `Job`، `Document` یا `Page` مربوط می‌کند؛ صرف namespace prefix مثل `ns0000:` یا `hc630:` این شرط را برآورده نمی‌کند. بنابراین A/B باید local nameها را نیز به‌صورت scope-prefixed بسازد، مثلاً `JobHC630Settings` و `JobHC630MediaWidthMm`، و همین QName را بدون اختلاف در Feature، ParameterInit، ParameterDef، ParameterRef و هر ارجاع مرتبط به‌کار ببرد.
+- گزارش API: `PTOpenProvider=0x00000000`؛ `PTGetPrintCapabilities=0x80040004` و stream خروجی خالی؛ خطای صریح نام نامعتبر root-level. Merge روی default/base با `0x80040003` و delta با `0x80040005` رد شد. فایل capability XML معتبر در artifact وجود ندارد؛ در نتیجه شرط «XML معتبر با دقیقاً 9 ParameterDef» هنوز اجرا/اثبات نشده است.
+- کد provider در `driver-core/windows-ui/HOSACOUI.cpp` اکنون private Feature را با نام محلی `HC630Settings` و ParameterDefها را با local nameهای `HC630...` می‌سازد؛ private namespace به‌تنهایی scope لازم را تأمین نکرده است. **هیچ production schema تغییر نکرده است.** قدم فنی بعدی باید یک DLL/queue کاملاً تشخیصی A/B با نام‌های Job-prefixed در هر چهار سازه باشد؛ سپس API روی همان provider اجرا شود. تا وقتی هر دو شرط PTGetPrintCapabilities و MergeAndValidate موفق نشده‌اند، تغییر production ممنوع است.
+- Artifact Glyphs واقعاً فایل `XPS-Embedded-Glyphs.fixture.xps` و PDL را دارد؛ PrintService job 46 را از MS_XPS_PROC با Win32 error صفر عبور داده است. Job 47 برای Persian RTL با fatal filter pipeline `0x80076A06` متوقف شده است. Artifact فقط fixture و PDL موفق BMP/LTR را نگه داشته؛ فایل‌های RTL در artifact حاضر نیستند، چون workflow فقط پس از موفقیت RTL آن‌ها را کپی می‌کند. پس برای اجرای بعدی باید fixture RTL بلافاصله پس از ساخت/اعتبارسنجی، پیش از ارسال job، به evidence directory کپی شود تا در شکست pipeline نیز حفظ شود.
+- گزارش `Glyphs-Run-Report.txt` در مسیر failure صرفاً exception سطح PowerShell را ثبت می‌کند؛ PrintService events جزئیات job 47 را ثابت می‌کنند، اما خود XML تولیدشدهٔ RTL برای بررسی BidiLevel/Indices/FontUri/IsSideways در دسترس artifact نیست. این نقص جمع‌آوری شواهد باید قبل از matrix بعدی رفع شود.
+- محدودیت آزمون: تمام jobها روی Local Port فایل‌گیر اجرا شده‌اند؛ نه COM باز شده و نه حرکت فیزیکی HC-630 آزمایش شده است. GDI/V3/V4 release gates بدون تغییر باقی می‌مانند.
+
+### اجرای بعدی
+1. ساخت variant صرفاً تشخیصی OEM UI با macro/variant مجزا؛ نام محلی Feature و تمام ParameterDef/ParameterInit/ParameterRefها باید `Job`-prefixed و به‌صورت یکسان تولید شوند. DLL production و schema جاری را دست‌نخورده نگه دار.
+2. اجرای PrintTicket API روی queue variant و نگهداری capability XML، ticketهای ورودی/خروجی و HRESULTها؛ PASS فقط با XML قابل parse، دقیقاً 9 ParameterDef مورد انتظار و MergeAndValidate موفق برای base و private delta.
+3. حفظ fixture RTL قبل از چاپ و افزودن ماتریس تک‌متغیره برای BidiLevel، Indices، FontUri، IsSideways و مسیر WPF shaping؛ در هر اجرا BMP/LTR باید ابتدا و مستقل اجرا شود و PDL قبلی‌اش حفظ شود.
+4. workflow را فقط با artifactهای تشخیصی اضافه/اصلاح کن؛ شرط نهایی V3/V4 و GDI را تغییر نده. پس از push، run جدید و artifactهای واقعی را بازبینی کن؛ هیچ نتیجه‌ای را از روی build-only یا Local Port به سخت‌افزار تعمیم نده.
