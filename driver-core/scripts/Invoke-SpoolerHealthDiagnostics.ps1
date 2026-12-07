@@ -57,6 +57,21 @@ try {
     Add-Result 'Inbox baseline printer driver' 'FAIL' (Get-ExceptionDetail $_.Exception)
 }
 
+try {
+    $existingQueues = @(Get-Printer -ErrorAction Stop | Select-Object Name,DriverName,PortName,PrintProcessor,Datatype)
+    $existingQueues | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $EvidenceDirectory 'printers-before-test.json') -Encoding utf8
+    Add-Result 'Existing printer inventory' 'INFO' ("Captured {0} existing queues without modifying them." -f $existingQueues.Count)
+} catch {
+    Add-Result 'Existing printer inventory' 'WARN' (Get-ExceptionDetail $_.Exception)
+}
+try {
+    $existingPorts = @(Get-PrinterPort -ErrorAction Stop | Select-Object Name,Description,PrinterHostAddress,PortNumber)
+    $existingPorts | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $EvidenceDirectory 'printer-ports-before-test.json') -Encoding utf8
+    Add-Result 'Existing printer-port inventory' 'INFO' ("Captured {0} existing ports without modifying them." -f $existingPorts.Count)
+} catch {
+    Add-Result 'Existing printer-port inventory' 'WARN' (Get-ExceptionDetail $_.Exception)
+}
+
 $token = [Guid]::NewGuid().ToString('N').Substring(0,10)
 $queueName = "HOSACO-SPOOLER-CONTROL-$token"
 $nativeQueueName = "HOSACO-SPOOLER-NATIVE-$token"
