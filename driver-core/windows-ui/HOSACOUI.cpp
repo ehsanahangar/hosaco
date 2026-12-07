@@ -56,8 +56,9 @@ constexpr wchar_t kPrivateNamespace[] = L"https://ashkghalam.ir/printschema/hc63
 constexpr wchar_t kPrivateFeatureLocalName[] = L"PageHC630Settings";
 constexpr wchar_t kPrivateParameterPrefix[] = L"PageHC630";
 #else
-constexpr wchar_t kPrivateFeatureLocalName[] = L"HC630Settings";
-constexpr wchar_t kPrivateParameterPrefix[] = L"HC630";
+// Print Schema reserves root Feature and Parameter names to the standard Job/Document/Page scopes.
+constexpr wchar_t kPrivateFeatureLocalName[] = L"JobHC630Settings";
+constexpr wchar_t kPrivateParameterPrefix[] = L"JobHC630";
 #endif
 constexpr wchar_t kPsfNamespace[] = L"http://schemas.microsoft.com/windows/2003/08/printing/printschemaframework";
 constexpr wchar_t kPskNamespace[] = L"http://schemas.microsoft.com/windows/2003/08/printing/printschemakeywords";

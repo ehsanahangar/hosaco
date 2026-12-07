@@ -23,9 +23,9 @@ if ((args.Length == 3 || args.Length == 4) && args[0].Equals("--printticket-api-
 {
     try
     {
-        var scopePrefix = args.Length == 4 ? args[3] : string.Empty;
-        if (scopePrefix.Length > 0 && scopePrefix != "Page")
-            throw new ArgumentException("Optional scope prefix must be 'Page'.");
+        var scopePrefix = args.Length == 4 ? args[3] : "Job";
+        if (scopePrefix != "Job" && scopePrefix != "Page")
+            throw new ArgumentException("Optional scope prefix must be 'Job' or 'Page'.");
         RunSta(() => RunPrintTicketApiDiagnostics(args[1], args[2], scopePrefix));
         return 0;
     }
