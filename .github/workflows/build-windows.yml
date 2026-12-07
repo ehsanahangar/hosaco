@@ -203,6 +203,25 @@ jobs:
           "thumbprint=$($cert.Thumbprint)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           Write-Host "Created ephemeral self-signed test certificate: $($cert.Thumbprint)"
 
+      - name: Diagnose Windows Print Spooler with isolated inbox baseline
+        id: spooler-health
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          New-Item -ItemType Directory -Force -Path '.\artifacts\HOSACO-Spooler-Diagnostics' | Out-Null
+          & .\driver-core\scripts\Invoke-SpoolerHealthDiagnostics.ps1 -EvidenceDirectory '.\artifacts\HOSACO-Spooler-Diagnostics'
+          if ($LASTEXITCODE -ne 0) { Write-Warning "Spooler diagnostics exited with code $LASTEXITCODE; evidence upload will still run." }
+
+      - name: Upload Print Spooler health evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: HOSACO-Spooler-Health-Diagnostics
+          path: artifacts\HOSACO-Spooler-Diagnostics\**
+          if-no-files-found: warn
+          retention-days: 30
+
       - name: Build XPS filter, create CAT and sign package
         shell: pwsh
         env:
