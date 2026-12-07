@@ -507,6 +507,16 @@ static void RunPrintTicketApiDiagnostics(string printerName, string outputDirect
                 {
                     File.WriteAllBytes(System.IO.Path.Combine(outputDirectory, "Private-Feature-Merged-PrintTicket.xml"), mergedPrivateBytes);
                     report.AppendLine("Private merged PrintTicket bytes: " + mergedPrivateBytes.Length);
+                    var mergedPrivateTicket = XDocument.Load(new MemoryStream(mergedPrivateBytes, writable: false));
+                    var mergedWidth = ReadPrintTicketParameter(mergedPrivateTicket, "PageMediaSizeMediaSizeWidth");
+                    var mergedHeight = ReadPrintTicketParameter(mergedPrivateTicket, "PageMediaSizeMediaSizeHeight");
+                    var customMediaRoundTrip = mergedWidth == "300000" && mergedHeight == "400000";
+                    report.AppendLine("Custom PageMediaSize round-trip (300 x 400 mm): " +
+                        (customMediaRoundTrip ? "PASS" : "FAIL") +
+                        " (widthMicrons=" + (mergedWidth ?? "missing") +
+                        ", heightMicrons=" + (mergedHeight ?? "missing") + ")");
+                    if (!customMediaRoundTrip)
+                        apiFailure = true;
                 }
             }
             finally
@@ -544,6 +554,14 @@ static void RunPrintTicketApiDiagnostics(string printerName, string outputDirect
 }
 
 static string FormatHresult(int hresult) => "0x" + unchecked((uint)hresult).ToString("X8");
+
+static string? ReadPrintTicketParameter(XDocument ticket, string localName)
+{
+    var parameter = ticket.Descendants().FirstOrDefault(element =>
+        element.Name.LocalName == "ParameterInit" &&
+        ((string?)element.Attribute("name") ?? "").EndsWith(":" + localName, StringComparison.Ordinal));
+    return parameter?.Descendants().FirstOrDefault(element => element.Name.LocalName == "Value")?.Value.Trim();
+}
 
 static System.Runtime.InteropServices.ComTypes.IStream CreatePrintTicketComStream(byte[] bytes)
 {
@@ -660,8 +678,8 @@ static string BuildHc630PrivateDeltaTicketXml(string scopePrefix)
     const string privateNs = "https://ashkghalam.ir/printschema/hc630/1";
     var parameters = new (string Property, long Value)[]
     {
-        ("MediaWidthMm", 630),
-        ("MediaLengthMm", 1000),
+        ("MediaWidthMm", 300),
+        ("MediaLengthMm", 400),
         ("MarginMm", 0),
         ("OffsetXmm", 0),
         ("OffsetYmm", 0),

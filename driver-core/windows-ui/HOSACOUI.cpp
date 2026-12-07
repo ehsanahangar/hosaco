@@ -1239,7 +1239,6 @@ HRESULT SetPageMediaSizeTicket(IXMLDOMDocument2* document, const HOSACO_PRIVATE_
     std::wstring mediaWidthName;
     std::wstring mediaHeightName;
     std::wstring customMediaSizeName;
-    std::wstring noneName;
     hr = BuildQualifiedName(document, kPskNamespace, L"PageMediaSize", pageMediaSizeName);
     if (SUCCEEDED(hr)) hr = BuildQualifiedName(document, kPskNamespace,
         L"PageMediaSizeMediaSizeWidth", widthParameterName);
@@ -1248,7 +1247,6 @@ HRESULT SetPageMediaSizeTicket(IXMLDOMDocument2* document, const HOSACO_PRIVATE_
     if (SUCCEEDED(hr)) hr = BuildQualifiedName(document, kPskNamespace, L"MediaSizeWidth", mediaWidthName);
     if (SUCCEEDED(hr)) hr = BuildQualifiedName(document, kPskNamespace, L"MediaSizeHeight", mediaHeightName);
     if (SUCCEEDED(hr)) hr = BuildQualifiedName(document, kPskNamespace, L"CustomMediaSize", customMediaSizeName);
-    if (SUCCEEDED(hr)) hr = BuildQualifiedName(document, kPskNamespace, L"None", noneName);
     if (FAILED(hr)) {
         root->Release();
         return hr;
@@ -1270,20 +1268,9 @@ HRESULT SetPageMediaSizeTicket(IXMLDOMDocument2* document, const HOSACO_PRIVATE_
         hr = CreateElement(document, L"psf:Option", L"name",
             customMediaSizeName.c_str(), nullptr, &option);
         if (SUCCEEDED(hr) && option) {
-            BSTR attribute = SysAllocString(L"constrained");
-            VARIANT value;
-            VariantInit(&value);
-            value.vt = VT_BSTR;
-            value.bstrVal = SysAllocString(noneName.c_str());
-            if (!attribute || !value.bstrVal) {
-                if (attribute) SysFreeString(attribute);
-                VariantClear(&value);
-                hr = E_OUTOFMEMORY;
-            } else {
-                hr = option->setAttribute(attribute, value);
-                SysFreeString(attribute);
-                VariantClear(&value);
-            }
+            // Print Schema Feature/Option elements accept only the standard
+            // name attribute. A custom "constrained" attribute makes the
+            // queue default ticket fail PTMergeAndValidate.
             if (SUCCEEDED(hr)) hr = AppendParameterReference(document, option,
                 mediaWidthName.c_str(), widthParameterName.c_str());
             if (SUCCEEDED(hr)) hr = AppendParameterReference(document, option,
