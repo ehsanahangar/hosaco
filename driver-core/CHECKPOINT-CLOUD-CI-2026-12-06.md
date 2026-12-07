@@ -155,3 +155,34 @@ HEAD پیش از ثبت این Checkpoint: `f5787439800ba7905c969332ff69aef9775f
 2. افزودن/اجرای آزمون واقعی persistence برای presetها: save، close/reopen، reload، edit/delete و اطمینان از ذخیره‌سازی پایدار.
 3. حفظ تفکیک V4 queue registration، RTL، duplicate Path و آزمون فیزیکی HC-630؛ هیچ‌کدام را از PASSهای محدود فعلی نتیجه‌گیری نکن.
 4. بستهٔ candidate را تا عبور gate کامل چاپ و بررسی artifactهای امضاشده به‌عنوان release نهایی معرفی نکن.
+
+
+## تشخیص قطعی‌تر PrintTicket و تکمیل PrintCapabilities — 2026-12-07
+
+### شواهد Run #459
+- Driver validation run `47738583280` روی commit `47ef81f01b9037d80bfc86c2ea89ccf978210ede` با **FAIL** در gate نهایی پایان یافت.
+- Artifact: `HOSACO-GDI-Vector-Diagnostics`، ID `16024813801`، ZIP SHA-256 `3b29bf8315d77147b0c8005485dea25688d6352889b339a437defbe6d569e227`.
+- Matrix:
+  - `PT-MUT-FULL`: هر چهار GDI probe FAIL.
+  - `PT-MUT-NO-PRIVATE`: هر چهار GDI probe PASS؛ دو vector PDL هرکدام 70 بایت با HP-GL markers معتبر.
+  - `PT-MUT-NO-MUTATION`: هر چهار GDI probe PASS.
+  - `PT-MUT-NO-MEDIA`: هر چهار GDI probe FAIL.
+  - `PT-MUT-SNAPSHOT`: هر چهار GDI probe FAIL.
+- XMLهای `PT-MUT-FULL` اکنون ساختار درست `Feature > Option > ScoredProperty > Value` را نشان می‌دهند؛ Feature خصوصی دارای یک Option و 9 ScoredProperty است و تمام Valueها `xsi:type="xsd:integer"` دارند. بنابراین اصلاح قبلی ساختار XML را درست کرده، اما مشکل را حل نکرده است.
+- مقایسهٔ A/B نشان می‌دهد وجود Private Feature همچنان عامل شکست است؛ حذف PageMediaSize به‌تنهایی آن را رفع نمی‌کند. دو callback mutation در trace مقدار HRESULT موفق داشتند؛ موفقیت DOM به معنی پذیرش Print Schema نیست.
+- علت کد مشخص شد: `CompletePrintCapabilities` قبلاً فقط `S_OK` برمی‌گرداند و هیچ Feature/ParameterDef خصوصی برای `HC630Settings` منتشر نمی‌کرد. مستند Microsoft می‌گوید هیچ Feature پشتیبانی‌شده در PrintTicket نیست مگر در PrintCapabilities expose شده باشد؛ برای مقادیر متغیر باید ParameterDef/ParameterInit/ParameterRef نیز تعریف شود.
+- مرجع مستندات: Microsoft Learn، GetPrintCapabilities و PrintCapabilities construction checklist؛ لینک‌ها در گزارش گفت‌وگو ثبت شده‌اند.
+
+### اصلاح جدید ثبت‌شده
+- Commit `3c78426a02ac10992e79ede5029688e1d117f050`: تابع `CompletePrintCapabilities` اکنون `HC630Settings` را با Option خصوصی و 9 پارامتر integer منتشر می‌کند. هر ParameterDef شامل DataType، UnitType، Multiple، MinValue، MaxValue، DefaultValue و Mandatory است.
+- `SetPrivateTicketFeature` اکنون 9 مقدار متغیر را به‌صورت ParameterInit در ریشه PrintTicket می‌نویسد و در Feature/Option با ParameterRef ارجاع می‌دهد. `ReadPrivateTicketFeature` نیز مقادیر را از ParameterInit می‌خواند.
+- این تغییر **هنوز تأیید نشده** و به Windows validation نیاز دارد.
+- Windows driver run: https://github.com/ehsanahangar/hosaco/actions/runs/47739515758
+- UI validation run: https://github.com/ehsanahangar/hosaco/actions/runs/47739515759
+- در آخرین مشاهده، core build/tests موفق بود؛ driver job در restore رسمی WDK/SDK بود؛ UI job پس از دانلود بستهٔ V3 قبلی و بستهٔ دقیق V1.3.1.1 وارد مرحلهٔ build و آزمون واقعی Windows شد.
+
+### موارد اصلاحی/اعتبارسنجی باقی‌مانده
+1. نتیجهٔ runهای بالا و artifact جدید را بررسی کن؛ در trace باید `CompletePrintCapabilities EnsurePrivateSettingsCapability HRESULT=0x00000000` دیده شود و چهار GDI probe در PT-MUT-FULL و PT-IID-ON PASS شوند.
+2. پس از run فعلی، منطق `ValidatePrintTicket` را اصلاح کن: شرط فعلی `ReadPrivateTicketFeature(...) && !ValidateSettings(...)` عملاً اعتبارسنجی را دور می‌زند، چون `ReadPrivateTicketFeature` خودش در پایان `ValidateSettings` را اجرا می‌کند و برای دادهٔ نامعتبر false برمی‌گرداند. اگر Feature موجود است و پارامترها ناقص/نامعتبرند، callback باید E_INVALIDARG برگرداند.
+3. آزمون واقعی persistence برای saved paper presets (save, close/reopen, reload, edit/delete) هنوز لازم است؛ UI run قبلی فقط کنترل‌ها و resize/reflow را بررسی کرده است.
+4. V4، RTL، duplicate Path در همهٔ حالت‌ها و آزمون فیزیکی HC-630 همچنان مستقل و باز هستند. Local File Port معادل اتصال COM یا plotter فیزیکی نیست.
