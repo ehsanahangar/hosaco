@@ -507,8 +507,15 @@ HRESULT ReadPageJobSettings(IPartPrintTicket* ticket, bool& specified,
             const std::wstring elementName(local, localLength);
             if (elementName == L"Feature") {
                 std::wstring featureName;
-                inHOSACOFeature = GetAttribute(reader.Get(), L"name", featureName) &&
-                    (featureName == L"h:HC630Settings" || featureName == L"HC630Settings");
+                if (GetAttribute(reader.Get(), L"name", featureName)) {
+                    const auto separator = featureName.find_last_of(L':');
+                    const std::wstring localFeature = separator == std::wstring::npos
+                        ? featureName : featureName.substr(separator + 1);
+                    inHOSACOFeature = localFeature == L"HC630Settings" ||
+                        localFeature == L"PageHC630Settings";
+                } else {
+                    inHOSACOFeature = false;
+                }
                 propertyName.clear();
             } else if (elementName == L"ParameterInit") {
                 inParameterInit = true;

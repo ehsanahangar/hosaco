@@ -52,6 +52,13 @@ constexpr int kMaxLengthMm = 4980;
 constexpr int kMaxMarginMm = 100;
 constexpr int kMaxOffsetMm = 1000;
 constexpr wchar_t kPrivateNamespace[] = L"https://ashkghalam.ir/printschema/hc630/1";
+#if defined(HOSACO_DIAG_PT_PAGE_SCOPE)
+constexpr wchar_t kPrivateFeatureLocalName[] = L"PageHC630Settings";
+constexpr wchar_t kPrivateParameterPrefix[] = L"PageHC630";
+#else
+constexpr wchar_t kPrivateFeatureLocalName[] = L"HC630Settings";
+constexpr wchar_t kPrivateParameterPrefix[] = L"HC630";
+#endif
 constexpr wchar_t kPsfNamespace[] = L"http://schemas.microsoft.com/windows/2003/08/printing/printschemaframework";
 constexpr wchar_t kPskNamespace[] = L"http://schemas.microsoft.com/windows/2003/08/printing/printschemakeywords";
 
@@ -824,7 +831,7 @@ HRESULT SetPrivateTicketFeature(IXMLDOMDocument2* document, const HOSACO_PRIVATE
     if (FAILED(hr) || !root) return FAILED(hr) ? hr : E_INVALIDARG;
 
     std::wstring featureName;
-    hr = BuildQualifiedName(document, kPrivateNamespace, L"HC630Settings", featureName);
+    hr = BuildQualifiedName(document, kPrivateNamespace, kPrivateFeatureLocalName, featureName);
     if (FAILED(hr)) {
         root->Release();
         TraceOemUi(L"SetPrivateTicketFeature: core PrintTicket namespace prefix was not available.");
@@ -848,7 +855,7 @@ HRESULT SetPrivateTicketFeature(IXMLDOMDocument2* document, const HOSACO_PRIVATE
 
     auto appendParameter = [&](const wchar_t* propertyLocal, long long value) -> HRESULT {
         const std::wstring propertyName = propertyPrefix + L":" + propertyLocal;
-        const std::wstring parameterLocal = std::wstring(L"HC630") + propertyLocal;
+        const std::wstring parameterLocal = std::wstring(kPrivateParameterPrefix) + propertyLocal;
         const std::wstring parameterName = propertyPrefix + L":" + parameterLocal;
         HRESULT result = RemoveParameterInit(document, parameterName.c_str());
         if (SUCCEEDED(result)) result = AppendIntegerParameterInit(document, root, parameterName.c_str(), value);
@@ -920,7 +927,7 @@ bool ReadIntegerParameterInit(IXMLDOMDocument2* document, const wchar_t* paramet
 bool ReadPrivateTicketFeature(IXMLDOMDocument2* document, HOSACO_PRIVATE_DEVMODE& s) {
     std::wstring featureName;
     std::wstring prefix;
-    if (FAILED(BuildQualifiedName(document, kPrivateNamespace, L"HC630Settings", featureName)) ||
+    if (FAILED(BuildQualifiedName(document, kPrivateNamespace, kPrivateFeatureLocalName, featureName)) ||
         FAILED(FindNamespacePrefix(document, kPrivateNamespace, prefix)))
         return false;
     IXMLDOMElement* feature = FindFeature(document, featureName.c_str());
@@ -928,7 +935,7 @@ bool ReadPrivateTicketFeature(IXMLDOMDocument2* document, HOSACO_PRIVATE_DEVMODE
     feature->Release();
 
     auto read = [&](const wchar_t* propertyLocal, long long& value) -> bool {
-        const std::wstring parameterName = prefix + L":HC630" + propertyLocal;
+        const std::wstring parameterName = prefix + L":" + kPrivateParameterPrefix + propertyLocal;
         return ReadIntegerParameterInit(document, parameterName.c_str(), value);
     };
     long long value = 0;
@@ -1078,7 +1085,7 @@ HRESULT EnsurePrivateSettingsCapability(IXMLDOMDocument2* capabilities) {
     if (FAILED(hr) || !root) return FAILED(hr) ? hr : E_INVALIDARG;
 
     std::wstring featureName, prefix;
-    hr = BuildQualifiedName(capabilities, kPrivateNamespace, L"HC630Settings", featureName);
+    hr = BuildQualifiedName(capabilities, kPrivateNamespace, kPrivateFeatureLocalName, featureName);
     if (SUCCEEDED(hr)) hr = FindNamespacePrefix(capabilities, kPrivateNamespace, prefix);
     if (FAILED(hr)) {
         root->Release();
@@ -1086,30 +1093,30 @@ HRESULT EnsurePrivateSettingsCapability(IXMLDOMDocument2* capabilities) {
     }
 
     RemoveFeature(capabilities, featureName.c_str());
-    const wchar_t* parameterLocals[] = {
-        L"HC630MediaWidthMm", L"HC630MediaLengthMm", L"HC630MarginMm",
-        L"HC630OffsetXmm", L"HC630OffsetYmm", L"HC630RotationDegrees",
-        L"HC630PlacementMode", L"HC630MaterialProfile", L"HC630MirrorWidth"
+    const wchar_t* parameterSuffixes[] = {
+        L"MediaWidthMm", L"MediaLengthMm", L"MarginMm",
+        L"OffsetXmm", L"OffsetYmm", L"RotationDegrees",
+        L"PlacementMode", L"MaterialProfile", L"MirrorWidth"
     };
-    for (const auto* local : parameterLocals) {
-        const std::wstring name = prefix + L":" + local;
+    for (const auto* suffix : parameterSuffixes) {
+        const std::wstring name = prefix + L":" + kPrivateParameterPrefix + suffix;
         RemoveNamedSchemaElement(capabilities, L"psf:ParameterDef", name.c_str());
     }
 
     auto addDefinition = [&](const wchar_t* local, const wchar_t* unit,
                              long long min, long long max, long long def) -> HRESULT {
-        const std::wstring name = prefix + L":" + local;
+        const std::wstring name = prefix + L":" + kPrivateParameterPrefix + local;
         return AppendIntegerParameterDefinition(capabilities, root, name.c_str(), unit, min, max, def);
     };
-    hr = addDefinition(L"HC630MediaWidthMm", L"mm", kMinWidthMm, kMaxWidthMm, kDefaultWidthMm);
-    if (SUCCEEDED(hr)) hr = addDefinition(L"HC630MediaLengthMm", L"mm", kMinLengthMm, kMaxLengthMm, kDefaultLengthMm);
-    if (SUCCEEDED(hr)) hr = addDefinition(L"HC630MarginMm", L"mm", 0, kMaxMarginMm, 0);
-    if (SUCCEEDED(hr)) hr = addDefinition(L"HC630OffsetXmm", L"mm", -kMaxOffsetMm, kMaxOffsetMm, 0);
-    if (SUCCEEDED(hr)) hr = addDefinition(L"HC630OffsetYmm", L"mm", -kMaxOffsetMm, kMaxOffsetMm, 0);
-    if (SUCCEEDED(hr)) hr = addDefinition(L"HC630RotationDegrees", L"degrees", 0, 90, 0);
-    if (SUCCEEDED(hr)) hr = addDefinition(L"HC630PlacementMode", L"enum", 0, 2, 0);
-    if (SUCCEEDED(hr)) hr = addDefinition(L"HC630MaterialProfile", L"enum", 0, 4, 0);
-    if (SUCCEEDED(hr)) hr = addDefinition(L"HC630MirrorWidth", L"boolean", 0, 1, 0);
+    hr = addDefinition(L"MediaWidthMm", L"mm", kMinWidthMm, kMaxWidthMm, kDefaultWidthMm);
+    if (SUCCEEDED(hr)) hr = addDefinition(L"MediaLengthMm", L"mm", kMinLengthMm, kMaxLengthMm, kDefaultLengthMm);
+    if (SUCCEEDED(hr)) hr = addDefinition(L"MarginMm", L"mm", 0, kMaxMarginMm, 0);
+    if (SUCCEEDED(hr)) hr = addDefinition(L"OffsetXmm", L"mm", -kMaxOffsetMm, kMaxOffsetMm, 0);
+    if (SUCCEEDED(hr)) hr = addDefinition(L"OffsetYmm", L"mm", -kMaxOffsetMm, kMaxOffsetMm, 0);
+    if (SUCCEEDED(hr)) hr = addDefinition(L"RotationDegrees", L"degrees", 0, 90, 0);
+    if (SUCCEEDED(hr)) hr = addDefinition(L"PlacementMode", L"enum", 0, 2, 0);
+    if (SUCCEEDED(hr)) hr = addDefinition(L"MaterialProfile", L"enum", 0, 4, 0);
+    if (SUCCEEDED(hr)) hr = addDefinition(L"MirrorWidth", L"boolean", 0, 1, 0);
 
     IXMLDOMElement* feature = nullptr;
     IXMLDOMElement* option = nullptr;
@@ -1124,21 +1131,21 @@ HRESULT EnsurePrivateSettingsCapability(IXMLDOMDocument2* capabilities) {
         hr = CreateElement(capabilities, L"psf:Option", L"name", optionName.c_str(), nullptr, &option);
     if (SUCCEEDED(hr)) hr = AppendCapabilityProperty(capabilities, option,
         L"psk:DisplayName", L"xsd:string", L"Default");
-    auto appendReference = [&](const wchar_t* propertyLocal, const wchar_t* parameterLocal) -> HRESULT {
+    auto appendReference = [&](const wchar_t* propertyLocal, const wchar_t* parameterSuffix) -> HRESULT {
         const std::wstring propertyName = prefix + L":" + propertyLocal;
-        const std::wstring parameterName = prefix + L":" + parameterLocal;
+        const std::wstring parameterName = prefix + L":" + kPrivateParameterPrefix + parameterSuffix;
         return AppendPrivateParameterReference(capabilities, option,
             propertyName.c_str(), parameterName.c_str());
     };
-    if (SUCCEEDED(hr)) hr = appendReference(L"MediaWidthMm", L"HC630MediaWidthMm");
-    if (SUCCEEDED(hr)) hr = appendReference(L"MediaLengthMm", L"HC630MediaLengthMm");
-    if (SUCCEEDED(hr)) hr = appendReference(L"MarginMm", L"HC630MarginMm");
-    if (SUCCEEDED(hr)) hr = appendReference(L"OffsetXmm", L"HC630OffsetXmm");
-    if (SUCCEEDED(hr)) hr = appendReference(L"OffsetYmm", L"HC630OffsetYmm");
-    if (SUCCEEDED(hr)) hr = appendReference(L"RotationDegrees", L"HC630RotationDegrees");
-    if (SUCCEEDED(hr)) hr = appendReference(L"PlacementMode", L"HC630PlacementMode");
-    if (SUCCEEDED(hr)) hr = appendReference(L"MaterialProfile", L"HC630MaterialProfile");
-    if (SUCCEEDED(hr)) hr = appendReference(L"MirrorWidth", L"HC630MirrorWidth");
+    if (SUCCEEDED(hr)) hr = appendReference(L"MediaWidthMm", L"MediaWidthMm");
+    if (SUCCEEDED(hr)) hr = appendReference(L"MediaLengthMm", L"MediaLengthMm");
+    if (SUCCEEDED(hr)) hr = appendReference(L"MarginMm", L"MarginMm");
+    if (SUCCEEDED(hr)) hr = appendReference(L"OffsetXmm", L"OffsetXmm");
+    if (SUCCEEDED(hr)) hr = appendReference(L"OffsetYmm", L"OffsetYmm");
+    if (SUCCEEDED(hr)) hr = appendReference(L"RotationDegrees", L"RotationDegrees");
+    if (SUCCEEDED(hr)) hr = appendReference(L"PlacementMode", L"PlacementMode");
+    if (SUCCEEDED(hr)) hr = appendReference(L"MaterialProfile", L"MaterialProfile");
+    if (SUCCEEDED(hr)) hr = appendReference(L"MirrorWidth", L"MirrorWidth");
     if (SUCCEEDED(hr)) hr = AppendChild(feature, option);
     if (SUCCEEDED(hr)) hr = AppendChild(root, feature);
     if (option) option->Release();
@@ -2884,7 +2891,7 @@ public:
         TraceOemUi(L"IPrintOemPrintTicketProvider::ValidatePrintTicket entered");
         if (!ticket) return E_POINTER;
         std::wstring featureName;
-        HRESULT hr = BuildQualifiedName(ticket, kPrivateNamespace, L"HC630Settings", featureName);
+        HRESULT hr = BuildQualifiedName(ticket, kPrivateNamespace, kPrivateFeatureLocalName, featureName);
         if (FAILED(hr)) return hr;
         IXMLDOMElement* feature = FindFeature(ticket, featureName.c_str());
         if (!feature) return S_OK;

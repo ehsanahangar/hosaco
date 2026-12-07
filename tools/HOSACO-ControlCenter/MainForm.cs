@@ -506,6 +506,27 @@ internal sealed class MainForm : Form
                 var persianOrderValid = persianAxisTop < persianFeedTop;
                 var compactActionsVisible = compactActionsVisibleEnglish && compactActionsVisiblePersian;
                 if (fa != originalLanguageState) language.PerformClick();
+                bool IsScrollAtBottom(ScrollableControl? control)
+                {
+                    if (control == null) return false;
+                    control.PerformLayout();
+                    var maxOffset = Math.Max(0, control.DisplayRectangle.Height - control.ClientSize.Height);
+                    return maxOffset == 0 || maxOffset + control.AutoScrollPosition.Y <= 3;
+                }
+
+                var materialScrollReachable = materialContentPanel != null &&
+                    materialContentPanel.DisplayRectangle.Height > materialContentPanel.ClientSize.Height + 3;
+                if (materialScrollReachable && materialContentPanel != null)
+                    materialContentPanel.AutoScrollPosition = new Point(0,
+                        materialContentPanel.DisplayRectangle.Height - materialContentPanel.ClientSize.Height);
+                Application.DoEvents();
+                var materialScrollBottomReached = materialScrollReachable && IsScrollAtBottom(materialContentPanel);
+                Size = new Size(1240, 840);
+                Application.DoEvents();
+                var materialScrollBottomAfterResize = materialScrollBottomReached && IsScrollAtBottom(materialContentPanel);
+                Size = new Size(820, 640);
+                Application.DoEvents();
+                var materialScrollStable = materialScrollBottomAfterResize && IsScrollAtBottom(materialContentPanel);
                 Size = originalWindowSize;
                 SetWizardPage(originalPageIndex);
                 Application.DoEvents();
@@ -513,6 +534,7 @@ internal sealed class MainForm : Form
 
                 var valid = wizardTabs.TabPages.Count == expectedPages.Length &&
                             compactNavigationValid && compactActionsVisible &&
+                            materialScrollStable &&
                             widthBeforeFeedLength && persianOrderValid && mediaPresetStorageValid &&
                             actualPages.SequenceEqual(expectedPages, StringComparer.Ordinal) &&
                             actualHeadings.SequenceEqual(expectedHeadings, StringComparer.Ordinal) &&
@@ -543,6 +565,7 @@ internal sealed class MainForm : Form
                     .AppendLine("Auto-detect control wired into UI: " + (autoDetectConfigured ? "PASS" : "FAIL"))
                     .AppendLine("Responsive 820x640 compact navigation and workspace: " + (compactNavigationValid ? "PASS" : "FAIL"))
                     .AppendLine("Material & Size docked action footer fits in the compact English and Persian viewport: " + (compactActionsVisible ? "PASS" : "FAIL"))
+                    .AppendLine("Material sheet scroll reaches and retains the bottom through full-size and compact resizes: " + (materialScrollStable ? "PASS" : "FAIL"))
                      .AppendLine("Compact action footer English: " + (compactActionsVisibleEnglish ? "PASS" : "FAIL"))
                      .AppendLine("Compact action footer Persian: " + (compactActionsVisiblePersian ? "PASS" : "FAIL"))
                     .AppendLine("Width X precedes Feed Length Y in English and Persian: " + (widthBeforeFeedLength && persianOrderValid ? "PASS" : "FAIL"))
@@ -1415,6 +1438,13 @@ internal sealed class MainForm : Form
     private void ResizeWizardLayout(
         FlowLayoutPanel root, FlowLayoutPanel header, GroupBox logGroup, FlowLayoutPanel logPanel)
     {
+        var rootScrollAnchor = CaptureScrollAnchor(root);
+        var materialScrollPanel = pageSetupGroup.Controls.OfType<FlowLayoutPanel>()
+            .FirstOrDefault(panel => panel.Name != "mediaActionsRow");
+        var materialScrollAnchor = materialScrollPanel == null
+            ? default
+            : CaptureScrollAnchor(materialScrollPanel);
+
         var availableWidth = Math.Max(680,
             root.ClientSize.Width - root.Padding.Horizontal - SystemInformation.VerticalScrollBarWidth - 8);
         var availableHeight = Math.Max(420,
@@ -1494,6 +1524,30 @@ internal sealed class MainForm : Form
         foreach (Control child in logPanel.Controls)
             if (child is TextBox textBox)
                 textBox.Width = Math.Max(380, logPanel.ClientSize.Width - 20);
+
+        materialScrollPanel?.PerformLayout();
+        if (materialScrollPanel != null)
+            RestoreScrollAnchor(materialScrollPanel, materialScrollAnchor);
+        root.PerformLayout();
+        RestoreScrollAnchor(root, rootScrollAnchor);
+    }
+
+    private readonly record struct ScrollAnchor(int OffsetFromTop, bool WasAtBottom);
+
+    private static ScrollAnchor CaptureScrollAnchor(ScrollableControl control)
+    {
+        var maxOffset = Math.Max(0, control.DisplayRectangle.Height - control.ClientSize.Height);
+        var offset = Math.Clamp(-control.AutoScrollPosition.Y, 0, maxOffset);
+        return new ScrollAnchor(offset, maxOffset - offset <= 3);
+    }
+
+    private static void RestoreScrollAnchor(ScrollableControl control, ScrollAnchor anchor)
+    {
+        var maxOffset = Math.Max(0, control.DisplayRectangle.Height - control.ClientSize.Height);
+        var offset = anchor.WasAtBottom
+            ? maxOffset
+            : Math.Clamp(anchor.OffsetFromTop, 0, maxOffset);
+        control.AutoScrollPosition = new Point(0, offset);
     }
 
     private void SetWizardPage(int page)

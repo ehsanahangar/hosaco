@@ -11,6 +11,7 @@ param(
     [string]$PrintTicketNoPageMediaSizeDll,
     [string]$PrintTicketNoMutationDll,
     [string]$PrintTicketDefaultSnapshotDll,
+    [string]$PrintTicketPageScopeDll,
     [switch]$OnlyPrintTicketProviderVariant,
     [switch]$OnlyPrintTicketInterfaceVariant,
     [switch]$OnlyPrintTicketMutationMatrix
@@ -340,6 +341,20 @@ function Invoke-AbVariant {
                 Where-Object { $_.Name -like 'PrintTicket-*.xml' -or $_.Name -like 'PrintCapabilities-*.xml' } |
                 Remove-Item -Force -ErrorAction SilentlyContinue
         }
+
+        if ($Variant.Tag -eq 'PT-MUT-PAGE-SCOPE') {
+            $printTicketEvidence = Join-Path $EvidenceDirectory 'PT-MUT-PAGE-SCOPE-API'
+            New-Item -ItemType Directory -Force -Path $printTicketEvidence | Out-Null
+            $printTicketOutput = @(& $SmokePath '--printticket-api-diagnostics' $queueName $printTicketEvidence 'Page' 2>&1)
+            $printTicketExit = $LASTEXITCODE
+            foreach ($line in $printTicketOutput) { Add-Report ("  PrintTicket API: " + [string]$line) }
+            Add-Report ("  PrintTicket API exit code=" + $printTicketExit)
+            if ($printTicketExit -ne 0) {
+                throw 'Page-scoped PrintTicket A/B did not pass capability inventory and both MergeAndValidate calls.'
+            }
+            Add-Report '  Page-scoped PrintTicket API: PASS (nine scoped definitions and base/private-delta validation).'
+        }
+
         $probeResults = @()
         $probeResults += Invoke-AbProbe -Tag $Variant.Tag -Label 'GDI-Empty-Default' -Arguments @('--gdi-control-only',$queueName) -CapturePath $capturePath
         $probeResults += Invoke-AbProbe -Tag $Variant.Tag -Label 'GDI-Empty-CUSTOM300X400' -Arguments @('--gdi-custom-control',$queueName,'300','400') -CapturePath $capturePath
@@ -480,7 +495,8 @@ try {
             @{ Name = 'PrintTicketNoPrivateFeatureDll'; Path = $PrintTicketNoPrivateFeatureDll },
             @{ Name = 'PrintTicketNoPageMediaSizeDll'; Path = $PrintTicketNoPageMediaSizeDll },
             @{ Name = 'PrintTicketNoMutationDll'; Path = $PrintTicketNoMutationDll },
-            @{ Name = 'PrintTicketDefaultSnapshotDll'; Path = $PrintTicketDefaultSnapshotDll }
+            @{ Name = 'PrintTicketDefaultSnapshotDll'; Path = $PrintTicketDefaultSnapshotDll },
+            @{ Name = 'PrintTicketPageScopeDll'; Path = $PrintTicketPageScopeDll }
         )
         foreach ($diagnostic in $requiredDiagnostics) {
             if (-not $diagnostic.Path -or -not (Test-Path -LiteralPath $diagnostic.Path -PathType Leaf)) {
@@ -522,6 +538,13 @@ try {
                 DisableOemUi = $false; DisablePrintTicketProvider = $false
                 DisablePrintTicketProviderInterfaceOnly = $false; UseLegacyGeometry = $false
                 CustomOemUiDll = $PrintTicketDefaultSnapshotDll
+            },
+            [PSCustomObject]@{
+                Tag = 'PT-MUT-PAGE-SCOPE'; ModelName = 'HOSACO HC-630 PT Page Scope Diagnostic'
+                HardwareId = 'ROOT\HOSACO_HC630_PT_MUT_PAGE_SCOPE'
+                DisableOemUi = $false; DisablePrintTicketProvider = $false
+                DisablePrintTicketProviderInterfaceOnly = $false; UseLegacyGeometry = $false
+                CustomOemUiDll = $PrintTicketPageScopeDll
             }
         )
     } elseif ($OnlyPrintTicketInterfaceVariant) {

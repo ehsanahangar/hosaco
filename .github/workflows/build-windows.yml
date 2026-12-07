@@ -295,7 +295,8 @@ jobs:
             @{ Property = 'HosacoDiagPtNoPrivateFeature'; Folder = 'DiagPtNoPrivateFeature'; Package = 'HOSACO-PrintStudio-DiagNoPrivateFeature'; File = 'HOSACOUI-PT-NO-PRIVATE-FEATURE.dll' },
             @{ Property = 'HosacoDiagPtNoPageMediaSize'; Folder = 'DiagPtNoPageMediaSize'; Package = 'HOSACO-PrintStudio-DiagNoPageMediaSize'; File = 'HOSACOUI-PT-NO-PAGEMEDIASIZE.dll' },
             @{ Property = 'HosacoDiagPtNoMutation'; Folder = 'DiagPtNoMutation'; Package = 'HOSACO-PrintStudio-DiagNoMutation'; File = 'HOSACOUI-PT-NO-MUTATION.dll' },
-            @{ Property = 'HosacoDiagPtDefaultSnapshot'; Folder = 'DiagPtDefaultSnapshot'; Package = 'HOSACO-PrintStudio-DiagDefaultSnapshot'; File = 'HOSACOUI-PT-DEFAULT-SNAPSHOT.dll' }
+            @{ Property = 'HosacoDiagPtDefaultSnapshot'; Folder = 'DiagPtDefaultSnapshot'; Package = 'HOSACO-PrintStudio-DiagDefaultSnapshot'; File = 'HOSACOUI-PT-DEFAULT-SNAPSHOT.dll' },
+            @{ Property = 'HosacoDiagPtPageScope'; Folder = 'DiagPtPageScope'; Package = 'HOSACO-PrintStudio-DiagPageScope'; File = 'HOSACOUI-PT-PAGE-SCOPE.dll' }
           )
           foreach ($diagnostic in $ptDiagnosticBuilds) {
             $property = [string]$diagnostic.Property
@@ -4023,7 +4024,7 @@ jobs:
           if (-not (Test-Path -LiteralPath $script)) { throw "GDI A/B diagnostic script missing: $script" }
           & $script -SourcePackage '.\artifacts\HOSACO-V3-XPSDrv-Serial' -SmokePath '.\artifacts\HOSACO-XpsPipelineSmoke\HOSACO-XpsPipelineSmoke.exe' -EvidenceDirectory '.\artifacts\HOSACO-GDI-Vector-Diagnostics' -PrintTicketProviderInterfaceDisabledDll '.\artifacts\HOSACO-PrintStudio-NoPTInterface\HOSACOUI-PT-IID-OFF.dll' -OnlyPrintTicketInterfaceVariant
 
-          & $script -SourcePackage '.\artifacts\HOSACO-V3-XPSDrv-Serial' -SmokePath '.\artifacts\HOSACO-XpsPipelineSmoke\HOSACO-XpsPipelineSmoke.exe' -EvidenceDirectory '.\artifacts\HOSACO-GDI-Vector-Diagnostics' -PrintTicketNoPrivateFeatureDll '.\artifacts\HOSACO-PrintStudio-DiagNoPrivateFeature\HOSACOUI-PT-NO-PRIVATE-FEATURE.dll' -PrintTicketNoPageMediaSizeDll '.\artifacts\HOSACO-PrintStudio-DiagNoPageMediaSize\HOSACOUI-PT-NO-PAGEMEDIASIZE.dll' -PrintTicketNoMutationDll '.\artifacts\HOSACO-PrintStudio-DiagNoMutation\HOSACOUI-PT-NO-MUTATION.dll' -PrintTicketDefaultSnapshotDll '.\artifacts\HOSACO-PrintStudio-DiagDefaultSnapshot\HOSACOUI-PT-DEFAULT-SNAPSHOT.dll' -OnlyPrintTicketMutationMatrix
+          & $script -SourcePackage '.\artifacts\HOSACO-V3-XPSDrv-Serial' -SmokePath '.\artifacts\HOSACO-XpsPipelineSmoke\HOSACO-XpsPipelineSmoke.exe' -EvidenceDirectory '.\artifacts\HOSACO-GDI-Vector-Diagnostics' -PrintTicketNoPrivateFeatureDll '.\artifacts\HOSACO-PrintStudio-DiagNoPrivateFeature\HOSACOUI-PT-NO-PRIVATE-FEATURE.dll' -PrintTicketNoPageMediaSizeDll '.\artifacts\HOSACO-PrintStudio-DiagNoPageMediaSize\HOSACOUI-PT-NO-PAGEMEDIASIZE.dll' -PrintTicketNoMutationDll '.\artifacts\HOSACO-PrintStudio-DiagNoMutation\HOSACOUI-PT-NO-MUTATION.dll' -PrintTicketDefaultSnapshotDll '.\artifacts\HOSACO-PrintStudio-DiagDefaultSnapshot\HOSACOUI-PT-DEFAULT-SNAPSHOT.dll' -PrintTicketPageScopeDll '.\artifacts\HOSACO-PrintStudio-DiagPageScope\HOSACOUI-PT-PAGE-SCOPE.dll' -OnlyPrintTicketMutationMatrix
 
       - name: Upload isolated GDI vector diagnostic evidence
         if: always()
@@ -4038,6 +4039,7 @@ jobs:
             artifacts/HOSACO-PrintStudio-DiagNoPageMediaSize/**
             artifacts/HOSACO-PrintStudio-DiagNoMutation/**
             artifacts/HOSACO-PrintStudio-DiagDefaultSnapshot/**
+            artifacts/HOSACO-PrintStudio-DiagPageScope/**
           if-no-files-found: warn
 
       - name: Exercise the standalone installer and file-capture print path

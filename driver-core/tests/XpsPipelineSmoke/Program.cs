@@ -19,11 +19,14 @@ using System.Windows.Xps;
 using System.Windows.Xps.Packaging;
 
 
-if (args.Length == 3 && args[0].Equals("--printticket-api-diagnostics", StringComparison.OrdinalIgnoreCase))
+if ((args.Length == 3 || args.Length == 4) && args[0].Equals("--printticket-api-diagnostics", StringComparison.OrdinalIgnoreCase))
 {
     try
     {
-        RunSta(() => RunPrintTicketApiDiagnostics(args[1], args[2]));
+        var scopePrefix = args.Length == 4 ? args[3] : string.Empty;
+        if (scopePrefix.Length > 0 && scopePrefix != "Page")
+            throw new ArgumentException("Optional scope prefix must be 'Page'.");
+        RunSta(() => RunPrintTicketApiDiagnostics(args[1], args[2], scopePrefix));
         return 0;
     }
     catch (Exception ex)
@@ -366,7 +369,7 @@ Console.WriteLine("No COM port was opened and no plotter movement was sent.");
 return 0;
 
 
-static void RunPrintTicketApiDiagnostics(string printerName, string outputDirectory)
+static void RunPrintTicketApiDiagnostics(string printerName, string outputDirectory, string scopePrefix)
 {
     Directory.CreateDirectory(outputDirectory);
     var report = new StringBuilder();
@@ -375,7 +378,7 @@ static void RunPrintTicketApiDiagnostics(string printerName, string outputDirect
     report.AppendLine("HOSACO PrintTicket API diagnostic");
     report.AppendLine("Queue: " + printerName);
     report.AppendLine("Managed thread ID: " + Environment.CurrentManagedThreadId);
-    report.AppendLine("Scope: kPTJobScope (2)");
+    report.AppendLine("Scope: kPTJobScope (2); private name prefix: " + (scopePrefix.Length == 0 ? "legacy" : scopePrefix));
     report.AppendLine();
 
     try
@@ -412,7 +415,7 @@ static void RunPrintTicketApiDiagnostics(string printerName, string outputDirect
                 File.WriteAllBytes(capabilityPath, capabilityBytes);
                 report.AppendLine("PrintCapabilities bytes: " + capabilityBytes.Length);
                 report.AppendLine("PrintCapabilities file: " + capabilityPath);
-                if (!AppendPrintCapabilitiesInventory(report, capabilityBytes))
+                if (!AppendPrintCapabilitiesInventory(report, capabilityBytes, scopePrefix))
                     apiFailure = true;
             }
             else
@@ -477,7 +480,7 @@ static void RunPrintTicketApiDiagnostics(string printerName, string outputDirect
             using (var genericTicketXml = new PrintTicket().GetXmlStream())
                 emptyTicketBytes = genericTicketXml.ToArray();
             File.WriteAllBytes(System.IO.Path.Combine(outputDirectory, "Generic-Base-PrintTicket.xml"), emptyTicketBytes);
-            var privateDeltaBytes = Encoding.UTF8.GetBytes(BuildHc630PrivateDeltaTicketXml());
+            var privateDeltaBytes = Encoding.UTF8.GetBytes(BuildHc630PrivateDeltaTicketXml(scopePrefix));
             File.WriteAllBytes(System.IO.Path.Combine(outputDirectory, "Private-Feature-Delta-PrintTicket.xml"), privateDeltaBytes);
             var genericBaseStream = CreatePrintTicketComStream(emptyTicketBytes);
             var privateDeltaStream = CreatePrintTicketComStream(privateDeltaBytes);
@@ -612,7 +615,7 @@ static string? ConsumePrintTicketBstr(IntPtr bstr)
     }
 }
 
-static bool AppendPrintCapabilitiesInventory(StringBuilder report, byte[] capabilityBytes)
+static bool AppendPrintCapabilitiesInventory(StringBuilder report, byte[] capabilityBytes, string scopePrefix)
 {
     using var stream = new MemoryStream(capabilityBytes, writable: false);
     var document = XDocument.Load(stream);
@@ -629,17 +632,19 @@ static bool AppendPrintCapabilitiesInventory(StringBuilder report, byte[] capabi
 
     var expected = new[]
     {
-        "HC630MediaWidthMm", "HC630MediaLengthMm", "HC630MarginMm",
-        "HC630OffsetXmm", "HC630OffsetYmm", "HC630RotationDegrees",
-        "HC630PlacementMode", "HC630MaterialProfile", "HC630MirrorWidth"
+        scopePrefix + "HC630MediaWidthMm", scopePrefix + "HC630MediaLengthMm", scopePrefix + "HC630MarginMm",
+        scopePrefix + "HC630OffsetXmm", scopePrefix + "HC630OffsetYmm", scopePrefix + "HC630RotationDegrees",
+        scopePrefix + "HC630PlacementMode", scopePrefix + "HC630MaterialProfile", scopePrefix + "HC630MirrorWidth"
     };
     var actualNames = definitions.Select(definition => (string?)definition.Attribute("name") ?? "").ToArray();
     var expectedPresent = expected.Count(name => actualNames.Any(actual => actual.EndsWith(":" + name, StringComparison.Ordinal) || actual == name));
     report.AppendLine("Expected private ParameterDef names present: " + expectedPresent + " / " + expected.Length);
-    return expectedPresent == expected.Length;
+    var valid = expectedPresent == expected.Length && definitions.Length == expected.Length;
+    report.AppendLine("Exactly nine private ParameterDefs with the requested root scope: " + (valid ? "PASS" : "FAIL"));
+    return valid;
 }
 
-static string BuildHc630PrivateDeltaTicketXml()
+static string BuildHc630PrivateDeltaTicketXml(string scopePrefix)
 {
     const string psf = "http://schemas.microsoft.com/windows/2003/08/printing/printschemaframework";
     const string psk = "http://schemas.microsoft.com/windows/2003/08/printing/printschemakeywords";
@@ -663,16 +668,16 @@ static string BuildHc630PrivateDeltaTicketXml()
         "\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xmlns:xsd=\"http://www.w3.org/2001/XMLSchema\" xmlns:hc630=\"" + privateNs + "\">");
     foreach (var parameter in parameters)
     {
-        xml.AppendLine("  <psf:ParameterInit name=\"hc630:HC630" + parameter.Property + "\">");
+        xml.AppendLine("  <psf:ParameterInit name=\"hc630:" + scopePrefix + "HC630" + parameter.Property + "\">");
         xml.AppendLine("    <psf:Value xsi:type=\"xsd:integer\">" + parameter.Value + "</psf:Value>");
         xml.AppendLine("  </psf:ParameterInit>");
     }
-    xml.AppendLine("  <psf:Feature name=\"hc630:HC630Settings\">");
+    xml.AppendLine("  <psf:Feature name=\"hc630:" + scopePrefix + "HC630Settings\">");
     xml.AppendLine("    <psf:Option name=\"hc630:Default\">");
     foreach (var parameter in parameters)
     {
         xml.AppendLine("      <psf:ScoredProperty name=\"hc630:" + parameter.Property + "\">");
-        xml.AppendLine("        <psf:ParameterRef name=\"hc630:HC630" + parameter.Property + "\"/>");
+        xml.AppendLine("        <psf:ParameterRef name=\"hc630:" + scopePrefix + "HC630" + parameter.Property + "\"/>");
         xml.AppendLine("      </psf:ScoredProperty>");
     }
     xml.AppendLine("    </psf:Option>");
