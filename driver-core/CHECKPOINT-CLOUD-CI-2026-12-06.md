@@ -470,3 +470,19 @@ HEAD پیش از ثبت این Checkpoint: `f5787439800ba7905c969332ff69aef9775f
 2. Artifactهای HOSACO-PrintTicket-API-Diagnostics و HOSACO-HC630-XPS-Glyphs-Diagnostics را دریافت و محتوا/اندازهٔ فایل‌ها را کنترل کن.
 3. اگر PTGetPrintCapabilities خروجی معتبر داد، XML و callback trace را با 9 ParameterDef و تمام ParameterRef/ParameterInitها تطبیق بده.
 4. اگر Glyphs step هنوز شکست خورد، report و PrintService evidence را بررسی و فقط همان پیش‌شرط/مسیر اجرا را اصلاح کن؛ gate اصلی GDI/V3/V4 دست‌نخورده بماند.
+
+
+## نتایج قطعی Run 47746716427 و تشخیص ریشه‌ای schema/RTL — 2026-12-07
+
+- Run 47746716427: job هسته Windows موفق؛ job درایور ناموفق. Build/sign بسته، build پلاگین OEM UI، نصب/ثبت driver، smoke صف و build ابزار تشخیصی همگی موفق شدند. دو تست تشخیصی مستقل خطای واقعی ثبت کردند.
+- Artifact `HOSACO-PrintTicket-API-Diagnostics` موجود است. `PTOpenProvider=0x00000000`، اما `PTGetPrintCapabilities=0x80040004` و متن خطای API صریح است: `HC630MediaWidthMm` نام نامعتبر است؛ نام Feature/Parameter در سطح ریشه باید با `Job`، `Document` یا `Page` آغاز شود. خروجی PrintCapabilities خالی است. گرفتن queue default PrintTicket موفق بود، ولی MergeAndValidate روی base ticket نیز با همان نام نامعتبر رد شد؛ delta خصوصی هم به همین علت رد شد. این نخستین شاهد مستقیم و قطعی برای نقص scope در نام‌گذاری Print Schema است، نه صرفاً همبستگی GDI.
+- Default PrintTicket شامل 9 ParameterInit بدون پیشوند scope با نام‌های HC630MediaWidthMm، HC630MediaLengthMm، HC630MarginMm، HC630OffsetXmm، HC630OffsetYmm، HC630RotationDegrees، HC630PlacementMode، HC630MaterialProfile و HC630MirrorWidth است؛ Feature خصوصی HC630Settings نیز بدون پیشوند scope است. تغییر production هنوز انجام نشده است.
+- Artifact `HOSACO-HC630-XPS-Glyphs-Diagnostics` نشان می‌دهد embedded-font BMP/LTR موفق شده: PDL برابر 1774 بایت، 9 pen-down contour و 250 جفت مختصات. Persian RTL fixture با یک Glyphs run و odd BidiLevel تولید شده، اما هنگام rendering، Print filter pipeline با خطای `0x80076A06` متوقف شده و PDL خالی است. پس RTL فعلاً FAIL است، نه صرفاً مشکل wrapper یا انتظار زمان.
+- PrintService events: job 46 با موفقیت چاپ و از MS_XPS_PROC عبور کرد؛ job 47 برای Persian RTL با خطای fatal filter pipeline متوقف شد. این تست Local Port بوده و هیچ سخت‌افزار HC-630 یا COM استفاده نشده است.
+
+### اقدام فنی بعدی
+1. یک A/B تشخیصی محدود بساز: variant فعلی را دست‌نخورده نگه دار و فقط نام‌های root-level خصوصی را به scope مناسب Job-prefix تغییر بده؛ Feature، ParameterInit، ParameterRef و ParameterDef باید هم‌نام و سازگار بمانند. نام‌های ScoredProperty را صرفاً بر اساس schema rule تغییر نده مگر API خطای مشخص بدهد.
+2. در همان A/B، PTGetPrintCapabilities باید XML معتبر برگرداند و دقیقاً 9 ParameterDef را با DataType/UnitType/Min/Max/Default و نام‌های scope-prefixed نشان دهد؛ سپس MergeAndValidate برای base و private delta باید HRESULT قابل قبول و خروجی merged معتبر بدهد.
+3. پس از موفقیت API، callbackهای CompletePrintCapabilities و ValidatePrintTicket را از runtime log بررسی کن و سپس GDI A/B را روی همان variant اجرا کن. فقط اگر نتیجهٔ A/B علت را تأیید کرد، production schema را تغییر بده.
+4. RTL را جداگانه با یک fixture حداقلی تشخیص بده: ابتدا یک Glyphs run ثابت با embedded font و BidiLevel odd/Indices، سپس همان متن با TextBlock/WPF shaping. خطای 0x80076A06 را با حذف/تغییر کنترل‌شدهٔ BidiLevel، Indices، FontUri و IsSideways ایزوله کن؛ مسیر BMP/LTR سالم را حفظ کن.
+5. پس از هر تغییر، artifactهای API و Glyphs را اجباری نگه دار؛ هیچ gate اصلی GDI/V3/V4 را پایین نیاور و RTL یا چاپ سخت‌افزاری را PASS اعلام نکن مگر شاهد مستقیم داشته باشی.
