@@ -75,7 +75,7 @@ try {
 $token = [Guid]::NewGuid().ToString('N').Substring(0,10)
 $queueName = "HOSACO-SPOOLER-CONTROL-$token"
 $nativeQueueName = "HOSACO-SPOOLER-NATIVE-$token"
-$portName = Join-Path $env:RUNNER_TEMP ("HOSACO-Spooler-Control-$token.prn")
+$portName = "HOSACO-SPOOLER-CONTROL-$token"
 $portCreated = $false
 $cmdletQueueCreated = $false
 $nativeQueueCreated = $false
