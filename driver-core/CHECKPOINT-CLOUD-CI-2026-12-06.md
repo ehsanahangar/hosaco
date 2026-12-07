@@ -106,3 +106,21 @@ HEAD پیش از ثبت این Checkpoint: `f5787439800ba7905c969332ff69aef9775f
 - Persian RTL fixture در این run artifact مستقلی تولید نکرد؛ RTL فعلاً **UNVERIFIED**.
 - آزمون فیزیکی HC-630: **NOT RUN**؛ CI فقط Local File Port دارد و هیچ COM یا حرکت دستگاه انجام نشده است.
 - SMTP: workflow اعلان موجود است، اما Secrets هنوز تنظیم نشده و ارسال واقعی ایمیل تأیید نشده است.
+
+
+## کشف ساختار معیوب PrintTicket و اصلاح آزمایشی — 2026-12-07
+
+- Windows run 47737782023 روی commit 996a6419f48a97f01bb74ebac576858bb23bef45 پایان یافت: **FAIL** در gate نهایی چاپ V3/V4. Job هسته و تست‌های خودکار **SUCCESS**؛ build و امضای native package، OEM UI و verifier نیز **SUCCESS**. چهار GDI probe در variantهای PT-MUT-FULL و PT-MUT-SNAPSHOT شکست خوردند؛ variantهای بدون Private Feature/بدون mutation در ماتریس قبلی PASS بودند.
+- UI validation run 47737782022: **SUCCESS**. این نتیجه فقط آزمون UI/media preset را تأیید می‌کند، نه مسیر چاپ.
+- Artifact XML: HOSACO-GDI-Vector-Diagnostics، ID 16024957546، SHA-256 13e3df7ed9623219719d26efe5abafabcb84830264409df8703b428a3c315f2a.
+- XMLهای UTF-16 artifact مستقیماً parse و مقایسه شدند. در PT-MUT-FULL، Feature خصوصی ns0000:HC630Settings شامل 9 عنصر psf:ScoredProperty به‌صورت فرزند مستقیم psf:Feature است؛ عنصر میانی psf:Option وجود ندارد. در PT-MUT-NO-PRIVATE این Feature وجود ندارد. ساختار مورد انتظار Print Schema برابر Feature > Option > ScoredProperty > Value است. هر دو callback HRESULT=0 ثبت کرده‌اند، پس موفقیت DOM به معنی اعتبار schema نیست.
+- اصلاح production در commit 47ef81f01b9037d80bfc86c2ea89ccf978210ede: تابع SetPrivateTicketFeature اکنون psf:Option با نام QName خصوصی ns0000:Default ایجاد می‌کند و تمام ScoredPropertyها را زیر آن قرار می‌دهد. خواندن propertyها همچنان با جست‌وجوی descendant انجام می‌شود. Provider حذف یا غیرفعال نشده است.
+- اصلاح هنوز تأیید نشده؛ دو Windows workflow روی commit اصلاحی در حال اجرا هستند:
+  - Driver validation: https://github.com/ehsanahangar/hosaco/actions/runs/47738583280
+  - UI validation: https://github.com/ehsanahangar/hosaco/actions/runs/47738583357
+- Branch HEAD هنگام ثبت این بخش 47ef81f01b9037d80bfc86c2ea89ccf978210ede است. بستهٔ مشتری جدیدی منتشر نشده است.
+
+### گام بعدی
+1. نتیجهٔ run 47738583280 را بررسی کن؛ در artifact XML جدید تأیید کن ساختار دقیقاً Feature > Option > ScoredProperty > Value است و چهار GDI probe در PT-IID-ON و matrix مربوطه PASS شده‌اند.
+2. اگر شکست ادامه داشت، XML و PrintService logs را بر اساس نام Option خصوصی و namespace بررسی کن؛ تا آن زمان ns0000:Default را راه‌حل قطعی اعلام نکن.
+3. V4 queue registration، RTL، duplicate Path regression و آزمون فیزیکی HC-630 همچنان مستقل و باز هستند.
