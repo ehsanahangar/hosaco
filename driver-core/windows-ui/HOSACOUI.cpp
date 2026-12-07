@@ -843,7 +843,7 @@ bool ReadIntegerParameterInit(IXMLDOMDocument2* document, const wchar_t* paramet
                         const std::wstring text = ReadElementText(valueNode);
                         wchar_t* end = nullptr;
                         const long long parsed = _wcstoi64(text.c_str(), &end, 10);
-                        if (end != text.c_str() && end && *end == L'\\0') {
+                        if (end != text.c_str() && end && *end == L'\0') {
                             value = parsed;
                             found = true;
                         }
@@ -2825,10 +2825,19 @@ public:
     HRESULT STDMETHODCALLTYPE ValidatePrintTicket(IXMLDOMDocument2* ticket) override {
         TraceOemUi(L"IPrintOemPrintTicketProvider::ValidatePrintTicket entered");
         if (!ticket) return E_POINTER;
+        std::wstring featureName;
+        HRESULT hr = BuildQualifiedName(ticket, kPrivateNamespace, L"HC630Settings", featureName);
+        if (FAILED(hr)) return hr;
+        IXMLDOMElement* feature = FindFeature(ticket, featureName.c_str());
+        if (!feature) return S_OK;
+        feature->Release();
+
         HOSACO_PRIVATE_DEVMODE settings;
         SetDefaults(settings);
-        if (ReadPrivateTicketFeature(ticket, settings) && !ValidateSettings(settings)) return E_INVALIDARG;
-        return S_OK;
+        // If the private feature is present, every required ParameterInit must
+        // exist and satisfy the DEVMODE constraints. Never silently accept a
+        // partial or malformed private ticket.
+        return ReadPrivateTicketFeature(ticket, settings) ? S_OK : E_INVALIDARG;
     }
 
 private:
