@@ -440,3 +440,19 @@ HEAD پیش از ثبت این Checkpoint: `f5787439800ba7905c969332ff69aef9775f
 3. اگر PTGetPrintCapabilities موفق شد، XML را باز کن و 9 ParameterDef را با names/namespace/values و ParameterRef/ParameterInit تطبیق بده؛ سپس نتیجهٔ دو MergeAndValidate را تحلیل کن.
 4. اگر API شکست خورد، HRESULT و BSTR خطا را از Artifact استخراج کن؛ علت را به schema، registration یا API marshalling تفکیک کن و بدون شاهد، production feature را تغییر نده.
 5. Run 47745973953 را تا اجرای مستقل Glyphs دنبال کن؛ WPF/XPS PASS باید کافی باشد حتی اگر GDI gate شکست خورده باشد. Artifact باید یا شامل PDL/XPS غیرخالی باشد یا گزارش SKIPPED روشن داشته باشد.
+
+
+## اصلاح وابستگی ثبت درایور در آزمون‌های مستقل — 2026-12-07
+
+- Run 47745973953 تکمیل شد و job درایور با FAIL پایان یافت. با وجود WPF/XPS=PASS، مرحلهٔ مستقل Glyphs اجرا شد اما پیش از ایجاد صف شکست خورد: Get-PrinterDriver نشان داد HOSACO HC-630 Independent V1.2 پس از cleanup مرحلهٔ queue-smoke دیگر register نیست.
+- بررسی workflow نشان داد queue-smoke در پایان عمداً queue، printer driver و published INF مربوط به V3 را حذف می‌کند. بنابراین مرحله‌های مستقل PrintTicket API و Glyphs نمی‌توانند فرض کنند driver از مرحلهٔ قبلی باقی مانده است.
+- در همان run، catch مرحلهٔ Glyphs نیز به‌اندازهٔ کافی فراگیر نبود: بررسی driver قبل از try انجام می‌شد، در نتیجه Glyphs-Run-Report.txt ساخته نشد و Upload دوباره با No files were found مواجه شد.
+- Commit ab9c2cd5fe9c1b2c3c4f899f4ec1bb1bac91d511 هر دو مرحلهٔ PrintTicket API و Glyphs را اصلاح کرد: در صورت نبود driver، بستهٔ V3 تولیدشده در artifacts/HOSACO-V3-XPSDrv-Serial را با pnputil stage و با Add-PrinterDriver register می‌کند؛ مرحلهٔ API نام oemXX.inf را ثبت می‌کند؛ مرحلهٔ Glyphs در پایان driver و package موقتی را cleanup می‌کند؛ و بررسی‌ها داخل try/catch قرار گرفتند تا در شکست هم گزارش و PrintService evidence تولید شود.
+- Run جدید 47746716427 روی commit ab9c2cd5fe9c1b2c3c4f899f4ec1bb1bac91d511 برای اعتبارسنجی این اصلاح شروع شده است. در زمان ثبت این Checkpoint، job هسته Windows در حال اجرا بود و نتیجهٔ driver هنوز مشخص نبود.
+- Run 47746470476 روی commit 2bbda09896cc251846f4acfbc11fc8048df7f579 نسخهٔ قبلی workflow را اجرا می‌کند و هنوز در مرحلهٔ build/sign درایور بود؛ برای Glyph/PrintTicket نتیجهٔ نهایی باید run جدید 47746716427 ملاک قرار گیرد.
+
+### گام بعدی
+1. Run 47746716427 را تا پایان دنبال کن و تأیید کن هر دو مرحلهٔ PrintTicket API و Glyphs ابتدا V3 package را stage/register می‌کنند.
+2. Artifact HOSACO-PrintTicket-API-Diagnostics را بررسی کن؛ به‌خصوص PTGetPrintCapabilities، CompletePrintCapabilities، تعداد 9 ParameterDef و HRESULTهای MergeAndValidate.
+3. Artifact HOSACO-HC630-XPS-Glyphs-Diagnostics را بررسی کن؛ باید در صورت WPF/XPS=PASS شامل گزارش و خروجی‌های PDL/XPS باشد یا در شکست یک گزارش FAIL و PrintService event evidence داشته باشد.
+4. Gateهای GDI/V3/V4 را تغییر نده و نتیجهٔ GDI را مستقل از تست Glyphs/PrintTicket گزارش کن.
