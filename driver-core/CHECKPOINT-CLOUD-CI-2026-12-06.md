@@ -197,3 +197,50 @@ HEAD پیش از ثبت این Checkpoint: `f5787439800ba7905c969332ff69aef9775f
   - Driver: https://github.com/ehsanahangar/hosaco/actions/runs/47739762794
   - UI: https://github.com/ehsanahangar/hosaco/actions/runs/47739762802
 - این اصلاحات هنوز منتظر نتیجهٔ Windows CI هستند. Run قدیمی `47739515758` روی commit قبلی هنوز in-progress گزارش می‌شد و نباید نتیجه‌اش را به commit جدید نسبت داد.
+
+
+## ممیزی Runهای 47739762794 و 47739762802 — 2026-12-07
+
+### نتایج قطعی دو Workflow روی commit 4048ec29db8d150c207ade7287f08e6fefe220f4
+- Driver run 47739762794: FAIL؛ job ساخت و تست Windows core موفق بود، اما job ساخت/امضای بستهٔ XPS driver در gate نهایی شکست خورد.
+- UI run 47739762802: SUCCESS؛ ساخت بستهٔ نسخه‌دار، ارتقای صف موجود، بررسی SHA-256 DLL نصب‌شده و نمایش صفحات native Printer Properties و Printing Preferences موفق بود. DLL تأییدشده: HOSACOUI-V131-61FB02955C0822BE.dll با SHA-256 برابر 61FB02955C0822BECF80440C6E89334029214070F050B758B8A8C998DF89F7D2. GDI native smoke در این مسیر 152 بایت PDL با قرارداد legacy absolute HP-GL تولید کرد؛ fixture مستقیم XPS Path.Data/PathGeometry نیز 1416 بایت PDL تولید کرد. این موفقیت UI به معنی PASS شدن gate کامل درایور نیست.
+- آزمون persistence کامل presetها (بستن/بازکردن برنامه و بازیابی داده) همچنان جداگانه نیازمند اثبات است.
+
+### تشخیص شکست Driver run
+- Artifact بستهٔ تشخیصی: HOSACO-HC630-Driver-x64-Test، ID 16025557682، SHA-256 digest اعلام‌شده توسط GitHub: 4228030464a39eafa2517c49f1bffc8e8faed9bf2a400a38f81fda3ab9c9dd37.
+- Artifact matrix: HOSACO-GDI-Vector-Diagnostics، ID 16026031204، SHA-256 digest اعلام‌شده توسط GitHub: b9aef85bd5a27dfa01a7e691538c4819d821f3150cb41b3a44fd8f9a5fe98a2c.
+- گیت نهایی صریحاً اعلام کرد نه مسیر V4 و نه مسیر ترکیبی V3 XPSDrv WPF/XPS به‌همراه GDI موفق نشده است.
+- ثبت صف روی runner در چند baseline مستقل نیز شکست خورد: Generic-style V3، plain V3 Unidrv، no-Hardware-ID V3، minimal/basic V4 و صف HOSACO. برای صف‌های V4، مرحله شکست Create V4 queue با HRESULT 0x80131500 و MessageId HRESULT 0x800703eb بود. برای ایجاد صف محصول، Add-Printer با همان CIM exception شکست خورد؛ native AddPrinterW خطای Win32 1003 (Cannot complete this function) داد و PrintUIEntry نیز صف مورد انتظار را ایجاد نکرد.
+- چون چند baseline مستقل V3/V4 روی همان runner در مرحله ایجاد queue شکست خورده‌اند، این شواهد به‌تنهایی نقص اختصاصی INF/GPD محصول را ثابت نمی‌کند؛ احتمال محدودیت/وضعیت Print Spooler یا زیرساخت Windows runner باید جداگانه آزموده شود. علت ریشه‌ای UNRESOLVED است و نباید با خاموش‌کردن gate پنهان شود.
+- گزارش queue-smoke-test.txt در بسته، inventory درایورها را نشان می‌دهد؛ صف HOSACO ایجاد نشده است. دو V4 diagnostic driver در Driver Store ثبت شده‌اند، اما ثبت driver با ایجاد queue یکی نیست.
+- در خروجی artifact، HOSACO-XPS-Glyphs-Diagnostics فایل نداشت و مرحله upload هشدار داد مسیر artifact خالی است؛ بنابراین آزمون Glyphs در این run مدرک artifact مستقلی ندارد و نباید PASS شمرده شود.
+
+### نتیجهٔ GDI A/B برای PrintTicket
+- PT-MUT-NO-PRIVATE: هر چهار probe (دو کنترل GDI و دو vector PDL روی default و CUSTOM300X400) PASS؛ هر دو vector capture برابر 70 بایت و دارای HP-GL markers معتبر بود.
+- PT-MUT-NO-MUTATION: هر چهار probe PASS؛ هر دو vector capture برابر 70 بایت و دارای HP-GL markers معتبر بود.
+- PT-MUT-FULL: هر چهار probe FAIL؛ capture ساخته نشد.
+- PT-MUT-NO-MEDIA: هر چهار probe FAIL؛ حذف PageMediaSize به‌تنهایی مشکل را برطرف نکرد.
+- PT-MUT-SNAPSHOT: هر چهار probe FAIL.
+- در PT-MUT-FULL و PT-MUT-SNAPSHOT، callbackهای ثبت‌شده از جمله ConvertDevModeToPrintTicket و ValidatePrintTicket با HRESULT صفر گزارش شده‌اند، اما GDI print در StandardPrintController.OnEndPage شکست خورده و PrintService eventهای 307/842/824 نیز در آن variantها برنگشته‌اند.
+- نتیجهٔ A/B همچنان این است که mutation/PrintTicket سفارشی با شکست GDI همبستگی قوی دارد؛ حذف private feature یا mutation، آزمون را عبور می‌دهد. با این حال، هنوز علت دقیق schema/spooler و جزئیات نهایی XML که باعث رد شدن ticket می‌شود، قطعی نشده است. این variantها تشخیصی‌اند و هیچ‌کدام جایگزین پیاده‌سازی production نیستند.
+- در PT-MUT-FULL، snapshotهای XML دارای Feature HC630Settings و ParameterInitها بودند؛ در PT-MUT-NO-PRIVATE آن Feature وجود نداشت. موفقیت HRESULT در DOM یا callback به معنی پذیرش Print Schema یا موفقیت چاپ نیست.
+
+### وضعیت‌های تفکیک‌شده پس از این ممیزی
+- Windows core build/tests: PASS.
+- Native UI build/upgrade/installed-DLL hash/native pages: PASS در run 47739762802.
+- Driver package build/sign: تا مراحل پیش از gate نهایی موفق؛ کل driver workflow FAIL.
+- V3 GDI با PrintTicket mutation کامل: FAIL.
+- Queue creation در runner برای چندین baseline V3/V4: FAIL / root cause unresolved.
+- V3 XPS combined WPF/XPS + GDI gate: FAIL؛ تا رفع مشکل صف/تفکیک علت آزمون، قابل انتساب قطعی به یک نقص واحد نیست.
+- XPS Glyphs diagnostics artifact: MISSING در این run.
+- V4: driver registration انجام شد، اما queue creation FAIL.
+- RTL و persistence واقعی presetها: UNVERIFIED.
+- HC-630 فیزیکی و COM: NOT RUN؛ این اجراها Local File Port/Windows runner بودند.
+
+### گام‌های بعدی
+1. ابتدا یک Windows runner تمیز/جدا یا اجرای کنترل با یک صف Inbox شناخته‌شده را برای بررسی سلامت Print Spooler و Add-Printer/AddPrinterW فراهم کن؛ نتیجه باید مشخص کند خطای 1003 و 0x800703eb محیطی است یا driver-specific.
+2. شکست GDI PrintTicket را جداگانه پیگیری کن: XML snapshotهای PT-MUT-FULL را با NO-PRIVATE و NO-MUTATION مقایسه کن و علت پذیرش/رد شدن schema را با یک verifier Print Schema مستقل ثبت کن؛ صرفاً HRESULT callback کافی نیست.
+3. مرحلهٔ XPS Glyphs را اصلاح/بررسی کن تا artifact مورد انتظار واقعاً تولید شود؛ هشدار مسیر خالی را PASS تلقی نکن.
+4. پس از رفع موانع، دوباره gate کامل V3 XPS + GDI و V4 را اجرا کن؛ gateها را حذف یا تضعیف نکن.
+5. سپس persistence کاغذهای ذخیره‌شده، RTL فارسی، duplicate Path، مبدأ/ابعاد صفحه و در نهایت آزمون فیزیکی ایمن با قلم (نه تیغ) را جداگانه اعتبارسنجی کن.
+
