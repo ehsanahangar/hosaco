@@ -443,6 +443,8 @@ static void RunPrintTicketApiDiagnostics(string printerName, string outputDirect
                 report.AppendLine("Using a generic empty PrintTicket as fallback base.");
             }
             File.WriteAllBytes(System.IO.Path.Combine(outputDirectory, "Queue-Default-PrintTicket.xml"), queueDefaultTicketBytes);
+            report.AppendLine("Queue default PrintTicket XML (for schema diagnosis):");
+            report.AppendLine(Encoding.UTF8.GetString(queueDefaultTicketBytes));
 
             byte[] emptyTicketBytes;
             using (var genericTicketXml = new PrintTicket().GetXmlStream())
