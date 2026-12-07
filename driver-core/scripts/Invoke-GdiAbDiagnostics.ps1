@@ -336,7 +336,8 @@ function Invoke-AbVariant {
         $ticketXmlDirectory = Join-Path $env:ProgramData 'HOSACO\HC-630\Logs'
         if (Test-Path -LiteralPath $runtimeLog) { Remove-Item -LiteralPath $runtimeLog -Force -ErrorAction SilentlyContinue }
         if (Test-Path -LiteralPath $ticketXmlDirectory) {
-            Get-ChildItem -LiteralPath $ticketXmlDirectory -Filter 'PrintTicket-*.xml' -File -ErrorAction SilentlyContinue |
+            Get-ChildItem -LiteralPath $ticketXmlDirectory -File -ErrorAction SilentlyContinue |
+                Where-Object { $_.Name -like 'PrintTicket-*.xml' -or $_.Name -like 'PrintCapabilities-*.xml' } |
                 Remove-Item -Force -ErrorAction SilentlyContinue
         }
         $probeResults = @()
@@ -387,8 +388,17 @@ function Invoke-AbVariant {
                 Copy-Item -LiteralPath $snapshot.FullName -Destination $snapshotEvidence -Force -ErrorAction SilentlyContinue
                 Add-Report ("  PrintTicket XML snapshot saved: " + $snapshotEvidence)
             }
+            $capabilitySnapshots = @(Get-ChildItem -LiteralPath $ticketXmlDirectory -Filter 'PrintCapabilities-*.xml' -File -ErrorAction SilentlyContinue)
+            foreach ($snapshot in $capabilitySnapshots) {
+                $snapshotEvidence = Join-Path $EvidenceDirectory ($Variant.Tag + '-' + $snapshot.Name)
+                Copy-Item -LiteralPath $snapshot.FullName -Destination $snapshotEvidence -Force -ErrorAction SilentlyContinue
+                Add-Report ("  PrintCapabilities XML snapshot saved: " + $snapshotEvidence)
+            }
             if ($ticketSnapshots.Count -eq 0) {
                 Add-Report ("  No PrintTicket XML snapshots captured for variant " + $Variant.Tag + ".")
+            }
+            if ($capabilitySnapshots.Count -eq 0) {
+                Add-Report ("  No PrintCapabilities XML snapshots captured for variant " + $Variant.Tag + ".")
             }
         }
         if ($runtimeLog -and (Test-Path -LiteralPath $runtimeLog)) {
