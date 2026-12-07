@@ -508,3 +508,15 @@ HEAD پیش از ثبت این Checkpoint: `f5787439800ba7905c969332ff69aef9775f
 2. اجرای PrintTicket API روی queue variant و نگهداری capability XML، ticketهای ورودی/خروجی و HRESULTها؛ PASS فقط با XML قابل parse، دقیقاً 9 ParameterDef مورد انتظار و MergeAndValidate موفق برای base و private delta.
 3. حفظ fixture RTL قبل از چاپ و افزودن ماتریس تک‌متغیره برای BidiLevel، Indices، FontUri، IsSideways و مسیر WPF shaping؛ در هر اجرا BMP/LTR باید ابتدا و مستقل اجرا شود و PDL قبلی‌اش حفظ شود.
 4. workflow را فقط با artifactهای تشخیصی اضافه/اصلاح کن؛ شرط نهایی V3/V4 و GDI را تغییر نده. پس از push، run جدید و artifactهای واقعی را بازبینی کن؛ هیچ نتیجه‌ای را از روی build-only یا Local Port به سخت‌افزار تعمیم نده.
+
+
+## حفظ شواهد RTL در شکست Filter Pipeline — 2026-12-07، 08:13 +01:00
+
+- پس از ممیزی Artifact قبلی، workflow اصلاح شد تا در مسیر catch مرحلهٔ Glyphs، اگر فایل `*.persian-rtl-fixture.xps` ساخته شده باشد، همان‌جا و پیش از پایان job به `XPS-Persian-RTL.fixture.xps` کپی شود؛ در کنار آن inventory خلاصهٔ Glyphs شامل BidiLevel، وجود Indices، FontUri، IsSideways و طول UnicodeString ذخیره می‌شود.
+- تغییر در commit `8e06a0a31b360adb26eea52f566e4cf2fc4563af` روی شاخه توسعه ثبت شد. Checkpoint به‌روزرسانی‌شدهٔ همین بخش در commit بعدی ثبت می‌شود؛ مسیر Checkpoint در workflow از buildهای غیرضروری مستثنا است.
+- Windows Actions run `47770007515` روی همین commit خودکار آغاز شد. هنگام بررسی، job هسته در حال اجرا و job درایور هنوز در صف/عدم نمایش بود؛ artifact جدید هنوز منتشر نشده بود. بنابراین تغییر حفظ fixture هنوز **CI-verified نیست**.
+- A/B مربوط به Job-prefix در این مرحله هنوز ساخته یا اجرا نشده است؛ علت فنی روشن است اما نیازمند variant جداگانهٔ OEM UI و اجرای provider واقعی است. Production schema دست‌نخورده باقی مانده و هیچ gate مربوط به GDI/V3/V4 تغییر نکرده است.
+
+### گام بعدی
+1. Run `47770007515` را تا پایان دنبال کن و artifact Glyphs را بررسی کن؛ در صورت شکست RTL باید fixture و inventory جدید موجود باشند و BMP/LTR PDL قبلی همچنان سالم بماند.
+2. سپس variant مجزای OEM UI را با نام‌های محلی `Job...` در Feature/ParameterInit/ParameterDef/ParameterRef بساز و در queue تشخیصی مستقل اجرا کن. شرط عبور همچنان PrintCapabilities معتبر با دقیقاً 9 ParameterDef و دو MergeAndValidate موفق است.
