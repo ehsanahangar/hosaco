@@ -11,7 +11,6 @@ on:
       - 'driver-core/CHECKPOINT-PRINTER-PROPERTIES-APPROVED-FA.md'
       - 'driver-core/PRINTER-PROPERTIES-RUNTIME-CHECKPOINT-FA.md'
       - 'driver-core/CHECKPOINT-CLOUD-CI-2026-12-06.md'
-      - 'driver-core/windows-ui/**'
       - 'tools/HOSACO-ControlCenter/**'
       - '.github/workflows/build-windows.yml'
       - '.github/workflows/build-controlcenter.yml'
