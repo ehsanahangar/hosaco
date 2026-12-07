@@ -101,6 +101,62 @@ void TraceOemResult(const wchar_t* callbackName, HRESULT result) noexcept {
     }
 }
 
+volatile LONG g_printTicketSnapshotCount = 0;
+
+// Capture the exact PrintTicket at each mutation boundary. Separate files keep
+// every snapshot independently parseable by XML tools.
+void TracePrintTicketXml(IXMLDOMDocument2* ticket, const wchar_t* stage) noexcept {
+    if (!ticket) return;
+    const LONG sequence = InterlockedIncrement(&g_printTicketSnapshotCount);
+    if (sequence > 64) return;
+
+    BSTR xml = nullptr;
+    const HRESULT xmlHr = ticket->get_xml(&xml);
+    if (FAILED(xmlHr) || !xml) {
+        if (xml) SysFreeString(xml);
+        TraceOemUi(L"PrintTicket XML snapshot failed: IXMLDOMDocument2::get_xml.");
+        return;
+    }
+
+    wchar_t programData[MAX_PATH]{};
+    const DWORD length = GetEnvironmentVariableW(L"ProgramData", programData, MAX_PATH);
+    if (!length || length >= MAX_PATH) {
+        SysFreeString(xml);
+        return;
+    }
+
+    CreateDirectoryW(L"C:\\ProgramData\\HOSACO", nullptr);
+    CreateDirectoryW(L"C:\\ProgramData\\HOSACO\\HC-630", nullptr);
+    CreateDirectoryW(L"C:\\ProgramData\\HOSACO\\HC-630\\Logs", nullptr);
+
+    wchar_t path[MAX_PATH]{};
+    if (FAILED(StringCchPrintfW(path, ARRAYSIZE(path),
+        L"%s\\HOSACO\\HC-630\\Logs\\PrintTicket-%lu-%llu-%02ld.xml",
+        programData, GetCurrentProcessId(), GetTickCount64(), sequence))) {
+        SysFreeString(xml);
+        return;
+    }
+
+    HANDLE file = CreateFileW(path, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_DELETE,
+        nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file != INVALID_HANDLE_VALUE) {
+        const UINT xmlLength = SysStringLen(xml);
+        DWORD written = 0;
+        const DWORD byteCount = static_cast<DWORD>(xmlLength * sizeof(wchar_t));
+        if (byteCount) WriteFile(file, xml, byteCount, &written, nullptr);
+        CloseHandle(file);
+        wchar_t trace[512]{};
+        if (SUCCEEDED(StringCchPrintfW(trace, ARRAYSIZE(trace),
+            L"PrintTicket XML snapshot saved: %s (stage=%s, bytes=%lu)",
+            path, stage ? stage : L"unspecified", byteCount))) {
+            TraceOemUi(trace);
+        }
+    } else {
+        TraceOemUi(L"PrintTicket XML snapshot file could not be created.");
+    }
+    SysFreeString(xml);
+}
+
 HBRUSH g_whiteBrush = nullptr;
 HBRUSH g_navyBrush = nullptr;
 HBRUSH g_editBrush = nullptr;
@@ -2524,6 +2580,7 @@ public:
         TraceOemUi(trace);
         if (FAILED(hr)) return hr;
 #endif
+        TracePrintTicketXml(ticket, L"after SetPrivateTicketFeature");
 #if defined(HOSACO_DIAG_PT_NO_PAGE_MEDIA_SIZE)
         TraceOemUi(L"ConvertDevModeToPrintTicket skipped PageMediaSize feature (diagnostic).");
 #else
@@ -2533,6 +2590,7 @@ public:
             static_cast<unsigned long>(hr));
         TraceOemUi(trace);
 #endif
+        TracePrintTicketXml(ticket, L"after SetPageMediaSizeTicket");
         return hr;
     }
     HRESULT STDMETHODCALLTYPE CompletePrintCapabilities(IXMLDOMDocument2* ticket, IXMLDOMDocument2* capabilities) override {
