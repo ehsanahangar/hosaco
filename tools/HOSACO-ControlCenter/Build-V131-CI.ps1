@@ -288,7 +288,7 @@ if ($queueAfterComUpdate.PortName -ine $expectedComPort -or
   throw "Selected COM was not applied while preserving queue settings. Expected=$expectedComPort Actual=$($queueAfterComUpdate.PortName)."
 }
 $comLogText = Get-Content -LiteralPath $ciComLog -Raw
-if (-not $comLogText.Contains('selected port explicitly applied and verified', [StringComparison]::OrdinalIgnoreCase)) {
+if (-not $comLogText.Contains('explicitly selected port was applied and verified', [StringComparison]::OrdinalIgnoreCase)) {
   throw 'Installer did not report the explicit selected-port update path.'
 }
 Set-Printer -Name $productionQueue -PortName $port -ErrorAction Stop
