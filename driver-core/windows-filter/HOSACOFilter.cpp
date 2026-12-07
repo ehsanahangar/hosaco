@@ -512,6 +512,7 @@ HRESULT ReadPageJobSettings(IPartPrintTicket* ticket, bool& specified,
                     const std::wstring localFeature = separator == std::wstring::npos
                         ? featureName : featureName.substr(separator + 1);
                     inHOSACOFeature = localFeature == L"HC630Settings" ||
+                        localFeature == L"JobHC630Settings" ||
                         localFeature == L"PageHC630Settings";
                 } else {
                     inHOSACOFeature = false;
