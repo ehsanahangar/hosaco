@@ -70,3 +70,39 @@ HEAD پیش از ثبت این Checkpoint: `f5787439800ba7905c969332ff69aef9775f
 1. اجرای کامل Windows CI روی commit اصلاحی را بررسی کن؛ به‌ویژه چهار GDI probe با PT-IID-ON و matrix mutation.
 2. اگر همچنان شکست خورد، XML نهایی PrintTicket را در callback به artifact ثبت کن تا تفاوت schema/namespace مستقیماً دیده شود؛ از حذف Feature خصوصی به‌عنوان راه‌حل نهایی استفاده نکن.
 3. پس از عبور V3 GDI، دوباره مسیر V3 XPS و RTL smoke را بررسی کن؛ شکست/skip صف V4 را جدا نگه دار.
+
+
+## ممیزی Run #456 و ثبت ابزار تشخیص XML PrintTicket — 2026-12-07
+
+### نتیجهٔ آخرین Windows driver validation
+- Run 47736015138 / #456 روی commit 4c2385f5c7321e8e273911a8e38740841e216ddf: **FAIL** در gate نهایی V3/V4.
+- Job ساخت هسته و تست‌های خودکار Windows: **SUCCESS**.
+- Job ساخت/امضای درایور، build افزونه OEM UI، verifier افزونه، ثبت صف‌های تشخیصی و GPDCheck: تا مرحلهٔ A/B موفق.
+- Artifact تشخیصی GDI: 16024051530، SHA-256 فایل ZIP: 15ed815edd0b3179dc82dbc5bded99a88d6682f3cd7b299118bcd14834cb2466.
+- نتیجهٔ matrix در artifact:
+  - PT-MUT-NO-PRIVATE: چهار probe شامل GDI empty و vector روی media پیش‌فرض و CUSTOM300X400 همگی PASS؛ هر دو vector PDL برابر 70 بایت با HP-GL markers معتبر بودند.
+  - PT-MUT-NO-MUTATION: هر چهار probe PASS؛ هر دو vector PDL برابر 70 بایت.
+  - PT-MUT-FULL: هر چهار probe FAIL و capture ایجاد نشد.
+  - PT-MUT-NO-MEDIA: هر چهار probe FAIL.
+  - PT-MUT-SNAPSHOT: هر چهار probe FAIL.
+- در PT-MUT-FULL، هر دو callback تغییر PrintTicket مقدار HRESULT=0x00000000 داشتند؛ بنابراین خطای COM/XML DOM گزارش نشده است. با این حال، وجود xsi:type="xsd:integer" در سورس فعلی به‌تنهایی مشکل را رفع نکرده است.
+- جمع‌بندی: شواهد A/B دخالت Private Feature را با اطمینان بالا نشان می‌دهند؛ اما هنوز معلوم نیست کدام جزئیات XML آن Feature توسط Print Schema / spooler رد می‌شود. حذف Feature یا خاموش‌کردن provider راه‌حل تولیدی نیست.
+- UI validation run 47736015104 / #96: **SUCCESS** و artifactهای candidate/evidence تولید شدند؛ این نتیجه، gate چاپ کامل یا پذیرش فیزیکی را تأیید نمی‌کند.
+- Workflow تعمیر نام فایل OEM UI run 47736015126 شکست خورد و مرحلهٔ dispatch را اجرا نکرد؛ نباید آن را به‌عنوان اجرای validation جدید شمرد.
+
+### تغییر تشخیصی ثبت‌شده
+- Commit 1b351bf8a6063090b8f830f7316024cebf8ec505: اسکریپت driver-core/scripts/Invoke-GdiAbDiagnostics.ps1 اکنون قبل از هر variant snapshotهای XML را پاک می‌کند و فایل‌های XML ثبت‌شده را با نام variant به artifact تشخیصی کپی می‌کند.
+- Commit 996a6419f48a97f01bb74ebac576858bb23bef45: driver-core/windows-ui/HOSACOUI.cpp اکنون XML نهایی PrintTicket را در دو مرز مستقل ثبت می‌کند: پس از SetPrivateTicketFeature و پس از SetPageMediaSizeTicket. هر snapshot در فایل مستقل XML ذخیره می‌شود؛ حداکثر 64 snapshot برای جلوگیری از رشد نامحدود log.
+- این دو commit روی شاخه hc630-standalone-driver-v1 هستند. بررسی ref نشان داد HEAD شاخه برابر 996a6419f48a97f01bb74ebac576858bb23bef45 است.
+- **اعتبارسنجی این instrumentation هنوز NOT RUN است**: برای commit جدید هنوز run مرتبطی از GitHub Actions قابل مشاهده نیست. بنابراین build کامپایلر ویندوز و صحت snapshot XML هنوز PASS اعلام نمی‌شود.
+
+### گام بعدی واحد
+- اجرای Windows workflow روی HEAD فعلی، سپس بازکردن XMLهای PT-MUT-FULL و PT-MUT-NO-PRIVATE و مقایسهٔ namespace URI، QName، xsi:type، ساختار Feature/ScoredProperty/Value و عناصر PageMediaSize. اصلاح production فقط پس از شناسایی تفاوت دقیق و تأیید A/B جدید انجام شود.
+
+### وضعیت‌های مستقل و باز
+- V3 GDI/CUSTOMSIZE: **FAIL / unresolved**.
+- V4 queue registration: **FAIL / unresolved** و مستقل از GDI.
+- V3 XPS و duplicate Path regression: سابقهٔ PASS حفظ شده؛ در Run #456 مرحلهٔ standalone installer/XPS smoke به‌علت gate قبلی **SKIPPED** شد.
+- Persian RTL fixture در این run artifact مستقلی تولید نکرد؛ RTL فعلاً **UNVERIFIED**.
+- آزمون فیزیکی HC-630: **NOT RUN**؛ CI فقط Local File Port دارد و هیچ COM یا حرکت دستگاه انجام نشده است.
+- SMTP: workflow اعلان موجود است، اما Secrets هنوز تنظیم نشده و ارسال واقعی ایمیل تأیید نشده است.
