@@ -333,7 +333,12 @@ function Invoke-AbVariant {
         }
 
         $runtimeLog = Join-Path $env:ProgramData 'HOSACO\HC-630\Logs\OEMUI-runtime.log'
+        $ticketXmlDirectory = Join-Path $env:ProgramData 'HOSACO\HC-630\Logs'
         if (Test-Path -LiteralPath $runtimeLog) { Remove-Item -LiteralPath $runtimeLog -Force -ErrorAction SilentlyContinue }
+        if (Test-Path -LiteralPath $ticketXmlDirectory) {
+            Get-ChildItem -LiteralPath $ticketXmlDirectory -Filter 'PrintTicket-*.xml' -File -ErrorAction SilentlyContinue |
+                Remove-Item -Force -ErrorAction SilentlyContinue
+        }
         $probeResults = @()
         $probeResults += Invoke-AbProbe -Tag $Variant.Tag -Label 'GDI-Empty-Default' -Arguments @('--gdi-control-only',$queueName) -CapturePath $capturePath
         $probeResults += Invoke-AbProbe -Tag $Variant.Tag -Label 'GDI-Empty-CUSTOM300X400' -Arguments @('--gdi-custom-control',$queueName,'300','400') -CapturePath $capturePath
@@ -375,6 +380,17 @@ function Invoke-AbVariant {
         Add-Report ("VARIANT " + $Variant.Tag + " SETUP/EXECUTION FAIL: " + $_.Exception.ToString())
     }
     finally {
+        if ($ticketXmlDirectory -and (Test-Path -LiteralPath $ticketXmlDirectory)) {
+            $ticketSnapshots = @(Get-ChildItem -LiteralPath $ticketXmlDirectory -Filter 'PrintTicket-*.xml' -File -ErrorAction SilentlyContinue)
+            foreach ($snapshot in $ticketSnapshots) {
+                $snapshotEvidence = Join-Path $EvidenceDirectory ($Variant.Tag + '-' + $snapshot.Name)
+                Copy-Item -LiteralPath $snapshot.FullName -Destination $snapshotEvidence -Force -ErrorAction SilentlyContinue
+                Add-Report ("  PrintTicket XML snapshot saved: " + $snapshotEvidence)
+            }
+            if ($ticketSnapshots.Count -eq 0) {
+                Add-Report ("  No PrintTicket XML snapshots captured for variant " + $Variant.Tag + ".")
+            }
+        }
         if ($runtimeLog -and (Test-Path -LiteralPath $runtimeLog)) {
             $traceEvidence = Join-Path $EvidenceDirectory ($Variant.Tag + '-OEMUI-runtime.log')
             Copy-Item -LiteralPath $runtimeLog -Destination $traceEvidence -Force -ErrorAction SilentlyContinue
