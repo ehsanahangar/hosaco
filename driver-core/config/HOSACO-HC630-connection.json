@@ -1,0 +1,13 @@
+{
+  "Device": "HOSACO HC-630",
+  "Connection": "USB-Serial CH341",
+  "SelectedPort": "COM7",
+  "AutoSelect": true,
+  "BaudRate": 9600,
+  "DataBits": 8,
+  "Parity": "None",
+  "StopBits": 1,
+  "FlowControl": "XON/XOFF",
+  "UnitsPerMillimeter": 40,
+  "Protocol": "HOSACO semicolon command stream (validated with 40x40 mm pen square)"
+}

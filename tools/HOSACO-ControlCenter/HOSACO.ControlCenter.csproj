@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AssemblyName>HOSACO-ControlCenter</AssemblyName>
+    <AssemblyTitle>HOSACO HC-630 Plotter Control Center</AssemblyTitle>
+    <Company>احسان آهنگر</Company>
+    <Authors>احسان آهنگر</Authors>
+    <Product>HOSACO HC-630 Plotter Control Center</Product>
+    <Description>HOSACO HC-630 independent printer Control Center with custom media, print preview guidance and queue management. Developer: Ehsan Ahangar. Website: https://ashkghalam.ir</Description>
+    <PackageProjectUrl>https://ashkghalam.ir</PackageProjectUrl>
+    <RootNamespace>Hosaco.ControlCenter</RootNamespace>
+    <Version>1.5.0</Version>
+    <FileVersion>1.5.0.0</FileVersion>
+    <AssemblyVersion>1.5.0.0</AssemblyVersion>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(HosacoPathClipTestBuild)' == 'true'">
+    <DefineConstants>$(DefineConstants);HOSACO_PATHCLIP_TEST_BUILD</DefineConstants>
+    <AssemblyName>HOSACO-HC630-PathClip-Test-Setup</AssemblyName>
+    <Version>1.0.0.1</Version>
+    <FileVersion>1.0.0.1</FileVersion>
+    <AssemblyVersion>1.0.0.1</AssemblyVersion>
+  </PropertyGroup>
+  <PropertyGroup>
+    <HosacoPackageDir Condition="'$(HosacoPathClipTestBuild)' == 'true'">..\..\artifacts\HOSACO-V3-XPSDrv-PathClipTest</HosacoPackageDir>
+    <HosacoPackageDir Condition="'$(HosacoPathClipTestBuild)' != 'true'">..\..\artifacts\HOSACO-V3-XPSDrv-Serial</HosacoPackageDir>
+    <HosacoUiPackageFile Condition="'$(HosacoUiPackageFile)' == ''">HOSACOUI-V131.dll</HosacoUiPackageFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="System.IO.Ports" Version="8.0.0" />
+    <PackageReference Include="System.Management" Version="8.0.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="$(HosacoPackageDir)\HOSACO-HC630-V3.inf" Condition="Exists('$(HosacoPackageDir)\HOSACO-HC630-V3.inf')">
+      <LogicalName>Hosaco.Package.HOSACO-HC630-V3.inf</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="$(HosacoPackageDir)\HOSACO-HC630-V3.cat" Condition="Exists('$(HosacoPackageDir)\HOSACO-HC630-V3.cat')">
+      <LogicalName>Hosaco.Package.HOSACO-HC630-V3.cat</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="$(HosacoPackageDir)\HOSACO-HC630-V3.gpd" Condition="Exists('$(HosacoPackageDir)\HOSACO-HC630-V3.gpd')">
+      <LogicalName>Hosaco.Package.HOSACO-HC630-V3.gpd</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="$(HosacoPackageDir)\HOSACO-HC630-pipelineconfig.xml" Condition="Exists('$(HosacoPackageDir)\HOSACO-HC630-pipelineconfig.xml')">
+      <LogicalName>Hosaco.Package.HOSACO-HC630-pipelineconfig.xml</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="$(HosacoPackageDir)\HOSACO-HC630-V3.ini" Condition="Exists('$(HosacoPackageDir)\HOSACO-HC630-V3.ini')">
+      <LogicalName>Hosaco.Package.HOSACO-HC630-V3.ini</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="$(HosacoPackageDir)\$(HosacoUiPackageFile)" Condition="Exists('$(HosacoPackageDir)\$(HosacoUiPackageFile)')">
+      <LogicalName>Hosaco.Package.$(HosacoUiPackageFile)</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="$(HosacoPackageDir)\HOSACO-HC630-TestSigning.cer" Condition="Exists('$(HosacoPackageDir)\HOSACO-HC630-TestSigning.cer')">
+      <LogicalName>Hosaco.Package.HOSACO-HC630-TestSigning.cer</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="$(HosacoPackageDir)\amd64\HOSACOFilter.dll" Condition="Exists('$(HosacoPackageDir)\amd64\HOSACOFilter.dll')">
+      <LogicalName>Hosaco.Package.HOSACOFilter.dll</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+</Project>

@@ -1,0 +1,225 @@
+#include "XpsJobConverter.hpp"
+#include "HosacoProtocol.hpp"
+#include <algorithm>
+#include <cmath>
+#include <stdexcept>
+#include <cstdint>
+#include <unordered_set>
+
+namespace hosaco::xps {
+namespace {
+constexpr double kDipToMm = 25.4 / 96.0;
+
+void rotateFigures90(std::vector<Figure>& figures, double pageHeightDip) {
+    for (auto& figure : figures) {
+        for (auto& point : figure.points) {
+            const double oldX = point.x;
+            point.x = pageHeightDip - point.y;
+            point.y = oldX;
+        }
+    }
+}
+
+struct DevicePoint {
+    std::int64_t x{};
+    std::int64_t y{};
+
+    bool operator==(const DevicePoint& other) const noexcept {
+        return x == other.x && y == other.y;
+    }
+};
+
+struct SegmentKey {
+    DevicePoint first;
+    DevicePoint second;
+
+    bool operator==(const SegmentKey& other) const noexcept {
+        return first == other.first && second == other.second;
+    }
+};
+
+struct SegmentKeyHash {
+    std::size_t operator()(const SegmentKey& key) const noexcept {
+        std::size_t seed = std::hash<std::int64_t>{}(key.first.x);
+        const auto combine = [&seed](std::int64_t value) {
+            seed ^= std::hash<std::int64_t>{}(value) + std::size_t{0x9e3779b9} +
+                    (seed << 6) + (seed >> 2);
+        };
+        combine(key.first.y);
+        combine(key.second.x);
+        combine(key.second.y);
+        return seed;
+    }
+};
+
+DevicePoint toDevicePoint(Point point, double unitsPerMm) {
+    return {
+        static_cast<std::int64_t>(std::llround(point.x * unitsPerMm)),
+        static_cast<std::int64_t>(std::llround(point.y * unitsPerMm))
+    };
+}
+
+SegmentKey makeUndirectedSegmentKey(Point from, Point to, double unitsPerMm) {
+    DevicePoint first = toDevicePoint(from, unitsPerMm);
+    DevicePoint second = toDevicePoint(to, unitsPerMm);
+    if (second.x < first.x || (second.x == first.x && second.y < first.y))
+        std::swap(first, second);
+    return {first, second};
+}
+
+std::vector<Figure> removeDuplicateDeviceSegments(
+    const std::vector<Figure>& figures, double unitsPerMm) {
+    // The cutter receives integer device coordinates, so compare at exactly
+    // that resolution. Treat a segment as undirected: A->B and B->A retrace
+    // the same physical line. Keep the first occurrence and split the route
+    // around later duplicates so the pen never draws an unintended connector.
+    std::unordered_set<SegmentKey, SegmentKeyHash> seen;
+    std::vector<Figure> result;
+    for (const auto& figure : figures) {
+        if (figure.points.size() < 2) continue;
+        Figure run;
+        auto flushRun = [&]() {
+            if (run.points.size() > 1)
+                result.push_back(std::move(run));
+            run = Figure{};
+        };
+
+        for (std::size_t i = 1; i < figure.points.size(); ++i) {
+            const Point from = figure.points[i - 1];
+            const Point to = figure.points[i];
+            const DevicePoint fromDevice = toDevicePoint(from, unitsPerMm);
+            const DevicePoint toDevice = toDevicePoint(to, unitsPerMm);
+            if (fromDevice == toDevice) continue;
+
+            const SegmentKey key = makeUndirectedSegmentKey(from, to, unitsPerMm);
+            if (!seen.insert(key).second) {
+                flushRun();
+                continue;
+            }
+
+            if (run.points.empty()) {
+                run.points.push_back(from);
+                run.points.push_back(to);
+            } else if (toDevicePoint(run.points.back(), unitsPerMm) == fromDevice) {
+                run.points.push_back(to);
+            } else {
+                flushRun();
+                run.points.push_back(from);
+                run.points.push_back(to);
+            }
+        }
+        flushRun();
+    }
+    return result;
+}
+}
+
+std::string buildPageJob(const std::vector<Figure>& figures,
+                         double pageWidthDip,
+                         double pageHeightDip,
+                         const PageOptions& options) {
+    if (!std::isfinite(pageWidthDip) || !std::isfinite(pageHeightDip) ||
+        pageWidthDip <= 0.0 || pageHeightDip <= 0.0)
+        throw std::invalid_argument("FixedPage dimensions must be finite and positive");
+
+    const double values[] = {
+        options.unitsPerMm, options.mediaWidthMm, options.mediaLengthMm, options.marginMm,
+        options.offsetXmm, options.offsetYmm, options.maxDeviceWidthMm, options.maxPageLengthMm
+    };
+    for (double value : values) if (!std::isfinite(value))
+        throw std::invalid_argument("HOSACO page settings must be finite");
+
+    if (options.unitsPerMm <= 0.0 ||
+        options.mediaWidthMm < 30.0 || options.mediaWidthMm > options.maxDeviceWidthMm ||
+        options.mediaLengthMm < 30.0 || options.mediaLengthMm > options.maxPageLengthMm ||
+        options.marginMm < 0.0 || options.marginMm > 100.0 ||
+        options.offsetXmm < -1000.0 || options.offsetXmm > 1000.0 ||
+        options.offsetYmm < -1000.0 || options.offsetYmm > 1000.0 ||
+        (options.rotationDegrees != 0 && options.rotationDegrees != 90) ||
+        options.placementMode > 2 ||
+        (options.originMode != hosaco::OriginMode::AbsoluteMedia &&
+         options.originMode != hosaco::OriginMode::CurrentHeadRelative))
+        throw std::out_of_range("HOSACO media, origin, rotation or placement settings are outside supported bounds");
+
+    const double printableWidthMm = options.mediaWidthMm - 2.0 * options.marginMm;
+    const double printableLengthMm = options.mediaLengthMm - 2.0 * options.marginMm;
+    if (printableWidthMm <= 0.0 || printableLengthMm <= 0.0)
+        throw std::out_of_range("HOSACO safety margin leaves no printable media area");
+
+    // A genuinely blank FixedPage is a successful no-op. It must not move
+    // the plotter or emit a pen/page command. Non-empty geometry that clips
+    // completely outside the requested media remains an explicit error.
+    if (figures.empty()) return {};
+
+    std::vector<Figure> transformed = figures;
+    double orientedWidthDip = pageWidthDip;
+    double orientedHeightDip = pageHeightDip;
+    if (options.rotationDegrees == 90) {
+        rotateFigures90(transformed, pageHeightDip);
+        orientedWidthDip = pageHeightDip;
+        orientedHeightDip = pageWidthDip;
+    }
+
+    const double orientedWidthMm = orientedWidthDip * kDipToMm;
+    const double orientedHeightMm = orientedHeightDip * kDipToMm;
+    double scale = 1.0;
+    if (options.placementMode == 2) {
+        scale = std::min(printableWidthMm / orientedWidthMm,
+                         printableLengthMm / orientedHeightMm);
+        if (!std::isfinite(scale) || scale <= 0.0)
+            throw std::out_of_range("Could not fit the artwork into the selected HC-630 media");
+    }
+
+    double originXmm = options.marginMm + options.offsetXmm;
+    double originYmm = options.marginMm + options.offsetYmm;
+    if (options.placementMode == 1 || options.placementMode == 2) {
+        originXmm += (printableWidthMm - orientedWidthMm * scale) / 2.0;
+        originYmm += (printableLengthMm - orientedHeightMm * scale) / 2.0;
+    }
+
+    // Transform into physical sheet millimetres first; clipping is then performed
+    // against the actual selected roll dimensions, not the source document page.
+    for (auto& figure : transformed) {
+        for (auto& point : figure.points) {
+            point.x = originXmm + point.x * kDipToMm * scale;
+            point.y = originYmm + point.y * kDipToMm * scale;
+        }
+    }
+
+    auto clipped = clipFigures(transformed,
+        options.marginMm, options.marginMm,
+        options.mediaWidthMm - options.marginMm,
+        options.mediaLengthMm - options.marginMm);
+
+    if (options.mirrorWidth) {
+        // Reflection is around the physical roll-width axis after origin/placement.
+        for (auto& figure : clipped) {
+            for (auto& point : figure.points) point.x = options.mediaWidthMm - point.x;
+        }
+    }
+
+    // Some XPS exporters serialize the same vector edge more than once in
+    // separate Path elements. Plotter strokes are physical passes, so an exact
+    // retrace would cut/mark that edge twice. Suppress only segments that land
+    // on identical integer HC-630 coordinates; partial and near-overlaps remain.
+    clipped = removeDuplicateDeviceSegments(clipped, options.unitsPerMm);
+
+    hosaco::JobBuilder job(options.unitsPerMm, options.originMode);
+    job.begin();
+    size_t runCount = 0;
+    for (const auto& figure : clipped) {
+        if (figure.points.size() < 2) continue;
+        const Point first = figure.points.front();
+        job.moveTo({first.x, first.y});
+        for (size_t i = 1; i < figure.points.size(); ++i) {
+            const Point point = figure.points[i];
+            job.lineTo({point.x, point.y});
+        }
+        ++runCount;
+    }
+    if (!runCount) throw std::runtime_error("XPS page contains no supported vector paths inside the selected media bounds");
+    job.end();
+    return job.command();
+}
+
+} // namespace hosaco::xps

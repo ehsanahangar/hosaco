@@ -1,0 +1,453 @@
+#include "XpsGeometry.hpp"
+#include "XpsJobConverter.hpp"
+#include "XpsFontResources.hpp"
+#include <cmath>
+#include <iostream>
+#include <stdexcept>
+#include <string>
+
+using hosaco::xps::Figure;
+using hosaco::xps::Matrix;
+using hosaco::xps::Point;
+using hosaco::xps::Rect;
+
+namespace {
+bool near(double a, double b, double e = 1e-6) { return std::abs(a - b) <= e; }
+void require(bool condition, const char* message) {
+    if (!condition) throw std::runtime_error(message);
+}
+bool rejectsPathData(const std::string& data) {
+    try {
+        (void)hosaco::xps::parsePathData(data);
+    } catch (const std::invalid_argument&) {
+        return true;
+    }
+    return false;
+}
+}
+
+
+void testXpsFontResourceHelpers() {
+    using namespace hosaco::xps;
+
+    XpsFontPartReference reference;
+    require(parseXpsFontPartReference(
+        L"../Resources/Fonts/00112233-4455-6677-8899-aabbccddeeff.odttf",
+        reference), "parse obfuscated XPS FontUri");
+    require(reference.partUri ==
+        L"../Resources/Fonts/00112233-4455-6677-8899-aabbccddeeff.odttf" &&
+        !reference.hasCollectionFaceIndex,
+        "preserve FontUri part path without a fragment");
+
+    std::array<std::uint8_t, 16> key{};
+    require(getXpsFontObfuscationKey(reference, key),
+            "extract ECMA-388 obfuscated-font key");
+    const std::array<std::uint8_t, 16> expectedKey = {
+        0xff, 0xee, 0xdd, 0xcc, 0xbb, 0xaa, 0x99, 0x88,
+        0x77, 0x66, 0x55, 0x44, 0x33, 0x22, 0x11, 0x00
+    };
+    require(key == expectedKey, "GUID text is converted to the ECMA-388 XOR byte order");
+
+    // Regression vector copied from an independently inspected WPF XPS font
+    // package. WPF's DeobfuscatingStream starts at GUID byte 15 and walks
+    // backwards, so the 16-byte XOR sequence is the reverse of canonical GUID
+    // hex byte pairs.
+    XpsFontPartReference wpfFixtureReference;
+    require(parseXpsFontPartReference(
+        L"/Resources/98832966-28eb-437e-9042-ecbaa0cb06a2.ODTTF",
+        wpfFixtureReference), "parse real WPF XPS ODTTF FontUri");
+    std::array<std::uint8_t, 16> wpfFixtureKey{};
+    const std::array<std::uint8_t, 16> expectedWpfFixtureKey = {
+        0xa2, 0x06, 0xcb, 0xa0, 0xba, 0xec, 0x42, 0x90,
+        0x7e, 0x43, 0xeb, 0x28, 0x66, 0x29, 0x83, 0x98
+    };
+    require(getXpsFontObfuscationKey(wpfFixtureReference, wpfFixtureKey) &&
+            wpfFixtureKey == expectedWpfFixtureKey,
+            "WPF XPS ODTTF FontUri must match the canonical reverse-GUID XOR sequence");
+
+    XpsFontPartReference collectionReference;
+    require(parseXpsFontPartReference(
+        L"/Documents/1/Resources/Fonts/00112233-4455-6677-8899-aabbccddeeff.odttc#3",
+        collectionReference), "parse TrueType Collection FontUri fragment");
+    require(collectionReference.hasCollectionFaceIndex &&
+            collectionReference.collectionFaceIndex == 3 &&
+            collectionReference.partUri.find(L'#') == std::wstring::npos,
+            "split TTC face index from the resource part URI");
+    std::array<std::uint8_t, 16> collectionKey{};
+    require(getXpsFontObfuscationKey(collectionReference, collectionKey) &&
+            collectionKey == expectedKey,
+            "TTC face fragment does not change font obfuscation key");
+
+    XpsFontPartReference invalidReference;
+    require(!parseXpsFontPartReference(L"/Fonts/font.odttf#not-a-number", invalidReference),
+            "reject non-numeric TTC face index");
+    require(!parseXpsFontPartReference(L"/Fonts/font.odttf#42949672960", invalidReference),
+            "reject overflowing TTC face index");
+    require(!parseXpsFontPartReference(L"/Fonts/font.odttf?download=1", invalidReference),
+            "reject query-bearing FontUri");
+    require(!parseXpsFontPartReference(L"/Fonts/font.odttf\\\\evil", invalidReference),
+            "reject backslash in OPC FontUri");
+    require(!parseXpsFontPartReference(L"/Fonts/", invalidReference),
+            "reject FontUri without a final part name");
+
+    XpsFontPartReference nonGuidReference;
+    require(parseXpsFontPartReference(L"/Fonts/ordinary-font.ttf", nonGuidReference),
+            "parse a non-obfuscated embedded font part URI");
+    std::array<std::uint8_t, 16> unusedKey{};
+    require(!getXpsFontObfuscationKey(nonGuidReference, unusedKey),
+            "do not infer obfuscation from an ordinary font filename");
+
+    std::vector<std::uint8_t> original(40);
+    for (std::size_t i = 0; i < original.size(); ++i)
+        original[i] = static_cast<std::uint8_t>(i + 1);
+    std::vector<std::uint8_t> obfuscated = original;
+    for (std::size_t i = 0; i < 32; ++i)
+        obfuscated[i] ^= expectedKey[i % expectedKey.size()];
+    require(deobfuscateXpsFontData(obfuscated, expectedKey),
+            "de-obfuscate a font buffer with at least 32 bytes");
+    require(obfuscated == original,
+            "font de-obfuscation restores exactly the original buffer");
+
+    std::vector<std::uint8_t> tooShort(31, 0x5a);
+    const auto shortBefore = tooShort;
+    require(!deobfuscateXpsFontData(tooShort, expectedKey) && tooShort == shortBefore,
+            "short font buffers fail without partial mutation");
+}
+
+int main() {
+    try {
+        testXpsFontResourceHelpers();
+
+        // Basic closed rectangle and implicit repeated line coordinates.
+        auto square = hosaco::xps::parsePathData("F0 M 0,0 L 10,0 10,10 0,10 Z");
+        require(square.size() == 1, "square: figure count");
+        require(square[0].closed, "square: closed flag");
+        require(square[0].points.size() == 5, "square: point count");
+        require(near(square[0].points[0].x, 0) && near(square[0].points[0].y, 0), "square: first point");
+        require(near(square[0].points[2].x, 10) && near(square[0].points[2].y, 10), "square: corner point");
+        require(near(square[0].points.back().x, 0) && near(square[0].points.back().y, 0), "square: closing point");
+
+        // Relative line commands and H/V handling.
+        auto rel = hosaco::xps::parsePathData("m 2,3 h 5 v 4 l -5,-4");
+        require(rel.size() == 1 && rel[0].points.size() == 4, "relative path shape");
+        require(near(rel[0].points[1].x, 7) && near(rel[0].points[1].y, 3), "relative H");
+        require(near(rel[0].points[2].x, 7) && near(rel[0].points[2].y, 7), "relative V");
+        require(near(rel[0].points[3].x, 2) && near(rel[0].points[3].y, 3), "relative L");
+
+        // Cubic and quadratic curves must flatten to more than their endpoints.
+        auto cubic = hosaco::xps::parsePathData("M0,0 C0,10 10,10 10,0", 0.1);
+        require(cubic.size() == 1 && cubic[0].points.size() > 3, "cubic curve flattening");
+        auto quad = hosaco::xps::parsePathData("M0,0 Q5,10 10,0", 0.1);
+        require(quad.size() == 1 && quad[0].points.size() > 3, "quadratic curve flattening");
+
+        // Elliptical arc path command and all large-arc / sweep combinations.
+        auto arc = hosaco::xps::parsePathData("M0,0 A10,10 0 0,1 20,0", 0.25);
+        require(arc.size() == 1 && arc[0].points.size() > 3, "arc flattening");
+        require(near(arc[0].points.back().x, 20) && near(arc[0].points.back().y, 0), "arc endpoint");
+
+        auto smallClockwiseArc = hosaco::xps::parsePathData("M0,0 A12,10 0 0,1 18,0", 0.1);
+        auto smallCounterclockwiseArc = hosaco::xps::parsePathData("M0,0 A12,10 0 0,0 18,0", 0.1);
+        auto largeClockwiseArc = hosaco::xps::parsePathData("M0,0 A12,10 0 1,1 18,0", 0.1);
+        auto largeCounterclockwiseArc = hosaco::xps::parsePathData("M0,0 A12,10 0 1,0 18,0", 0.1);
+        require(smallClockwiseArc.size() == 1 && smallCounterclockwiseArc.size() == 1 &&
+                largeClockwiseArc.size() == 1 && largeCounterclockwiseArc.size() == 1,
+                "all ArcSegment large-arc/sweep combinations produce one figure");
+        require(largeClockwiseArc[0].points.size() > smallClockwiseArc[0].points.size() &&
+                largeCounterclockwiseArc[0].points.size() > smallCounterclockwiseArc[0].points.size(),
+                "large-arc flag selects the major arc for both sweep directions");
+        auto yBounds = [](const Figure& figure) {
+            double minimum = std::numeric_limits<double>::infinity();
+            double maximum = -std::numeric_limits<double>::infinity();
+            for (const auto& point : figure.points) {
+                minimum = std::min(minimum, point.y);
+                maximum = std::max(maximum, point.y);
+            }
+            return std::pair<double, double>{minimum, maximum};
+        };
+        const auto smallClockwiseBounds = yBounds(smallClockwiseArc[0]);
+        const auto smallCounterclockwiseBounds = yBounds(smallCounterclockwiseArc[0]);
+        require(smallClockwiseBounds.first < -0.1 && smallClockwiseBounds.second <= 1e-6,
+                "clockwise small arc follows the upper side in XPS coordinates");
+        require(smallCounterclockwiseBounds.first >= -1e-6 && smallCounterclockwiseBounds.second > 0.1,
+                "counterclockwise small arc follows the lower side in XPS coordinates");
+        for (const auto* figure : {&smallClockwiseArc[0], &smallCounterclockwiseArc[0],
+                                   &largeClockwiseArc[0], &largeCounterclockwiseArc[0]}) {
+            require(near(figure->points.front().x, 0) && near(figure->points.front().y, 0) &&
+                    near(figure->points.back().x, 18) && near(figure->points.back().y, 0),
+                    "all arc flag combinations preserve exact endpoints");
+        }
+        auto rotatedArc = hosaco::xps::parsePathData("M0,0 A12,10 30 0,1 18,0", 0.1);
+        require(rotatedArc.size() == 1 && rotatedArc[0].points.size() > 3 &&
+                near(rotatedArc[0].points.back().x, 18) && near(rotatedArc[0].points.back().y, 0),
+                "rotated elliptical arc preserves endpoint");
+        require(!near(rotatedArc[0].points[1].x, smallClockwiseArc[0].points[1].x, 1e-3) ||
+                !near(rotatedArc[0].points[1].y, smallClockwiseArc[0].points[1].y, 1e-3),
+                "arc rotation angle changes the flattened path");
+
+        require(rejectsPathData("M0,0 A12,10 0 2,1 18,0"),
+                "invalid large-arc flag is rejected");
+        require(rejectsPathData("M0,0 A12,10 0 0,-1 18,0"),
+                "invalid sweep flag is rejected");
+        require(rejectsPathData("M0,0 C1,1 2,2"),
+                "incomplete cubic segment is rejected");
+        require(rejectsPathData("M0,0 Q1,1"),
+                "incomplete quadratic segment is rejected");
+
+        // XPS six-value affine matrix parsing and application.
+        Matrix translate = Matrix::parse("1,0,0,1,5,10");
+        Point moved = translate.apply({2, 3});
+        require(near(moved.x, 7) && near(moved.y, 13), "affine translation");
+
+        // MXDC/LibreCAD emits an explicit axis-aligned rectangular Canvas.Clip.
+        Rect libreCadClip{};
+        require(hosaco::xps::parseAxisAlignedRectClip(
+            "M 0,0 L 0,527.2 408.16,527.2 408.16,0 z", libreCadClip),
+            "LibreCAD Canvas.Clip rectangle parsing");
+        require(near(libreCadClip.xmin, 0) && near(libreCadClip.ymin, 0) &&
+                near(libreCadClip.xmax, 408.16) && near(libreCadClip.ymax, 527.2),
+                "LibreCAD Canvas.Clip rectangle bounds");
+
+        // A Canvas transform is also applied to its clip; translations stay rectangular.
+        Rect translatedClip{};
+        require(hosaco::xps::transformAxisAlignedRect(
+            libreCadClip, Matrix::parse("1,0,0,1,12,24"), translatedClip),
+            "translated rectangular Canvas.Clip");
+        require(near(translatedClip.xmin, 12) && near(translatedClip.ymin, 24) &&
+                near(translatedClip.xmax, 420.16) && near(translatedClip.ymax, 551.2),
+                "translated Canvas.Clip bounds");
+
+        // The user's LibreCAD OXPS uses Path.Clip (not Canvas.Clip) on a
+        // translated cubic circle. The clip and path share the effective
+        // RenderTransform, as required by OpenXPS rendering rules.
+        const std::string libreCadCircleData =
+            "F1 M 0,0 C 0,225.44 -182.88,408.16 -408.32,408.16 "
+            "-633.76,408.16 -816.48,225.44 -816.48,0 "
+            "-816.48,-225.44 -633.76,-408.16 -408.32,-408.16 "
+            "-182.88,-408.16 0,-225.44 0,0 z";
+        const std::string libreCadPathClip =
+            "M -816.48,-408.8 L -0.48,-408.8 -0.48,408.96 -816.48,408.96 z";
+        const Matrix libreCadPathTransform = Matrix::parse("1,0,0,1,816.48,527.84");
+        auto libreCadCircle = hosaco::xps::parsePathData(libreCadCircleData, 0.25);
+        require(libreCadCircle.size() == 1 && libreCadCircle[0].closed &&
+                libreCadCircle[0].points.size() > 20,
+                "LibreCAD Path.Clip cubic path parsing");
+        libreCadCircle = hosaco::xps::applyTransform(libreCadCircle, libreCadPathTransform);
+        require(hosaco::xps::applyAxisAlignedRectClip(
+                    libreCadCircle, libreCadPathClip, libreCadPathTransform),
+                "LibreCAD Path.Clip rectangle parsing and effective transform");
+        require(!libreCadCircle.empty(), "LibreCAD Path.Clip preserved visible circle geometry");
+        double circleMinX = std::numeric_limits<double>::infinity();
+        double circleMinY = std::numeric_limits<double>::infinity();
+        double circleMaxX = -std::numeric_limits<double>::infinity();
+        double circleMaxY = -std::numeric_limits<double>::infinity();
+        for (const auto& fig : libreCadCircle) for (const auto& pt : fig.points) {
+            circleMinX = std::min(circleMinX, pt.x);
+            circleMinY = std::min(circleMinY, pt.y);
+            circleMaxX = std::max(circleMaxX, pt.x);
+            circleMaxY = std::max(circleMaxY, pt.y);
+            require(pt.x >= -1e-6 && pt.x <= 816.0 + 1e-6 &&
+                    pt.y >= 119.04 - 1e-6 && pt.y <= 936.8 + 1e-6,
+                    "LibreCAD Path.Clip point outside transformed rectangular clip");
+        }
+        require(near(circleMinX, 0.0, 1e-5) && near(circleMaxX, 816.0, 1e-5),
+                "LibreCAD Path.Clip transformed horizontal bounds");
+
+        // A separate crossing segment proves that Path.Clip actually trims geometry.
+        auto crossingPath = hosaco::xps::parsePathData("M -5,5 L15,5");
+        require(hosaco::xps::applyAxisAlignedRectClip(
+                    crossingPath, "M0,0 L10,0 10,10 0,10 z", Matrix{}),
+                "Path.Clip clips a line with an explicit rectangle");
+        require(crossingPath.size() == 1 && crossingPath[0].points.size() == 2 &&
+                near(crossingPath[0].points.front().x, 0.0) &&
+                near(crossingPath[0].points.back().x, 10.0),
+                "Path.Clip trims line to rectangle bounds");
+
+        // Unsupported Path.Clip shapes fail closed and leave the input unchanged.
+        auto unsupportedPath = hosaco::xps::parsePathData("M -5,5 L15,5");
+        require(!hosaco::xps::applyAxisAlignedRectClip(
+                    unsupportedPath, "M0,0 L10,0 5,10 z", Matrix{}),
+                "non-rectangular Path.Clip rejected");
+        require(unsupportedPath[0].points.front().x == -5.0 &&
+                unsupportedPath[0].points.back().x == 15.0,
+                "rejected Path.Clip does not mutate geometry");
+
+        // Non-rectangular clips and rotated/sheared rectangles must be rejected, not ignored.
+        Rect unsupportedClip{};
+        require(!hosaco::xps::parseAxisAlignedRectClip(
+            "M0,0 L10,0 5,10 Z", unsupportedClip),
+            "non-rectangular Canvas.Clip rejected");
+        const double diagonal = std::sqrt(0.5);
+        Matrix rotate45{diagonal, diagonal, -diagonal, diagonal, 0, 0};
+        require(!hosaco::xps::transformAxisAlignedRect(
+            libreCadClip, rotate45, unsupportedClip),
+            "rotated non-axis-aligned Canvas.Clip rejected");
+
+        // Liang-Barsky clipping keeps every generated vertex in the requested region.
+        auto clipped = hosaco::xps::clipFigures(
+            hosaco::xps::parsePathData("M-5,5 L15,5 L15,15"), 0, 0, 10, 10);
+        require(!clipped.empty(), "clipping produced no figures");
+        for (const auto& fig : clipped) for (const auto& pt : fig.points) {
+            require(pt.x >= -1e-6 && pt.x <= 10 + 1e-6 && pt.y >= -1e-6 && pt.y <= 10 + 1e-6,
+                    "clipped point outside rectangle");
+        }
+
+
+        auto libreCadRectangle = hosaco::xps::parsePathData(
+            "F1 M 170.72,310.24 L 229.6,310.24 M 229.6,310.24 L 229.6,256.16 "
+            "M 229.6,256.16 L 170.72,256.16 M 170.72,256.16 L 170.72,310.24");
+        const auto insideLibreCadClip = hosaco::xps::clipFigures(
+            libreCadRectangle, libreCadClip.xmin, libreCadClip.ymin,
+            libreCadClip.xmax, libreCadClip.ymax);
+        require(insideLibreCadClip.size() == libreCadRectangle.size(),
+                "LibreCAD paths fully inside the Canvas.Clip remain present");
+
+        // FixedPage DIP -> HC-630 command conversion. The default head-stop origin is
+        // the selected media edge: no hidden 10 mm insertion is added.
+        const double dip40 = 40.0 * 96.0 / 25.4;
+        auto pageSquare = hosaco::xps::parsePathData(
+            "M0,0 L151.1811023622,0 151.1811023622,151.1811023622 0,151.1811023622 Z");
+        hosaco::xps::PageOptions pageOptions;
+        pageOptions.mediaWidthMm = 40.0;
+        pageOptions.mediaLengthMm = 40.0;
+        std::cout << "[LayoutTest] current-head local origin\n";
+        const std::string pagePdl = hosaco::xps::buildPageJob(pageSquare, dip40, dip40, pageOptions);
+        const std::string expectedPagePdl =
+            "\r\n;PR;PU;PU0,0;PD1600,0,0,1600,-1600,0,0,-1600;PU;!PG;";
+        require(pagePdl == expectedPagePdl, "FixedPage DIP conversion begins at the operator-set current head position");
+
+        // A truly blank page is a no-op; geometry that exists but falls
+        // completely outside the selected roll is a real layout error.
+        const std::vector<Figure> blankPageFigures;
+        hosaco::xps::PageOptions blankPageOptions;
+        blankPageOptions.mediaWidthMm = 40.0;
+        blankPageOptions.mediaLengthMm = 40.0;
+        require(hosaco::xps::buildPageJob(
+                    blankPageFigures, dip40, dip40, blankPageOptions).empty(),
+                "A genuinely blank FixedPage must complete without emitting plotter commands.");
+
+        const auto fullyClippedFigures =
+            hosaco::xps::parsePathData("M1000,0 L1100,0");
+        bool fullyClippedRejected = false;
+        try {
+            (void)hosaco::xps::buildPageJob(
+                fullyClippedFigures, dip40, dip40, blankPageOptions);
+        } catch (const std::runtime_error&) {
+            fullyClippedRejected = true;
+        }
+        require(fullyClippedRejected,
+                "Non-empty geometry clipped fully outside the media must remain an explicit error.");
+
+        // Per-job offsets are applied before clipping and use X=width, Y=feed.
+        const auto offsetProbe = hosaco::xps::parsePathData("M0,0 L75.5905511811,0");
+        hosaco::xps::PageOptions offsetOptions;
+        offsetOptions.mediaWidthMm = 40.0;
+        offsetOptions.mediaLengthMm = 40.0;
+        offsetOptions.offsetXmm = 5.0;
+        offsetOptions.offsetYmm = 7.0;
+        std::cout << "[LayoutTest] X/Y offsets\n";
+        const auto offsetPdl = hosaco::xps::buildPageJob(offsetProbe, dip40, dip40, offsetOptions);
+        require(offsetPdl == "\r\n;PR;PU;PU200,280;PD800,0;PU;!PG;",
+                "Per-job X/Y offsets shift geometry in physical millimetres");
+
+        // Center and Fit are actual geometry transforms, not preview-only flags.
+        hosaco::xps::PageOptions centerOptions;
+        centerOptions.mediaWidthMm = 100.0;
+        centerOptions.mediaLengthMm = 100.0;
+        centerOptions.placementMode = 1;
+        std::cout << "[LayoutTest] center placement\n";
+        const auto centerPdl = hosaco::xps::buildPageJob(offsetProbe, dip40, dip40, centerOptions);
+        require(centerPdl == "\r\n;PR;PU;PU1200,1200;PD800,0;PU;!PG;",
+                "Center placement positions the source page at the physical sheet center");
+
+        hosaco::xps::PageOptions fitOptions;
+        fitOptions.mediaWidthMm = 30.0;
+        fitOptions.mediaLengthMm = 30.0;
+        fitOptions.placementMode = 2;
+        std::cout << "[LayoutTest] fit-to-sheet\n";
+        const auto fitPdl = hosaco::xps::buildPageJob(offsetProbe, dip40, dip40, fitOptions);
+        require(fitPdl == "\r\n;PR;PU;PU0,0;PD600,0;PU;!PG;",
+                "Fit-to-sheet scales the artwork to the requested media");
+
+        // A 90-degree artwork rotation swaps source axes but preserves physical media axes.
+        const auto rotationProbe = hosaco::xps::parsePathData("M0,0 L75.5905511811,0");
+        hosaco::xps::PageOptions rotationOptions;
+        rotationOptions.mediaWidthMm = 40.0;
+        rotationOptions.mediaLengthMm = 40.0;
+        rotationOptions.rotationDegrees = 90;
+        std::cout << "[LayoutTest] 90-degree rotation\n";
+        const auto rotationPdl = hosaco::xps::buildPageJob(rotationProbe, dip40, dip40, rotationOptions);
+        require(rotationPdl == "\r\n;PR;PU;PU1600,0;PD0,800;PU;!PG;",
+                "90-degree rotation is applied before media clipping");
+
+        // PageMirrorImage defaults to None; MirrorImageWidth is an explicit opt-in.
+        const auto mirrorProbe = hosaco::xps::parsePathData("M0,0 L75.5905511811,0");
+        hosaco::xps::PageOptions normalOptions;
+        normalOptions.mediaWidthMm = 40.0;
+        normalOptions.mediaLengthMm = 40.0;
+        std::cout << "[LayoutTest] normal origin and scale\n";
+        const std::string normalProbePdl = hosaco::xps::buildPageJob(
+            mirrorProbe, dip40, dip40, normalOptions);
+        require(normalProbePdl == "\r\n;PR;PU;PU0,0;PD800,0;PU;!PG;",
+                "PageMirrorImage None preserves normal geometry");
+        hosaco::xps::PageOptions mirrorOptions = normalOptions;
+        mirrorOptions.mirrorWidth = true;
+        std::cout << "[LayoutTest] mirror width\n";
+        const std::string mirrorProbePdl = hosaco::xps::buildPageJob(
+            mirrorProbe, dip40, dip40, mirrorOptions);
+        require(mirrorProbePdl == "\r\n;PR;PU;PU1600,0;PD-800,0;PU;!PG;",
+                "MirrorImageWidth reflects coordinates around the selected roll width");
+
+        // XPS applications may serialize an identical vector edge in separate
+        // Path elements. Suppress exact retraces at controller-coordinate
+        // precision, including reverse-direction copies, but preserve all
+        // distinct neighboring edges and route boundaries.
+        auto duplicatedLine = hosaco::xps::parsePathData(
+            "M0,0 L75.5905511811,0 M75.5905511811,0 L0,0");
+        hosaco::xps::PageOptions duplicateOptions;
+        duplicateOptions.mediaWidthMm = 40.0;
+        duplicateOptions.mediaLengthMm = 40.0;
+        const auto deduplicatedLinePdl = hosaco::xps::buildPageJob(
+            duplicatedLine, dip40, dip40, duplicateOptions);
+        require(deduplicatedLinePdl ==
+            "\r\n;PR;PU;PU0,0;PD800,0;PU;!PG;",
+            "identical and reversed XPS line segments are emitted only once");
+
+        auto sharedEdgePaths = hosaco::xps::parsePathData(
+            "M0,0 L37.7952755906,0 75.5905511811,0 "
+            "M75.5905511811,0 L37.7952755906,0 113.3858267717,0");
+        const auto sharedEdgePdl = hosaco::xps::buildPageJob(
+            sharedEdgePaths, dip40, dip40, duplicateOptions);
+        require(sharedEdgePdl ==
+            "\r\n;PR;PU;PU0,0;PD400,0,400,0;PU-400,0;PD800,0;PU;!PG;",
+            "shared duplicate segment is suppressed without joining separate route runs");
+
+        auto nearbyDistinctLines = hosaco::xps::parsePathData(
+            "M0,0 L75.5905511811,0 M75.5905511811,0.096 L0,0.096");
+        const auto nearbyDistinctPdl = hosaco::xps::buildPageJob(
+            nearbyDistinctLines, dip40, dip40, duplicateOptions);
+        require(nearbyDistinctPdl ==
+            "\r\n;PR;PU;PU0,0;PD800,0;PU0,1;PD-800,0;PU;!PG;",
+            "distinct lines one controller unit apart are preserved as separate physical strokes");
+
+        // Oversized vector paths must fail closed instead of exhausting the print-filter process.
+        std::string oversizedPath = "M0,0";
+        for (size_t i = 1; i <= 250000; ++i) {
+            oversizedPath += " L";
+            oversizedPath += std::to_string(i);
+            oversizedPath += ",0";
+        }
+        bool pointLimitRejected = false;
+        try {
+            (void)hosaco::xps::parsePathData(oversizedPath);
+        } catch (const std::length_error&) {
+            pointLimitRejected = true;
+        }
+        require(pointLimitRejected, "oversized path point limit");
+
+        std::cout << "PASS: XPS path, Arc, clip, and embedded-font resource helper tests.\n";
+        return 0;
+    } catch (const std::exception& e) {
+        std::cerr << "FAIL: " << e.what() << "\n";
+        return 1;
+    }
+}

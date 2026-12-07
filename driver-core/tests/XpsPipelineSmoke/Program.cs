@@ -1,0 +1,2074 @@
+using System;
+using System.IO;
+using System.IO.Compression;
+using System.Threading;
+using System.Xml;
+using System.Xml.Linq;
+using System.Drawing.Printing;
+using DrawingColor = System.Drawing.Color;
+using DrawingPen = System.Drawing.Pen;
+using System.Printing;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Documents;
+using System.Windows.Media;
+using System.Windows.Xps;
+using System.Windows.Xps.Packaging;
+
+if (args.Length == 2 && args[0].Equals("--gdi-control-only", StringComparison.OrdinalIgnoreCase))
+{
+    try
+    {
+        PrintGdiStartDocControl(args[1]);
+        Console.WriteLine("GDI control-only: PASS");
+        return 0;
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine("GDI control-only: FAIL");
+        Console.Error.WriteLine(ex);
+        return 1;
+    }
+}
+
+if ((args.Length == 3 || args.Length == 5) &&
+    args[0].Equals("--gdi-vector-smoke", StringComparison.OrdinalIgnoreCase))
+{
+    int? customWidth = null;
+    int? customHeight = null;
+    if (args.Length == 5)
+    {
+        if (!int.TryParse(args[3], out var width) ||
+            !int.TryParse(args[4], out var height) ||
+            width <= 0 || height <= 0)
+        {
+            Console.Error.WriteLine("Usage: HOSACO-XpsPipelineSmoke.exe --gdi-vector-smoke <printer-queue> <capture-file> [width-hundredths-inch height-hundredths-inch]");
+            return 2;
+        }
+        customWidth = width;
+        customHeight = height;
+    }
+
+    try
+    {
+        RunGdiVectorFilePortSmoke(args[1], args[2], customWidth, customHeight);
+        return 0;
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine("GDI vector File-Port diagnostic: FAIL");
+        Console.Error.WriteLine(ex);
+        return 1;
+    }
+}
+
+if (args.Length == 3 &&
+    (args[0].Equals("--gdi-native-pdl-smoke", StringComparison.OrdinalIgnoreCase) ||
+     args[0].Equals("--gdi-native-pdl-smoke-legacy", StringComparison.OrdinalIgnoreCase)))
+{
+    // The legacy switch is used only by the V1.3.1.x UI-upgrade regression:
+    // that test deliberately starts from the old signed V3 filter package and
+    // replaces only its OEM UI DLL. All current driver-package tests must use
+    // --gdi-native-pdl-smoke and therefore require the relative current-head
+    // PDL contract.
+    var requireCurrentHeadOrigin =
+        !args[0].Equals("--gdi-native-pdl-smoke-legacy", StringComparison.OrdinalIgnoreCase);
+    try
+    {
+        RunNativeGdiVectorFilePortSmoke(args[1], args[2], requireCurrentHeadOrigin);
+        Console.WriteLine("Native Win32 GDI HC-630 PDL: PASS (" +
+            new FileInfo(args[2]).Length + " bytes; " +
+            (requireCurrentHeadOrigin ? "current-head relative" : "legacy absolute") +
+            " HP-GL contract verified).");
+        return 0;
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine("Native Win32 GDI HC-630 PDL: FAIL");
+        Console.Error.WriteLine(ex);
+        return 1;
+    }
+}
+
+if ((args.Length == 3 || args.Length == 5) &&
+    args[0].Equals("--gdi-pdl-smoke", StringComparison.OrdinalIgnoreCase))
+{
+    int? customWidth = null;
+    int? customHeight = null;
+    if (args.Length == 5)
+    {
+        if (!int.TryParse(args[3], out var width) ||
+            !int.TryParse(args[4], out var height) ||
+            width <= 0 || height <= 0)
+        {
+            Console.Error.WriteLine("Usage: HOSACO-XpsPipelineSmoke.exe --gdi-pdl-smoke <printer-queue> <capture-file> [width-hundredths-inch height-hundredths-inch]");
+            return 2;
+        }
+        customWidth = width;
+        customHeight = height;
+    }
+
+    try
+    {
+        RunGdiVectorFilePortSmoke(args[1], args[2], customWidth, customHeight);
+        VerifyPdl(args[2], "Win32 GDI HC-630");
+        Console.WriteLine("GDI vector HC-630 PDL: PASS (" +
+            (customWidth.HasValue ? customWidth.Value + " x " + customHeight!.Value + " hundredths-inch" : "default media") +
+            "; " + new FileInfo(args[2]).Length + " bytes; HP-GL markers verified).");
+        return 0;
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine("GDI vector HC-630 PDL: FAIL");
+        Console.Error.WriteLine(ex);
+        return 1;
+    }
+}
+
+if (args.Length == 4 && args[0].Equals("--gdi-custom-control", StringComparison.OrdinalIgnoreCase))
+{
+    if (!int.TryParse(args[2], out var customWidth) ||
+        !int.TryParse(args[3], out var customHeight) ||
+        customWidth <= 0 ||
+        customHeight <= 0)
+    {
+        Console.Error.WriteLine("Usage: HOSACO-XpsPipelineSmoke.exe --gdi-custom-control <printer-queue> <width-hundredths-inch> <height-hundredths-inch>");
+        return 2;
+    }
+
+    try
+    {
+        PrintGdiCustomSizeControl(args[1], customWidth, customHeight);
+        Console.WriteLine("GDI CUSTOMSIZE control: PASS (" + customWidth + " x " + customHeight + " hundredths of an inch)");
+        return 0;
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine("GDI CUSTOMSIZE control: FAIL (" + customWidth + " x " + customHeight + " hundredths of an inch)");
+        Console.Error.WriteLine(ex);
+        return 1;
+    }
+}
+
+if (args.Length == 3 && args[0].Equals("--pathfigure-segments-smoke", StringComparison.OrdinalIgnoreCase))
+{
+    try
+    {
+        RunSta(() => PrintPathFigureSegmentsSmoke(args[1], args[2]));
+        VerifyPdl(args[2], "XPS PathFigure segment collection");
+        Console.WriteLine("PASS: direct XPS PathGeometry.Figures/PathFigure/Segments fixture reached the native filter and produced HC-630 PDL.");
+        Console.WriteLine("Fixture: " + args[2] + ".pathfigure-fixture.xps");
+        return 0;
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine("XPS PathFigure segment-collection smoke: FAIL");
+        Console.Error.WriteLine(ex);
+        return 1;
+    }
+}
+
+if (args.Length == 3 && args[0].Equals("--glyphs-embedded-font-smoke", StringComparison.OrdinalIgnoreCase))
+{
+    try
+    {
+        var glyphJobId = 0;
+        RunSta(() => glyphJobId = PrintEmbeddedGlyphsSmoke(args[1], args[2]));
+        VerifyGlyphsPdl(args[2], args[1], glyphJobId);
+        Console.WriteLine("PASS: embedded-font XPS Glyphs reached the native filter and produced multiple HP-GL vector contours.");
+        Console.WriteLine("Fixture: " + args[2] + ".glyphs-fixture.xps");
+        return 0;
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine("XPS embedded-font Glyphs smoke: FAIL");
+        Console.Error.WriteLine(ex);
+        return 1;
+    }
+}
+
+if (args.Length == 3 && args[0].Equals("--persian-rtl-smoke", StringComparison.OrdinalIgnoreCase))
+{
+    try
+    {
+        var rtlJobId = 0;
+        RunSta(() => rtlJobId = PrintPersianRtlSmoke(args[1], args[2]));
+        VerifyPersianRtlPdl(args[2], args[1], rtlJobId);
+        Console.WriteLine("PASS: Persian RTL WPF/XPS text reached the native filter and produced horizontal HC-630 PDL.");
+        Console.WriteLine("Fixture: " + args[2] + ".persian-rtl-fixture.xps");
+        return 0;
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine("Persian RTL XPS Glyphs smoke: FAIL");
+        Console.Error.WriteLine(ex);
+        return 1;
+    }
+}
+
+if (args.Length == 3 && args[0].Equals("--duplicate-lines-smoke", StringComparison.OrdinalIgnoreCase))
+{
+    try
+    {
+        RunSta(() => PrintDuplicateLinesSmoke(args[1], args[2]));
+        VerifyPdl(args[2], "XPS duplicate Path line");
+        VerifyDuplicateLinePdl(args[2]);
+        Console.WriteLine("PASS: two separate identical XPS Path elements reached the native filter and produced exactly one HP-GL pen-down segment.");
+        Console.WriteLine("Fixture: " + args[2] + ".duplicate-lines-fixture.xps");
+        return 0;
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine("XPS duplicate-line filter regression: FAIL");
+        Console.Error.WriteLine(ex);
+        return 1;
+    }
+}
+
+if (args.Length == 3 &&
+    (args[0].Equals("--pathgeometry-property-smoke", StringComparison.OrdinalIgnoreCase) ||
+     args[0].Equals("--pathgeometry-property-smoke-legacy", StringComparison.OrdinalIgnoreCase)))
+{
+    try
+    {
+        RunSta(() => PrintPathGeometryPropertySmoke(args[1], args[2]));
+        VerifyPdl(args[2], "XPS Path.Data/PathGeometry property-element",
+            !args[0].Equals("--pathgeometry-property-smoke-legacy", StringComparison.OrdinalIgnoreCase));
+        Console.WriteLine("PASS: direct Path.Data/PathGeometry XPS fixture reached the native filter and produced HC-630 PDL.");
+        Console.WriteLine("Fixture: " + args[2] + ".property-fixture.xps");
+        return 0;
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine("XPS Path.Data/PathGeometry property-element smoke: FAIL");
+        Console.Error.WriteLine(ex);
+        return 1;
+    }
+}
+
+if (args.Length != 2 && args.Length != 3 && args.Length != 4)
+{
+    Console.Error.WriteLine("Usage: HOSACO-XpsPipelineSmoke.exe <hosaco-queue> <capture-file> [generic-gdi-control] [hc630-unidrv-gdi-control] OR --gdi-control-only <printer-queue>");
+    return 2;
+}
+
+var gdiPassed = false;
+var wpfPassed = false;
+var genericGdiControlPassed = false;
+var hc630UnidrvGdiControlPassed = false;
+
+if (args.Length >= 3 && args[2] != "-")
+{
+    try
+    {
+        PrintGdiStartDocControl(args[2]);
+        genericGdiControlPassed = true;
+        Console.WriteLine("PASS: Win32 GDI control StartDoc on Generic / Text Only queue.");
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine("FAIL: Win32 GDI control StartDoc on Generic / Text Only queue.");
+        Console.Error.WriteLine(ex);
+    }
+
+    Console.WriteLine("Win32 GDI control (Generic / Text Only): " + (genericGdiControlPassed ? "PASS" : "FAIL"));
+}
+else
+{
+    Console.WriteLine("Win32 GDI control (Generic / Text Only): NOT RUN");
+}
+
+if (args.Length == 4 && args[3] != "-")
+{
+    try
+    {
+        PrintGdiStartDocControl(args[3]);
+        hc630UnidrvGdiControlPassed = true;
+        Console.WriteLine("PASS: Win32 GDI control StartDoc on HC-630 CUSTOMSIZE Unidrv queue.");
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine("FAIL: Win32 GDI control StartDoc on HC-630 CUSTOMSIZE Unidrv queue.");
+        Console.Error.WriteLine(ex);
+    }
+
+    Console.WriteLine("Win32 GDI control (HC-630 CUSTOMSIZE / Unidrv): " + (hc630UnidrvGdiControlPassed ? "PASS" : "FAIL"));
+}
+else
+{
+    Console.WriteLine("Win32 GDI control (HC-630 CUSTOMSIZE / Unidrv): NOT RUN");
+}
+
+try
+{
+    // Run Win32 GDI first so that a PrintTicket-provider failure in the
+    // separate WPF probe cannot hide the GDI compatibility result.
+    PrepareCapturePath(args[1]);
+    PrintGdiVector(args[0]);
+    VerifyPdl(args[1], "Win32 GDI");
+    gdiPassed = true;
+}
+catch (Exception ex)
+{
+    Console.Error.WriteLine("FAIL: Win32 GDI vector print pipeline.");
+    Console.Error.WriteLine(ex);
+}
+finally
+{
+    PreserveCapture(args[1], args[1] + ".gdi.pdl", "Win32 GDI");
+}
+
+try
+{
+    RunSta(() => PrintWpfVector(args[0], args[1]));
+    VerifyPdl(args[1], "WPF/XPS");
+    wpfPassed = true;
+}
+catch (Exception ex)
+{
+    Console.Error.WriteLine("FAIL: WPF/XPS vector print pipeline.");
+    Console.Error.WriteLine(ex);
+}
+finally
+{
+    PreserveCapture(args[1], args[1] + ".wpf.pdl", "WPF/XPS");
+}
+
+Console.WriteLine("Pipeline results:");
+Console.WriteLine("  Win32 GDI: " + (gdiPassed ? "PASS" : "FAIL"));
+Console.WriteLine("  WPF/XPS:   " + (wpfPassed ? "PASS" : "FAIL"));
+
+if (!gdiPassed || !wpfPassed)
+    return 1;
+
+Console.WriteLine("PASS: WPF/XPS and Win32 GDI vector print jobs both passed through the selected HOSACO print queue.");
+Console.WriteLine("Queue: " + args[0]);
+Console.WriteLine("No COM port was opened and no plotter movement was sent.");
+return 0;
+
+static void RunSta(Action action)
+{
+    Exception? failure = null;
+    var thread = new Thread(() =>
+    {
+        try
+        {
+            action();
+        }
+        catch (Exception ex)
+        {
+            failure = ex;
+        }
+    });
+
+    thread.SetApartmentState(ApartmentState.STA);
+    thread.Start();
+    thread.Join();
+
+    if (failure != null)
+        throw new InvalidOperationException("WPF print probe failed on its STA thread.", failure);
+}
+
+static void PrintWpfVector(string printerName, string outputPath)
+{
+    PrepareCapturePath(outputPath);
+
+    using var server = new LocalPrintServer();
+    using var queue = server.GetPrintQueue(printerName);
+    queue.Refresh();
+
+    if (!string.Equals(queue.Name, printerName, StringComparison.Ordinal))
+        throw new InvalidOperationException("The selected WPF print queue could not be opened: " + printerName);
+
+    // Direct WPF printing creates a normal XPS spool job. It is not RAW or XPS_PASS.
+    // Mirror the real LibreCAD/MXDC page that exposed the user-PC failure:
+    // one cubic Path, an explicit rectangular Path.Clip, and a translated
+    // element coordinate system. The native filter must emit PDL for this
+    // normal WPF/XPS job instead of rejecting Path.Clip as unsupported.
+    const double pageWidthDip = 816.0;
+    const double pageHeightDip = 1056.0;
+    var document = new FixedDocument();
+    document.DocumentPaginator.PageSize = new System.Windows.Size(pageWidthDip, pageHeightDip);
+
+    var page = new FixedPage { Width = pageWidthDip, Height = pageHeightDip };
+    var propertyGeometry = PathGeometry.CreateFromGeometry(
+        System.Windows.Media.Geometry.Parse(
+            "F1 M 0,0 C 0,225.44 -182.88,408.16 -408.32,408.16 " +
+            "-633.76,408.16 -816.48,225.44 -816.48,0 " +
+            "-816.48,-225.44 -633.76,-408.16 -408.32,-408.16 " +
+            "-182.88,-408.16 0,-225.44 0,0 z"));
+    var outline = new System.Windows.Shapes.Path
+    {
+        // Use PathGeometry rather than a StreamGeometry so the XPS producer
+        // exercises the verbose Path.Data representation where it chooses it.
+        Data = propertyGeometry,
+        RenderTransform = new TranslateTransform(816.48, 527.84),
+        Clip = System.Windows.Media.Geometry.Parse(
+            "M -816.48,-408.8 L -0.48,-408.8 -0.48,408.96 -816.48,408.96 z"),
+        Stroke = System.Windows.Media.Brushes.Black,
+        StrokeThickness = 0.96,
+        Fill = System.Windows.Media.Brushes.Transparent
+    };
+    page.Children.Add(outline);
+
+    var pageContent = new PageContent();
+    pageContent.Child = page;
+    document.Pages.Add(pageContent);
+
+    var writer = PrintQueue.CreateXpsDocumentWriter(queue);
+    writer.Write(document);
+}
+
+static void PrintPathGeometryPropertySmoke(string printerName, string outputPath)
+{
+    var capturePath = System.IO.Path.GetFullPath(outputPath);
+    PrepareCapturePath(capturePath);
+
+    var fixturePath = capturePath + ".property-fixture.xps";
+    if (File.Exists(fixturePath))
+        File.Delete(fixturePath);
+
+    CreatePathGeometryXpsPackage(fixturePath);
+    RewritePathDataAsPathGeometryProperty(fixturePath);
+
+    using var server = new LocalPrintServer();
+    using var queue = server.GetPrintQueue(printerName);
+    queue.Refresh();
+    if (!string.Equals(queue.Name, printerName, StringComparison.Ordinal))
+        throw new InvalidOperationException("The selected XPS property-element print queue could not be opened: " + printerName);
+
+    var queuePort = System.IO.Path.GetFullPath(queue.QueuePort.Name);
+    if (!string.Equals(queuePort, capturePath, StringComparison.OrdinalIgnoreCase))
+        throw new InvalidOperationException(
+            "The XPS property-element capture path must match the selected queue's existing File Port. Queue port: " +
+            queuePort + "; requested capture: " + capturePath);
+
+    // false requests validation of the XPS package before it is submitted.
+    // This is a normal XPS print job through the Windows queue and native filter.
+    var job = queue.AddJob("HOSACO XPS Path.Data PathGeometry property fixture", fixturePath, false);
+    Console.WriteLine("Submitted direct Path.Data/PathGeometry XPS job. Job ID: " + job.JobIdentifier);
+}
+
+static void PrintDuplicateLinesSmoke(string printerName, string outputPath)
+{
+    var capturePath = System.IO.Path.GetFullPath(outputPath);
+    PrepareCapturePath(capturePath);
+    var fixturePath = capturePath + ".duplicate-lines-fixture.xps";
+    if (File.Exists(fixturePath))
+        File.Delete(fixturePath);
+
+    CreateDuplicateLinesXpsPackage(fixturePath);
+    VerifyDuplicatePathFixture(fixturePath);
+
+    using var server = new LocalPrintServer();
+    using var queue = server.GetPrintQueue(printerName);
+    queue.Refresh();
+    if (!string.Equals(queue.Name, printerName, StringComparison.Ordinal))
+        throw new InvalidOperationException("The duplicate-line XPS test queue could not be opened: " + printerName);
+
+    var queuePort = System.IO.Path.GetFullPath(queue.QueuePort.Name);
+    if (!string.Equals(queuePort, capturePath, StringComparison.OrdinalIgnoreCase))
+        throw new InvalidOperationException(
+            "The duplicate-line capture path must match the selected queue's existing File Port. Queue port: " +
+            queuePort + "; requested capture: " + capturePath);
+
+    var job = queue.AddJob("HOSACO duplicate XPS Path segment fixture", fixturePath, false);
+    Console.WriteLine("Submitted two-identical-Path XPS job. Job ID: " + job.JobIdentifier);
+}
+
+static void CreateDuplicateLinesXpsPackage(string xpsPath)
+{
+    const double pageWidthDip = 151.1811023622;  // 40 mm at 96 DPI
+    const double pageHeightDip = 151.1811023622;
+    const string lineData = "M 0,0 L 151.1811023622,0";
+
+    var document = new FixedDocument();
+    document.DocumentPaginator.PageSize = new System.Windows.Size(pageWidthDip, pageHeightDip);
+    var page = new FixedPage { Width = pageWidthDip, Height = pageHeightDip };
+
+    for (var index = 0; index < 2; index++)
+    {
+        var path = new System.Windows.Shapes.Path
+        {
+            Data = System.Windows.Media.Geometry.Parse(lineData),
+            Stroke = System.Windows.Media.Brushes.Black,
+            StrokeThickness = 0.96,
+            Fill = System.Windows.Media.Brushes.Transparent
+        };
+        page.Children.Add(path);
+    }
+
+    document.Pages.Add(new PageContent { Child = page });
+    var xpsDocument = new XpsDocument(xpsPath, FileAccess.ReadWrite);
+    try
+    {
+        XpsDocument.CreateXpsDocumentWriter(xpsDocument).Write(document);
+    }
+    finally
+    {
+        xpsDocument.Close();
+    }
+}
+
+static void VerifyDuplicatePathFixture(string xpsPath)
+{
+    using var archive = ZipFile.OpenRead(xpsPath);
+    var pageEntries = archive.Entries
+        .Where(entry => entry.FullName.EndsWith(".fpage", StringComparison.OrdinalIgnoreCase))
+        .ToArray();
+    if (pageEntries.Length != 1)
+        throw new InvalidDataException(
+            "The duplicate-line XPS fixture must contain one FixedPage part; found " + pageEntries.Length + ".");
+
+    XDocument pageDocument;
+    using (var stream = pageEntries[0].Open())
+        pageDocument = XDocument.Load(stream, LoadOptions.PreserveWhitespace);
+
+    var paths = (pageDocument.Root?.DescendantsAndSelf() ?? Enumerable.Empty<XElement>())
+        .Where(element => element.Name.LocalName == "Path")
+        .ToArray();
+    if (paths.Length != 2)
+        throw new InvalidDataException(
+            "The duplicate-line fixture must contain exactly two independent Path elements; found " + paths.Length + ".");
+
+    string ReadPathData(XElement element)
+    {
+        var dataAttribute = element.Attributes().FirstOrDefault(attribute => attribute.Name.LocalName == "Data");
+        if (dataAttribute != null && !string.IsNullOrWhiteSpace(dataAttribute.Value))
+            return dataAttribute.Value.Trim();
+
+        var geometry = element.Descendants().FirstOrDefault(child => child.Name.LocalName == "PathGeometry");
+        var figures = geometry?.Attributes().FirstOrDefault(attribute => attribute.Name.LocalName == "Figures");
+        if (figures != null && !string.IsNullOrWhiteSpace(figures.Value))
+            return figures.Value.Trim();
+
+        throw new InvalidDataException("A duplicate-line Path element does not expose explicit geometry data.");
+    }
+
+    var first = ReadPathData(paths[0]);
+    var second = ReadPathData(paths[1]);
+    if (!string.Equals(first, second, StringComparison.Ordinal))
+        throw new InvalidDataException("The two XPS Path elements do not contain identical geometry data.");
+
+    Console.WriteLine("PASS: XPS fixture contains two independent Path elements with identical geometry.");
+    Console.WriteLine("Duplicate Path data: " + first);
+}
+
+static void VerifyDuplicateLinePdl(string capturePath)
+{
+    var pdl = Encoding.ASCII.GetString(File.ReadAllBytes(System.IO.Path.GetFullPath(capturePath)));
+    var count = 0;
+    var cursor = 0;
+    while ((cursor = pdl.IndexOf(";PD", cursor, StringComparison.Ordinal)) >= 0)
+    {
+        count++;
+        cursor += 3;
+    }
+
+    if (count != 1)
+        throw new InvalidDataException(
+            "The duplicate-line XPS fixture must produce exactly one pen-down command after native filtering; found " +
+            count + ". PDL: " + pdl);
+
+    Console.WriteLine("PASS: exactly one HP-GL PD command remains after filtering the two identical XPS Path elements.");
+}
+
+static void PrintPathFigureSegmentsSmoke(string printerName, string outputPath)
+{
+    var capturePath = System.IO.Path.GetFullPath(outputPath);
+    PrepareCapturePath(capturePath);
+    var fixturePath = capturePath + ".pathfigure-fixture.xps";
+    if (File.Exists(fixturePath))
+        File.Delete(fixturePath);
+
+    CreatePathGeometryXpsPackage(fixturePath);
+    RewritePathDataAsPathFigureSegmentsProperty(fixturePath);
+
+    using var server = new LocalPrintServer();
+    using var queue = server.GetPrintQueue(printerName);
+    queue.Refresh();
+    if (!string.Equals(queue.Name, printerName, StringComparison.Ordinal))
+        throw new InvalidOperationException("The selected PathFigure segment test queue could not be opened: " + printerName);
+
+    var queuePort = System.IO.Path.GetFullPath(queue.QueuePort.Name);
+    if (!string.Equals(queuePort, capturePath, StringComparison.OrdinalIgnoreCase))
+        throw new InvalidOperationException(
+            "The PathFigure capture path must match the selected queue's existing File Port. Queue port: " +
+            queuePort + "; requested capture: " + capturePath);
+
+    var job = queue.AddJob("HOSACO XPS PathFigure segment collection fixture", fixturePath, false);
+    Console.WriteLine("Submitted direct PathFigure segment-collection XPS job. Job ID: " + job.JobIdentifier);
+}
+
+
+static int PrintEmbeddedGlyphsSmoke(string printerName, string outputPath)
+{
+    var capturePath = System.IO.Path.GetFullPath(outputPath);
+    PrepareCapturePath(capturePath);
+
+    var fixturePath = capturePath + ".glyphs-fixture.xps";
+    if (File.Exists(fixturePath))
+        File.Delete(fixturePath);
+
+    CreateEmbeddedGlyphsXpsPackage(fixturePath);
+    VerifyEmbeddedGlyphsPackage(fixturePath);
+
+    using var server = new LocalPrintServer();
+    using var queue = server.GetPrintQueue(printerName);
+    queue.Refresh();
+    if (!string.Equals(queue.Name, printerName, StringComparison.Ordinal))
+        throw new InvalidOperationException("The embedded Glyphs test queue could not be opened: " + printerName);
+
+    var queuePort = System.IO.Path.GetFullPath(queue.QueuePort.Name);
+    if (!string.Equals(queuePort, capturePath, StringComparison.OrdinalIgnoreCase))
+        throw new InvalidOperationException(
+            "The embedded Glyphs capture path must match the selected queue's existing File Port. Queue port: " +
+            queuePort + "; requested capture: " + capturePath);
+
+    var job = queue.AddJob("HOSACO embedded XPS font Glyphs fixture", fixturePath, false);
+    Console.WriteLine("Submitted embedded-font XPS Glyphs job. Job ID: " + job.JobIdentifier);
+    Console.WriteLine("Glyphs queue: " + queue.Name);
+    Console.WriteLine("Glyphs queue port: " + queue.QueuePort.Name);
+    return job.JobIdentifier;
+}
+
+static void CreateEmbeddedGlyphsXpsPackage(string xpsPath)
+{
+    const double pageWidthDip = 816.0;
+    const double pageHeightDip = 1056.0;
+
+    var fontPath = System.IO.Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.Windows),
+        "Fonts",
+        "arial.ttf");
+    if (!File.Exists(fontPath))
+        throw new FileNotFoundException("The Windows Arial test font required for the embedded XPS fixture is missing.", fontPath);
+
+    var document = new FixedDocument();
+    document.DocumentPaginator.PageSize = new System.Windows.Size(pageWidthDip, pageHeightDip);
+    var page = new FixedPage { Width = pageWidthDip, Height = pageHeightDip };
+
+    var glyphs = new Glyphs
+    {
+        FontUri = new Uri(fontPath, UriKind.Absolute),
+        FontRenderingEmSize = 48.0,
+        OriginX = 96.0,
+        OriginY = 180.0,
+        UnicodeString = "HOSACO",
+        Fill = System.Windows.Media.Brushes.Black,
+        BidiLevel = 0,
+        IsSideways = false
+    };
+    page.Children.Add(glyphs);
+    document.Pages.Add(new PageContent { Child = page });
+
+    var xpsDocument = new XpsDocument(xpsPath, FileAccess.ReadWrite);
+    try
+    {
+        var writer = XpsDocument.CreateXpsDocumentWriter(xpsDocument);
+        writer.Write(document);
+    }
+    finally
+    {
+        xpsDocument.Close();
+    }
+
+    Console.WriteLine("Created normal WPF/XPS fixture with Glyphs UnicodeString=HOSACO and embedded Arial source.");
+}
+
+static void VerifyEmbeddedGlyphsPackage(string xpsPath)
+{
+    using var archive = ZipFile.OpenRead(xpsPath);
+    var pageEntries = archive.Entries
+        .Where(entry => entry.FullName.EndsWith(".fpage", StringComparison.OrdinalIgnoreCase))
+        .ToArray();
+    if (pageEntries.Length != 1)
+        throw new InvalidDataException("The embedded Glyphs fixture must contain exactly one FixedPage part.");
+
+    var pagePartName = pageEntries[0].FullName;
+    XDocument pageDocument;
+    using (var pageStream = pageEntries[0].Open())
+        pageDocument = XDocument.Load(pageStream);
+    var pageRoot = pageDocument.Root
+        ?? throw new InvalidDataException("The embedded Glyphs FixedPage has no XML root.");
+    var glyphElements = pageRoot.DescendantsAndSelf()
+        .Where(element => element.Name.LocalName == "Glyphs")
+        .ToArray();
+    if (glyphElements.Length != 1)
+        throw new InvalidDataException("The embedded Glyphs fixture must contain exactly one Glyphs element.");
+
+    var glyphElement = glyphElements[0];
+    var fontUriText = (string?)glyphElement.Attribute("FontUri");
+    if (string.IsNullOrWhiteSpace(fontUriText))
+        throw new InvalidDataException("The XPS Glyphs element did not retain its FontUri attribute.");
+    if ((string?)glyphElement.Attribute("UnicodeString") != "HOSACO")
+        throw new InvalidDataException("The XPS Glyphs fixture UnicodeString changed unexpectedly.");
+
+    var pageBaseUri = new Uri("http://xps.local/" + pagePartName.TrimStart('/'), UriKind.Absolute);
+    if (!Uri.TryCreate(pageBaseUri, fontUriText, out var fontPartUri) ||
+        !string.Equals(fontPartUri.Host, "xps.local", StringComparison.OrdinalIgnoreCase) ||
+        !string.Equals(fontPartUri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)) {
+        throw new InvalidDataException("The XPS Glyphs FontUri is not an internal package part URI: " + fontUriText);
+    }
+    var fontPartName = Uri.UnescapeDataString(fontPartUri.AbsolutePath.TrimStart('/'));
+    var fontEntry = archive.GetEntry(fontPartName);
+    if (fontEntry == null || fontEntry.Length == 0)
+        throw new InvalidDataException("The embedded XPS FontUri part is missing or empty: " + fontPartName);
+
+    var lastSlash = pagePartName.LastIndexOf('/');
+    var pageDirectory = lastSlash >= 0 ? pagePartName.Substring(0, lastSlash + 1) : string.Empty;
+    var pageFileName = lastSlash >= 0 ? pagePartName.Substring(lastSlash + 1) : pagePartName;
+    var relationshipsPart = pageDirectory + "_rels/" + pageFileName + ".rels";
+    var relationshipsEntry = archive.GetEntry(relationshipsPart)
+        ?? throw new InvalidDataException("The FixedPage relationships part is missing: " + relationshipsPart);
+
+    XDocument relationshipsDocument;
+    using (var relationshipsStream = relationshipsEntry.Open())
+        relationshipsDocument = XDocument.Load(relationshipsStream);
+    var relationshipRoot = relationshipsDocument.Root
+        ?? throw new InvalidDataException("The FixedPage relationships XML has no root.");
+
+    var hasRequiredFontRelationship = relationshipRoot.Elements()
+        .Where(element => element.Name.LocalName == "Relationship")
+        .Any(element =>
+        {
+            var type = (string?)element.Attribute("Type") ?? string.Empty;
+            var target = (string?)element.Attribute("Target") ?? string.Empty;
+            if (!type.Contains("required-resource", StringComparison.OrdinalIgnoreCase) ||
+                string.IsNullOrWhiteSpace(target))
+                return false;
+            if (!Uri.TryCreate(pageBaseUri, target, out var targetUri) ||
+                !string.Equals(targetUri.Host, "xps.local", StringComparison.OrdinalIgnoreCase))
+                return false;
+            var resolvedTarget = Uri.UnescapeDataString(targetUri.AbsolutePath.TrimStart('/'));
+            return string.Equals(resolvedTarget, fontPartName, StringComparison.OrdinalIgnoreCase);
+        });
+    if (!hasRequiredFontRelationship)
+        throw new InvalidDataException("The FixedPage does not contain a required-resource relationship to its embedded Glyphs FontUri.");
+
+    var contentTypesEntry = archive.GetEntry("[Content_Types].xml")
+        ?? throw new InvalidDataException("The XPS package has no [Content_Types].xml part.");
+    XDocument contentTypesDocument;
+    using (var contentTypesStream = contentTypesEntry.Open())
+        contentTypesDocument = XDocument.Load(contentTypesStream);
+    var contentTypesRoot = contentTypesDocument.Root
+        ?? throw new InvalidDataException("The XPS content-types XML has no root.");
+
+    var extension = System.IO.Path.GetExtension(fontPartName).TrimStart('.');
+    var partNameWithSlash = "/" + fontPartName;
+    var contentType = contentTypesRoot.Elements()
+        .Where(element => element.Name.LocalName == "Override")
+        .Where(element => string.Equals((string?)element.Attribute("PartName"), partNameWithSlash, StringComparison.OrdinalIgnoreCase))
+        .Select(element => (string?)element.Attribute("ContentType"))
+        .FirstOrDefault();
+    if (string.IsNullOrWhiteSpace(contentType))
+    {
+        contentType = contentTypesRoot.Elements()
+            .Where(element => element.Name.LocalName == "Default")
+            .Where(element => string.Equals((string?)element.Attribute("Extension"), extension, StringComparison.OrdinalIgnoreCase))
+            .Select(element => (string?)element.Attribute("ContentType"))
+            .FirstOrDefault();
+    }
+    if (contentType != "application/vnd.ms-package.obfuscated-opentype" &&
+        contentType != "application/vnd.ms-opentype")
+        throw new InvalidDataException("The embedded XPS font has an unsupported or missing OpenType Content Type: " + (contentType ?? "<missing>"));
+
+    // Independently validate the XPS package's embedded-font obfuscation before
+    // submitting it to the native filter. This uses the documented XPS/WPF GUID
+    // byte order and records only signature booleans; licensed font bytes remain
+    // in memory and are never exported to diagnostic artifacts.
+    if (fontEntry.Length > 64 * 1024 * 1024)
+        throw new InvalidDataException("The embedded XPS font exceeds the diagnostic size limit.");
+    byte[] rawFontBytes;
+    using (var rawFontStream = fontEntry.Open())
+    using (var rawFontBuffer = new MemoryStream())
+    {
+        rawFontStream.CopyTo(rawFontBuffer);
+        rawFontBytes = rawFontBuffer.ToArray();
+    }
+
+    static bool HasOpenTypeSignature(byte[] bytes)
+    {
+        if (bytes.Length < 4) return false;
+        return (bytes[0] == 0x00 && bytes[1] == 0x01 && bytes[2] == 0x00 && bytes[3] == 0x00) ||
+               (bytes[0] == (byte)'O' && bytes[1] == (byte)'T' && bytes[2] == (byte)'T' && bytes[3] == (byte)'O') ||
+               (bytes[0] == (byte)'t' && bytes[1] == (byte)'r' && bytes[2] == (byte)'u' && bytes[3] == (byte)'e') ||
+               (bytes[0] == (byte)'t' && bytes[1] == (byte)'y' && bytes[2] == (byte)'p' && bytes[3] == (byte)'1') ||
+               (bytes[0] == (byte)'t' && bytes[1] == (byte)'t' && bytes[2] == (byte)'c' && bytes[3] == (byte)'f');
+    }
+
+    var rawFontHasSfntSignature = HasOpenTypeSignature(rawFontBytes);
+    var xpsDeobfuscatedFontHasSfntSignature = rawFontHasSfntSignature;
+    if (contentType == "application/vnd.ms-package.obfuscated-opentype")
+    {
+        var fontGuidText = System.IO.Path.GetFileNameWithoutExtension(fontPartName);
+        var canonicalGuidHex = Guid.Parse(fontGuidText).ToString("N");
+        var guidBytes = Convert.FromHexString(canonicalGuidHex);
+        var deobfuscatedBytes = (byte[])rawFontBytes.Clone();
+        for (var index = 0; index < Math.Min(32, deobfuscatedBytes.Length); ++index)
+            deobfuscatedBytes[index] ^= guidBytes[15 - (index % 16)];
+        xpsDeobfuscatedFontHasSfntSignature = HasOpenTypeSignature(deobfuscatedBytes);
+        Array.Clear(deobfuscatedBytes);
+    }
+
+    // Preserve markup and relationship evidence without exporting the embedded font bytes.
+    // The system font is licensed test input; diagnostics retain only the part metadata and hash.
+    var diagnosticDirectory = System.IO.Path.Combine(
+        Environment.CurrentDirectory, "artifacts", "HOSACO-XPS-Glyphs-Diagnostics");
+    Directory.CreateDirectory(diagnosticDirectory);
+
+    File.WriteAllText(
+        System.IO.Path.Combine(diagnosticDirectory, "Glyphs-element.xml"),
+        glyphElement.ToString(SaveOptions.DisableFormatting),
+        Encoding.UTF8);
+    File.WriteAllText(
+        System.IO.Path.Combine(diagnosticDirectory, "FixedPage.xml"),
+        pageRoot.ToString(SaveOptions.DisableFormatting),
+        Encoding.UTF8);
+
+    var relationshipsDiagnosticPath = System.IO.Path.Combine(diagnosticDirectory, "FixedPage.rels");
+    using (var relationshipsDiagnostic = File.Create(relationshipsDiagnosticPath))
+    using (var relationshipsSource = relationshipsEntry.Open())
+        relationshipsSource.CopyTo(relationshipsDiagnostic);
+
+    var contentTypesDiagnosticPath = System.IO.Path.Combine(diagnosticDirectory, "Content_Types.xml");
+    using (var contentTypesDiagnostic = File.Create(contentTypesDiagnosticPath))
+    using (var contentTypesSource = contentTypesEntry.Open())
+        contentTypesSource.CopyTo(contentTypesDiagnostic);
+
+    string fontSha256;
+    using (var fontHashStream = fontEntry.Open())
+    using (var sha256 = SHA256.Create())
+        fontSha256 = Convert.ToHexString(sha256.ComputeHash(fontHashStream));
+
+    var manifest = new StringBuilder()
+        .AppendLine("XPS embedded Glyphs fixture diagnostics")
+        .AppendLine("FixedPage part: " + pagePartName)
+        .AppendLine("Glyphs XML: " + glyphElement.ToString(SaveOptions.DisableFormatting))
+        .AppendLine("FontUri attribute: " + fontUriText)
+        .AppendLine("Resolved font part: " + fontPartName)
+        .AppendLine("Font Content Type: " + contentType)
+        .AppendLine("Font part bytes: " + fontEntry.Length)
+        .AppendLine("Raw font has SFNT signature: " + rawFontHasSfntSignature)
+        .AppendLine("XPS GUID-deobfuscated font has SFNT signature: " + xpsDeobfuscatedFontHasSfntSignature)
+        .AppendLine("Font part SHA-256 (bytes not exported): " + fontSha256)
+        .AppendLine("FixedPage relationship part: " + relationshipsPart)
+        .ToString();
+    File.WriteAllText(
+        System.IO.Path.Combine(diagnosticDirectory, "manifest.txt"),
+        manifest,
+        Encoding.UTF8);
+
+    Console.WriteLine("PASS: XPS package contains one Glyphs element, an internal embedded FontUri part, and its FixedPage required-resource relationship.");
+    Console.WriteLine("Glyphs XML: " + glyphElement.ToString(SaveOptions.DisableFormatting));
+    Console.WriteLine("Embedded FontUri part: " + fontPartName);
+    Console.WriteLine("Embedded Font Content Type: " + contentType);
+    Console.WriteLine("Embedded Font bytes: " + fontEntry.Length);
+    Console.WriteLine("Raw font SFNT signature: " + rawFontHasSfntSignature);
+    Console.WriteLine("XPS GUID-deobfuscated font SFNT signature: " + xpsDeobfuscatedFontHasSfntSignature);
+    Console.WriteLine("Embedded Font SHA-256 (not exported): " + fontSha256);
+    Console.WriteLine("Glyphs diagnostic markup/evidence: " + diagnosticDirectory);
+}
+
+
+static void DumpGlyphsPrintJobState(string printerName, int jobIdentifier)
+{
+    try
+    {
+        using var server = new LocalPrintServer();
+        using var queue = server.GetPrintQueue(printerName);
+        queue.Refresh();
+        Console.Error.WriteLine("Glyphs diagnostic queue: " + queue.Name);
+        Console.Error.WriteLine("Glyphs diagnostic port: " + queue.QueuePort.Name);
+
+        var matchingJob = queue.GetPrintJobInfoCollection()
+            .Cast<PrintSystemJobInfo>()
+            .FirstOrDefault(item => item.JobIdentifier == jobIdentifier);
+        if (matchingJob == null)
+        {
+            Console.Error.WriteLine("Glyphs diagnostic job is no longer present in the queue: " + jobIdentifier);
+            return;
+        }
+
+        matchingJob.Refresh();
+        Console.Error.WriteLine("Glyphs job identifier: " + matchingJob.JobIdentifier);
+        Console.Error.WriteLine("Glyphs job name: " + matchingJob.JobName);
+        Console.Error.WriteLine("Glyphs job status: " + matchingJob.JobStatus);
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine("Could not query the failed Glyphs print job state: " + ex);
+    }
+}
+
+static void VerifyGlyphsPdl(string path, string printerName, int jobIdentifier)
+{
+    try
+    {
+        VerifyPdl(path, "XPS embedded-font Glyphs");
+    }
+    catch
+    {
+        DumpGlyphsPrintJobState(printerName, jobIdentifier);
+        throw;
+    }
+
+    var pdl = Encoding.ASCII.GetString(File.ReadAllBytes(System.IO.Path.GetFullPath(path)));
+    var contourCount = 0;
+    var coordinatePairCount = 0;
+    var cursor = 0;
+
+    while (true)
+    {
+        var command = pdl.IndexOf(";PD", cursor, StringComparison.Ordinal);
+        if (command < 0) break;
+        var end = pdl.IndexOf(';', command + 3);
+        if (end < 0)
+            throw new InvalidDataException("A Glyphs PDL pen-down contour is not terminated.");
+
+        var coordinateText = pdl.Substring(command + 3, end - command - 3);
+        var values = coordinateText.Split(',');
+        if (values.Length < 2 || values.Length % 2 != 0)
+            throw new InvalidDataException("A Glyphs PDL pen-down contour has malformed coordinate pairs.");
+
+        contourCount++;
+        coordinatePairCount += values.Length / 2;
+        cursor = end;
+    }
+
+    if (contourCount < 6 || coordinatePairCount < 60)
+        throw new InvalidDataException(
+            "The Glyphs PDL did not contain enough font-outline contours/points. Contours=" +
+            contourCount + "; coordinate pairs=" + coordinatePairCount + ".");
+
+    Console.WriteLine("PASS: Glyphs PDL contains " + contourCount +
+                      " pen-down contours and " + coordinatePairCount +
+                      " coordinate pairs (not merely a non-empty capture).");
+}
+
+static int PrintPersianRtlSmoke(string printerName, string outputPath)
+{
+    var capturePath = System.IO.Path.GetFullPath(outputPath);
+    PrepareCapturePath(capturePath);
+
+    var fixturePath = capturePath + ".persian-rtl-fixture.xps";
+    if (File.Exists(fixturePath))
+        File.Delete(fixturePath);
+
+    CreatePersianRtlXpsPackage(fixturePath);
+    VerifyPersianRtlXpsPackage(fixturePath);
+
+    using var server = new LocalPrintServer();
+    using var queue = server.GetPrintQueue(printerName);
+    queue.Refresh();
+    if (!string.Equals(queue.Name, printerName, StringComparison.Ordinal))
+        throw new InvalidOperationException("The Persian RTL test queue could not be opened: " + printerName);
+
+    var queuePort = System.IO.Path.GetFullPath(queue.QueuePort.Name);
+    if (!string.Equals(queuePort, capturePath, StringComparison.OrdinalIgnoreCase))
+        throw new InvalidOperationException(
+            "The Persian RTL capture path must match the selected queue's existing File Port. Queue port: " +
+            queuePort + "; requested capture: " + capturePath);
+
+    var job = queue.AddJob("HOSACO Persian RTL horizontal Glyphs fixture", fixturePath, false);
+    Console.WriteLine("Submitted Persian RTL WPF/XPS Glyphs job. Job ID: " + job.JobIdentifier);
+    Console.WriteLine("Persian RTL queue: " + queue.Name);
+    Console.WriteLine("Persian RTL queue port: " + queue.QueuePort.Name);
+    return job.JobIdentifier;
+}
+
+static void CreatePersianRtlXpsPackage(string xpsPath)
+{
+    const double pageWidthDip = 816.0;
+    const double pageHeightDip = 1056.0;
+
+    var document = new FixedDocument();
+    document.DocumentPaginator.PageSize = new System.Windows.Size(pageWidthDip, pageHeightDip);
+    var page = new FixedPage { Width = pageWidthDip, Height = pageHeightDip };
+
+    // Use WPF text layout rather than a hand-authored Glyphs record: this asks
+    // the Windows text stack to shape a real Persian phrase and serialize its
+    // visual result as XPS Glyphs with explicit glyph indices and RTL metadata.
+    var text = new TextBlock
+    {
+        Text = "\u0633\u0644\u0627\u0645 \u062F\u0646\u06CC\u0627",
+        FontFamily = new System.Windows.Media.FontFamily("Segoe UI"),
+        FontSize = 72.0,
+        FlowDirection = System.Windows.FlowDirection.RightToLeft,
+        Language = System.Windows.Markup.XmlLanguage.GetLanguage("fa-IR"),
+        TextAlignment = TextAlignment.Right,
+        TextWrapping = TextWrapping.NoWrap,
+        Foreground = System.Windows.Media.Brushes.Black,
+        Width = 620.0,
+        Height = 128.0
+    };
+    FixedPage.SetLeft(text, 96.0);
+    FixedPage.SetTop(text, 220.0);
+    page.Children.Add(text);
+    document.Pages.Add(new PageContent { Child = page });
+
+    var xpsDocument = new XpsDocument(xpsPath, FileAccess.ReadWrite);
+    try
+    {
+        var writer = XpsDocument.CreateXpsDocumentWriter(xpsDocument);
+        writer.Write(document);
+    }
+    finally
+    {
+        xpsDocument.Close();
+    }
+
+    Console.WriteLine("Created WPF/XPS Persian text fixture: سلام دنیا (fa-IR, FlowDirection=RightToLeft).");
+}
+
+static void VerifyPersianRtlXpsPackage(string xpsPath)
+{
+    using var archive = ZipFile.OpenRead(xpsPath);
+    var pageEntries = archive.Entries
+        .Where(entry => entry.FullName.EndsWith(".fpage", StringComparison.OrdinalIgnoreCase))
+        .ToArray();
+    if (pageEntries.Length != 1)
+        throw new InvalidDataException(
+            "The Persian RTL fixture must contain exactly one FixedPage part; found " + pageEntries.Length + ".");
+
+    XDocument pageDocument;
+    using (var pageStream = pageEntries[0].Open())
+        pageDocument = XDocument.Load(pageStream);
+
+    var pageRoot = pageDocument.Root
+        ?? throw new InvalidDataException("The Persian RTL FixedPage has no XML root.");
+    var glyphElements = pageRoot.DescendantsAndSelf()
+        .Where(element => element.Name.LocalName == "Glyphs")
+        .ToArray();
+    if (glyphElements.Length == 0)
+        throw new InvalidDataException("The WPF Persian text fixture was not serialized as XPS Glyphs.");
+
+    var rtlGlyphRuns = glyphElements.Where(element =>
+    {
+        var bidiText = (string?)element.Attribute("BidiLevel");
+        return int.TryParse(bidiText, out var bidiLevel) && (bidiLevel & 1) == 1;
+    }).ToArray();
+
+    if (rtlGlyphRuns.Length == 0)
+        throw new InvalidDataException(
+            "The XPS fixture contains no odd-BidiLevel Glyphs run; it does not prove right-to-left shaping.");
+
+    foreach (var glyph in rtlGlyphRuns)
+    {
+        var indices = (string?)glyph.Attribute("Indices");
+        if (string.IsNullOrWhiteSpace(indices))
+            throw new InvalidDataException(
+                "An RTL Glyphs run has no explicit Indices mapping; the native filter cannot shape it safely.");
+
+        var sideways = (string?)glyph.Attribute("IsSideways");
+        if (string.Equals(sideways, "true", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException(
+                "The Persian RTL fixture unexpectedly serializes IsSideways=true instead of horizontal text.");
+    }
+
+    var hasPersianUnicode = rtlGlyphRuns.Any(glyph =>
+    {
+        var value = (string?)glyph.Attribute("UnicodeString") ?? string.Empty;
+        return value.Any(ch => ch >= '\u0600' && ch <= '\u06FF');
+    });
+    if (!hasPersianUnicode)
+        throw new InvalidDataException(
+            "Odd-BidiLevel Glyphs were found, but none retains the expected Arabic/Persian Unicode text.");
+
+    Console.WriteLine("PASS: XPS package contains " + rtlGlyphRuns.Length +
+        " shaped Persian RTL Glyphs run(s), odd BidiLevel, explicit Indices and IsSideways=false.");
+}
+
+static void VerifyPersianRtlPdl(string path, string printerName, int jobIdentifier)
+{
+    try
+    {
+        VerifyPdl(path, "XPS Persian RTL Glyphs");
+    }
+    catch
+    {
+        DumpGlyphsPrintJobState(printerName, jobIdentifier);
+        throw;
+    }
+
+    var pdl = Encoding.ASCII.GetString(File.ReadAllBytes(System.IO.Path.GetFullPath(path)));
+    long currentX = 0;
+    long currentY = 0;
+    long minX = long.MaxValue;
+    long minY = long.MaxValue;
+    long maxX = long.MinValue;
+    long maxY = long.MinValue;
+    var penDownPointCount = 0;
+
+    // The production protocol is in PR mode, so integrate each coordinate pair
+    // as a delta. Bounds are measured only while the pen is down; PU travel to
+    // the current-head-relative page position is not part of the text outline.
+    foreach (var rawCommand in pdl.Split(';'))
+    {
+        var command = rawCommand.Trim();
+        var penDown = false;
+        string coordinates;
+
+        if (command.StartsWith("PD", StringComparison.Ordinal))
+        {
+            penDown = true;
+            coordinates = command.Substring(2);
+        }
+        else if (command.StartsWith("PU", StringComparison.Ordinal))
+        {
+            coordinates = command.Substring(2);
+        }
+        else
+        {
+            continue;
+        }
+
+        if (string.IsNullOrWhiteSpace(coordinates))
+            continue;
+
+        var values = coordinates.Split(',');
+        if (values.Length == 0 || values.Length % 2 != 0)
+            throw new InvalidDataException("Persian RTL PDL contains an incomplete relative coordinate pair.");
+
+        for (var index = 0; index < values.Length; index += 2)
+        {
+            if (!long.TryParse(values[index], System.Globalization.NumberStyles.Integer,
+                    System.Globalization.CultureInfo.InvariantCulture, out var deltaX) ||
+                !long.TryParse(values[index + 1], System.Globalization.NumberStyles.Integer,
+                    System.Globalization.CultureInfo.InvariantCulture, out var deltaY))
+                throw new InvalidDataException("Persian RTL PDL contains a non-integer device coordinate.");
+
+            currentX = checked(currentX + deltaX);
+            currentY = checked(currentY + deltaY);
+            if (!penDown)
+                continue;
+
+            penDownPointCount++;
+            minX = Math.Min(minX, currentX);
+            minY = Math.Min(minY, currentY);
+            maxX = Math.Max(maxX, currentX);
+            maxY = Math.Max(maxY, currentY);
+        }
+    }
+
+    if (penDownPointCount < 60 || minX == long.MaxValue || minY == long.MaxValue)
+        throw new InvalidDataException(
+            "Persian RTL Glyphs did not produce enough pen-down outline coordinates. Points=" +
+            penDownPointCount + ".");
+
+    var horizontalSpan = maxX - minX;
+    var verticalSpan = maxY - minY;
+    if (horizontalSpan <= verticalSpan * 1.25)
+        throw new InvalidDataException(
+            "Persian RTL text outline is not demonstrably horizontal. X span=" + horizontalSpan +
+            "; Y span=" + verticalSpan + "; required X/Y ratio > 1.25.");
+
+    var ratio = ((double)horizontalSpan / Math.Max(1L, verticalSpan))
+        .ToString("F2", System.Globalization.CultureInfo.InvariantCulture);
+    Console.WriteLine("PASS: Persian RTL outline remains horizontal in HC-630 PDL. " +
+        "X span=" + horizontalSpan + "; Y span=" + verticalSpan +
+        "; X/Y=" + ratio + "; pen-down points=" + penDownPointCount + ".");
+}
+
+static void CreatePathGeometryXpsPackage(string xpsPath)
+{
+    const double pageWidthDip = 816.0;
+    const double pageHeightDip = 1056.0;
+
+    var document = new FixedDocument();
+    document.DocumentPaginator.PageSize = new System.Windows.Size(pageWidthDip, pageHeightDip);
+    var page = new FixedPage { Width = pageWidthDip, Height = pageHeightDip };
+
+    var geometry = PathGeometry.CreateFromGeometry(
+        System.Windows.Media.Geometry.Parse(
+            "F1 M 0,0 C 0,225.44 -182.88,408.16 -408.32,408.16 " +
+            "-633.76,408.16 -816.48,225.44 -816.48,0 " +
+            "-816.48,-225.44 -633.76,-408.16 -408.32,-408.16 " +
+            "-182.88,-408.16 0,-225.44 0,0 z"));
+
+    var outline = new System.Windows.Shapes.Path
+    {
+        Data = geometry,
+        RenderTransform = new TranslateTransform(816.48, 527.84),
+        Clip = System.Windows.Media.Geometry.Parse(
+            "M -816.48,-408.8 L -0.48,-408.8 -0.48,408.96 -816.48,408.96 z"),
+        Stroke = System.Windows.Media.Brushes.Black,
+        StrokeThickness = 0.96,
+        Fill = System.Windows.Media.Brushes.Transparent
+    };
+
+    page.Children.Add(outline);
+    var pageContent = new PageContent { Child = page };
+    document.Pages.Add(pageContent);
+
+    // Create a real OPC/XPS package first. The next step rewrites only the
+    // FixedPage markup so the filter receives the exact verbose property form.
+    var xpsDocument = new XpsDocument(xpsPath, FileAccess.ReadWrite);
+    try
+    {
+        var writer = XpsDocument.CreateXpsDocumentWriter(xpsDocument);
+        writer.Write(document);
+    }
+    finally
+    {
+        xpsDocument.Close();
+    }
+}
+
+static void RewritePathDataAsPathGeometryProperty(string xpsPath)
+{
+    string pagePartName;
+    byte[] rewrittenPageBytes;
+
+    using (var archive = ZipFile.Open(xpsPath, ZipArchiveMode.Update))
+    {
+        var pageEntries = archive.Entries
+            .Where(entry => entry.FullName.EndsWith(".fpage", StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+        if (pageEntries.Length != 1)
+            throw new InvalidDataException("The direct PathGeometry fixture must contain exactly one FixedPage part; found " + pageEntries.Length + ".");
+
+        var pageEntry = pageEntries[0];
+        pagePartName = pageEntry.FullName;
+        XDocument pageDocument;
+        using (var pageStream = pageEntry.Open())
+            pageDocument = XDocument.Load(pageStream, LoadOptions.PreserveWhitespace);
+
+        var pageRoot = pageDocument.Root ?? throw new InvalidDataException("FixedPage XML has no document element.");
+        XNamespace pageNamespace = pageRoot.Name.Namespace;
+        var pathElements = pageRoot.DescendantsAndSelf()
+            .Where(element => element.Name.LocalName == "Path")
+            .ToArray();
+        if (pathElements.Length != 1)
+            throw new InvalidDataException("The direct PathGeometry fixture must contain exactly one Path element; found " + pathElements.Length + ".");
+
+        var pathElement = pathElements[0];
+        var dataAttribute = pathElement.Attribute("Data");
+        var dataProperty = pathElement.Elements()
+            .SingleOrDefault(element => element.Name.LocalName == "Path.Data");
+
+        string figures;
+        string fillRule = "NonZero";
+        XElement geometryElement;
+
+        if (dataAttribute != null)
+        {
+            figures = dataAttribute.Value.Trim();
+            dataAttribute.Remove();
+            if (dataProperty != null)
+                throw new InvalidDataException("The generated XPS Path contains both Data attribute and Path.Data property sources.");
+
+            figures = NormalizeFiguresAndFillRule(figures, ref fillRule);
+            geometryElement = new XElement(
+                pageNamespace + "PathGeometry",
+                new XAttribute("Figures", figures),
+                new XAttribute("FillRule", fillRule));
+            dataProperty = new XElement(pageNamespace + "Path.Data", geometryElement);
+            pathElement.Add(dataProperty);
+        }
+        else
+        {
+            if (dataProperty == null)
+                throw new InvalidDataException("The generated XPS Path has neither a Data attribute nor a Path.Data property element.");
+
+            geometryElement = dataProperty.Elements()
+                .SingleOrDefault(element => element.Name.LocalName == "PathGeometry")
+                ?? throw new InvalidDataException("The generated Path.Data property does not contain one direct PathGeometry element.");
+
+            var figuresAttribute = geometryElement.Attribute("Figures");
+            if (figuresAttribute == null || string.IsNullOrWhiteSpace(figuresAttribute.Value))
+                throw new InvalidDataException("The generated PathGeometry does not have a non-empty Figures attribute.");
+
+            figures = NormalizeFiguresAndFillRule(figuresAttribute.Value, ref fillRule);
+            figuresAttribute.Value = figures;
+            geometryElement.SetAttributeValue("FillRule", fillRule);
+        }
+
+        // Exercise the Geometry-local transform as well. This must transform
+        // Path.Data only; Path.Clip remains in the Path element's coordinate space.
+        geometryElement.SetAttributeValue("Transform", "1,0,0,1,1,2");
+
+        using (var memory = new MemoryStream())
+        {
+            var settings = new XmlWriterSettings
+            {
+                Encoding = new UTF8Encoding(false),
+                Indent = false,
+                CloseOutput = false
+            };
+            using (var xmlWriter = XmlWriter.Create(memory, settings))
+                pageDocument.Save(xmlWriter);
+            rewrittenPageBytes = memory.ToArray();
+        }
+
+        pageEntry.Delete();
+        var replacement = archive.CreateEntry(pagePartName, CompressionLevel.Optimal);
+        using var target = replacement.Open();
+        target.Write(rewrittenPageBytes, 0, rewrittenPageBytes.Length);
+    }
+
+    // Re-open the XPS package and verify the literal markup passed to AddJob.
+    using (var archive = ZipFile.OpenRead(xpsPath))
+    {
+        var pageEntry = archive.GetEntry(pagePartName)
+            ?? throw new InvalidDataException("Rewritten FixedPage part is missing from the XPS package.");
+        using var pageStream = pageEntry.Open();
+        var pageDocument = XDocument.Load(pageStream);
+        var pageRoot = pageDocument.Root ?? throw new InvalidDataException("Rewritten FixedPage XML has no document element.");
+        var pathElement = pageRoot.DescendantsAndSelf().Single(element => element.Name.LocalName == "Path");
+        var dataProperty = pathElement.Elements().Single(element => element.Name.LocalName == "Path.Data");
+        var geometryElement = dataProperty.Elements().Single(element => element.Name.LocalName == "PathGeometry");
+        var figures = (string?)geometryElement.Attribute("Figures");
+        var transform = (string?)geometryElement.Attribute("Transform");
+        if (string.IsNullOrWhiteSpace(figures) || transform != "1,0,0,1,1,2")
+            throw new InvalidDataException("The fixed XPS fixture did not retain the expected PathGeometry Figures/Transform attributes.");
+
+        Console.WriteLine("PASS: exact XPS markup verified: <Path.Data><PathGeometry Figures=... FillRule=NonZero Transform=1,0,0,1,1,2 /></Path.Data>.");
+        Console.WriteLine("FixedPage part: " + pagePartName);
+    }
+}
+
+static void RewritePathDataAsPathFigureSegmentsProperty(string xpsPath)
+{
+    string pagePartName;
+    using (var archive = ZipFile.Open(xpsPath, ZipArchiveMode.Update))
+    {
+        var pageEntries = archive.Entries
+            .Where(entry => entry.FullName.EndsWith(".fpage", StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+        if (pageEntries.Length != 1)
+            throw new InvalidDataException("The PathFigure fixture must contain exactly one FixedPage part.");
+
+        var pageEntry = pageEntries[0];
+        pagePartName = pageEntry.FullName;
+        XDocument pageDocument;
+        using (var pageStream = pageEntry.Open())
+            pageDocument = XDocument.Load(pageStream, LoadOptions.PreserveWhitespace);
+
+        var pageRoot = pageDocument.Root ?? throw new InvalidDataException("FixedPage XML has no document element.");
+        XNamespace ns = pageRoot.Name.Namespace;
+        var pathElement = pageRoot.DescendantsAndSelf()
+            .Single(element => element.Name.LocalName == "Path");
+        pathElement.Attribute("Data")?.Remove();
+        pathElement.Elements().Where(element => element.Name.LocalName == "Path.Data").Remove();
+        pathElement.SetAttributeValue("RenderTransform", "1,0,0,1,100,100");
+        pathElement.Attribute("Clip")?.Remove();
+
+        var segments = new XElement(ns + "PathFigure.Segments",
+            new XElement(ns + "LineSegment", new XAttribute("Point", "100,0")),
+            new XElement(ns + "PolyLineSegment", new XAttribute("Points", "100,100 0,100")),
+            new XElement(ns + "BezierSegment",
+                new XAttribute("Point1", "0,80"),
+                new XAttribute("Point2", "20,80"),
+                new XAttribute("Point3", "20,100")),
+            new XElement(ns + "PolyBezierSegment",
+                new XAttribute("Points", "30,100 30,80 40,80 50,80 50,100 60,100")),
+            new XElement(ns + "QuadraticBezierSegment",
+                new XAttribute("Point1", "70,100"),
+                new XAttribute("Point2", "70,80")),
+            new XElement(ns + "PolyQuadraticBezierSegment",
+                new XAttribute("Points", "70,60 80,60 80,40 90,40")),
+            new XElement(ns + "ArcSegment",
+                new XAttribute("Size", "10,10"),
+                new XAttribute("RotationAngle", "0"),
+                new XAttribute("IsLargeArc", "False"),
+                new XAttribute("SweepDirection", "Clockwise"),
+                new XAttribute("Point", "100,40")),
+            new XElement(ns + "LineSegment", new XAttribute("Point", "0,0")));
+
+        var figure = new XElement(ns + "PathFigure",
+            new XAttribute("StartPoint", "0,0"),
+            new XAttribute("IsClosed", "True"),
+            new XAttribute("IsFilled", "False"),
+            segments);
+        var geometry = new XElement(ns + "PathGeometry",
+            new XAttribute("FillRule", "NonZero"),
+            new XAttribute("Transform", "1,0,0,1,2,3"),
+            new XElement(ns + "PathGeometry.Figures", figure));
+        pathElement.Add(new XElement(ns + "Path.Data", geometry));
+
+        using var memory = new MemoryStream();
+        var settings = new XmlWriterSettings
+        {
+            Encoding = new UTF8Encoding(false),
+            Indent = false,
+            CloseOutput = false
+        };
+        using (var writer = XmlWriter.Create(memory, settings))
+            pageDocument.Save(writer);
+        var bytes = memory.ToArray();
+
+        pageEntry.Delete();
+        var replacement = archive.CreateEntry(pagePartName, CompressionLevel.Optimal);
+        using var target = replacement.Open();
+        target.Write(bytes, 0, bytes.Length);
+    }
+
+    using (var archive = ZipFile.OpenRead(xpsPath))
+    {
+        var pageEntry = archive.GetEntry(pagePartName)
+            ?? throw new InvalidDataException("Rewritten PathFigure FixedPage part is missing.");
+        using var pageStream = pageEntry.Open();
+        var pageDocument = XDocument.Load(pageStream);
+        var pageRoot = pageDocument.Root ?? throw new InvalidDataException("Rewritten FixedPage has no root.");
+        var pathElement = pageRoot.DescendantsAndSelf().Single(element => element.Name.LocalName == "Path");
+        var geometry = pathElement.Descendants().Single(element => element.Name.LocalName == "PathGeometry");
+        var figure = geometry.Descendants().Single(element => element.Name.LocalName == "PathFigure");
+        var actualSegments = figure.Descendants()
+            .Where(element => element.Parent?.Name.LocalName == "PathFigure.Segments")
+            .Select(element => element.Name.LocalName)
+            .ToArray();
+        var expectedSegments = new[]
+        {
+            "LineSegment", "PolyLineSegment", "BezierSegment", "PolyBezierSegment",
+            "QuadraticBezierSegment", "PolyQuadraticBezierSegment", "ArcSegment", "LineSegment"
+        };
+        if (!actualSegments.SequenceEqual(expectedSegments) ||
+            (string?)figure.Attribute("StartPoint") != "0,0" ||
+            (string?)geometry.Attribute("Transform") != "1,0,0,1,2,3")
+            throw new InvalidDataException("The rewritten XPS PathFigure segment fixture did not retain the expected explicit child markup.");
+
+        Console.WriteLine("PASS: exact XPS markup verified: Path.Data/PathGeometry.Figures/PathFigure with line, polyline, cubic, polycubic, quadratic, polyquadratic, and arc segments.");
+    }
+}
+
+static string NormalizeFiguresAndFillRule(string data, ref string fillRule)
+{
+    var figures = data.Trim();
+
+    // WPF's abbreviated geometry serialization may attach the fill-rule
+    // marker directly to the first Move command (for example, "F1M0,0...").
+    // In OpenXPS, FillRule is a separate PathGeometry attribute and Figures
+    // must contain only the PathFigure collection text.
+    bool HasMarkerPayload() =>
+        figures.Length == 2 || char.IsWhiteSpace(figures[2]) ||
+        figures[2] == 'M' || figures[2] == 'm';
+
+    if (figures.StartsWith("F1", StringComparison.Ordinal) && HasMarkerPayload())
+    {
+        fillRule = "NonZero";
+        figures = figures.Length == 2 ? string.Empty : figures[2..].TrimStart();
+    }
+    else if (figures.StartsWith("F0", StringComparison.Ordinal) && HasMarkerPayload())
+    {
+        fillRule = "EvenOdd";
+        figures = figures.Length == 2 ? string.Empty : figures[2..].TrimStart();
+    }
+
+    if (string.IsNullOrWhiteSpace(figures))
+        throw new InvalidDataException("PathGeometry Figures data is empty after fill-rule normalization.");
+    if (figures[0] != 'M' && figures[0] != 'm')
+        throw new InvalidDataException("PathGeometry Figures must start with an explicit Move command after fill-rule normalization.");
+    if (figures.StartsWith("F0", StringComparison.Ordinal) ||
+        figures.StartsWith("F1", StringComparison.Ordinal))
+        throw new InvalidDataException("PathGeometry Figures still contains an embedded fill-rule marker.");
+    return figures;
+}
+
+static void PrintGdiCustomSizeControl(string printerName, int widthHundredthsInch, int heightHundredthsInch)
+{
+    using var document = new PrintDocument();
+    document.PrinterSettings.PrinterName = printerName;
+    if (!document.PrinterSettings.IsValid)
+        throw new InvalidOperationException("The selected GDI custom-size queue is unavailable: " + printerName);
+
+    document.DocumentName = "HOSACO CI GDI CUSTOMSIZE control";
+    document.PrintController = new StandardPrintController();
+    document.DefaultPageSettings.Margins = new Margins(0, 0, 0, 0);
+    document.DefaultPageSettings.PaperSize = new PaperSize(
+        "HC-630 CUSTOMSIZE control",
+        widthHundredthsInch,
+        heightHundredthsInch);
+
+    var pageEventReached = false;
+    document.PrintPage += (_, e) =>
+    {
+        // Explicit dimensions exercise the driver's DEVMODE/custom-form path.
+        // This control does not draw geometry or target a physical plotter.
+        pageEventReached = true;
+        e.HasMorePages = false;
+    };
+
+    document.Print();
+
+    if (!pageEventReached)
+        throw new InvalidOperationException("GDI CUSTOMSIZE control returned without reaching PrintPage.");
+}
+
+static void RunNativeGdiVectorFilePortSmoke(string printerName, string capturePath, bool requireCurrentHeadOrigin = true)
+{
+    var fullCapturePath = System.IO.Path.GetFullPath(capturePath);
+    using (var server = new LocalPrintServer())
+    using (var queue = server.GetPrintQueue(printerName))
+    {
+        queue.Refresh();
+        var configuredPort = System.IO.Path.GetFullPath(queue.QueuePort.Name);
+        if (!string.Equals(configuredPort, fullCapturePath, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                "Refusing native GDI test because the selected queue does not target the requested Local File Port. Queue port: " +
+                configuredPort + "; requested capture: " + fullCapturePath);
+        }
+    }
+
+    PrepareCapturePath(fullCapturePath);
+    PrintNativeGdiVector(printerName);
+    VerifyPdl(fullCapturePath, "Native Win32 GDI", requireCurrentHeadOrigin);
+}
+
+static IntPtr CreatePrinterDeviceContext(string printerName)
+{
+    IntPtr printer = IntPtr.Zero;
+    IntPtr devMode = IntPtr.Zero;
+    try
+    {
+        if (!NativeGdi.OpenPrinterW(printerName, out printer, IntPtr.Zero))
+        {
+            var error = Marshal.GetLastWin32Error();
+            throw new System.ComponentModel.Win32Exception(error,
+                "OpenPrinterW failed before native GDI CreateDC for '" + printerName + "'.");
+        }
+
+        // Always request the queue's complete public + private DEVMODE from
+        // the spooler. Several Unidrv builds reject a null DEVMODE in CreateDC
+        // with ERROR_INSUFFICIENT_BUFFER (122), even when the queue is valid.
+        var requiredBytes = NativeGdi.DocumentPropertiesW(
+            IntPtr.Zero, printer, printerName, IntPtr.Zero, IntPtr.Zero, 0);
+        if (requiredBytes <= 0 || requiredBytes > 1024 * 1024)
+        {
+            throw new InvalidOperationException(
+                "DocumentPropertiesW size query returned " + requiredBytes +
+                " for queue '" + printerName + "'.");
+        }
+
+        devMode = Marshal.AllocHGlobal(requiredBytes);
+        var result = NativeGdi.DocumentPropertiesW(
+            IntPtr.Zero, printer, printerName, devMode, IntPtr.Zero, NativeGdi.DM_OUT_BUFFER);
+        if (result != NativeGdi.IDOK)
+        {
+            throw new InvalidOperationException(
+                "DocumentPropertiesW(DM_OUT_BUFFER) returned " + result +
+                " for queue '" + printerName + "'.");
+        }
+
+        // DEVMODEW.dmSize and dmDriverExtra are WORDs at byte offsets 68 and 70.
+        var publicSize = unchecked((ushort)Marshal.ReadInt16(devMode, 68));
+        var privateSize = unchecked((ushort)Marshal.ReadInt16(devMode, 70));
+        if (publicSize < 72 || publicSize + privateSize > requiredBytes)
+        {
+            throw new InvalidOperationException(
+                "DocumentPropertiesW returned inconsistent DEVMODE sizes: buffer=" +
+                requiredBytes + ", dmSize=" + publicSize + ", dmDriverExtra=" + privateSize + ".");
+        }
+        Console.WriteLine("Printer DEVMODE: buffer=" + requiredBytes +
+            "; dmSize=" + publicSize + "; dmDriverExtra=" + privateSize + ".");
+
+        // Microsoft recommends NULL for pwszDriver on printer DCs because
+        // GDI ignores that parameter for printer devices. Retain the documented
+        // WINSPOOL form as a fallback and clear last-error before each call so
+        // a previous DocumentPropertiesW status cannot masquerade as error 122.
+        Marshal.SetLastPInvokeError(0);
+        var context = NativeGdi.CreateDCW(null, printerName, null, devMode);
+        var nullDriverError = Marshal.GetLastPInvokeError();
+        if (context == IntPtr.Zero)
+        {
+            Marshal.SetLastPInvokeError(0);
+            context = NativeGdi.CreateDCW("WINSPOOL", printerName, null, devMode);
+            var winspoolError = Marshal.GetLastPInvokeError();
+            if (context == IntPtr.Zero)
+            {
+                throw new InvalidOperationException(
+                    "CreateDCW failed for queue '" + printerName +
+                    "' with both documented printer-driver forms. " +
+                    "NULL driver last error=" + nullDriverError +
+                    "; WINSPOOL last error=" + winspoolError +
+                    "; DEVMODE buffer=" + requiredBytes +
+                    "; dmSize=" + publicSize + "; dmDriverExtra=" + privateSize + ".");
+            }
+            Console.WriteLine("CreateDCW(WINSPOOL) fallback succeeded after NULL driver returned " + nullDriverError + ".");
+        }
+        else
+        {
+            Console.WriteLine("CreateDCW(NULL) initialized the native GDI device context.");
+        }
+
+        return context;
+    }
+    finally
+    {
+        if (devMode != IntPtr.Zero) Marshal.FreeHGlobal(devMode);
+        if (printer != IntPtr.Zero) NativeGdi.ClosePrinter(printer);
+    }
+}
+
+static void PrintNativeGdiVector(string printerName)
+{
+    IntPtr hdc = IntPtr.Zero;
+    IntPtr pen = IntPtr.Zero;
+    IntPtr originalPen = IntPtr.Zero;
+    var documentStarted = false;
+    var pageStarted = false;
+
+    try
+    {
+        // Use the documented WINSPOOL GDI device driver directly. This bypasses
+        // System.Drawing.Printing.StandardPrintController so Win32 LastError is
+        // captured at the exact CreateDC/StartDoc boundary.
+        hdc = CreatePrinterDeviceContext(printerName);
+
+        var width = NativeGdi.GetDeviceCaps(hdc, NativeGdi.HORZRES);
+        var height = NativeGdi.GetDeviceCaps(hdc, NativeGdi.VERTRES);
+        var dpiX = NativeGdi.GetDeviceCaps(hdc, NativeGdi.LOGPIXELSX);
+        var dpiY = NativeGdi.GetDeviceCaps(hdc, NativeGdi.LOGPIXELSY);
+        Console.WriteLine("Native GDI device context: queue=" + printerName +
+            "; HORZRES=" + width + "; VERTRES=" + height +
+            "; DPI=" + dpiX + "x" + dpiY);
+
+        if (width <= 0 || height <= 0)
+            throw new InvalidOperationException("The GDI device context returned invalid printable dimensions.");
+
+        var docInfo = new NativeGdi.DOCINFOW
+        {
+            cbSize = Marshal.SizeOf<NativeGdi.DOCINFOW>(),
+            lpszDocName = "HOSACO HC-630 native Win32 GDI vector diagnostic",
+            lpszOutput = null,
+            lpszDatatype = null,
+            fwType = 0
+        };
+
+        var jobId = NativeGdi.StartDocW(hdc, ref docInfo);
+        if (jobId <= 0)
+        {
+            var error = Marshal.GetLastWin32Error();
+            throw new System.ComponentModel.Win32Exception(error,
+                "StartDocW failed for queue '" + printerName + "'.");
+        }
+        documentStarted = true;
+        Console.WriteLine("Native GDI StartDocW job id: " + jobId);
+
+        if (NativeGdi.StartPage(hdc) <= 0)
+        {
+            var error = Marshal.GetLastWin32Error();
+            throw new System.ComponentModel.Win32Exception(error, "StartPage failed for native GDI job " + jobId + ".");
+        }
+        pageStarted = true;
+
+        pen = NativeGdi.CreatePen(NativeGdi.PS_SOLID, Math.Max(1, dpiX / 96), 0x00000000);
+        if (pen == IntPtr.Zero)
+        {
+            var error = Marshal.GetLastWin32Error();
+            throw new System.ComponentModel.Win32Exception(error, "CreatePen failed for native GDI job " + jobId + ".");
+        }
+        originalPen = NativeGdi.SelectObject(hdc, pen);
+        if (originalPen == IntPtr.Zero || originalPen == new IntPtr(-1))
+        {
+            var error = Marshal.GetLastWin32Error();
+            throw new System.ComponentModel.Win32Exception(error, "SelectObject failed for native GDI job " + jobId + ".");
+        }
+
+        var left = Math.Max(20, width / 10);
+        var top = Math.Max(20, height / 10);
+        var right = Math.Max(left + 40, width / 2);
+        var bottom = Math.Max(top + 40, height / 2);
+        if (!NativeGdi.MoveToEx(hdc, left, top, out _))
+        {
+            var error = Marshal.GetLastWin32Error();
+            throw new System.ComponentModel.Win32Exception(error, "MoveToEx failed in native GDI job " + jobId + ".");
+        }
+        if (!NativeGdi.LineTo(hdc, right, top) ||
+            !NativeGdi.LineTo(hdc, right, bottom) ||
+            !NativeGdi.LineTo(hdc, left, bottom) ||
+            !NativeGdi.LineTo(hdc, left, top) ||
+            !NativeGdi.MoveToEx(hdc, left, top, out _) ||
+            !NativeGdi.LineTo(hdc, right, bottom))
+        {
+            var error = Marshal.GetLastWin32Error();
+            throw new System.ComponentModel.Win32Exception(error, "LineTo failed in native GDI job " + jobId + ".");
+        }
+
+        if (originalPen != IntPtr.Zero && originalPen != new IntPtr(-1))
+        {
+            NativeGdi.SelectObject(hdc, originalPen);
+            originalPen = IntPtr.Zero;
+        }
+        NativeGdi.DeleteObject(pen);
+        pen = IntPtr.Zero;
+
+        if (NativeGdi.EndPage(hdc) <= 0)
+        {
+            var error = Marshal.GetLastWin32Error();
+            throw new System.ComponentModel.Win32Exception(error, "EndPage failed in native GDI job " + jobId + ".");
+        }
+        pageStarted = false;
+
+        if (NativeGdi.EndDoc(hdc) <= 0)
+        {
+            var error = Marshal.GetLastWin32Error();
+            throw new System.ComponentModel.Win32Exception(error, "EndDoc failed in native GDI job " + jobId + ".");
+        }
+        documentStarted = false;
+        Console.WriteLine("Native GDI EndDoc completed for job id: " + jobId);
+    }
+    finally
+    {
+        if (hdc != IntPtr.Zero)
+        {
+            if (pageStarted)
+                NativeGdi.AbortDoc(hdc);
+            else if (documentStarted)
+                NativeGdi.AbortDoc(hdc);
+            if (originalPen != IntPtr.Zero && originalPen != new IntPtr(-1) && pen != IntPtr.Zero)
+                NativeGdi.SelectObject(hdc, originalPen);
+        }
+        if (pen != IntPtr.Zero)
+            NativeGdi.DeleteObject(pen);
+        if (hdc != IntPtr.Zero)
+            NativeGdi.DeleteDC(hdc);
+    }
+}
+
+static void PrintGdiStartDocControl(string printerName)
+{
+    using var document = new PrintDocument();
+    document.PrinterSettings.PrinterName = printerName;
+    if (!document.PrinterSettings.IsValid)
+        throw new InvalidOperationException("The selected GDI control queue is unavailable: " + printerName);
+
+    document.DocumentName = "HOSACO CI GDI StartDoc control";
+    document.PrintController = new StandardPrintController();
+    document.DefaultPageSettings.Margins = new Margins(0, 0, 0, 0);
+
+    var pageEventReached = false;
+    document.PrintPage += (_, e) =>
+    {
+        // An empty page is intentional: this control isolates the GDI StartDoc
+        // path and does not draw geometry or target a physical plotter.
+        pageEventReached = true;
+        e.HasMorePages = false;
+    };
+
+    document.Print();
+
+    if (!pageEventReached)
+        throw new InvalidOperationException("GDI control returned without reaching PrintPage.");
+}
+
+static void PrintGdiVector(string printerName, int? widthHundredthsInch = null, int? heightHundredthsInch = null)
+{
+    if (widthHundredthsInch.HasValue != heightHundredthsInch.HasValue)
+        throw new ArgumentException("Both custom GDI media dimensions must be supplied together.");
+
+    using var document = new PrintDocument();
+    document.PrinterSettings.PrinterName = printerName;
+    if (!document.PrinterSettings.IsValid)
+        throw new InvalidOperationException("The selected GDI print queue is unavailable: " + printerName);
+
+    document.DocumentName = "HOSACO HC-630 GDI vector pipeline smoke";
+    document.PrintController = new StandardPrintController();
+    document.DefaultPageSettings.Margins = new Margins(0, 0, 0, 0);
+    if (widthHundredthsInch.HasValue && heightHundredthsInch.HasValue)
+    {
+        document.DefaultPageSettings.PaperSize = new PaperSize(
+            "HC-630 GDI vector diagnostic",
+            widthHundredthsInch.Value,
+            heightHundredthsInch.Value);
+    }
+
+    var pageEventReached = false;
+    document.PrintPage += (_, e) =>
+    {
+        // A visible vector is intentionally drawn. For inbox TTY diagnostic queues,
+        // output bytes prove only that GDI reached the Local File Port; they are not
+        // interpreted as HC-630 HP-GL PDL.
+        using var pen = new DrawingPen(DrawingColor.Black, 1.5f);
+        e.Graphics.DrawRectangle(pen, 96, 96, 96, 96);
+        e.Graphics.DrawLine(pen, 96, 96, 192, 192);
+        pageEventReached = true;
+        e.HasMorePages = false;
+    };
+
+    document.Print();
+    if (!pageEventReached)
+        throw new InvalidOperationException("GDI vector job completed without reaching PrintPage.");
+}
+
+static void RunGdiVectorFilePortSmoke(
+    string printerName,
+    string capturePath,
+    int? widthHundredthsInch,
+    int? heightHundredthsInch)
+{
+    var fullCapturePath = System.IO.Path.GetFullPath(capturePath);
+    using (var server = new LocalPrintServer())
+    using (var queue = server.GetPrintQueue(printerName))
+    {
+        queue.Refresh();
+        var configuredPort = System.IO.Path.GetFullPath(queue.QueuePort.Name);
+        if (!string.Equals(configuredPort, fullCapturePath, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                "Refusing GDI vector diagnostic because the queue does not target the requested Local File Port. Queue port: " +
+                configuredPort + "; requested capture: " + fullCapturePath);
+        }
+    }
+
+    PrepareCapturePath(fullCapturePath);
+    PrintGdiVector(printerName, widthHundredthsInch, heightHundredthsInch);
+
+    long previousLength = -1;
+    var stableReads = 0;
+    for (var attempt = 0; attempt < 100; attempt++)
+    {
+        if (File.Exists(fullCapturePath))
+        {
+            var length = new FileInfo(fullCapturePath).Length;
+            if (length > 0 && length == previousLength)
+                stableReads++;
+            else
+                stableReads = 0;
+            if (stableReads >= 3)
+                break;
+            previousLength = length;
+        }
+        Thread.Sleep(200);
+    }
+
+    if (!File.Exists(fullCapturePath) || new FileInfo(fullCapturePath).Length == 0)
+        throw new IOException("GDI vector diagnostic did not produce non-empty data on the selected Local File Port.");
+    if (stableReads < 3)
+        throw new IOException("GDI vector Local File Port capture did not become stable before the diagnostic timeout.");
+
+    var capturedData = File.ReadAllBytes(fullCapturePath);
+    var hasNonFormFeedPayload = false;
+    for (var index = 0; index < capturedData.Length; index++)
+    {
+        if (capturedData[index] != 0x0C)
+        {
+            hasNonFormFeedPayload = true;
+            break;
+        }
+    }
+
+    // A one-byte FF (or a stream made only of FF bytes) merely ejects a page.
+    // It does not prove that the GDI drawing reached the printer-language stream.
+    if (!hasNonFormFeedPayload)
+    {
+        var previewLength = Math.Min(capturedData.Length, 32);
+        var preview = Convert.ToHexString(capturedData.AsSpan(0, previewLength));
+        throw new InvalidDataException(
+            "GDI PrintPage ran, but the Local File Port captured only Form Feed bytes (0x0C); " +
+            "no non-Form-Feed graphics payload was produced. Capture hex: " + preview);
+    }
+
+    var bytes = capturedData.Length;
+    var mode = widthHundredthsInch.HasValue
+        ? "CUSTOMSIZE " + widthHundredthsInch.Value + " x " + heightHundredthsInch!.Value + " hundredths-inch"
+        : "default media";
+    Console.WriteLine("GDI vector-job output: PASS (" + mode + "; " + bytes + " bytes; non-Form-Feed payload captured; geometry and HC-630 PDL are not inferred).");
+}
+
+static void PrepareCapturePath(string path)
+{
+    var fullPath = System.IO.Path.GetFullPath(path);
+    Directory.CreateDirectory(System.IO.Path.GetDirectoryName(fullPath)!);
+    if (File.Exists(fullPath))
+        File.Delete(fullPath);
+}
+
+static void PreserveCapture(string sourcePath, string snapshotPath, string pipelineName)
+{
+    try
+    {
+        var source = System.IO.Path.GetFullPath(sourcePath);
+        var destination = System.IO.Path.GetFullPath(snapshotPath);
+        if (!File.Exists(source))
+            return;
+
+        File.Copy(source, destination, overwrite: true);
+        Console.WriteLine("Saved " + pipelineName + " PDL evidence: " + destination);
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine("WARNING: Could not preserve " + pipelineName + " PDL evidence: " + ex.Message);
+    }
+}
+
+static void VerifyPdl(string path, string pipelineName, bool requireCurrentHeadOrigin = true)
+{
+    var outputPath = System.IO.Path.GetFullPath(path);
+    long previousLength = -1;
+    var stableReads = 0;
+
+    // A Local Port captures the final device byte stream after the filter pipeline.
+    for (var attempt = 0; attempt < 100; attempt++)
+    {
+        if (File.Exists(outputPath))
+        {
+            var currentLength = new FileInfo(outputPath).Length;
+            if (currentLength > 0 && currentLength == previousLength)
+                stableReads++;
+            else
+                stableReads = 0;
+
+            if (stableReads >= 3)
+                break;
+
+            previousLength = currentLength;
+        }
+
+        Thread.Sleep(200);
+    }
+
+    if (!File.Exists(outputPath))
+        throw new IOException(pipelineName + " print pipeline did not create its capture file.");
+
+    var bytes = File.ReadAllBytes(outputPath);
+    if (bytes.Length == 0)
+        throw new IOException(pipelineName + " capture file is empty.");
+
+    var pdl = Encoding.ASCII.GetString(bytes);
+    if (requireCurrentHeadOrigin)
+    {
+        // Current XPS/GDI jobs use the operator-set current head as their local
+        // origin. Require the relative-coordinate stream and explicitly reject
+        // legacy initialize/absolute-home commands.
+        if (!pdl.StartsWith("\r\n;PR;PU", StringComparison.Ordinal))
+            throw new InvalidDataException(pipelineName + " output must begin in current-head relative mode (CR/LF;PR;PU).");
+
+        var requiredRelative = new[]
+        {
+            ";PR;",
+            ";PU",
+            ";PD",
+            ";PU;!PG;"
+        };
+        foreach (var marker in requiredRelative)
+        {
+            if (!pdl.Contains(marker, StringComparison.Ordinal))
+                throw new InvalidDataException(pipelineName + " output is missing current-head relative PDL marker: " + marker);
+        }
+
+        if (pdl.Contains(";IN;", StringComparison.Ordinal) ||
+            pdl.Contains(";PA0,0", StringComparison.Ordinal) ||
+            pdl.Contains(";PU0,0;!PG;", StringComparison.Ordinal))
+            throw new InvalidDataException(pipelineName + " output unexpectedly initializes or returns to absolute device origin.");
+    }
+    else
+    {
+        // The isolated V1.3.1.1 upgrade fixture deliberately retains the old
+        // filter DLL; this mode validates its known absolute-coordinate output
+        // without weakening the current-driver tests.
+        if (!pdl.StartsWith("\r\n;IN;PA0,0", StringComparison.Ordinal))
+            throw new InvalidDataException(pipelineName + " legacy-upgrade fixture must retain the original absolute PDL prefix (CR/LF;IN;PA0,0).");
+
+        var requiredLegacy = new[]
+        {
+            ";IN;",
+            ";PA0,0",
+            ";PU",
+            ";PD",
+            ";PU0,0;!PG;"
+        };
+        foreach (var marker in requiredLegacy)
+        {
+            if (!pdl.Contains(marker, StringComparison.Ordinal))
+                throw new InvalidDataException(pipelineName + " legacy-upgrade fixture is missing the original absolute PDL marker: " + marker);
+        }
+    }
+
+    if (!pdl.TrimEnd().EndsWith("!PG;", StringComparison.Ordinal))
+        throw new InvalidDataException(pipelineName + " output does not terminate with the HC-630 end-of-page command !PG;.");
+
+    if (pdl.Contains("<FixedPage", StringComparison.Ordinal) ||
+        pdl.Contains("<?xml", StringComparison.Ordinal))
+        throw new InvalidDataException(pipelineName + " output is still XPS/XML; the HOSACO render filter did not produce device PDL.");
+
+    Console.WriteLine("PASS: " + pipelineName + " vector print became HC-630 PDL (" + bytes.Length + " bytes).");
+}
+
+
+static class NativeGdi
+{
+    internal const int HORZRES = 8;
+    internal const int VERTRES = 10;
+    internal const int LOGPIXELSX = 88;
+    internal const int LOGPIXELSY = 90;
+    internal const int PS_SOLID = 0;
+    internal const int DM_OUT_BUFFER = 0x00000002;
+    internal const int IDOK = 1;
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    internal struct DOCINFOW
+    {
+        public int cbSize;
+        [MarshalAs(UnmanagedType.LPWStr)] public string lpszDocName;
+        [MarshalAs(UnmanagedType.LPWStr)] public string? lpszOutput;
+        [MarshalAs(UnmanagedType.LPWStr)] public string? lpszDatatype;
+        public uint fwType;
+    }
+
+    [DllImport("winspool.drv", EntryPoint = "OpenPrinterW", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool OpenPrinterW(string printerName, out IntPtr printerHandle, IntPtr defaults);
+
+    [DllImport("winspool.drv", EntryPoint = "ClosePrinter", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool ClosePrinter(IntPtr printerHandle);
+
+    [DllImport("winspool.drv", EntryPoint = "DocumentPropertiesW", CharSet = CharSet.Unicode, SetLastError = true)]
+    internal static extern int DocumentPropertiesW(IntPtr hwnd, IntPtr printerHandle, string printerName,
+        IntPtr outputDevMode, IntPtr inputDevMode, int mode);
+
+    [DllImport("gdi32.dll", EntryPoint = "CreateDCW", CharSet = CharSet.Unicode, SetLastError = true)]
+    internal static extern IntPtr CreateDCW(string? pwszDriver, string pwszDevice, string? pwszOutput, IntPtr pdm);
+
+    [DllImport("gdi32.dll", EntryPoint = "StartDocW", CharSet = CharSet.Unicode, SetLastError = true)]
+    internal static extern int StartDocW(IntPtr hdc, ref DOCINFOW lpdi);
+
+    [DllImport("gdi32.dll", EntryPoint = "StartPage", SetLastError = true)]
+    internal static extern int StartPage(IntPtr hdc);
+
+    [DllImport("gdi32.dll", EntryPoint = "EndPage", SetLastError = true)]
+    internal static extern int EndPage(IntPtr hdc);
+
+    [DllImport("gdi32.dll", EntryPoint = "EndDoc", SetLastError = true)]
+    internal static extern int EndDoc(IntPtr hdc);
+
+    [DllImport("gdi32.dll", EntryPoint = "AbortDoc", SetLastError = true)]
+    internal static extern int AbortDoc(IntPtr hdc);
+
+    [DllImport("gdi32.dll", EntryPoint = "DeleteDC", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool DeleteDC(IntPtr hdc);
+
+    [DllImport("gdi32.dll", EntryPoint = "GetDeviceCaps", SetLastError = true)]
+    internal static extern int GetDeviceCaps(IntPtr hdc, int index);
+
+    [DllImport("gdi32.dll", EntryPoint = "CreatePen", SetLastError = true)]
+    internal static extern IntPtr CreatePen(int style, int width, uint color);
+
+    [DllImport("gdi32.dll", EntryPoint = "SelectObject", SetLastError = true)]
+    internal static extern IntPtr SelectObject(IntPtr hdc, IntPtr obj);
+
+    [DllImport("gdi32.dll", EntryPoint = "DeleteObject", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool DeleteObject(IntPtr obj);
+
+    [DllImport("gdi32.dll", EntryPoint = "MoveToEx", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool MoveToEx(IntPtr hdc, int x, int y, out POINT oldPoint);
+
+    [DllImport("gdi32.dll", EntryPoint = "LineTo", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool LineTo(IntPtr hdc, int x, int y);
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct POINT
+    {
+        public int X;
+        public int Y;
+    }
+}

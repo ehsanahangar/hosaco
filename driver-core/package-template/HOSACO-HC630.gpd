@@ -1,0 +1,87 @@
+*GPDSpecVersion: "1.0"
+*% HOSACO HC-630 — v4 XPS print driver configuration
+*GPDFileVersion: "1.0"
+*GPDFileName: "HOSACO-HC630.gpd"
+*Include: "StdNames.gpd"
+*Include: "MSxpsinc.gpd"
+*ModelName: "HOSACO HC-630 Plotter"
+*MasterUnits: PAIR(1200, 1200)
+*MaxCopies: 1
+
+
+*Feature: Orientation
+{
+    *Name: "Orientation"
+    *DefaultOption: PORTRAIT
+    *Option: PORTRAIT
+    {
+        *Name: "Portrait"
+    }
+    *Option: LANDSCAPE_CC270
+    {
+        *Name: "Landscape"
+    }
+}
+
+*% Required media-source feature for the HC-630 roll-feed plotter.
+*Feature: InputBin
+{
+    *Name: "Media source"
+    *DefaultOption: ROLL
+    *ConcealFromUI?: TRUE
+    *Option: ROLL
+    {
+        *Name: "Roll feed"
+        *Command: CmdSelect
+        {
+            *Order: DOC_SETUP.2
+            *Cmd: ""
+        }
+    }
+}
+
+*% Required vector coordinate grid. The renderer uses the controller's verified
+*% scale of 40 units/mm (equivalent to 1016 coordinate units per inch).
+*Feature: Resolution
+{
+    *Name: "Vector precision"
+    *DefaultOption: VECTOR_1016
+    *ConcealFromUI?: TRUE
+    *Option: VECTOR_1016
+    {
+        *Name: "Native vector grid (40 units/mm)"
+        *DPI: PAIR(1016, 1016)
+        *TextDPI: PAIR(1016, 1016)
+        *SpotDiameter: 100
+        *Command: CmdSelect
+        {
+            *Order: DOC_SETUP.3
+            *Cmd: ""
+        }
+    }
+}
+
+*Feature: PaperSize
+{
+    *Name: "Paper size"
+    *DefaultOption: CUSTOMSIZE
+    *Option: CUSTOMSIZE
+    {
+        *Name: "User-defined size"
+        *MinSize: PAIR(1418, 1418)
+        *MaxSize: PAIR(29764, 235276)
+        *% The media edge is the X/Y origin; HOSACO Job margin is applied once in the XPS filter.
+        *MaxPrintableWidth: 1
+        *CustPrintableOriginX: %d{0}
+        *CustPrintableOriginY: %d{0}
+        *CustPrintableSizeX: %d{PhysPaperWidth}
+        *CustPrintableSizeY: %d{PhysPaperLength}
+        *CustCursorOriginX: %d{0}
+        *CustCursorOriginY: %d{0}
+        *Command: CmdSelect
+        {
+            *Order: DOC_SETUP.1
+            *Cmd: ""
+        }
+    }
+}
