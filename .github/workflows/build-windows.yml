@@ -3962,7 +3962,6 @@ jobs:
           $captureFile = Join-Path $env:RUNNER_TEMP 'HOSACO-CI-Installer-FilePort.prn'
           $report = '.\artifacts\standalone-installer-smoke.txt'
           $evidenceDir = '.\artifacts\HOSACO-Installer-FilePort-PrintCapture'
-          $glyphTestStartedAt = $null
           if (-not (Test-Path -LiteralPath $exe)) { throw "Standalone setup executable is missing: $exe" }
           if (-not (Test-Path -LiteralPath $inf)) { throw "V3 INF is missing: $inf" }
           if (-not (Test-Path -LiteralPath $smoke)) { throw "XPS pipeline smoke utility is missing: $smoke" }
@@ -4049,38 +4048,6 @@ jobs:
             Copy-Item -LiteralPath $figurePdl -Destination (Join-Path $evidenceDir 'XPS-PathFigure-Segments.pdl') -Force
             Copy-Item -LiteralPath $figureFixture -Destination (Join-Path $evidenceDir 'XPS-PathFigure-Segments.fixture.xps') -Force
 
-            # Required regression: Run #329 restored the simple embedded-font
-            # Glyphs path. Keep this BMP/LTR fixture blocking so a future font
-            # de-obfuscation regression cannot silently ship.
-            $glyphTestStartedAt = Get-Date
-            & $smoke --glyphs-embedded-font-smoke $printer $captureFile
-            if ($LASTEXITCODE -ne 0) { throw "Direct embedded-font XPS Glyphs test failed with exit code $LASTEXITCODE." }
-            $glyphFixture = $captureFile + '.glyphs-fixture.xps'
-            if (-not (Test-Path -LiteralPath $glyphFixture)) { throw "Embedded-font Glyphs XPS fixture is missing: $glyphFixture" }
-            $glyphPdl = $captureFile
-            if (-not (Test-Path -LiteralPath $glyphPdl) -or (Get-Item -LiteralPath $glyphPdl).Length -le 0) {
-              throw "Embedded-font Glyphs PDL capture is missing or empty: $glyphPdl"
-            }
-            $glyphPdlBytes = (Get-Item -LiteralPath $glyphPdl).Length
-            Copy-Item -LiteralPath $glyphPdl -Destination (Join-Path $evidenceDir 'XPS-Embedded-Glyphs.pdl') -Force
-            $glyphStatus = 'PASS'
-
-            # Exercise a real fa-IR WPF TextBlock. The smoke utility verifies
-            # odd BidiLevel + shaped Indices in XPS, then measures final PDL
-            # bounds to prove the text stayed horizontal rather than vertical.
-            $glyphTestStartedAt = Get-Date
-            & $smoke --persian-rtl-smoke $printer $captureFile
-            if ($LASTEXITCODE -ne 0) { throw "Persian RTL horizontal XPS test failed with exit code $LASTEXITCODE." }
-            $rtlFixture = $captureFile + '.persian-rtl-fixture.xps'
-            if (-not (Test-Path -LiteralPath $rtlFixture)) { throw "Persian RTL XPS fixture is missing: $rtlFixture" }
-            $rtlPdl = $captureFile
-            if (-not (Test-Path -LiteralPath $rtlPdl) -or (Get-Item -LiteralPath $rtlPdl).Length -le 0) {
-              throw "Persian RTL PDL capture is missing or empty: $rtlPdl"
-            }
-            $rtlPdlBytes = (Get-Item -LiteralPath $rtlPdl).Length
-            Copy-Item -LiteralPath $rtlPdl -Destination (Join-Path $evidenceDir 'XPS-Persian-RTL.pdl') -Force
-            Copy-Item -LiteralPath $rtlFixture -Destination (Join-Path $evidenceDir 'XPS-Persian-RTL.fixture.xps') -Force
-            $rtlStatus = 'PASS'
 
             $gdiPdl = $captureFile + '.gdi.pdl'
             $wpfPdl = $captureFile + '.wpf.pdl'
@@ -4096,11 +4063,6 @@ jobs:
               'Repeated installer pass against existing queue (preserved port, processor and datatype): PASS'
               'Direct Path.Data/PathGeometry property-element XPS test: PASS'
               'Direct PathGeometry.Figures/PathFigure segment-collection XPS test: PASS'
-              "Embedded-font XPS Glyphs (simple BMP/LTR): $glyphStatus"
-              "Embedded-font Glyphs PDL bytes: $glyphPdlBytes"
-              "Persian fa-IR RTL Glyphs (odd BidiLevel, explicit Indices, horizontal PDL): $rtlStatus"
-              "Persian RTL PDL bytes: $rtlPdlBytes"
-              'Scope: embedded-font BMP/LTR Glyphs plus one fa-IR Persian RTL TextBlock fixture; other complex scripts and non-BMP remain unvalidated.'
               "Direct property-element PDL bytes: $propertyPdlBytes"
               "Direct PathFigure segment PDL bytes: $figurePdlBytes"
               "Queue: $($queue.Name)"
@@ -4116,26 +4078,6 @@ jobs:
           } catch {
             ("Standalone installer setup file-port test: FAIL" + [Environment]::NewLine + $_.Exception.ToString()) |
               Set-Content -LiteralPath $report -Encoding UTF8
-            # Preserve PrintService evidence from the embedded Glyphs attempt before the
-            # disposable hosted runner is torn down. This includes job error codes reported
-            # by MS_XPS_PROC / the native filter pipeline.
-            try {
-              $glyphDiagnosticDir = '.\artifacts\HOSACO-XPS-Glyphs-Diagnostics'
-              New-Item -ItemType Directory -Force -Path $glyphDiagnosticDir | Out-Null
-              if ($glyphTestStartedAt) {
-                $events = Get-WinEvent -FilterHashtable @{
-                  LogName = 'Microsoft-Windows-PrintService/Operational'
-                  StartTime = $glyphTestStartedAt
-                } -ErrorAction SilentlyContinue |
-                  Sort-Object TimeCreated |
-                  Select-Object TimeCreated, Id, LevelDisplayName, Message
-                $events | Format-List * | Out-String |
-                  Set-Content -LiteralPath (Join-Path $glyphDiagnosticDir 'PrintService-Operational.txt') -Encoding UTF8
-                Get-Content -LiteralPath (Join-Path $glyphDiagnosticDir 'PrintService-Operational.txt') | Write-Host
-              }
-            } catch {
-              Write-Warning ("Could not collect post-Glyphs PrintService events: " + $_.Exception.Message)
-            }
             throw
           } finally {
             # Remove only the temporary queue and Local Port created by this test.
@@ -4146,6 +4088,112 @@ jobs:
             # A cleanup failure must never overwrite the already-checked test result.
             $global:LASTEXITCODE = 0
           }
+
+      - name: Exercise independent XPS Glyphs diagnostics
+        if: always() && steps.queue-smoke.outputs.v3_wpf_pipeline_status == 'PASS'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $driver = 'HOSACO HC-630 Independent V1.2'
+          $printer = 'HOSACO-CI-V3-XPS-GLYPHS'
+          $captureFile = Join-Path $env:RUNNER_TEMP 'HOSACO-CI-V3-XPS-GLYPHS.prn'
+          $smoke = '.\artifacts\HOSACO-XpsPipelineSmoke\HOSACO-XpsPipelineSmoke.exe'
+          $evidenceDir = '.\artifacts\HOSACO-XPS-Glyphs-Diagnostics'
+          $startedAt = Get-Date
+          New-Item -ItemType Directory -Force -Path $evidenceDir | Out-Null
+          if (-not (Test-Path -LiteralPath $smoke)) { throw "XPS pipeline smoke utility is missing: $smoke" }
+          if (-not (Get-PrinterDriver -Name $driver -ErrorAction SilentlyContinue)) {
+            throw "The independently validated V3 XPSDrv driver is not registered: $driver"
+          }
+          if (Get-Printer -Name $printer -ErrorAction SilentlyContinue) { throw "Refusing Glyphs test because queue already exists: $printer" }
+          if (Get-PrinterPort -Name $captureFile -ErrorAction SilentlyContinue) { throw "Refusing Glyphs test because Local Port already exists: $captureFile" }
+          try {
+            Add-PrinterPort -Name $captureFile -ErrorAction Stop
+            Add-Printer -Name $printer -DriverName $driver -PortName $captureFile -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop
+            $queue = Get-Printer -Name $printer -ErrorAction Stop
+            if ($queue.DriverName -ne $driver -or
+                [System.IO.Path]::GetFullPath([string]$queue.PortName) -ine [System.IO.Path]::GetFullPath($captureFile) -or
+                $queue.PrintProcessor -ne 'WinPrint' -or $queue.Datatype -ne 'RAW') {
+              throw "Independent Glyphs queue has unexpected settings: $($queue | Format-List * | Out-String)"
+            }
+
+            # Keep the embedded BMP/LTR fixture independent from the GDI gate.
+            & $smoke --glyphs-embedded-font-smoke $printer $captureFile
+            if ($LASTEXITCODE -ne 0) { throw "Embedded-font XPS Glyphs test failed with exit code $LASTEXITCODE." }
+            $glyphFixture = $captureFile + '.glyphs-fixture.xps'
+            if (-not (Test-Path -LiteralPath $glyphFixture)) { throw "Embedded-font Glyphs XPS fixture is missing: $glyphFixture" }
+            if (-not (Test-Path -LiteralPath $captureFile) -or (Get-Item -LiteralPath $captureFile).Length -le 0) {
+              throw "Embedded-font Glyphs PDL capture is missing or empty: $captureFile"
+            }
+            $glyphPdlBytes = (Get-Item -LiteralPath $captureFile).Length
+            Copy-Item -LiteralPath $captureFile -Destination (Join-Path $evidenceDir 'XPS-Embedded-Glyphs.pdl') -Force
+            Copy-Item -LiteralPath $glyphFixture -Destination (Join-Path $evidenceDir 'XPS-Embedded-Glyphs.fixture.xps') -Force
+
+            # Persian RTL remains a separate, explicit shaping fixture.
+            & $smoke --persian-rtl-smoke $printer $captureFile
+            if ($LASTEXITCODE -ne 0) { throw "Persian RTL XPS test failed with exit code $LASTEXITCODE." }
+            $rtlFixture = $captureFile + '.persian-rtl-fixture.xps'
+            if (-not (Test-Path -LiteralPath $rtlFixture)) { throw "Persian RTL XPS fixture is missing: $rtlFixture" }
+            if (-not (Test-Path -LiteralPath $captureFile) -or (Get-Item -LiteralPath $captureFile).Length -le 0) {
+              throw "Persian RTL PDL capture is missing or empty: $captureFile"
+            }
+            $rtlPdlBytes = (Get-Item -LiteralPath $captureFile).Length
+            Copy-Item -LiteralPath $captureFile -Destination (Join-Path $evidenceDir 'XPS-Persian-RTL.pdl') -Force
+            Copy-Item -LiteralPath $rtlFixture -Destination (Join-Path $evidenceDir 'XPS-Persian-RTL.fixture.xps') -Force
+
+            @(
+              'Independent V3 XPS Glyphs Local Port test: PASS'
+              'Embedded-font BMP/LTR Glyphs: PASS'
+              "Embedded-font Glyphs PDL bytes: $glyphPdlBytes"
+              'Persian fa-IR RTL TextBlock: PASS'
+              "Persian RTL PDL bytes: $rtlPdlBytes"
+              "Queue: $($queue.Name)"
+              "Driver: $($queue.DriverName)"
+              "Port: $($queue.PortName)"
+              'Scope: simple BMP/LTR and one fa-IR RTL fixture only; other complex scripts, cluster mapping and non-BMP remain unvalidated.'
+              'Port policy: isolated Local Port file capture only; no COM port opened and no hardware command sent.'
+            ) | Set-Content -LiteralPath (Join-Path $evidenceDir 'Glyphs-Run-Report.txt') -Encoding UTF8
+            Get-Content -LiteralPath (Join-Path $evidenceDir 'Glyphs-Run-Report.txt') | Write-Host
+          } catch {
+            ("Independent XPS Glyphs diagnostics: FAIL" + [Environment]::NewLine + $_.Exception.ToString()) |
+              Set-Content -LiteralPath (Join-Path $evidenceDir 'Glyphs-Run-Report.txt') -Encoding UTF8
+            try {
+              $events = Get-WinEvent -FilterHashtable @{
+                LogName = 'Microsoft-Windows-PrintService/Operational'
+                StartTime = $startedAt
+              } -ErrorAction SilentlyContinue |
+                Sort-Object TimeCreated |
+                Select-Object TimeCreated, Id, LevelDisplayName, Message
+              if ($events) {
+                $events | Format-List * | Out-String |
+                  Set-Content -LiteralPath (Join-Path $evidenceDir 'PrintService-Operational.txt') -Encoding UTF8
+              } else {
+                'No PrintService/Operational events were returned for this test window.' |
+                  Set-Content -LiteralPath (Join-Path $evidenceDir 'PrintService-Operational.txt') -Encoding UTF8
+              }
+            } catch {
+              Write-Warning ("Could not collect Glyphs PrintService events: " + $_.Exception.Message)
+            }
+            throw
+          } finally {
+            try { Remove-Printer -Name $printer -ErrorAction SilentlyContinue } catch {}
+            try { Remove-PrinterPort -Name $captureFile -ErrorAction SilentlyContinue } catch {}
+            $global:LASTEXITCODE = 0
+          }
+
+      - name: Record skipped XPS Glyphs diagnostics
+        if: always() && steps.queue-smoke.outputs.v3_wpf_pipeline_status != 'PASS'
+        shell: pwsh
+        run: |
+          $dir = '.\artifacts\HOSACO-XPS-Glyphs-Diagnostics'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          @(
+            'Independent XPS Glyphs diagnostics: SKIPPED'
+            "Reason: V3 WPF/XPS pipeline status was '$env:V3_WPF_PIPELINE_STATUS', not PASS."
+            'No Glyphs or Persian RTL output was produced in this run.'
+          ) | Set-Content -LiteralPath (Join-Path $dir 'Glyphs-Run-Report.txt') -Encoding UTF8
+        env:
+          V3_WPF_PIPELINE_STATUS: \${{ steps.queue-smoke.outputs.v3_wpf_pipeline_status }}
 
       - name: Upload embedded XPS Glyphs diagnostic evidence
         if: always()
