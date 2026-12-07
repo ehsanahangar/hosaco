@@ -1628,9 +1628,8 @@ internal sealed class MainForm : Form
             }
 
             var matches = string.Equals(foundDriver, DriverName, StringComparison.OrdinalIgnoreCase);
-            var configuredPort = foundPort?.TrimEnd(':');
-            if (IsValidPort(configuredPort) && ports.Items.Contains(configuredPort))
-                ports.SelectedItem = configuredPort;
+            // Queue status is display-only. Never overwrite the user's current selection here:
+            // AutoDetectPort may have just selected a newly enumerated COM port after USB renumbering.
             queueInfo.ForeColor = foundPort == null
                 ? Color.FromArgb(92, 105, 121)
                 : matches ? Color.FromArgb(32, 112, 78) : Color.FromArgb(160, 92, 35);
