@@ -273,3 +273,28 @@ HEAD پیش از ثبت این Checkpoint: `f5787439800ba7905c969332ff69aef9775f
 2. اگر صف Inbox با هر دو API موفق شد، تمرکز را روی نصب/ثبت driver package محصول و PrintTicket قرار بده؛ اگر هر دو شکست خوردند، سرویس/runner و event logs را قبل از اصلاح INF/GPD بررسی کن.
 3. اگر PowerShell و AddPrinterW نتایج متفاوت دادند، تفاوت را با Win32 error، وضعیت queue و PrintService events ریشه‌یابی کن.
 4. سپس ماتریس PrintTicket را جداگانه با XML snapshot و verifier مستقل ادامه بده.
+
+
+## نتیجهٔ آزمون مستقل Print Spooler و اصلاح پاک‌سازی — 2026-12-07
+
+### نتیجهٔ Artifact در Run 47742367867
+- Artifact واقعی `HOSACO-Spooler-Health-Diagnostics` با ID `16026865384`، حجم 2,664 بایت دریافت و ZIP آن استخراج شد.
+- Spooler با وضعیت Running و StartupType=Automatic گزارش شد؛ پردازش `spoolsv.exe` نیز فعال بود. وابستگی‌های RPCSS و HTTP در وضعیت Running ثبت شدند.
+- درایور پایهٔ Inbox با نام `Generic / Text Only` موجود بود.
+- ایجاد پورت Local آزمایشی موفق شد.
+- ایجاد صف پایه با PowerShell `Add-Printer` موفق شد؛ سپس صف دوم با Win32 API `AddPrinterW` نیز موفق شد و `Win32Error=0` ثبت شد.
+- حذف هر دو صف آزمایشی موفق شد.
+- بنابراین فرضیهٔ خرابی عمومی Spooler یا ناتوانی عمومی runner در queue creation با این کنترل پایه پشتیبانی نمی‌شود. بررسی بعدی باید روی نصب/ثبت driver package محصول، تنظیمات queue و PrintTicket متمرکز شود؛ این نتیجه به‌تنهایی سلامت نصب HOSACO را ثابت نمی‌کند.
+- رویدادهای PrintService/Admin در بازهٔ آزمون موجود نبودند (WARN: no events matched) و رویدادهای SCM مرتبط نیز صفر بودند؛ این فقدان لاگ، دلیل PASS/FAIL محسوب نمی‌شود.
+- پاک‌سازی پورت Local آزمایشی WARN شد؛ علت مشاهده‌شده، استفاده از نام پورت شامل مسیر کامل و backslash بود که cmdlet حذف پورت آن را در CIM query نپذیرفت. صف‌ها پاک شدند، اما پاک شدن پورت از طریق cmdlet تأیید نشد.
+
+### اصلاح پاک‌سازی
+- Commit `b808d09d3cdb12a24de10dc1038edfc8cb5bbcad`: نام پورت آزمایشی از مسیر فایل دارای backslash به نام Local Port ساده و یکتا تغییر کرد تا `Remove-PrinterPort` بتواند آن را بدون مشکل parsing پاک کند.
+- این اصلاح هنوز روی Windows runner اجرا و تأیید نشده است؛ باید Artifact اجرای بعدی بررسی شود و پاک‌سازی پورت صریحاً PASS شود.
+- Run `47742367867` هنگام ثبت نتیجهٔ Artifact هنوز در مرحلهٔ ساخت/نصب مستقل درایور ادامه داشت؛ موفقیت آزمون پایهٔ Spooler را نباید با عبور gate نهایی V3/V4 اشتباه گرفت.
+
+### گام بعدی
+1. نتیجهٔ run مربوط به commit `b808d09d3cdb12a24de10dc1038edfc8cb5bbcad` را بررسی کن تا پاک‌سازی پورت ساده‌شده تأیید شود.
+2. run `47742367867` را تا پایان دنبال کن؛ به‌ویژه مرحلهٔ نصب standalone HOSACO، ایجاد صف native، GDI A/B، XPS Glyphs و gate نهایی V3/V4.
+3. اگر baseline Inbox موفق و صف HOSACO ناموفق بود، نصب driver package/INF/registration و تفاوت‌های PrintTicket را بررسی کن؛ gate را تغییر نده.
+4. نتیجهٔ XML PrintTicket را با A/Bهای موفق/ناموفق قبلی ترکیب کن؛ نبود PrintService event را به‌عنوان علت قطعی تفسیر نکن.
