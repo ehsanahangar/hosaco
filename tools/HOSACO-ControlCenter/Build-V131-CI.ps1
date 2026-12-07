@@ -135,7 +135,7 @@ $newSection = "[HOSACO_V3_INSTALL]`r`n" + $body
 $infText = $infText.Substring(0,$sect.Index) + $newSection + $infText.Substring($sect.Index+$sect.Length)
 $dv = [regex]::Matches($infText,'(?im)^DriverVer=[^\r\n]*')
 if ($dv.Count -ne 1) { throw "Expected one DriverVer, found $($dv.Count)." }
-$infText = [regex]::Replace($infText,'(?im)^DriverVer=[^\r\n]*','DriverVer=12/07/2026,1.3.1.4')
+$infText = [regex]::Replace($infText,'(?im)^DriverVer=[^\r\n]*','DriverVer=12/07/2026,1.3.1.5')
 [IO.File]::WriteAllText($inf,$infText,[Text.Encoding]::ASCII)
 Get-ChildItem $pkg -Filter '*.cat' -File | Remove-Item -Force
 $inf2cat = Get-ChildItem '.\packages' -Filter 'Inf2Cat.exe' -File -Recurse | Sort-Object FullName -Descending | Select-Object -First 1
@@ -156,6 +156,17 @@ if ($LASTEXITCODE -ne 0) { throw 'Control Center publish failed.' }
 $exe = (Resolve-Path '.\artifacts\HOSACO-ControlCenter\HOSACO-ControlCenter.exe').Path
 foreach ($arg in @('--verify-package','--verify-installer-ui','--verify-powershell-error-decoder')) {
   $p = Start-Process $exe -ArgumentList $arg -Wait -PassThru
+  if ($arg -eq '--verify-installer-ui') {
+    $uiReport = Join-Path (Split-Path -Parent $exe) 'ci-ui-verification.txt'
+    if (Test-Path -LiteralPath $uiReport) {
+      Write-Host '--- Windows UI verification report ---'
+      Get-Content -LiteralPath $uiReport -Raw | Write-Host
+      Write-Host '--- End Windows UI verification report ---'
+      Copy-Item -LiteralPath $uiReport -Destination (Join-Path $root 'artifacts\ci-ui-verification.txt') -Force
+    } else {
+      Write-Host 'Windows UI verification report was not created.'
+    }
+  }
   if ($p.ExitCode -ne 0) { throw "$arg failed: $($p.ExitCode)" }
 }
 
@@ -300,10 +311,10 @@ $images = @(Get-ChildItem $shots -Filter '*.png' -File)
 if ($images.Count -ne 16 -or ($images | Where-Object Length -lt 10000)) { throw "Expected 16 valid English/Persian and compact UI images; found $($images.Count)." }
 Compress-Archive -Path (Join-Path $shots '*') -DestinationPath '.\artifacts\HOSACO-ControlCenter-Screenshots.zip' -Force
 
-$dist = '.\artifacts\HOSACO-HC630-V1.3.1.4-Windows-x64'
+$dist = '.\artifacts\HOSACO-HC630-V1.3.1.5-Windows-x64'
 if (Test-Path -LiteralPath $dist) { Remove-Item -LiteralPath $dist -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $dist | Out-Null
-Copy-Item $exe (Join-Path $dist 'HOSACO-HC630-V1.3.1.4-Setup.exe') -Force
+Copy-Item $exe (Join-Path $dist 'HOSACO-HC630-V1.3.1.5-Setup.exe') -Force
 
 # The executable already embeds all eight package resources. Keep a matching
 # external DriverPackage folder for manual inspection / alternative deployment.
@@ -340,7 +351,8 @@ if ($releaseCertHash -ne $embeddedCertHash) {
   throw "Release certificate mismatch: external=$releaseCertHash embedded=$embeddedCertHash"
 }
 
-Compress-Archive -Path (Join-Path $dist '*') -DestinationPath '.\artifacts\HOSACO-HC630-V1.3.1.4-Windows-x64.zip' -Force
-Get-FileHash '.\artifacts\HOSACO-HC630-V1.3.1.4-Windows-x64.zip' -Algorithm SHA256
+Compress-Archive -Path (Join-Path $dist '*') -DestinationPath '.\artifacts\HOSACO-HC630-V1.3.1.5-Windows-x64.zip' -Force
+Get-FileHash '.\artifacts\HOSACO-HC630-V1.3.1.5-Windows-x64.zip' -Algorithm SHA256
 Remove-Printer -Name $queue -ErrorAction SilentlyContinue
 Remove-PrinterPort -Name $port -ErrorAction SilentlyContinue
+

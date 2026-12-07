@@ -33,7 +33,7 @@ internal sealed class MainForm : Form
     private const string PrinterName = "HOSACO HC-630 (Independent V1.2)";
     private const string FileTestPrinterName = "HOSACO HC-630 (File Output Test V1.2)";
     private const string DriverName = "HOSACO HC-630 Independent V1.2";
-    private const string PackageVersionDirectory = "1.3.1.4-independent-v1.3.1.4";
+    private const string PackageVersionDirectory = "1.3.1.5-independent-v1.3.1.5";
 #endif
     private const string ResourcePrefix = "Hosaco.Package.";
     private static readonly string PackageRoot = Path.Combine(
@@ -137,7 +137,7 @@ internal sealed class MainForm : Form
 
     public MainForm(string[] args)
     {
-        Text = "HOSACO HC-630 | Plotter Control Center 1.3.1.4";
+        Text = "HOSACO HC-630 | Plotter Control Center 1.3.1.5";
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(760, 620);
         Size = new Size(1240, 840);
@@ -165,7 +165,7 @@ internal sealed class MainForm : Form
         });
         header.Controls.Add(new Label
         {
-            Text = "Independent Driver Setup Wizard  |  Version 1.3.1.4",
+            Text = "Independent Driver Setup Wizard  |  Version 1.3.1.5",
             AutoSize = true, ForeColor = Color.FromArgb(92, 105, 121),
             Margin = new Padding(0, 18, 20, 0)
         });
@@ -516,17 +516,26 @@ internal sealed class MainForm : Form
 
                 var materialScrollReachable = materialContentPanel != null &&
                     materialContentPanel.DisplayRectangle.Height > materialContentPanel.ClientSize.Height + 3;
+                var materialScrollMaxOffset = materialContentPanel == null ? 0 :
+                    Math.Max(0, materialContentPanel.DisplayRectangle.Height - materialContentPanel.ClientSize.Height);
                 if (materialScrollReachable && materialContentPanel != null)
                     materialContentPanel.AutoScrollPosition = new Point(0,
-                        materialContentPanel.DisplayRectangle.Height - materialContentPanel.ClientSize.Height);
+                        materialScrollMaxOffset);
                 Application.DoEvents();
                 var materialScrollBottomReached = materialScrollReachable && IsScrollAtBottom(materialContentPanel);
+                var materialScrollOffsetAtBottom = materialContentPanel == null ? 0 : -materialContentPanel.AutoScrollPosition.Y;
                 Size = new Size(1240, 840);
                 Application.DoEvents();
                 var materialScrollBottomAfterResize = materialScrollBottomReached && IsScrollAtBottom(materialContentPanel);
+                var materialScrollOffsetAfterFullResize = materialContentPanel != null
+                    ? -materialContentPanel.AutoScrollPosition.Y : 0;
                 Size = new Size(820, 640);
                 Application.DoEvents();
                 var materialScrollStable = materialScrollBottomAfterResize && IsScrollAtBottom(materialContentPanel);
+                var materialScrollOffsetAfterCompactResize = materialContentPanel == null ? 0 :
+                    -materialContentPanel.AutoScrollPosition.Y;
+                var materialScrollMaxOffsetAfterCompactResize = materialContentPanel == null ? 0 :
+                    Math.Max(0, materialContentPanel.DisplayRectangle.Height - materialContentPanel.ClientSize.Height);
                 Size = originalWindowSize;
                 SetWizardPage(originalPageIndex);
                 Application.DoEvents();
@@ -566,6 +575,12 @@ internal sealed class MainForm : Form
                     .AppendLine("Responsive 820x640 compact navigation and workspace: " + (compactNavigationValid ? "PASS" : "FAIL"))
                     .AppendLine("Material & Size docked action footer fits in the compact English and Persian viewport: " + (compactActionsVisible ? "PASS" : "FAIL"))
                     .AppendLine("Material sheet scroll reaches and retains the bottom through full-size and compact resizes: " + (materialScrollStable ? "PASS" : "FAIL"))
+                    .AppendLine("Material scroll measurements: reachable=" + materialScrollReachable +
+                        ", initialMaxOffset=" + materialScrollMaxOffset +
+                        ", bottomOffset=" + materialScrollOffsetAtBottom +
+                        ", fullResizeOffset=" + materialScrollOffsetAfterFullResize +
+                        ", compactResizeOffset=" + materialScrollOffsetAfterCompactResize +
+                        ", compactMaxOffset=" + materialScrollMaxOffsetAfterCompactResize)
                      .AppendLine("Compact action footer English: " + (compactActionsVisibleEnglish ? "PASS" : "FAIL"))
                      .AppendLine("Compact action footer Persian: " + (compactActionsVisiblePersian ? "PASS" : "FAIL"))
                     .AppendLine("Width X precedes Feed Length Y in English and Persian: " + (widthBeforeFeedLength && persianOrderValid ? "PASS" : "FAIL"))
@@ -1925,8 +1940,8 @@ internal sealed class MainForm : Form
         quickPreviewAction.Text = fa ? "  پیش‌نمایش چاپ               ←" : "  Print Preview                    OPEN";
         quickDeviceAction.Text = fa ? "  دستگاه و پورت               ←" : "  Device & Port                    OPEN";
         aboutInfo.Text = fa
-            ? "HOSACO HC-630 V1.3.1.4 — مرکز کنترل مستقل چاپگر\n\nWindows 10/11 x64 • رابط و بستهٔ تنظیمات چاپ V1.3.1\n\nزبان پیش‌فرض انگلیسی است و رابط فارسی نیز در دسترس است.\n\nتوسعه‌دهنده: احسان آهنگر\nوب‌سایت: https://ashkghalam.ir\n\nهویت قدیمی نام درایور صف برای به‌روزرسانی امن حفظ می‌شود. ابعاد موقت هر سند از تب HOSACO Paper/Quality و پنجرهٔ Custom Media Size وارد می‌شود؛ فرم دائمی Windows ساخته نمی‌شود. تنظیمات Device Properties از تنظیمات همان سند جداست. پیش‌نمایش واقعی طرح و جای‌گذاری پیش از چاپ در FreeHand یا HyCAD انجام می‌شود."
-            : "HOSACO HC-630 V1.3.1.4 — Independent Printer Control Center\n\nWindows 10/11 x64 • V1.3.1 driver preferences and installation package\n\nEnglish is the default interface language. Persian is available from the language switch.\n\nDeveloper: Ehsan Ahangar\nWebsite: https://ashkghalam.ir\n\nThe existing spooler driver model name is retained for safe in-place package upgrade. Enter per-job dimensions in HOSACO Paper/Quality and the Custom Media Size dialog; no permanent Windows Form is created. Device Properties remain separate from per-document settings. Actual artwork preview and positioning remain in FreeHand or HyCAD.";
+            ? "HOSACO HC-630 V1.3.1.5 — مرکز کنترل مستقل چاپگر\n\nWindows 10/11 x64 • رابط و بستهٔ تنظیمات چاپ V1.3.1\n\nزبان پیش‌فرض انگلیسی است و رابط فارسی نیز در دسترس است.\n\nتوسعه‌دهنده: احسان آهنگر\nوب‌سایت: https://ashkghalam.ir\n\nهویت قدیمی نام درایور صف برای به‌روزرسانی امن حفظ می‌شود. ابعاد موقت هر سند از تب HOSACO Paper/Quality و پنجرهٔ Custom Media Size وارد می‌شود؛ فرم دائمی Windows ساخته نمی‌شود. تنظیمات Device Properties از تنظیمات همان سند جداست. پیش‌نمایش واقعی طرح و جای‌گذاری پیش از چاپ در FreeHand یا HyCAD انجام می‌شود."
+            : "HOSACO HC-630 V1.3.1.5 — Independent Printer Control Center\n\nWindows 10/11 x64 • V1.3.1 driver preferences and installation package\n\nEnglish is the default interface language. Persian is available from the language switch.\n\nDeveloper: Ehsan Ahangar\nWebsite: https://ashkghalam.ir\n\nThe existing spooler driver model name is retained for safe in-place package upgrade. Enter per-job dimensions in HOSACO Paper/Quality and the Custom Media Size dialog; no permanent Windows Form is created. Device Properties remain separate from per-document settings. Actual artwork preview and positioning remain in FreeHand or HyCAD.";
         attribution.Text = fa
             ? "توسعه‌دهنده: احسان آهنگر | وب‌سایت: https://ashkghalam.ir"
             : "Developer: Ehsan Ahangar | Website: https://ashkghalam.ir";
@@ -3410,3 +3425,4 @@ internal sealed class MainForm : Form
         catch { return ""; }
     }
 }
+

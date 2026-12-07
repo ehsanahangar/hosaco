@@ -375,10 +375,12 @@ static void RunPrintTicketApiDiagnostics(string printerName, string outputDirect
     var report = new StringBuilder();
     var provider = IntPtr.Zero;
     var apiFailure = false;
+    uint ticketScope = scopePrefix.Equals("Page", StringComparison.Ordinal) ? 0u : 2u;
     report.AppendLine("HOSACO PrintTicket API diagnostic");
     report.AppendLine("Queue: " + printerName);
     report.AppendLine("Managed thread ID: " + Environment.CurrentManagedThreadId);
-    report.AppendLine("Scope: kPTJobScope (2); private name prefix: " + (scopePrefix.Length == 0 ? "legacy" : scopePrefix));
+    report.AppendLine("Scope: " + (ticketScope == 0 ? "kPTPageScope (0)" : "kPTJobScope (2)") +
+        "; private name prefix: " + (scopePrefix.Length == 0 ? "legacy" : scopePrefix));
     report.AppendLine();
 
     try
@@ -424,12 +426,12 @@ static void RunPrintTicketApiDiagnostics(string printerName, string outputDirect
                 apiFailure = true;
             }
 
-            byte[] defaultTicketBytes;
+            byte[] queueDefaultTicketBytes;
             try
             {
                 var defaultTicket = queue.DefaultPrintTicket ?? new PrintTicket();
                 using var defaultTicketXml = defaultTicket.GetXmlStream();
-                defaultTicketBytes = defaultTicketXml.ToArray();
+                queueDefaultTicketBytes = defaultTicketXml.ToArray();
                 report.AppendLine("Queue default PrintTicket retrieval: PASS");
             }
             catch (Exception ex)
@@ -437,11 +439,18 @@ static void RunPrintTicketApiDiagnostics(string printerName, string outputDirect
                 report.AppendLine("Queue default PrintTicket retrieval: FAIL");
                 report.AppendLine(ex.ToString());
                 using var genericFallbackXml = new PrintTicket().GetXmlStream();
-                defaultTicketBytes = genericFallbackXml.ToArray();
+                queueDefaultTicketBytes = genericFallbackXml.ToArray();
                 report.AppendLine("Using a generic empty PrintTicket as fallback base.");
             }
+            File.WriteAllBytes(System.IO.Path.Combine(outputDirectory, "Queue-Default-PrintTicket.xml"), queueDefaultTicketBytes);
+
+            byte[] emptyTicketBytes;
+            using (var genericTicketXml = new PrintTicket().GetXmlStream())
+                emptyTicketBytes = genericTicketXml.ToArray();
+            var defaultTicketBytes = ticketScope == 0 ? emptyTicketBytes : queueDefaultTicketBytes;
             File.WriteAllBytes(System.IO.Path.Combine(outputDirectory, "Default-PrintTicket.xml"), defaultTicketBytes);
-            report.AppendLine("Base PrintTicket bytes: " + defaultTicketBytes.Length);
+            report.AppendLine("Base PrintTicket bytes: " + defaultTicketBytes.Length +
+                (ticketScope == 0 ? " (generic empty page-scope base)" : " (queue default job-scope base)"));
 
             var baseStream = CreatePrintTicketComStream(defaultTicketBytes);
             try
@@ -452,7 +461,7 @@ static void RunPrintTicketApiDiagnostics(string printerName, string outputDirect
                     baseStream.Seek(0, 0, IntPtr.Zero);
                     IntPtr defaultMergeError = IntPtr.Zero;
                     var defaultMergeHr = NativePrintTicket.PTMergeAndValidatePrintTicket(
-                        provider, baseStream, null, 2, defaultMergeStream, out defaultMergeError);
+                        provider, baseStream, null, ticketScope, defaultMergeStream, out defaultMergeError);
                     var defaultMergeErrorText = ConsumePrintTicketBstr(defaultMergeError);
                     report.AppendLine();
                     report.AppendLine("PTMergeAndValidatePrintTicket (base ticket, null delta) HRESULT: " + FormatHresult(defaultMergeHr));
@@ -476,9 +485,6 @@ static void RunPrintTicketApiDiagnostics(string printerName, string outputDirect
                 ReleasePrintTicketComStream(baseStream);
             }
 
-            byte[] emptyTicketBytes;
-            using (var genericTicketXml = new PrintTicket().GetXmlStream())
-                emptyTicketBytes = genericTicketXml.ToArray();
             File.WriteAllBytes(System.IO.Path.Combine(outputDirectory, "Generic-Base-PrintTicket.xml"), emptyTicketBytes);
             var privateDeltaBytes = Encoding.UTF8.GetBytes(BuildHc630PrivateDeltaTicketXml(scopePrefix));
             File.WriteAllBytes(System.IO.Path.Combine(outputDirectory, "Private-Feature-Delta-PrintTicket.xml"), privateDeltaBytes);
@@ -489,7 +495,7 @@ static void RunPrintTicketApiDiagnostics(string printerName, string outputDirect
             {
                 IntPtr privateMergeError = IntPtr.Zero;
                 var privateMergeHr = NativePrintTicket.PTMergeAndValidatePrintTicket(
-                    provider, genericBaseStream, privateDeltaStream, 2, privateResultStream, out privateMergeError);
+                    provider, genericBaseStream, privateDeltaStream, ticketScope, privateResultStream, out privateMergeError);
                 var privateMergeErrorText = ConsumePrintTicketBstr(privateMergeError);
                 report.AppendLine();
                 report.AppendLine("PTMergeAndValidatePrintTicket (private-feature delta) HRESULT: " + FormatHresult(privateMergeHr));
@@ -2444,3 +2450,4 @@ static class NativeGdi
         public int Y;
     }
 }
+

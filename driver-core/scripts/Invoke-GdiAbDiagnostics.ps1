@@ -348,6 +348,11 @@ function Invoke-AbVariant {
             $printTicketOutput = @(& $SmokePath '--printticket-api-diagnostics' $queueName $printTicketEvidence 'Page' 2>&1)
             $printTicketExit = $LASTEXITCODE
             foreach ($line in $printTicketOutput) { Add-Report ("  PrintTicket API: " + [string]$line) }
+            $printTicketReport = Join-Path $printTicketEvidence 'PrintTicket-API-Report.txt'
+            if (Test-Path -LiteralPath $printTicketReport) {
+                Add-Report '  PrintTicket API report contents:'
+                foreach ($line in Get-Content -LiteralPath $printTicketReport) { Add-Report ("    " + [string]$line) }
+            }
             Add-Report ("  PrintTicket API exit code=" + $printTicketExit)
             if ($printTicketExit -ne 0) {
                 throw 'Page-scoped PrintTicket A/B did not pass capability inventory and both MergeAndValidate calls.'
@@ -394,6 +399,7 @@ function Invoke-AbVariant {
     }
     catch {
         Add-Report ("VARIANT " + $Variant.Tag + " SETUP/EXECUTION FAIL: " + $_.Exception.ToString())
+        if ($Variant.Tag -eq 'PT-MUT-PAGE-SCOPE') { throw }
     }
     finally {
         if ($ticketXmlDirectory -and (Test-Path -LiteralPath $ticketXmlDirectory)) {
@@ -613,3 +619,4 @@ finally {
     Get-Content -LiteralPath $ReportPath | Write-Host
 }
 exit 0
+
