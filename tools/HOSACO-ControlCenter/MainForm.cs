@@ -33,7 +33,7 @@ internal sealed class MainForm : Form
     private const string PrinterName = "HOSACO HC-630 (Independent V1.2)";
     private const string FileTestPrinterName = "HOSACO HC-630 (File Output Test V1.2)";
     private const string DriverName = "HOSACO HC-630 Independent V1.2";
-    private const string PackageVersionDirectory = "1.3.1.5-independent-v1.3.1.5";
+    private const string PackageVersionDirectory = "1.3.1.6-independent-v1.3.1.6";
 #endif
     private const string ResourcePrefix = "Hosaco.Package.";
     private static readonly string PackageRoot = Path.Combine(
@@ -137,7 +137,7 @@ internal sealed class MainForm : Form
 
     public MainForm(string[] args)
     {
-        Text = "HOSACO HC-630 | Plotter Control Center 1.3.1.5";
+        Text = "HOSACO HC-630 | Plotter Control Center 1.3.1.6";
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(760, 620);
         Size = new Size(1240, 840);
@@ -165,7 +165,7 @@ internal sealed class MainForm : Form
         });
         header.Controls.Add(new Label
         {
-            Text = "Independent Driver Setup Wizard  |  Version 1.3.1.5",
+            Text = "Independent Driver Setup Wizard  |  Version 1.3.1.6",
             AutoSize = true, ForeColor = Color.FromArgb(92, 105, 121),
             Margin = new Padding(0, 18, 20, 0)
         });
@@ -697,6 +697,35 @@ internal sealed class MainForm : Form
                 catch (Exception ex)
                 {
                     WriteLog("CI file-port installer test exception: " + ex);
+                    exitCode = 1;
+                }
+                finally
+                {
+                    try { File.AppendAllText(ciLogPath, "ExitCode: " + exitCode + Environment.NewLine); } catch { }
+                    Environment.ExitCode = exitCode;
+                    Close();
+                }
+            }
+            else if (args.Contains("--ci-selected-port-test", StringComparer.OrdinalIgnoreCase))
+            {
+                ciInstallTestMode = true;
+                var ciLogPath = Path.Combine(AppContext.BaseDirectory, "ci-install-test.log");
+                var exitCode = 1;
+                try
+                {
+                    File.WriteAllText(ciLogPath, "HOSACO Control Center CI selected-COM queue update test" + Environment.NewLine);
+                    if (!string.Equals(Environment.GetEnvironmentVariable("GITHUB_ACTIONS"), "true", StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidOperationException("Refusing selected-COM queue test outside GitHub Actions.");
+                    var selectedPort = ArgumentValue(args, "--port")?.Trim().ToUpperInvariant();
+                    if (string.IsNullOrWhiteSpace(selectedPort) || !IsComPortName(selectedPort) ||
+                        !GetAvailableComPorts().Contains(selectedPort, StringComparer.OrdinalIgnoreCase))
+                        throw new InvalidOperationException("CI selected-COM test requires an enumerated COM port and never opens that port.");
+                    ports.Text = selectedPort;
+                    exitCode = await InstallPackage(selectedPort!, ciTest: true, ciSelectedPortTest: true) ? 0 : 1;
+                }
+                catch (Exception ex)
+                {
+                    WriteLog("CI selected-COM queue test exception: " + ex);
                     exitCode = 1;
                 }
                 finally
@@ -1959,8 +1988,8 @@ internal sealed class MainForm : Form
         quickPreviewAction.Text = fa ? "  پیش‌نمایش چاپ               ←" : "  Print Preview                    OPEN";
         quickDeviceAction.Text = fa ? "  دستگاه و پورت               ←" : "  Device & Port                    OPEN";
         aboutInfo.Text = fa
-            ? "HOSACO HC-630 V1.3.1.5 — مرکز کنترل مستقل چاپگر\n\nWindows 10/11 x64 • رابط و بستهٔ تنظیمات چاپ V1.3.1\n\nزبان پیش‌فرض انگلیسی است و رابط فارسی نیز در دسترس است.\n\nتوسعه‌دهنده: احسان آهنگر\nوب‌سایت: https://ashkghalam.ir\n\nهویت قدیمی نام درایور صف برای به‌روزرسانی امن حفظ می‌شود. ابعاد موقت هر سند از تب HOSACO Paper/Quality و پنجرهٔ Custom Media Size وارد می‌شود؛ فرم دائمی Windows ساخته نمی‌شود. تنظیمات Device Properties از تنظیمات همان سند جداست. پیش‌نمایش واقعی طرح و جای‌گذاری پیش از چاپ در FreeHand یا HyCAD انجام می‌شود."
-            : "HOSACO HC-630 V1.3.1.5 — Independent Printer Control Center\n\nWindows 10/11 x64 • V1.3.1 driver preferences and installation package\n\nEnglish is the default interface language. Persian is available from the language switch.\n\nDeveloper: Ehsan Ahangar\nWebsite: https://ashkghalam.ir\n\nThe existing spooler driver model name is retained for safe in-place package upgrade. Enter per-job dimensions in HOSACO Paper/Quality and the Custom Media Size dialog; no permanent Windows Form is created. Device Properties remain separate from per-document settings. Actual artwork preview and positioning remain in FreeHand or HyCAD.";
+            ? "HOSACO HC-630 V1.3.1.6 — مرکز کنترل مستقل چاپگر\n\nWindows 10/11 x64 • رابط و بستهٔ تنظیمات چاپ V1.3.1\n\nزبان پیش‌فرض انگلیسی است و رابط فارسی نیز در دسترس است.\n\nتوسعه‌دهنده: احسان آهنگر\nوب‌سایت: https://ashkghalam.ir\n\nهویت قدیمی نام درایور صف برای به‌روزرسانی امن حفظ می‌شود. ابعاد موقت هر سند از تب HOSACO Paper/Quality و پنجرهٔ Custom Media Size وارد می‌شود؛ فرم دائمی Windows ساخته نمی‌شود. تنظیمات Device Properties از تنظیمات همان سند جداست. پیش‌نمایش واقعی طرح و جای‌گذاری پیش از چاپ در FreeHand یا HyCAD انجام می‌شود."
+            : "HOSACO HC-630 V1.3.1.6 — Independent Printer Control Center\n\nWindows 10/11 x64 • V1.3.1 driver preferences and installation package\n\nEnglish is the default interface language. Persian is available from the language switch.\n\nDeveloper: Ehsan Ahangar\nWebsite: https://ashkghalam.ir\n\nThe existing spooler driver model name is retained for safe in-place package upgrade. Enter per-job dimensions in HOSACO Paper/Quality and the Custom Media Size dialog; no permanent Windows Form is created. Device Properties remain separate from per-document settings. Actual artwork preview and positioning remain in FreeHand or HyCAD.";
         attribution.Text = fa
             ? "توسعه‌دهنده: احسان آهنگر | وب‌سایت: https://ashkghalam.ir"
             : "Developer: Ehsan Ahangar | Website: https://ashkghalam.ir";
@@ -2721,7 +2750,7 @@ internal sealed class MainForm : Form
         }
     }
 
-    private async Task<bool> InstallPackage(string selected, bool ciTest = false, bool fileCaptureTest = false, bool ciForcePackageFallback = false)
+    private async Task<bool> InstallPackage(string selected, bool ciTest = false, bool fileCaptureTest = false, bool ciForcePackageFallback = false, bool ciSelectedPortTest = false)
     {
         if (IsClipTestBuild && !fileCaptureTest)
             throw new InvalidOperationException("The PathClip Test build cannot install a hardware/COM queue.");
@@ -2731,9 +2760,14 @@ internal sealed class MainForm : Form
         if (!CheckPackage(false)) throw new FileNotFoundException("The embedded driver package is incomplete.");
         if (ciTest && !fileCaptureTest)
         {
-            if (!string.Equals(selected, "NUL", StringComparison.OrdinalIgnoreCase))
+            var isSelectedPortTest = ciSelectedPortTest &&
+                string.Equals(Environment.GetEnvironmentVariable("GITHUB_ACTIONS"), "true", StringComparison.OrdinalIgnoreCase) &&
+                IsComPortName(selected) && GetAvailableComPorts().Contains(selected, StringComparer.OrdinalIgnoreCase);
+            if (!isSelectedPortTest && !string.Equals(selected, "NUL", StringComparison.OrdinalIgnoreCase))
                 throw new ArgumentException("NUL CI install test is restricted to the NUL port.");
         }
+        if (ciSelectedPortTest && (!ciTest || fileCaptureTest))
+            throw new InvalidOperationException("The selected-COM queue test is restricted to GitHub Actions and never prints to the port.");
         else if (fileCaptureTest)
         {
             if (!IsAllowedCaptureFilePath(selected, ciTest))
@@ -2791,7 +2825,7 @@ internal sealed class MainForm : Form
 
             SetStatus(fa ? "در حال ثبت درایور V3 و ایجاد صف مستقل..." : "Registering V3 driver and creating a separate queue...");
             var portName = ciTest && !fileCaptureTest
-                ? "NUL:"
+                ? (ciSelectedPortTest ? selected.ToUpperInvariant() + ":" : "NUL:")
                 : fileCaptureTest ? Path.GetFullPath(selected) : selected.ToUpperInvariant() + ":";
             var queueName = fileCaptureTest ? FileTestPrinterName : PrinterName;
             var script =

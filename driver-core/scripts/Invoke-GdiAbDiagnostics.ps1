@@ -408,6 +408,12 @@ function Invoke-AbVariant {
                 $snapshotEvidence = Join-Path $EvidenceDirectory ($Variant.Tag + '-' + $snapshot.Name)
                 Copy-Item -LiteralPath $snapshot.FullName -Destination $snapshotEvidence -Force -ErrorAction SilentlyContinue
                 Add-Report ("  PrintTicket XML snapshot saved: " + $snapshotEvidence)
+                if ($Variant.Tag -eq 'PT-MUT-PAGE-SCOPE') {
+                    Add-Report ("  PrintTicket XML snapshot contents: " + $snapshot.Name)
+                    foreach ($line in Get-Content -LiteralPath $snapshot.FullName -Encoding Unicode -ErrorAction SilentlyContinue) {
+                        Add-Report ("    " + [string]$line)
+                    }
+                }
             }
             $capabilitySnapshots = @(Get-ChildItem -LiteralPath $ticketXmlDirectory -Filter 'PrintCapabilities-*.xml' -File -ErrorAction SilentlyContinue)
             foreach ($snapshot in $capabilitySnapshots) {

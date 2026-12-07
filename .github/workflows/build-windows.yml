@@ -3975,6 +3975,12 @@ jobs:
 
             & $smoke --printticket-api-diagnostics $printer $evidenceDir
             $diagnosticExit = $LASTEXITCODE
+            $apiReport = Join-Path $evidenceDir 'PrintTicket-API-Report.txt'
+            if (Test-Path -LiteralPath $apiReport) {
+              Write-Host '--- Independent PrintTicket API report ---'
+              Get-Content -LiteralPath $apiReport -Raw | Write-Host
+              Write-Host '--- End independent PrintTicket API report ---'
+            }
             Get-ChildItem -LiteralPath $traceDir -Filter 'PrintCapabilities-*.xml' -ErrorAction SilentlyContinue |
               Copy-Item -Destination $evidenceDir -Force
             $runtimeLog = Join-Path $traceDir 'OEMUI-runtime.log'
@@ -4478,3 +4484,4 @@ jobs:
         shell: pwsh
         run: |
           throw 'Neither the V4 path nor the V3 XPSDrv WPF/XPS plus GDI path passed. Inspect queue-smoke-test.txt and the PDL capture artifacts.'
+

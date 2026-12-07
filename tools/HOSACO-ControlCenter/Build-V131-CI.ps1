@@ -135,7 +135,7 @@ $newSection = "[HOSACO_V3_INSTALL]`r`n" + $body
 $infText = $infText.Substring(0,$sect.Index) + $newSection + $infText.Substring($sect.Index+$sect.Length)
 $dv = [regex]::Matches($infText,'(?im)^DriverVer=[^\r\n]*')
 if ($dv.Count -ne 1) { throw "Expected one DriverVer, found $($dv.Count)." }
-$infText = [regex]::Replace($infText,'(?im)^DriverVer=[^\r\n]*','DriverVer=12/07/2026,1.3.1.5')
+$infText = [regex]::Replace($infText,'(?im)^DriverVer=[^\r\n]*','DriverVer=12/07/2026,1.3.1.6')
 [IO.File]::WriteAllText($inf,$infText,[Text.Encoding]::ASCII)
 Get-ChildItem $pkg -Filter '*.cat' -File | Remove-Item -Force
 $inf2cat = Get-ChildItem '.\packages' -Filter 'Inf2Cat.exe' -File -Recurse | Sort-Object FullName -Descending | Select-Object -First 1
@@ -268,6 +268,37 @@ $queueInfo = Get-Printer -Name $queue
 if ($queueInfo.DriverName -ne 'HOSACO HC-630 Independent V1.2' -or $queueInfo.PortName -ne $port -or $queueInfo.PrintProcessor -ne 'WinPrint' -or $queueInfo.Datatype -ne 'RAW') { throw 'Existing RAW queue was not preserved.' }
 Write-Host "PASS: existing queue updated and installed $($uiPackageFile.Name) hash verified: $actual"
 
+# Exercise the exact selected-COM queue update path with a real Windows queue.
+# No job is submitted to the COM port; the queue is returned to the file port.
+$productionQueue = 'HOSACO HC-630'
+if (Get-Printer -Name $productionQueue -ErrorAction SilentlyContinue) { throw "Selected-port test queue unexpectedly exists: $productionQueue" }
+$ciComPorts = @([System.IO.Ports.SerialPort]::GetPortNames() | ForEach-Object { $_.Trim().ToUpperInvariant() } | Where-Object { $_ -match '^COM[1-9][0-9]*$' } | Sort-Object)
+if ($ciComPorts.Count -eq 0) { throw 'Windows CI runner exposes no COM port for the selected-port queue test.' }
+$selectedCiCom = $ciComPorts[0]
+Add-Printer -Name $productionQueue -DriverName 'HOSACO HC-630 Independent V1.2' -PortName $port -PrintProcessor WinPrint -Datatype RAW -ErrorAction Stop
+$selectedPortTest = Start-Process $exe -ArgumentList @('--ci-selected-port-test','--port',$selectedCiCom) -Wait -PassThru
+$ciComLog = Join-Path (Split-Path $exe) 'ci-install-test.log'
+Copy-Item -LiteralPath $ciComLog -Destination '.\artifacts\ci-com-port-update.log' -Force
+if ($selectedPortTest.ExitCode -ne 0) { throw "Selected COM queue update failed: $selectedCiCom (exit $($selectedPortTest.ExitCode))." }
+$queueAfterComUpdate = Get-Printer -Name $productionQueue -ErrorAction Stop
+$expectedComPort = $selectedCiCom + ':'
+if ($queueAfterComUpdate.PortName -ine $expectedComPort -or
+    $queueAfterComUpdate.PrintProcessor -ne 'WinPrint' -or
+    $queueAfterComUpdate.Datatype -ne 'RAW') {
+  throw "Selected COM was not applied while preserving queue settings. Expected=$expectedComPort Actual=$($queueAfterComUpdate.PortName)."
+}
+$comLogText = Get-Content -LiteralPath $ciComLog -Raw
+if (-not $comLogText.Contains('selected port explicitly applied and verified', [StringComparison]::OrdinalIgnoreCase)) {
+  throw 'Installer did not report the explicit selected-port update path.'
+}
+Set-Printer -Name $productionQueue -PortName $port -ErrorAction Stop
+$queueAfterRestore = Get-Printer -Name $productionQueue -ErrorAction Stop
+if ($queueAfterRestore.PortName -ine $port -or $queueAfterRestore.PrintProcessor -ne 'WinPrint' -or $queueAfterRestore.Datatype -ne 'RAW') {
+  throw 'Selected-port test did not restore the queue to its local file port.'
+}
+Remove-Printer -Name $productionQueue -Confirm:$false -ErrorAction Stop
+Write-Host "PASS: selected COM $selectedCiCom was applied to the HOSACO queue, verified, and restored to Local File Port without sending a job."
+
 $runtime = '.\artifacts\PrinterPropertiesRuntime'
 New-Item -ItemType Directory -Force -Path $runtime | Out-Null
 & '.\tools\HOSACO-ControlCenter\Verify-PrinterProperties.ps1' -QueueName $queue -OutputDirectory $runtime
@@ -311,10 +342,10 @@ $images = @(Get-ChildItem $shots -Filter '*.png' -File)
 if ($images.Count -ne 16 -or ($images | Where-Object Length -lt 10000)) { throw "Expected 16 valid English/Persian and compact UI images; found $($images.Count)." }
 Compress-Archive -Path (Join-Path $shots '*') -DestinationPath '.\artifacts\HOSACO-ControlCenter-Screenshots.zip' -Force
 
-$dist = '.\artifacts\HOSACO-HC630-V1.3.1.5-Windows-x64'
+$dist = '.\artifacts\HOSACO-HC630-V1.3.1.6-Windows-x64'
 if (Test-Path -LiteralPath $dist) { Remove-Item -LiteralPath $dist -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $dist | Out-Null
-Copy-Item $exe (Join-Path $dist 'HOSACO-HC630-V1.3.1.5-Setup.exe') -Force
+Copy-Item $exe (Join-Path $dist 'HOSACO-HC630-V1.3.1.6-Setup.exe') -Force
 
 # The executable already embeds all eight package resources. Keep a matching
 # external DriverPackage folder for manual inspection / alternative deployment.
@@ -351,8 +382,8 @@ if ($releaseCertHash -ne $embeddedCertHash) {
   throw "Release certificate mismatch: external=$releaseCertHash embedded=$embeddedCertHash"
 }
 
-Compress-Archive -Path (Join-Path $dist '*') -DestinationPath '.\artifacts\HOSACO-HC630-V1.3.1.5-Windows-x64.zip' -Force
-Get-FileHash '.\artifacts\HOSACO-HC630-V1.3.1.5-Windows-x64.zip' -Algorithm SHA256
+Compress-Archive -Path (Join-Path $dist '*') -DestinationPath '.\artifacts\HOSACO-HC630-V1.3.1.6-Windows-x64.zip' -Force
+Get-FileHash '.\artifacts\HOSACO-HC630-V1.3.1.6-Windows-x64.zip' -Algorithm SHA256
 Remove-Printer -Name $queue -ErrorAction SilentlyContinue
 Remove-PrinterPort -Name $port -ErrorAction SilentlyContinue
 

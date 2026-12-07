@@ -936,7 +936,14 @@ bool ReadPrivateTicketFeature(IXMLDOMDocument2* document, HOSACO_PRIVATE_DEVMODE
 
     auto read = [&](const wchar_t* propertyLocal, long long& value) -> bool {
         const std::wstring parameterName = prefix + L":" + kPrivateParameterPrefix + propertyLocal;
-        return ReadIntegerParameterInit(document, parameterName.c_str(), value);
+        const bool found = ReadIntegerParameterInit(document, parameterName.c_str(), value);
+        if (!found) {
+            wchar_t trace[192]{};
+            if (SUCCEEDED(StringCchPrintfW(trace, ARRAYSIZE(trace),
+                L"ReadPrivateTicketFeature missing or invalid ParameterInit: %s", parameterName.c_str())))
+                TraceOemUi(trace);
+        }
+        return found;
     };
     long long value = 0;
     if (!read(L"MediaWidthMm", value)) return false;
@@ -957,7 +964,10 @@ bool ReadPrivateTicketFeature(IXMLDOMDocument2* document, HOSACO_PRIVATE_DEVMODE
     s.materialProfile = static_cast<DWORD>(value);
     if (!read(L"MirrorWidth", value)) return false;
     s.mirrorWidth = static_cast<DWORD>(value);
-    return ValidateSettings(s);
+    const bool settingsValid = ValidateSettings(s);
+    if (!settingsValid)
+        TraceOemUi(L"ReadPrivateTicketFeature rejected the private settings values as out of range.");
+    return settingsValid;
 }
 
 HRESULT AppendCustomMediaOption(IXMLDOMDocument2* document, IXMLDOMElement* feature,
@@ -2815,11 +2825,20 @@ public:
             cbDevmode < sizeof(DEVMODEW)) return E_INVALIDARG;
         auto* settings = reinterpret_cast<HOSACO_PRIVATE_DEVMODE*>(privateMode);
         if (settings->header.dwSignature != kSignature) SetDefaults(*settings);
-        ReadPrivateTicketFeature(ticket, *settings);
+        const bool privateFeatureRead = ReadPrivateTicketFeature(ticket, *settings);
         DWORD width = 0, length = 0;
-        if (ParseTicketMediaSize(ticket, width, length)) {
+        const bool pageMediaSizeRead = ParseTicketMediaSize(ticket, width, length);
+        if (pageMediaSizeRead) {
             settings->mediaWidthMm = width;
             settings->mediaLengthMm = length;
+        }
+        wchar_t conversionTrace[256]{};
+        if (SUCCEEDED(StringCchPrintfW(conversionTrace, ARRAYSIZE(conversionTrace),
+            L"ConvertPrintTicketToDevMode privateFeatureRead=%u pageMediaSizeRead=%u widthMm=%lu lengthMm=%lu",
+            privateFeatureRead ? 1u : 0u, pageMediaSizeRead ? 1u : 0u,
+            static_cast<unsigned long>(settings->mediaWidthMm),
+            static_cast<unsigned long>(settings->mediaLengthMm)))) {
+            TraceOemUi(conversionTrace);
         }
         if (!ValidateSettings(*settings)) SetDefaults(*settings);
         if (settings->mediaWidthMm <= 3276 && settings->mediaLengthMm <= 3276) {
@@ -2902,7 +2921,10 @@ public:
         // If the private feature is present, every required ParameterInit must
         // exist and satisfy the DEVMODE constraints. Never silently accept a
         // partial or malformed private ticket.
-        return ReadPrivateTicketFeature(ticket, settings) ? S_OK : E_INVALIDARG;
+        const bool validPrivateFeature = ReadPrivateTicketFeature(ticket, settings);
+        if (!validPrivateFeature)
+            TraceOemUi(L"ValidatePrintTicket rejected the private feature: a required parameter was missing or invalid.");
+        return validPrivateFeature ? S_OK : E_INVALIDARG;
     }
 
 private:
@@ -3212,3 +3234,4 @@ extern "C" __declspec(dllexport) HRESULT WINAPI HosacoVerifyPlugin() {
     if (uninitialize) CoUninitialize();
     return hr;
 }
+
