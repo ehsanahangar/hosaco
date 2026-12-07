@@ -727,6 +727,39 @@ HRESULT AppendScoredProperty(IXMLDOMDocument2* document, IXMLDOMNode* parent,
     return hr;
 }
 
+HRESULT AppendIntegerParameterInit(IXMLDOMDocument2* document, IXMLDOMNode* root,
+                                   const wchar_t* name, long long value) {
+    IXMLDOMElement* init = nullptr;
+    HRESULT hr = CreateElement(document, L"psf:ParameterInit", L"name", name, nullptr, &init);
+    if (SUCCEEDED(hr)) {
+        const std::wstring numeric = std::to_wstring(value);
+        IXMLDOMElement* nodeValue = nullptr;
+        hr = CreateElement(document, L"psf:Value", L"xsi:type", L"xsd:integer", numeric.c_str(), &nodeValue);
+        if (SUCCEEDED(hr)) hr = AppendChild(init, nodeValue);
+        if (nodeValue) nodeValue->Release();
+        if (SUCCEEDED(hr)) hr = AppendChild(root, init);
+    }
+    if (init) init->Release();
+    return hr;
+}
+
+HRESULT AppendPrivateParameterReference(IXMLDOMDocument2* document, IXMLDOMNode* parent,
+                                        const wchar_t* scoredName, const wchar_t* parameterName) {
+    IXMLDOMElement* scored = nullptr;
+    HRESULT hr = CreateElement(document, L"psf:ScoredProperty", L"name", scoredName, nullptr, &scored);
+    if (SUCCEEDED(hr)) {
+        IXMLDOMElement* reference = nullptr;
+        hr = CreateElement(document, L"psf:ParameterRef", L"name", parameterName, nullptr, &reference);
+        if (SUCCEEDED(hr)) hr = AppendChild(scored, reference);
+        if (reference) reference->Release();
+        if (SUCCEEDED(hr)) hr = AppendChild(parent, scored);
+    }
+    if (scored) scored->Release();
+    return hr;
+}
+
+HRESULT RemoveParameterInit(IXMLDOMDocument2* document, const wchar_t* parameterName);
+
 HRESULT SetPrivateTicketFeature(IXMLDOMDocument2* document, const HOSACO_PRIVATE_DEVMODE& s) {
     if (!document) return E_POINTER;
     IXMLDOMElement* root = nullptr;
@@ -747,34 +780,35 @@ HRESULT SetPrivateTicketFeature(IXMLDOMDocument2* document, const HOSACO_PRIVATE
         root->Release();
         return hr;
     }
-    std::wstring propertyName = propertyPrefix + L":";
 
     RemoveFeature(document, featureName.c_str());
     IXMLDOMElement* feature = nullptr;
     IXMLDOMElement* option = nullptr;
     hr = CreateElement(document, L"psf:Feature", L"name", featureName.c_str(), nullptr, &feature);
-
-    // Print Schema requires every Feature to contain an Option; ScoredProperty
-    // elements belong to that Option, never directly to Feature. The previous
-    // flat structure was well-formed XML and DOM mutation returned S_OK, but
-    // the spooler's PrintTicket validation rejected it and aborted GDI jobs.
     std::wstring optionName = propertyPrefix + L":Default";
     if (SUCCEEDED(hr))
         hr = CreateElement(document, L"psf:Option", L"name", optionName.c_str(), nullptr, &option);
 
-    auto appendPrivateProperty = [&](const wchar_t* localName, const std::wstring& value) -> HRESULT {
-        std::wstring qualifiedProperty = propertyName + localName;
-        return AppendScoredProperty(document, option, qualifiedProperty.c_str(), value);
+    auto appendParameter = [&](const wchar_t* propertyLocal, long long value) -> HRESULT {
+        const std::wstring propertyName = propertyPrefix + L":" + propertyLocal;
+        const std::wstring parameterLocal = std::wstring(L"HC630") + propertyLocal;
+        const std::wstring parameterName = propertyPrefix + L":" + parameterLocal;
+        HRESULT result = RemoveParameterInit(document, parameterName.c_str());
+        if (SUCCEEDED(result)) result = AppendIntegerParameterInit(document, root, parameterName.c_str(), value);
+        if (SUCCEEDED(result)) result = AppendPrivateParameterReference(document, option,
+            propertyName.c_str(), parameterName.c_str());
+        return result;
     };
-    if (SUCCEEDED(hr)) hr = appendPrivateProperty(L"MediaWidthMm", std::to_wstring(s.mediaWidthMm));
-    if (SUCCEEDED(hr)) hr = appendPrivateProperty(L"MediaLengthMm", std::to_wstring(s.mediaLengthMm));
-    if (SUCCEEDED(hr)) hr = appendPrivateProperty(L"MarginMm", std::to_wstring(s.marginMm));
-    if (SUCCEEDED(hr)) hr = appendPrivateProperty(L"OffsetXmm", std::to_wstring(s.offsetXmm));
-    if (SUCCEEDED(hr)) hr = appendPrivateProperty(L"OffsetYmm", std::to_wstring(s.offsetYmm));
-    if (SUCCEEDED(hr)) hr = appendPrivateProperty(L"RotationDegrees", std::to_wstring(s.rotationDegrees));
-    if (SUCCEEDED(hr)) hr = appendPrivateProperty(L"PlacementMode", std::to_wstring(s.placementMode));
-    if (SUCCEEDED(hr)) hr = appendPrivateProperty(L"MaterialProfile", std::to_wstring(s.materialProfile));
-    if (SUCCEEDED(hr)) hr = appendPrivateProperty(L"MirrorWidth", std::to_wstring(s.mirrorWidth));
+
+    if (SUCCEEDED(hr)) hr = appendParameter(L"MediaWidthMm", s.mediaWidthMm);
+    if (SUCCEEDED(hr)) hr = appendParameter(L"MediaLengthMm", s.mediaLengthMm);
+    if (SUCCEEDED(hr)) hr = appendParameter(L"MarginMm", s.marginMm);
+    if (SUCCEEDED(hr)) hr = appendParameter(L"OffsetXmm", s.offsetXmm);
+    if (SUCCEEDED(hr)) hr = appendParameter(L"OffsetYmm", s.offsetYmm);
+    if (SUCCEEDED(hr)) hr = appendParameter(L"RotationDegrees", s.rotationDegrees);
+    if (SUCCEEDED(hr)) hr = appendParameter(L"PlacementMode", s.placementMode);
+    if (SUCCEEDED(hr)) hr = appendParameter(L"MaterialProfile", s.materialProfile);
+    if (SUCCEEDED(hr)) hr = appendParameter(L"MirrorWidth", s.mirrorWidth);
     if (SUCCEEDED(hr)) hr = AppendChild(feature, option);
     if (SUCCEEDED(hr)) hr = AppendChild(root, feature);
     if (option) option->Release();
@@ -783,56 +817,82 @@ HRESULT SetPrivateTicketFeature(IXMLDOMDocument2* document, const HOSACO_PRIVATE
     return hr;
 }
 
+bool ReadIntegerParameterInit(IXMLDOMDocument2* document, const wchar_t* parameterName, long long& value) {
+    if (!document || !parameterName) return false;
+    BSTR tag = SysAllocString(L"psf:ParameterInit");
+    IXMLDOMNodeList* list = nullptr;
+    HRESULT hr = tag ? document->getElementsByTagName(tag, &list) : E_OUTOFMEMORY;
+    if (tag) SysFreeString(tag);
+    if (FAILED(hr) || !list) return false;
+    long count = 0;
+    list->get_length(&count);
+    bool found = false;
+    for (long i = 0; i < count && !found; ++i) {
+        IXMLDOMNode* node = nullptr;
+        if (FAILED(list->get_item(i, &node)) || !node) continue;
+        IXMLDOMElement* element = nullptr;
+        if (SUCCEEDED(node->QueryInterface(IID_IXMLDOMElement, reinterpret_cast<void**>(&element))) && element) {
+            if (_wcsicmp(ReadElementAttribute(element, L"name").c_str(), parameterName) == 0) {
+                BSTR valueTag = SysAllocString(L"psf:Value");
+                IXMLDOMNodeList* values = nullptr;
+                if (valueTag) element->getElementsByTagName(valueTag, &values);
+                if (valueTag) SysFreeString(valueTag);
+                if (values) {
+                    IXMLDOMNode* valueNode = nullptr;
+                    if (SUCCEEDED(values->get_item(0, &valueNode)) && valueNode) {
+                        const std::wstring text = ReadElementText(valueNode);
+                        wchar_t* end = nullptr;
+                        const long long parsed = _wcstoi64(text.c_str(), &end, 10);
+                        if (end != text.c_str() && end && *end == L'\\0') {
+                            value = parsed;
+                            found = true;
+                        }
+                        valueNode->Release();
+                    }
+                    values->Release();
+                }
+            }
+            element->Release();
+        }
+        node->Release();
+    }
+    list->Release();
+    return found;
+}
+
 bool ReadPrivateTicketFeature(IXMLDOMDocument2* document, HOSACO_PRIVATE_DEVMODE& s) {
     std::wstring featureName;
-    if (FAILED(BuildQualifiedName(document, kPrivateNamespace, L"HC630Settings", featureName)))
+    std::wstring prefix;
+    if (FAILED(BuildQualifiedName(document, kPrivateNamespace, L"HC630Settings", featureName)) ||
+        FAILED(FindNamespacePrefix(document, kPrivateNamespace, prefix)))
         return false;
     IXMLDOMElement* feature = FindFeature(document, featureName.c_str());
     if (!feature) return false;
-    BSTR tag = SysAllocString(L"psf:ScoredProperty");
-    IXMLDOMNodeList* properties = nullptr;
-    HRESULT hr = tag ? feature->getElementsByTagName(tag, &properties) : E_OUTOFMEMORY;
-    if (tag) SysFreeString(tag);
-    if (FAILED(hr) || !properties) {
-        feature->Release();
-        return false;
-    }
-    long count = 0;
-    properties->get_length(&count);
-    for (long i = 0; i < count; ++i) {
-        IXMLDOMNode* propertyNode = nullptr;
-        if (FAILED(properties->get_item(i, &propertyNode)) || !propertyNode) continue;
-        IXMLDOMElement* property = nullptr;
-        if (SUCCEEDED(propertyNode->QueryInterface(IID_IXMLDOMElement, reinterpret_cast<void**>(&property))) && property) {
-            const std::wstring key = LocalKeyword(ReadElementAttribute(property, L"name"));
-            BSTR valueTag = SysAllocString(L"psf:Value");
-            IXMLDOMNodeList* values = nullptr;
-            if (valueTag) property->getElementsByTagName(valueTag, &values);
-            if (valueTag) SysFreeString(valueTag);
-            if (values) {
-                IXMLDOMNode* valueNode = nullptr;
-                if (SUCCEEDED(values->get_item(0, &valueNode)) && valueNode) {
-                    const std::wstring value = ReadElementText(valueNode);
-                    const long parsed = wcstol(value.c_str(), nullptr, 10);
-                    if (key == L"MediaWidthMm") s.mediaWidthMm = static_cast<DWORD>(std::max<long>(0, parsed));
-                    else if (key == L"MediaLengthMm") s.mediaLengthMm = static_cast<DWORD>(std::max<long>(0, parsed));
-                    else if (key == L"MarginMm") s.marginMm = static_cast<DWORD>(std::max<long>(0, parsed));
-                    else if (key == L"OffsetXmm") s.offsetXmm = static_cast<LONG>(parsed);
-                    else if (key == L"OffsetYmm") s.offsetYmm = static_cast<LONG>(parsed);
-                    else if (key == L"RotationDegrees") s.rotationDegrees = static_cast<DWORD>(std::max<long>(0, parsed));
-                    else if (key == L"PlacementMode") s.placementMode = static_cast<DWORD>(std::max<long>(0, parsed));
-                    else if (key == L"MaterialProfile") s.materialProfile = static_cast<DWORD>(std::max<long>(0, parsed));
-                    else if (key == L"MirrorWidth") s.mirrorWidth = parsed ? 1u : 0u;
-                    valueNode->Release();
-                }
-                values->Release();
-            }
-            property->Release();
-        }
-        propertyNode->Release();
-    }
-    properties->Release();
     feature->Release();
+
+    auto read = [&](const wchar_t* propertyLocal, long long& value) -> bool {
+        const std::wstring parameterName = prefix + L":HC630" + propertyLocal;
+        return ReadIntegerParameterInit(document, parameterName.c_str(), value);
+    };
+    long long value = 0;
+    if (!read(L"MediaWidthMm", value)) return false;
+    s.mediaWidthMm = static_cast<DWORD>(value);
+    if (!read(L"MediaLengthMm", value)) return false;
+    s.mediaLengthMm = static_cast<DWORD>(value);
+    if (!read(L"MarginMm", value)) return false;
+    s.marginMm = static_cast<DWORD>(value);
+    if (!read(L"OffsetXmm", value)) return false;
+    s.offsetXmm = static_cast<LONG>(value);
+    if (!read(L"OffsetYmm", value)) return false;
+    s.offsetYmm = static_cast<LONG>(value);
+    if (!read(L"RotationDegrees", value)) return false;
+    s.rotationDegrees = static_cast<DWORD>(value);
+    if (!read(L"PlacementMode", value)) return false;
+    s.placementMode = static_cast<DWORD>(value);
+    if (!read(L"MaterialProfile", value)) return false;
+    s.materialProfile = static_cast<DWORD>(value);
+    if (!read(L"MirrorWidth", value)) return false;
+    s.mirrorWidth = static_cast<DWORD>(value);
     return ValidateSettings(s);
 }
 
@@ -886,6 +946,147 @@ HRESULT EnsureCustomMediaCapability(IXMLDOMDocument2* capabilities, DWORD widthM
         hr = AppendCustomMediaOption(capabilities, pageFeature, widthMm, lengthMm);
     }
     if (pageFeature) pageFeature->Release();
+    return hr;
+}
+
+HRESULT AppendCapabilityProperty(IXMLDOMDocument2* document, IXMLDOMNode* parent,
+                                  const wchar_t* propertyName, const wchar_t* valueType,
+                                  const wchar_t* valueText) {
+    IXMLDOMElement* property = nullptr;
+    HRESULT hr = CreateElement(document, L"psf:Property", L"name", propertyName, nullptr, &property);
+    IXMLDOMElement* value = nullptr;
+    if (SUCCEEDED(hr))
+        hr = CreateElement(document, L"psf:Value", L"xsi:type", valueType, valueText, &value);
+    if (SUCCEEDED(hr)) hr = AppendChild(property, value);
+    if (value) value->Release();
+    if (SUCCEEDED(hr)) hr = AppendChild(parent, property);
+    if (property) property->Release();
+    return hr;
+}
+
+HRESULT AppendIntegerParameterDefinition(IXMLDOMDocument2* document, IXMLDOMNode* root,
+                                         const wchar_t* name, const wchar_t* unit,
+                                         long long minimum, long long maximum, long long defaultValue) {
+    IXMLDOMElement* definition = nullptr;
+    HRESULT hr = CreateElement(document, L"psf:ParameterDef", L"name", name, nullptr, &definition);
+    auto append = [&](const wchar_t* property, const wchar_t* type, const std::wstring& value) -> HRESULT {
+        return AppendCapabilityProperty(document, definition, property, type, value.c_str());
+    };
+    if (SUCCEEDED(hr)) hr = append(L"psf:DataType", L"xsd:QName", L"xsd:integer");
+    if (SUCCEEDED(hr)) hr = append(L"psf:UnitType", L"xsd:string", unit);
+    if (SUCCEEDED(hr)) hr = append(L"psf:Multiple", L"xsd:integer", L"1");
+    if (SUCCEEDED(hr)) hr = append(L"psf:MinValue", L"xsd:integer", std::to_wstring(minimum));
+    if (SUCCEEDED(hr)) hr = append(L"psf:MaxValue", L"xsd:integer", std::to_wstring(maximum));
+    if (SUCCEEDED(hr)) hr = append(L"psf:DefaultValue", L"xsd:integer", std::to_wstring(defaultValue));
+    if (SUCCEEDED(hr)) hr = append(L"psf:Mandatory", L"xsd:QName", L"psk:Optional");
+    if (SUCCEEDED(hr)) hr = AppendChild(root, definition);
+    if (definition) definition->Release();
+    return hr;
+}
+
+void RemoveNamedSchemaElement(IXMLDOMDocument2* document, const wchar_t* tagName, const wchar_t* elementName) {
+    if (!document || !tagName || !elementName) return;
+    BSTR tag = SysAllocString(tagName);
+    IXMLDOMNodeList* list = nullptr;
+    HRESULT hr = tag ? document->getElementsByTagName(tag, &list) : E_OUTOFMEMORY;
+    if (tag) SysFreeString(tag);
+    if (FAILED(hr) || !list) return;
+    long count = 0;
+    list->get_length(&count);
+    for (long i = count - 1; i >= 0; --i) {
+        IXMLDOMNode* node = nullptr;
+        if (FAILED(list->get_item(i, &node)) || !node) continue;
+        IXMLDOMElement* element = nullptr;
+        if (SUCCEEDED(node->QueryInterface(IID_IXMLDOMElement, reinterpret_cast<void**>(&element))) && element) {
+            if (_wcsicmp(ReadElementAttribute(element, L"name").c_str(), elementName) == 0) {
+                IXMLDOMNode* parent = nullptr;
+                if (SUCCEEDED(element->get_parentNode(&parent)) && parent) {
+                    IXMLDOMNode* removed = nullptr;
+                    parent->removeChild(element, &removed);
+                    if (removed) removed->Release();
+                    parent->Release();
+                }
+            }
+            element->Release();
+        }
+        node->Release();
+    }
+    list->Release();
+}
+
+HRESULT EnsurePrivateSettingsCapability(IXMLDOMDocument2* capabilities) {
+    if (!capabilities) return E_POINTER;
+    IXMLDOMElement* root = nullptr;
+    HRESULT hr = capabilities->get_documentElement(&root);
+    if (FAILED(hr) || !root) return FAILED(hr) ? hr : E_INVALIDARG;
+
+    std::wstring featureName, prefix;
+    hr = BuildQualifiedName(capabilities, kPrivateNamespace, L"HC630Settings", featureName);
+    if (SUCCEEDED(hr)) hr = FindNamespacePrefix(capabilities, kPrivateNamespace, prefix);
+    if (FAILED(hr)) {
+        root->Release();
+        return hr;
+    }
+
+    RemoveFeature(capabilities, featureName.c_str());
+    const wchar_t* parameterLocals[] = {
+        L"HC630MediaWidthMm", L"HC630MediaLengthMm", L"HC630MarginMm",
+        L"HC630OffsetXmm", L"HC630OffsetYmm", L"HC630RotationDegrees",
+        L"HC630PlacementMode", L"HC630MaterialProfile", L"HC630MirrorWidth"
+    };
+    for (const auto* local : parameterLocals) {
+        const std::wstring name = prefix + L":" + local;
+        RemoveNamedSchemaElement(capabilities, L"psf:ParameterDef", name.c_str());
+    }
+
+    auto addDefinition = [&](const wchar_t* local, const wchar_t* unit,
+                             long long min, long long max, long long def) -> HRESULT {
+        const std::wstring name = prefix + L":" + local;
+        return AppendIntegerParameterDefinition(capabilities, root, name.c_str(), unit, min, max, def);
+    };
+    hr = addDefinition(L"HC630MediaWidthMm", L"mm", kMinWidthMm, kMaxWidthMm, kDefaultWidthMm);
+    if (SUCCEEDED(hr)) hr = addDefinition(L"HC630MediaLengthMm", L"mm", kMinLengthMm, kMaxLengthMm, kDefaultLengthMm);
+    if (SUCCEEDED(hr)) hr = addDefinition(L"HC630MarginMm", L"mm", 0, kMaxMarginMm, 0);
+    if (SUCCEEDED(hr)) hr = addDefinition(L"HC630OffsetXmm", L"mm", -kMaxOffsetMm, kMaxOffsetMm, 0);
+    if (SUCCEEDED(hr)) hr = addDefinition(L"HC630OffsetYmm", L"mm", -kMaxOffsetMm, kMaxOffsetMm, 0);
+    if (SUCCEEDED(hr)) hr = addDefinition(L"HC630RotationDegrees", L"degrees", 0, 90, 0);
+    if (SUCCEEDED(hr)) hr = addDefinition(L"HC630PlacementMode", L"enum", 0, 2, 0);
+    if (SUCCEEDED(hr)) hr = addDefinition(L"HC630MaterialProfile", L"enum", 0, 4, 0);
+    if (SUCCEEDED(hr)) hr = addDefinition(L"HC630MirrorWidth", L"boolean", 0, 1, 0);
+
+    IXMLDOMElement* feature = nullptr;
+    IXMLDOMElement* option = nullptr;
+    if (SUCCEEDED(hr))
+        hr = CreateElement(capabilities, L"psf:Feature", L"name", featureName.c_str(), nullptr, &feature);
+    if (SUCCEEDED(hr)) hr = AppendCapabilityProperty(capabilities, feature,
+        L"psf:SelectionType", L"xsd:QName", L"psk:PickOne");
+    if (SUCCEEDED(hr)) hr = AppendCapabilityProperty(capabilities, feature,
+        L"psk:DisplayName", L"xsd:string", L"HC-630 Settings");
+    const std::wstring optionName = prefix + L":Default";
+    if (SUCCEEDED(hr))
+        hr = CreateElement(capabilities, L"psf:Option", L"name", optionName.c_str(), nullptr, &option);
+    if (SUCCEEDED(hr)) hr = AppendCapabilityProperty(capabilities, option,
+        L"psk:DisplayName", L"xsd:string", L"Default");
+    auto appendReference = [&](const wchar_t* propertyLocal, const wchar_t* parameterLocal) -> HRESULT {
+        const std::wstring propertyName = prefix + L":" + propertyLocal;
+        const std::wstring parameterName = prefix + L":" + parameterLocal;
+        return AppendPrivateParameterReference(capabilities, option,
+            propertyName.c_str(), parameterName.c_str());
+    };
+    if (SUCCEEDED(hr)) hr = appendReference(L"MediaWidthMm", L"HC630MediaWidthMm");
+    if (SUCCEEDED(hr)) hr = appendReference(L"MediaLengthMm", L"HC630MediaLengthMm");
+    if (SUCCEEDED(hr)) hr = appendReference(L"MarginMm", L"HC630MarginMm");
+    if (SUCCEEDED(hr)) hr = appendReference(L"OffsetXmm", L"HC630OffsetXmm");
+    if (SUCCEEDED(hr)) hr = appendReference(L"OffsetYmm", L"HC630OffsetYmm");
+    if (SUCCEEDED(hr)) hr = appendReference(L"RotationDegrees", L"HC630RotationDegrees");
+    if (SUCCEEDED(hr)) hr = appendReference(L"PlacementMode", L"HC630PlacementMode");
+    if (SUCCEEDED(hr)) hr = appendReference(L"MaterialProfile", L"HC630MaterialProfile");
+    if (SUCCEEDED(hr)) hr = appendReference(L"MirrorWidth", L"HC630MirrorWidth");
+    if (SUCCEEDED(hr)) hr = AppendChild(feature, option);
+    if (SUCCEEDED(hr)) hr = AppendChild(root, feature);
+    if (option) option->Release();
+    if (feature) feature->Release();
+    root->Release();
     return hr;
 }
 
@@ -2607,9 +2808,15 @@ public:
     HRESULT STDMETHODCALLTYPE CompletePrintCapabilities(IXMLDOMDocument2* ticket, IXMLDOMDocument2* capabilities) override {
         TraceOemUi(L"IPrintOemPrintTicketProvider::CompletePrintCapabilities entered");
         UNREFERENCED_PARAMETER(ticket);
-        // The Unidrv GPD publishes its CUSTOMSIZE option and PageMediaSize
-        // parameters. Do not append a duplicate keyword option here.
-        return capabilities ? S_OK : E_POINTER;
+        // A private Feature/Option in a PrintTicket is not supported unless the
+        // matching Feature, Option and parameter definitions are exposed here.
+        const HRESULT hr = EnsurePrivateSettingsCapability(capabilities);
+        wchar_t trace[192]{};
+        StringCchPrintfW(trace, ARRAYSIZE(trace),
+            L"CompletePrintCapabilities EnsurePrivateSettingsCapability HRESULT=0x%08lX",
+            static_cast<unsigned long>(hr));
+        TraceOemUi(trace);
+        return hr;
     }
     HRESULT STDMETHODCALLTYPE ExpandIntentOptions(IXMLDOMDocument2*) override {
         TraceOemUi(L"IPrintOemPrintTicketProvider::ExpandIntentOptions entered");
