@@ -186,3 +186,14 @@ HEAD پیش از ثبت این Checkpoint: `f5787439800ba7905c969332ff69aef9775f
 2. پس از run فعلی، منطق `ValidatePrintTicket` را اصلاح کن: شرط فعلی `ReadPrivateTicketFeature(...) && !ValidateSettings(...)` عملاً اعتبارسنجی را دور می‌زند، چون `ReadPrivateTicketFeature` خودش در پایان `ValidateSettings` را اجرا می‌کند و برای دادهٔ نامعتبر false برمی‌گرداند. اگر Feature موجود است و پارامترها ناقص/نامعتبرند، callback باید E_INVALIDARG برگرداند.
 3. آزمون واقعی persistence برای saved paper presets (save, close/reopen, reload, edit/delete) هنوز لازم است؛ UI run قبلی فقط کنترل‌ها و resize/reflow را بررسی کرده است.
 4. V4، RTL، duplicate Path در همهٔ حالت‌ها و آزمون فیزیکی HC-630 همچنان مستقل و باز هستند. Local File Port معادل اتصال COM یا plotter فیزیکی نیست.
+
+
+### اصلاح verifier پس از Windows UI run و commit جدید
+- UI run `47739515759` روی commit `3c78426a02ac10992e79ede5029688e1d117f050` در مرحلهٔ native verifier شکست خورد؛ خود C++ DLL build شد.
+- لاگ MSVC هشدار `C4066` را در شرط انتهای رشتهٔ عددی `ReadIntegerParameterInit` نشان داد. منبع آن literal اشتباه `L'\\0'` بود که به‌جای terminator صحیح `L'\0'` نوشته شده بود؛ این باعث می‌شد خواندن ParameterInitهای خصوصی موفق نشود و round-trip آزمون PrintTicket/DEVMODE مقدارهای پیش‌فرض برگرداند.
+- commit `4048ec29db8d150c207ade7287f08e6fefe220f4` این literal را اصلاح کرد.
+- در همان commit، `ValidatePrintTicket` اصلاح شد تا اگر Feature خصوصی موجود است، نبودن یا نامعتبر بودن هر ParameterInit با `E_INVALIDARG` رد شود؛ اگر Feature وجود ندارد، Ticket عادی همچنان پذیرفته می‌شود.
+- دو Windows workflow جدید روی commit `4048ec29db8d150c207ade7287f08e6fefe220f4` شروع شدند:
+  - Driver: https://github.com/ehsanahangar/hosaco/actions/runs/47739762794
+  - UI: https://github.com/ehsanahangar/hosaco/actions/runs/47739762802
+- این اصلاحات هنوز منتظر نتیجهٔ Windows CI هستند. Run قدیمی `47739515758` روی commit قبلی هنوز in-progress گزارش می‌شد و نباید نتیجه‌اش را به commit جدید نسبت داد.
