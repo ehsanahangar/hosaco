@@ -4272,6 +4272,23 @@ jobs:
             ) | Set-Content -LiteralPath (Join-Path $evidenceDir 'Glyphs-Run-Report.txt') -Encoding UTF8
             Get-Content -LiteralPath (Join-Path $evidenceDir 'Glyphs-Run-Report.txt') | Write-Host
           } catch {
+            # Preserve the generated RTL XPS package even when the native filter
+            # terminates the pipeline; it is the primary evidence for isolating
+            # BidiLevel, Indices, FontUri and IsSideways.
+            $rtlFixture = $captureFile + '.persian-rtl-fixture.xps'
+            if (Test-Path -LiteralPath $rtlFixture) {
+              Copy-Item -LiteralPath $rtlFixture -Destination (Join-Path $evidenceDir 'XPS-Persian-RTL.fixture.xps') -Force
+              try {
+                [xml]$rtlXml = Get-Content -LiteralPath $rtlFixture -Raw
+                $glyphSummary = @($rtlXml.SelectNodes("//*[local-name()='Glyphs']") | ForEach-Object {
+                  "Glyphs: BidiLevel=$($_.GetAttribute('BidiLevel')); IndicesPresent=$([bool]$_.GetAttribute('Indices')); FontUri=$($_.GetAttribute('FontUri')); IsSideways=$($_.GetAttribute('IsSideways')); UnicodeLength=$($_.GetAttribute('UnicodeString').Length)"
+                })
+                $glyphSummary | Set-Content -LiteralPath (Join-Path $evidenceDir 'XPS-Persian-RTL-Glyphs-Inventory.txt') -Encoding UTF8
+              } catch {
+                ("Could not parse preserved RTL XPS fixture: " + $_.Exception.Message) |
+                  Set-Content -LiteralPath (Join-Path $evidenceDir 'XPS-Persian-RTL-Glyphs-Inventory.txt') -Encoding UTF8
+              }
+            }
             ("Independent XPS Glyphs diagnostics: FAIL" + [Environment]::NewLine + $_.Exception.ToString()) |
               Set-Content -LiteralPath (Join-Path $evidenceDir 'Glyphs-Run-Report.txt') -Encoding UTF8
             try {
