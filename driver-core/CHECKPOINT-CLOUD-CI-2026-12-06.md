@@ -244,3 +244,32 @@ HEAD پیش از ثبت این Checkpoint: `f5787439800ba7905c969332ff69aef9775f
 4. پس از رفع موانع، دوباره gate کامل V3 XPS + GDI و V4 را اجرا کن؛ gateها را حذف یا تضعیف نکن.
 5. سپس persistence کاغذهای ذخیره‌شده، RTL فارسی، duplicate Path، مبدأ/ابعاد صفحه و در نهایت آزمون فیزیکی ایمن با قلم (نه تیغ) را جداگانه اعتبارسنجی کن.
 
+
+
+## آغاز آزمون مستقل Print Spooler — 2026-12-07
+
+### تغییرات اجرایی
+- اسکریپت جدید `driver-core/scripts/Invoke-SpoolerHealthDiagnostics.ps1` اضافه شد.
+- آزمون سرویس Spooler و پردازش spoolsv، وابستگی‌ها، موجودی اولیه printer/port، درایور Inbox با نام Generic / Text Only و ساخت/حذف پورت و صف موقت را ثبت می‌کند.
+- ساخت صف از دو مسیر مستقل سنجیده می‌شود: PowerShell `Add-Printer` و Win32 API `AddPrinterW`. برای مسیر بومی، Win32 error و متن متناظر ذخیره می‌شود.
+- رخدادهای PrintService/Admin و Service Control Manager مرتبط با Spooler در artifact ثبت می‌شوند.
+- آزمون non-gating است: شکست تشخیصی نباید gateهای V3/V4 را تضعیف کند یا خودش به‌تنهایی build را fail کند.
+- Workflow اصلی اکنون artifact با نام `HOSACO-Spooler-Health-Diagnostics` را حتی در صورت شکست مرحلهٔ تشخیصی upload می‌کند.
+- تغییرات workflow نیز اکنون روی push اعتبارسنجی می‌شوند؛ مسیر workflow از paths-ignore خارج شد تا تغییر خود workflow باعث اجرای آزمون شود.
+
+### Commitها
+- `55f4e7c410c80df1d6fd4aba0d9d782f52156eda`: افزودن اسکریپت تشخیصی.
+- `4abc332bb983f0231c454abf1d9d08f4b7d119b5`: اتصال اسکریپت و upload artifact به Windows workflow.
+- `4c43875149fa6a45ca979237de3b5675f1d7efcf`: ثبت inventory اولیهٔ صف‌ها و پورت‌ها.
+- `dce93153a88a99b4f505b71f0f2bdd61a783286a`: فعال‌کردن اعتبارسنجی push برای تغییرات خود workflow.
+
+### اجرای اعتبارسنجی
+- Run `47742367867` روی commit `dce93153a88a99b4f505b71f0f2bdd61a783286a` شامل تغییرات کامل script و workflow است و در زمان ثبت این Checkpoint **IN_PROGRESS** است؛ نتیجهٔ آزمون Spooler هنوز معلوم نیست.
+- Runهای `47742332740` و `47742280428` روی commitهای پیشین شروع شده‌اند و شامل اتصال نهایی workflow نیستند؛ نباید از آن‌ها نتیجهٔ آزمون مستقل Spooler استخراج کرد.
+- هیچ نتیجهٔ PASS/FAIL برای Add-Printer یا AddPrinterW تا دریافت artifact run `47742367867` ثبت نمی‌شود.
+
+### گام بعدی
+1. تکمیل run `47742367867` و بررسی step تشخیصی و artifact `HOSACO-Spooler-Health-Diagnostics`.
+2. اگر صف Inbox با هر دو API موفق شد، تمرکز را روی نصب/ثبت driver package محصول و PrintTicket قرار بده؛ اگر هر دو شکست خوردند، سرویس/runner و event logs را قبل از اصلاح INF/GPD بررسی کن.
+3. اگر PowerShell و AddPrinterW نتایج متفاوت دادند، تفاوت را با Win32 error، وضعیت queue و PrintService events ریشه‌یابی کن.
+4. سپس ماتریس PrintTicket را جداگانه با XML snapshot و verifier مستقل ادامه بده.
