@@ -4189,11 +4189,9 @@ jobs:
           New-Item -ItemType Directory -Force -Path $dir | Out-Null
           @(
             'Independent XPS Glyphs diagnostics: SKIPPED'
-            "Reason: V3 WPF/XPS pipeline status was '$env:V3_WPF_PIPELINE_STATUS', not PASS."
+            'Reason: the independent V3 WPF/XPS pipeline did not report PASS.'
             'No Glyphs or Persian RTL output was produced in this run.'
           ) | Set-Content -LiteralPath (Join-Path $dir 'Glyphs-Run-Report.txt') -Encoding UTF8
-        env:
-          V3_WPF_PIPELINE_STATUS: \${{ steps.queue-smoke.outputs.v3_wpf_pipeline_status }}
 
       - name: Upload embedded XPS Glyphs diagnostic evidence
         if: always()
