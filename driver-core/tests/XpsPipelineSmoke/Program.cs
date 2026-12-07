@@ -371,6 +371,7 @@ static void RunPrintTicketApiDiagnostics(string printerName, string outputDirect
     Directory.CreateDirectory(outputDirectory);
     var report = new StringBuilder();
     var provider = IntPtr.Zero;
+    var apiFailure = false;
     report.AppendLine("HOSACO PrintTicket API diagnostic");
     report.AppendLine("Queue: " + printerName);
     report.AppendLine("Managed thread ID: " + Environment.CurrentManagedThreadId);
@@ -385,12 +386,6 @@ static void RunPrintTicketApiDiagnostics(string printerName, string outputDirect
         if (!string.Equals(queue.Name, printerName, StringComparison.Ordinal))
             throw new InvalidOperationException("The selected print queue could not be opened: " + printerName);
 
-        var defaultTicket = queue.DefaultPrintTicket ?? new PrintTicket();
-        using var defaultTicketXml = defaultTicket.GetXmlStream();
-        var defaultTicketBytes = defaultTicketXml.ToArray();
-        File.WriteAllBytes(System.IO.Path.Combine(outputDirectory, "Default-PrintTicket.xml"), defaultTicketBytes);
-        report.AppendLine("Default PrintTicket bytes: " + defaultTicketBytes.Length);
-
         var openHr = NativePrintTicket.PTOpenProvider(printerName, 1, out provider);
         report.AppendLine("PTOpenProvider HRESULT: " + FormatHresult(openHr));
         if (openHr < 0 || provider == IntPtr.Zero)
@@ -398,56 +393,89 @@ static void RunPrintTicketApiDiagnostics(string printerName, string outputDirect
 
         // PTOpenProvider, PTGetPrintCapabilities, PTMergeAndValidatePrintTicket and
         // PTCloseProvider all run synchronously on this same STA thread.
-        var baseStream = CreatePrintTicketComStream(defaultTicketBytes);
         var capabilityStream = CreatePrintTicketComStream(Array.Empty<byte>());
         try
         {
-            baseStream.Seek(0, 0, IntPtr.Zero);
             IntPtr capabilityError = IntPtr.Zero;
             var capabilityHr = NativePrintTicket.PTGetPrintCapabilities(
-                provider, baseStream, capabilityStream, out capabilityError);
+                provider, null, capabilityStream, out capabilityError);
             var capabilityErrorText = ConsumePrintTicketBstr(capabilityError);
             report.AppendLine("PTGetPrintCapabilities HRESULT: " + FormatHresult(capabilityHr));
             report.AppendLine("PTGetPrintCapabilities error: " + (capabilityErrorText ?? "(null)"));
+            if (capabilityHr < 0)
+                apiFailure = true;
 
-            if (capabilityHr >= 0)
+            var capabilityBytes = ReadPrintTicketComStream(capabilityStream);
+            if (capabilityBytes.Length > 0)
             {
-                var capabilityBytes = ReadPrintTicketComStream(capabilityStream);
                 var capabilityPath = System.IO.Path.Combine(outputDirectory, "PrintCapabilities.xml");
                 File.WriteAllBytes(capabilityPath, capabilityBytes);
                 report.AppendLine("PrintCapabilities bytes: " + capabilityBytes.Length);
                 report.AppendLine("PrintCapabilities file: " + capabilityPath);
-                AppendPrintCapabilitiesInventory(report, capabilityBytes);
+                if (!AppendPrintCapabilitiesInventory(report, capabilityBytes))
+                    apiFailure = true;
             }
             else
             {
-                report.AppendLine("PrintCapabilities output was not parsed because PTGetPrintCapabilities failed.");
+                report.AppendLine("PrintCapabilities output stream is empty.");
+                apiFailure = true;
             }
 
-            var defaultMergeStream = CreatePrintTicketComStream(Array.Empty<byte>());
+            byte[] defaultTicketBytes;
             try
             {
-                baseStream.Seek(0, 0, IntPtr.Zero);
-                IntPtr defaultMergeError = IntPtr.Zero;
-                var defaultMergeHr = NativePrintTicket.PTMergeAndValidatePrintTicket(
-                    provider, baseStream, null, 2, defaultMergeStream, out defaultMergeError);
-                var defaultMergeErrorText = ConsumePrintTicketBstr(defaultMergeError);
-                report.AppendLine();
-                report.AppendLine("PTMergeAndValidatePrintTicket (default ticket, null delta) HRESULT: " + FormatHresult(defaultMergeHr));
-                report.AppendLine("Default-ticket validation error: " + (defaultMergeErrorText ?? "(null)"));
-                if (defaultMergeHr >= 0)
+                var defaultTicket = queue.DefaultPrintTicket ?? new PrintTicket();
+                using var defaultTicketXml = defaultTicket.GetXmlStream();
+                defaultTicketBytes = defaultTicketXml.ToArray();
+                report.AppendLine("Queue default PrintTicket retrieval: PASS");
+            }
+            catch (Exception ex)
+            {
+                report.AppendLine("Queue default PrintTicket retrieval: FAIL");
+                report.AppendLine(ex.ToString());
+                using var genericFallbackXml = new PrintTicket().GetXmlStream();
+                defaultTicketBytes = genericFallbackXml.ToArray();
+                report.AppendLine("Using a generic empty PrintTicket as fallback base.");
+            }
+            File.WriteAllBytes(System.IO.Path.Combine(outputDirectory, "Default-PrintTicket.xml"), defaultTicketBytes);
+            report.AppendLine("Base PrintTicket bytes: " + defaultTicketBytes.Length);
+
+            var baseStream = CreatePrintTicketComStream(defaultTicketBytes);
+            try
+            {
+                var defaultMergeStream = CreatePrintTicketComStream(Array.Empty<byte>());
+                try
                 {
+                    baseStream.Seek(0, 0, IntPtr.Zero);
+                    IntPtr defaultMergeError = IntPtr.Zero;
+                    var defaultMergeHr = NativePrintTicket.PTMergeAndValidatePrintTicket(
+                        provider, baseStream, null, 2, defaultMergeStream, out defaultMergeError);
+                    var defaultMergeErrorText = ConsumePrintTicketBstr(defaultMergeError);
+                    report.AppendLine();
+                    report.AppendLine("PTMergeAndValidatePrintTicket (base ticket, null delta) HRESULT: " + FormatHresult(defaultMergeHr));
+                    report.AppendLine("Base-ticket validation error: " + (defaultMergeErrorText ?? "(null)"));
+                    if (defaultMergeHr < 0)
+                        apiFailure = true;
                     var mergedBytes = ReadPrintTicketComStream(defaultMergeStream);
-                    File.WriteAllBytes(System.IO.Path.Combine(outputDirectory, "Default-PrintTicket-Merged.xml"), mergedBytes);
-                    report.AppendLine("Default merged PrintTicket bytes: " + mergedBytes.Length);
+                    if (mergedBytes.Length > 0)
+                    {
+                        File.WriteAllBytes(System.IO.Path.Combine(outputDirectory, "Default-PrintTicket-Merged.xml"), mergedBytes);
+                        report.AppendLine("Merged base PrintTicket bytes: " + mergedBytes.Length);
+                    }
+                }
+                finally
+                {
+                    ReleasePrintTicketComStream(defaultMergeStream);
                 }
             }
             finally
             {
-                ReleasePrintTicketComStream(defaultMergeStream);
+                ReleasePrintTicketComStream(baseStream);
             }
 
-            var emptyTicketBytes = new PrintTicket().GetXmlStream().ToArray();
+            byte[] emptyTicketBytes;
+            using (var genericTicketXml = new PrintTicket().GetXmlStream())
+                emptyTicketBytes = genericTicketXml.ToArray();
             File.WriteAllBytes(System.IO.Path.Combine(outputDirectory, "Generic-Base-PrintTicket.xml"), emptyTicketBytes);
             var privateDeltaBytes = Encoding.UTF8.GetBytes(BuildHc630PrivateDeltaTicketXml());
             File.WriteAllBytes(System.IO.Path.Combine(outputDirectory, "Private-Feature-Delta-PrintTicket.xml"), privateDeltaBytes);
@@ -463,9 +491,11 @@ static void RunPrintTicketApiDiagnostics(string printerName, string outputDirect
                 report.AppendLine();
                 report.AppendLine("PTMergeAndValidatePrintTicket (private-feature delta) HRESULT: " + FormatHresult(privateMergeHr));
                 report.AppendLine("Private-feature validation error: " + (privateMergeErrorText ?? "(null)"));
-                if (privateMergeHr >= 0)
+                if (privateMergeHr < 0)
+                    apiFailure = true;
+                var mergedPrivateBytes = ReadPrintTicketComStream(privateResultStream);
+                if (mergedPrivateBytes.Length > 0)
                 {
-                    var mergedPrivateBytes = ReadPrintTicketComStream(privateResultStream);
                     File.WriteAllBytes(System.IO.Path.Combine(outputDirectory, "Private-Feature-Merged-PrintTicket.xml"), mergedPrivateBytes);
                     report.AppendLine("Private merged PrintTicket bytes: " + mergedPrivateBytes.Length);
                 }
@@ -479,9 +509,11 @@ static void RunPrintTicketApiDiagnostics(string printerName, string outputDirect
         }
         finally
         {
-            ReleasePrintTicketComStream(baseStream);
             ReleasePrintTicketComStream(capabilityStream);
         }
+
+        if (apiFailure)
+            throw new InvalidOperationException("One or more PrintTicket API calls failed validation; inspect PrintTicket-API-Report.txt and XML artifacts.");
     }
     catch (Exception ex)
     {
@@ -580,7 +612,7 @@ static string? ConsumePrintTicketBstr(IntPtr bstr)
     }
 }
 
-static void AppendPrintCapabilitiesInventory(StringBuilder report, byte[] capabilityBytes)
+static bool AppendPrintCapabilitiesInventory(StringBuilder report, byte[] capabilityBytes)
 {
     using var stream = new MemoryStream(capabilityBytes, writable: false);
     var document = XDocument.Load(stream);
@@ -602,9 +634,9 @@ static void AppendPrintCapabilitiesInventory(StringBuilder report, byte[] capabi
         "HC630PlacementMode", "HC630MaterialProfile", "HC630MirrorWidth"
     };
     var actualNames = definitions.Select(definition => (string?)definition.Attribute("name") ?? "").ToArray();
-    report.AppendLine("Expected private ParameterDef names present: " +
-        expected.Count(name => actualNames.Any(actual => actual.EndsWith(":" + name, StringComparison.Ordinal) || actual == name)) +
-        " / " + expected.Length);
+    var expectedPresent = expected.Count(name => actualNames.Any(actual => actual.EndsWith(":" + name, StringComparison.Ordinal) || actual == name));
+    report.AppendLine("Expected private ParameterDef names present: " + expectedPresent + " / " + expected.Length);
+    return expectedPresent == expected.Length;
 }
 
 static string BuildHc630PrivateDeltaTicketXml()
