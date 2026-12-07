@@ -270,7 +270,7 @@ Write-Host "PASS: existing queue updated and installed $($uiPackageFile.Name) ha
 
 # Exercise the exact selected-COM queue update path with a real Windows queue.
 # No job is submitted to the COM port; the queue is returned to the file port.
-$productionQueue = 'HOSACO HC-630'
+$productionQueue = 'HOSACO HC-630 (Independent V1.2)'
 if (Get-Printer -Name $productionQueue -ErrorAction SilentlyContinue) { throw "Selected-port test queue unexpectedly exists: $productionQueue" }
 $ciComPorts = @([System.IO.Ports.SerialPort]::GetPortNames() | ForEach-Object { $_.Trim().ToUpperInvariant() } | Where-Object { $_ -match '^COM[1-9][0-9]*$' } | Sort-Object)
 if ($ciComPorts.Count -eq 0) { throw 'Windows CI runner exposes no COM port for the selected-port queue test.' }
