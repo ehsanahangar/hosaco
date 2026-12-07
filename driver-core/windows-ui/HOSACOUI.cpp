@@ -157,6 +157,63 @@ void TracePrintTicketXml(IXMLDOMDocument2* ticket, const wchar_t* stage) noexcep
     SysFreeString(xml);
 }
 
+volatile LONG g_printCapabilitiesSnapshotCount = 0;
+
+// Capture the exact PrintCapabilities document after the OEM provider has
+// added its private Feature and ParameterDef definitions. This lets the CI
+// artifact be checked independently of callback HRESULT values.
+void TracePrintCapabilitiesXml(IXMLDOMDocument2* capabilities, const wchar_t* stage) noexcept {
+    if (!capabilities) return;
+    const LONG sequence = InterlockedIncrement(&g_printCapabilitiesSnapshotCount);
+    if (sequence > 16) return;
+
+    BSTR xml = nullptr;
+    const HRESULT xmlHr = capabilities->get_xml(&xml);
+    if (FAILED(xmlHr) || !xml) {
+        if (xml) SysFreeString(xml);
+        TraceOemUi(L"PrintCapabilities XML snapshot failed: IXMLDOMDocument2::get_xml.");
+        return;
+    }
+
+    wchar_t programData[MAX_PATH]{};
+    const DWORD length = GetEnvironmentVariableW(L"ProgramData", programData, MAX_PATH);
+    if (!length || length >= MAX_PATH) {
+        SysFreeString(xml);
+        return;
+    }
+
+    CreateDirectoryW(L"C:\\ProgramData\\HOSACO", nullptr);
+    CreateDirectoryW(L"C:\\ProgramData\\HOSACO\\HC-630", nullptr);
+    CreateDirectoryW(L"C:\\ProgramData\\HOSACO\\HC-630\\Logs", nullptr);
+
+    wchar_t path[MAX_PATH]{};
+    if (FAILED(StringCchPrintfW(path, ARRAYSIZE(path),
+        L"%s\\HOSACO\\HC-630\\Logs\\PrintCapabilities-%lu-%llu-%02ld.xml",
+        programData, GetCurrentProcessId(), GetTickCount64(), sequence))) {
+        SysFreeString(xml);
+        return;
+    }
+
+    HANDLE file = CreateFileW(path, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_DELETE,
+        nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file != INVALID_HANDLE_VALUE) {
+        const UINT xmlLength = SysStringLen(xml);
+        DWORD written = 0;
+        const DWORD byteCount = static_cast<DWORD>(xmlLength * sizeof(wchar_t));
+        if (byteCount) WriteFile(file, xml, byteCount, &written, nullptr);
+        CloseHandle(file);
+        wchar_t trace[512]{};
+        if (SUCCEEDED(StringCchPrintfW(trace, ARRAYSIZE(trace),
+            L"PrintCapabilities XML snapshot saved: %s (stage=%s, bytes=%lu)",
+            path, stage ? stage : L"unspecified", byteCount))) {
+            TraceOemUi(trace);
+        }
+    } else {
+        TraceOemUi(L"PrintCapabilities XML snapshot file could not be created.");
+    }
+    SysFreeString(xml);
+}
+
 HBRUSH g_whiteBrush = nullptr;
 HBRUSH g_navyBrush = nullptr;
 HBRUSH g_editBrush = nullptr;
@@ -2816,6 +2873,7 @@ public:
             L"CompletePrintCapabilities EnsurePrivateSettingsCapability HRESULT=0x%08lX",
             static_cast<unsigned long>(hr));
         TraceOemUi(trace);
+        TracePrintCapabilitiesXml(capabilities, L"after EnsurePrivateSettingsCapability");
         return hr;
     }
     HRESULT STDMETHODCALLTYPE ExpandIntentOptions(IXMLDOMDocument2*) override {
