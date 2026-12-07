@@ -2422,7 +2422,9 @@ internal sealed class MainForm : Form
         string message;
 
         var queuePort = FindExistingHosacoComPort();
-        if (queuePort != null)
+        // A stale queue assignment must not mask a newly enumerated USB serial port.
+        // Prefer the existing queue only while Windows still reports that port as present.
+        if (queuePort != null && available.Contains(queuePort, StringComparer.OrdinalIgnoreCase))
         {
             selectedPort = queuePort;
             if (ports.Items.Contains(queuePort)) ports.SelectedItem = queuePort;
@@ -2711,9 +2713,16 @@ internal sealed class MainForm : Form
                 "if (!(Test-Path -LiteralPath $sourceInf -PathType Leaf)) { throw ('Original package INF missing: ' + $sourceInf) }; " +
                 "if (!(Test-Path -LiteralPath $publishedInfPath -PathType Leaf)) { throw ('Published PnP INF missing: ' + $publishedInfPath) }; " +
                 "$existingQueue = Get-Printer -Name $printer -ErrorAction SilentlyContinue; " +
+                "$queuePortChanged = $false; " +
                 "if ($existingQueue) { " +
                 "  if ($existingQueue.DriverName -ne $driver) { throw ('A printer with the HOSACO queue name already exists but uses another driver: ' + $existingQueue.DriverName + '. No changes were made.') }; " +
-                "  if ($existingQueue.PortName -ne $port) { throw ('The existing HOSACO queue is already assigned to ' + $existingQueue.PortName + ', not ' + $port + '. Its port was not changed. Select the existing port or change it manually in Printer Properties.') }; " +
+                "  if ($existingQueue.PortName -ne $port) { " +
+                "    Write-Output ('User-approved port change: ' + $existingQueue.PortName + ' -> ' + $port); " +
+                "    Set-Printer -Name $printer -PortName $port -ErrorAction Stop; " +
+                "    $existingQueue = Get-Printer -Name $printer -ErrorAction Stop; " +
+                "    if ($existingQueue.PortName -ne $port) { throw ('Windows did not apply the selected port. Current=' + $existingQueue.PortName + '; selected=' + $port) }; " +
+                "    $queuePortChanged = $true; " +
+                "  }; " +
                 "  if ($existingQueue.PrintProcessor -ne 'WinPrint' -or $existingQueue.Datatype -ne 'RAW') { throw 'The existing HOSACO queue has a different print processor or datatype. It was left unchanged.' }; " +
                 "}; " +
                 "$existingDriver = Get-PrinterDriver -Name $driver -ErrorAction SilentlyContinue; " +
@@ -2767,7 +2776,7 @@ internal sealed class MainForm : Form
                 "if ($existingDriver) { Write-Output ('Existing HOSACO driver package refreshed and file hashes verified: ' + $driver) } else { Write-Output ('New HOSACO driver package installed and file hashes verified: ' + $driver) }; " +
                 "if ($existingQueue) { " +
                 "  $q = $existingQueue; " +
-                "  Write-Output ('Existing HOSACO queue reused with its name, port, processor and datatype preserved: ' + $printer + ' [' + $port + ']'); " +
+                "  if ($queuePortChanged) { Write-Output ('Existing HOSACO queue reused; selected port explicitly applied and verified: ' + $printer + ' [' + $port + ']. Processor and datatype preserved.') } else { Write-Output ('Existing HOSACO queue reused with its name, port, processor and datatype preserved: ' + $printer + ' [' + $port + ']') }; " +
                 "} else { " +
                 "  if (!(Get-PrinterPort -Name $port -ErrorAction SilentlyContinue)) { Add-PrinterPort -Name $port -ErrorAction Stop }; " +
                 "  Add-Printer -Name $printer -DriverName $driver -PortName $port -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop; " +
@@ -2805,8 +2814,11 @@ internal sealed class MainForm : Form
             else if (registered.Output.Contains("InstallPrinterDriverFromPackage returned S_OK", StringComparison.OrdinalIgnoreCase))
                 WriteLog(fa ? "ثبت مستقیم بستهٔ درایور توسط Windows موفق شد." : "Windows InstallPrinterDriverFromPackage registered the driver successfully.");
             var reusedQueue = registered.Output.Contains("Existing HOSACO queue reused", StringComparison.OrdinalIgnoreCase);
+            var selectedPortApplied = registered.Output.Contains("selected port explicitly applied and verified", StringComparison.OrdinalIgnoreCase);
             WriteLog(reusedQueue
-                ? (fa ? "صف موجود HOSACO با نام، پورت و تنظیمات صف حفظ شد؛ بستهٔ درایور به نسخهٔ فعلی به‌روزرسانی شد." : "Existing HOSACO queue reused; its name, port and queue settings were preserved while the driver package was updated.")
+                ? selectedPortApplied
+                    ? (fa ? "پورت انتخاب‌شدهٔ شما روی صف HOSACO اعمال و دوباره بررسی شد؛ سایر تنظیمات صف حفظ شدند." : "The explicitly selected port was applied and verified on the existing HOSACO queue; other queue settings were preserved.")
+                    : (fa ? "صف موجود HOSACO با نام، پورت و تنظیمات صف حفظ شد؛ بستهٔ درایور به‌روزرسانی شد." : "Existing HOSACO queue reused; its name, port and queue settings were preserved while the driver package was updated.")
                 : (fa ? "صف مستقل HOSACO ایجاد شد." : "Independent HOSACO queue created."));
 
             installStage = fa ? "ذخیرهٔ تنظیمات پایهٔ Control Center" : "saving Control Center defaults";
