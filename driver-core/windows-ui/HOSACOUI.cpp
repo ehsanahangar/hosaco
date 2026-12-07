@@ -751,11 +751,20 @@ HRESULT SetPrivateTicketFeature(IXMLDOMDocument2* document, const HOSACO_PRIVATE
 
     RemoveFeature(document, featureName.c_str());
     IXMLDOMElement* feature = nullptr;
+    IXMLDOMElement* option = nullptr;
     hr = CreateElement(document, L"psf:Feature", L"name", featureName.c_str(), nullptr, &feature);
+
+    // Print Schema requires every Feature to contain an Option; ScoredProperty
+    // elements belong to that Option, never directly to Feature. The previous
+    // flat structure was well-formed XML and DOM mutation returned S_OK, but
+    // the spooler's PrintTicket validation rejected it and aborted GDI jobs.
+    std::wstring optionName = propertyPrefix + L":Default";
+    if (SUCCEEDED(hr))
+        hr = CreateElement(document, L"psf:Option", L"name", optionName.c_str(), nullptr, &option);
 
     auto appendPrivateProperty = [&](const wchar_t* localName, const std::wstring& value) -> HRESULT {
         std::wstring qualifiedProperty = propertyName + localName;
-        return AppendScoredProperty(document, feature, qualifiedProperty.c_str(), value);
+        return AppendScoredProperty(document, option, qualifiedProperty.c_str(), value);
     };
     if (SUCCEEDED(hr)) hr = appendPrivateProperty(L"MediaWidthMm", std::to_wstring(s.mediaWidthMm));
     if (SUCCEEDED(hr)) hr = appendPrivateProperty(L"MediaLengthMm", std::to_wstring(s.mediaLengthMm));
@@ -766,7 +775,9 @@ HRESULT SetPrivateTicketFeature(IXMLDOMDocument2* document, const HOSACO_PRIVATE
     if (SUCCEEDED(hr)) hr = appendPrivateProperty(L"PlacementMode", std::to_wstring(s.placementMode));
     if (SUCCEEDED(hr)) hr = appendPrivateProperty(L"MaterialProfile", std::to_wstring(s.materialProfile));
     if (SUCCEEDED(hr)) hr = appendPrivateProperty(L"MirrorWidth", std::to_wstring(s.mirrorWidth));
+    if (SUCCEEDED(hr)) hr = AppendChild(feature, option);
     if (SUCCEEDED(hr)) hr = AppendChild(root, feature);
+    if (option) option->Release();
     if (feature) feature->Release();
     root->Release();
     return hr;
