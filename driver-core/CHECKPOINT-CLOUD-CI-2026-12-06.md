@@ -456,3 +456,17 @@ HEAD پیش از ثبت این Checkpoint: `f5787439800ba7905c969332ff69aef9775f
 2. Artifact HOSACO-PrintTicket-API-Diagnostics را بررسی کن؛ به‌خصوص PTGetPrintCapabilities، CompletePrintCapabilities، تعداد 9 ParameterDef و HRESULTهای MergeAndValidate.
 3. Artifact HOSACO-HC630-XPS-Glyphs-Diagnostics را بررسی کن؛ باید در صورت WPF/XPS=PASS شامل گزارش و خروجی‌های PDL/XPS باشد یا در شکست یک گزارش FAIL و PrintService event evidence داشته باشد.
 4. Gateهای GDI/V3/V4 را تغییر نده و نتیجهٔ GDI را مستقل از تست Glyphs/PrintTicket گزارش کن.
+
+
+## وضعیت اجرای اصلاح ثبت driver و PrintTicket API — 2026-12-07
+
+- Run 47745973953 با FAILURE پایان یافت. در مرحلهٔ Exercise independent XPS Glyphs diagnostics، پیش‌شرط Get-PrinterDriver شکست خورد چون queue-smoke قبلاً driver V3 را unregister و package را از Driver Store حذف کرده بود؛ به‌دلیل قرار داشتن preflight خارج از try، فایل گزارش Glyphs هم ایجاد نشد. این مورد در commit ab9c2cd5fe9c1b2c3c4f899f4ec1bb1bac91d511 اصلاح شد.
+- Run 47746470476 روی commit 2bbda09896cc251846f4acfbc11fc8048df7f579 در حال اجراست؛ Build WPF XPS pipeline smoke utility با SUCCESS تمام شده است، بنابراین C# mode جدید --printticket-api-diagnostics کامپایل شده است. این run هنوز به مرحلهٔ اجرای API نرسیده و workflow آن هنوز driver staging fix را ندارد.
+- Run 47746716427 روی commit ab9c2cd5fe9c1b2c3c4f899f4ec1bb1bac91d511: Job هسته Windows با SUCCESS تمام شده و Job درایور آغاز شده و در مرحلهٔ Restore WDK/SDK قرار دارد. این run شامل driver staging fix و اجرای مستقل PrintTicket/Glyphs است.
+- هنوز نتیجهٔ واقعی PTOpenProvider/PTGetPrintCapabilities/PTMergeAndValidatePrintTicket و Artifact جدید Glyphs در دسترس نیست؛ بنابراین هیچ نتیجهٔ API یا RTL به‌عنوان PASS ثبت نشده است.
+
+### ادامهٔ کار
+1. Run 47746716427 را تا پایان دنبال کن؛ ابتدا تأیید build utility و ثبت مجدد driver، سپس اجرای PrintTicket API و Glyphs را بررسی کن.
+2. Artifactهای HOSACO-PrintTicket-API-Diagnostics و HOSACO-HC630-XPS-Glyphs-Diagnostics را دریافت و محتوا/اندازهٔ فایل‌ها را کنترل کن.
+3. اگر PTGetPrintCapabilities خروجی معتبر داد، XML و callback trace را با 9 ParameterDef و تمام ParameterRef/ParameterInitها تطبیق بده.
+4. اگر Glyphs step هنوز شکست خورد، report و PrintService evidence را بررسی و فقط همان پیش‌شرط/مسیر اجرا را اصلاح کن؛ gate اصلی GDI/V3/V4 دست‌نخورده بماند.
