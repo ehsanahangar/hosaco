@@ -298,3 +298,41 @@ HEAD پیش از ثبت این Checkpoint: `f5787439800ba7905c969332ff69aef9775f
 2. run `47742367867` را تا پایان دنبال کن؛ به‌ویژه مرحلهٔ نصب standalone HOSACO، ایجاد صف native، GDI A/B، XPS Glyphs و gate نهایی V3/V4.
 3. اگر baseline Inbox موفق و صف HOSACO ناموفق بود، نصب driver package/INF/registration و تفاوت‌های PrintTicket را بررسی کن؛ gate را تغییر نده.
 4. نتیجهٔ XML PrintTicket را با A/Bهای موفق/ناموفق قبلی ترکیب کن؛ نبود PrintService event را به‌عنوان علت قطعی تفسیر نکن.
+
+
+## نتایج Run 47742367867، تأیید پاک‌سازی پورت و ثبت instrumentation جدید — 2026-12-07
+
+### Run 47742367867 روی commit `dce93153a88a99b4f505b71f0f2bdd61a783286a`
+- Job هسته Windows: **SUCCESS**. Job ساخت/امضای درایور: **FAIL** در gate نهایی؛ بنابراین کل workflow **FAIL** است.
+- آزمون Spooler پایه در همین run: سرویس Running، درایور Inbox موجود، ایجاد صف با PowerShell `Add-Printer` و Win32 `AddPrinterW` هر دو PASS؛ حذف صف‌ها PASS. در این اجرای اول حذف Local Port WARN بود.
+- Artifact GDI: `HOSACO-GDI-Vector-Diagnostics`، ID `16026881427`. نتایج matrix:
+  - `PT-MUT-FULL`: هر چهار probe GDI FAIL.
+  - `PT-MUT-NO-PRIVATE`: هر چهار probe PASS؛ دو vector PDL هرکدام 70 بایت و دارای HP-GL markers.
+  - `PT-MUT-NO-MUTATION`: هر چهار probe PASS.
+  - `PT-MUT-NO-MEDIA`: هر چهار probe FAIL؛ حذف PageMediaSize به‌تنهایی کافی نیست.
+  - `PT-MUT-SNAPSHOT`: هر چهار probe FAIL.
+- این نتیجه، همبستگی A/B قوی میان Private Feature/PrintTicket mutation و شکست GDI را دوباره تأیید می‌کند؛ علت دقیق schema هنوز اثبات نشده است. Variantهای بدون Private Feature یا بدون mutation فقط کنترل تشخیصی‌اند و جایگزین production نیستند.
+- Artifact driver: `HOSACO-HC630-Driver-x64-Test`، ID `16027041363`. در آن، WPF/XPS pipeline smoke **PASS** و duplicate XPS Path line regression **PASS** ثبت شده‌اند؛ Win32 GDI pipeline و HC-630 CUSTOMSIZE GDI control **FAIL** بوده‌اند. صف V4 کنترل Microsoft IPP و صف V3 کنترل Generic / Text Only ایجاد شدند؛ اما صف اصلی HOSACO در آزمون ثبت صف شکست خورد و گیت نهایی می‌گوید نه V4 و نه مسیر کامل V3 XPSDrv+GDI PASS نشده است.
+- خروجی سادهٔ embedded-font Glyphs در log به‌عنوان PASS برای fixture ساده BMP/LTR با embedded Arial OpenType و PDL برابر 2648 بایت گزارش شده، اما upload مرحلهٔ `HOSACO-HC630-XPS-Glyphs-Diagnostics` صریحاً هشدار `No files were found` داده است. پس Glyphs در این run **artifact مستقل ندارد** و RTL/complex shaping همچنان تأییدنشده‌اند.
+- فایل‌های PDL در artifact شامل `WPF-XPS.pdl` و `XPS-Duplicate-Lines.pdl` هستند. PASS fixture duplicate path محدود به همین تست است و رفع همهٔ حالت‌های duplicate rendering را ثابت نمی‌کند.
+
+### Run 47742856583 — اصلاح پاک‌سازی Local Port
+- Artifact `HOSACO-Spooler-Health-Diagnostics`، ID `16026439552`، نشان داد نام سادهٔ پورت `HOSACO-SPOOLER-CONTROL-...` مشکل را رفع کرد.
+- ایجاد صف پایه با `Add-Printer` و `AddPrinterW` هر دو PASS؛ حذف هر دو صف PASS و حذف پورت Local نیز **PASS** شد.
+- سرویس Spooler و spoolsv فعال بودند. PrintService/Admin در بازهٔ تست event نداشت؛ این موضوع فقط فقدان رویداد است، نه اثبات مستقل سلامت همهٔ مسیرهای چاپ.
+- در زمان ثبت این بخش، job درایور همین run هنوز در حال اجراست و gate نهایی آن هنوز نتیجهٔ قطعی ندارد.
+
+### instrumentation جدید برای تشخیص PrintTicket
+- commit `7d07899266a035826cefdc012f087e21321c3333`: پس از اجرای `EnsurePrivateSettingsCapability`، سند کامل PrintCapabilities به‌صورت XML با نام `PrintCapabilities-*.xml` در کنار PrintTicket snapshots ثبت می‌شود؛ سقف snapshotها 16 است.
+- commit `2f72ca8a3d38cd284ed994d1a06c8a6f122a4282`: اسکریپت GDI A/B اکنون PrintCapabilities XML را پیش/پس از هر variant پاک‌سازی و سپس در Artifact جمع‌آوری می‌کند.
+- این instrumentation فقط برای جمع‌آوری شاهد است و رفتار تولیدی PrintTicket را تغییر نمی‌دهد. هنوز روی Windows runner کامپایل/اجرا و اعتبارسنجی نشده است.
+- دو run جدید روی commit `2f72ca8a3d38cd284ed994d1a06c8a6f122a4282` آغاز شده‌اند:
+  - Driver validation: https://github.com/ehsanahangar/hosaco/actions/runs/47743130937
+  - UI validation: https://github.com/ehsanahangar/hosaco/actions/runs/47743131010
+
+### گام بعدی
+1. run `47743130937` را تا پایان دنبال کن؛ در Artifact جدید، XMLهای `PrintCapabilities-*.xml` مربوط به PT-MUT-FULL و PT-MUT-NO-PRIVATE را با PrintTicketهای متناظر تطبیق بده.
+2. ساختار تمام 9 ParameterDef را از نظر namespace، QName، DataType، UnitType، Multiple، Min/Max/Default، Mandatory و تطابق ParameterRef/ParameterInit با سند Microsoft Print Schema بررسی کن؛ تا مشاهدهٔ XML کامل، تغییر معنایی در production انجام نده.
+3. اگر callback کامل است اما GDI هنوز fail است، مرحلهٔ بعد یک آزمون مستقل Windows PrintTicket merge/validation روی Ticket و Capabilities ثبت‌شده است؛ HRESULT callback به‌تنهایی پذیرش schema را ثابت نمی‌کند.
+4. پاک‌سازی پورت در اجرای جدید باید PASS باقی بماند. Gateهای V3/V4 بدون تغییر بمانند.
+5. Glyphs artifact خالی را جداگانه رفع کن و RTL/complex shaping، saved-preset round-trip و آزمون فیزیکی COM/HC-630 را همچنان UNVERIFIED/NOT RUN نگه دار.
