@@ -124,3 +124,34 @@ HEAD پیش از ثبت این Checkpoint: `f5787439800ba7905c969332ff69aef9775f
 1. نتیجهٔ run 47738583280 را بررسی کن؛ در artifact XML جدید تأیید کن ساختار دقیقاً Feature > Option > ScoredProperty > Value است و چهار GDI probe در PT-IID-ON و matrix مربوطه PASS شده‌اند.
 2. اگر شکست ادامه داشت، XML و PrintService logs را بر اساس نام Option خصوصی و namespace بررسی کن؛ تا آن زمان ns0000:Default را راه‌حل قطعی اعلام نکن.
 3. V4 queue registration، RTL، duplicate Path regression و آزمون فیزیکی HC-630 همچنان مستقل و باز هستند.
+
+
+## نتیجهٔ UI validation جدید و ادامهٔ Driver A/B — 2026-12-07
+
+### UI validation run 47738583357
+- Workflow روی commit `47ef81f01b9037d80bfc86c2ea89ccf978210ede` با conclusion برابر **SUCCESS** پایان یافت.
+- Artifact بستهٔ نصب candidate: `HOSACO-HC630-V1.3.1.4-Clean-Installer`، ID `16025036219`، حجم 68,342,357 بایت.
+- Artifact شواهد: `HOSACO-HC630-V1.3.1.4-CI-Evidence`، ID `16023994010`، حجم 913,400 بایت.
+- ارتقای نسخهٔ قدیمی V1.3.1.1 با DLL منسوخ واقعاً اجرا شد. فایل نصب‌شدهٔ جدید `HOSACOUI-V131-6A636FF9B5E15BF8.dll` با SHA-256 برابر `6A636FF9B5E15BF860D1BF6AA13C0CE3842926A5A81F28696166DA997712F033` با مقدار مورد انتظار تطبیق داشت.
+- تمام چهار صفحهٔ native مربوط به HOSACO در Windows Printer Properties باز و ثبت شدند.
+- آزمون resize واقعی پنجرهٔ Device و صفحات Paper/Quality، Layout و Advanced موفق بود: reflow، باقی‌ماندن کنترل probe در محدودهٔ صفحه و بازگردانی دقیق اندازهٔ اولیه تأیید شد.
+- پنجرهٔ Custom Media Size واقعاً resize/restore شد. ترتیب محورهای ورودی در UI به‌صورت Media Width (X — across media) و Feed Length (Y — feed direction) نمایش داده شد؛ مقدار نمونهٔ ثبت‌شده 630 برای X و 1000 برای Y بود.
+- UI دارای فهرست Saved paper presets و کنترل‌های Save preset و Delete است؛ اما این run فقط وجود کنترل‌ها را ثبت کرده و آزمون round-trip ذخیره، بستن پنجره، بازگشایی و بازیابی preset را مستند نکرده است. بنابراین **پایداری واقعی presetها هنوز UNVERIFIED** است.
+- چاپ GDI در Local File Port به PDL با 152 بایت تبدیل شد و قرارداد absolute HP-GL بررسی شد.
+- fixture مستقیم XPS Path.Data/PathGeometry به PDL با 1416 بایت تبدیل شد. این یک PASS برای این fixture است، نه اثبات رفع همهٔ حالت‌های duplicate Path.
+- تست installer در حالت عادی و fallback مربوط به ERROR_INVALID_NAME موفق بود؛ صف Local RAW حفظ شد و hash فایل نصب‌شده بررسی شد.
+- محدودیت صریح artifact: فقط Local File Port استفاده شد؛ COM باز نشد، دادهٔ serial ارسال نشد و plotter فیزیکی استفاده نشد. پس آزمون سخت‌افزاری **NOT RUN** باقی است.
+
+### Driver validation run 47738583280
+- روی همان commit `47ef81f01b9037d80bfc86c2ea89ccf978210ede` در حال اجراست.
+- ساخت و امضای XPS filter/package، افزونهٔ OEM UI، سه variant تشخیصی provider، بسته‌های V3/V4 و GPDCheck تا این نقطه موفق بوده‌اند.
+- ثبت native driver و ایجاد queue در مرحلهٔ 21 با **SUCCESS** پایان یافت.
+- مرحلهٔ 22، یعنی isolated V3 GDI A/B probes برای OEM UI و legacy CUSTOMSIZE، در آخرین بررسی **IN_PROGRESS** بود. مراحل بارگذاری artifact تشخیصی، installer/file-capture و gate نهایی هنوز اجرا نشده بودند.
+- لاگ زندهٔ job به‌دلیل در حال اجرا بودن در دسترس نبود؛ بنابراین دربارهٔ نتیجهٔ PrintTicket Option nesting یا چهار GDI probe هیچ PASS/FAIL جدیدی ثبت نمی‌شود.
+- لینک run: https://github.com/ehsanahangar/hosaco/actions/runs/47738583280
+
+### گام‌های بعدی
+1. تکمیل و بررسی run `47738583280` و artifact XML؛ تأیید ساختار `Feature > Option > ScoredProperty > Value` و نتیجهٔ تمام GDI probeها.
+2. افزودن/اجرای آزمون واقعی persistence برای presetها: save، close/reopen، reload، edit/delete و اطمینان از ذخیره‌سازی پایدار.
+3. حفظ تفکیک V4 queue registration، RTL، duplicate Path و آزمون فیزیکی HC-630؛ هیچ‌کدام را از PASSهای محدود فعلی نتیجه‌گیری نکن.
+4. بستهٔ candidate را تا عبور gate کامل چاپ و بررسی artifactهای امضاشده به‌عنوان release نهایی معرفی نکن.
