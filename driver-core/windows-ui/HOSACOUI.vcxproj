@@ -41,6 +41,10 @@
     <HosacoUiBuildFlavor>DiagPtNoMutation</HosacoUiBuildFlavor>
     <HosacoUiDiagDefinitions>HOSACO_DIAG_PT_NO_PRIVATE_FEATURE;HOSACO_DIAG_PT_NO_PAGE_MEDIA_SIZE</HosacoUiDiagDefinitions>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(HosacoDiagPtNoPrivatePageScope)' == 'true'">
+    <HosacoUiBuildFlavor>DiagPtNoPrivatePageScope</HosacoUiBuildFlavor>
+    <HosacoUiDiagDefinitions>HOSACO_DIAG_PT_NO_PRIVATE_FEATURE;HOSACO_DIAG_PT_PAGE_SCOPE</HosacoUiDiagDefinitions>
+  </PropertyGroup>
   <PropertyGroup Condition="'$(HosacoDiagPtDefaultSnapshot)' == 'true'">
     <HosacoUiBuildFlavor>DiagPtDefaultSnapshot</HosacoUiBuildFlavor>
     <HosacoUiDiagDefinitions>HOSACO_DIAG_PT_USE_DEFAULT_SNAPSHOT</HosacoUiDiagDefinitions>
@@ -72,3 +76,4 @@
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>
+

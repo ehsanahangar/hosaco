@@ -12,6 +12,7 @@ param(
     [string]$PrintTicketNoMutationDll,
     [string]$PrintTicketDefaultSnapshotDll,
     [string]$PrintTicketPageScopeDll,
+    [string]$PrintTicketNoPrivatePageScopeDll,
     [switch]$OnlyPrintTicketProviderVariant,
     [switch]$OnlyPrintTicketInterfaceVariant,
     [switch]$OnlyPrintTicketMutationMatrix
@@ -342,8 +343,8 @@ function Invoke-AbVariant {
                 Remove-Item -Force -ErrorAction SilentlyContinue
         }
 
-        if ($Variant.Tag -eq 'PT-MUT-PAGE-SCOPE') {
-            $printTicketEvidence = Join-Path $EvidenceDirectory 'PT-MUT-PAGE-SCOPE-API'
+        if ($Variant.Tag -in @('PT-MUT-PAGE-SCOPE', 'PT-MUT-NO-PRIVATE-PAGE-SCOPE')) {
+            $printTicketEvidence = Join-Path $EvidenceDirectory ($Variant.Tag + '-API')
             New-Item -ItemType Directory -Force -Path $printTicketEvidence | Out-Null
             $printTicketOutput = @(& $SmokePath '--printticket-api-diagnostics' $queueName $printTicketEvidence 'Page' 2>&1)
             $printTicketExit = $LASTEXITCODE
@@ -399,7 +400,7 @@ function Invoke-AbVariant {
     }
     catch {
         Add-Report ("VARIANT " + $Variant.Tag + " SETUP/EXECUTION FAIL: " + $_.Exception.ToString())
-        if ($Variant.Tag -eq 'PT-MUT-PAGE-SCOPE') { throw }
+        if ($Variant.Tag -in @('PT-MUT-PAGE-SCOPE', 'PT-MUT-NO-PRIVATE-PAGE-SCOPE')) { throw }
     }
     finally {
         if ($ticketXmlDirectory -and (Test-Path -LiteralPath $ticketXmlDirectory)) {
@@ -408,7 +409,7 @@ function Invoke-AbVariant {
                 $snapshotEvidence = Join-Path $EvidenceDirectory ($Variant.Tag + '-' + $snapshot.Name)
                 Copy-Item -LiteralPath $snapshot.FullName -Destination $snapshotEvidence -Force -ErrorAction SilentlyContinue
                 Add-Report ("  PrintTicket XML snapshot saved: " + $snapshotEvidence)
-                if ($Variant.Tag -eq 'PT-MUT-PAGE-SCOPE') {
+                if ($Variant.Tag -in @('PT-MUT-PAGE-SCOPE', 'PT-MUT-NO-PRIVATE-PAGE-SCOPE')) {
                     Add-Report ("  PrintTicket XML snapshot contents: " + $snapshot.Name)
                     foreach ($line in Get-Content -LiteralPath $snapshot.FullName -Encoding Unicode -ErrorAction SilentlyContinue) {
                         Add-Report ("    " + [string]$line)
@@ -512,7 +513,8 @@ try {
             @{ Name = 'PrintTicketNoPageMediaSizeDll'; Path = $PrintTicketNoPageMediaSizeDll },
             @{ Name = 'PrintTicketNoMutationDll'; Path = $PrintTicketNoMutationDll },
             @{ Name = 'PrintTicketDefaultSnapshotDll'; Path = $PrintTicketDefaultSnapshotDll },
-            @{ Name = 'PrintTicketPageScopeDll'; Path = $PrintTicketPageScopeDll }
+            @{ Name = 'PrintTicketPageScopeDll'; Path = $PrintTicketPageScopeDll },
+            @{ Name = 'PrintTicketNoPrivatePageScopeDll'; Path = $PrintTicketNoPrivatePageScopeDll }
         )
         foreach ($diagnostic in $requiredDiagnostics) {
             if (-not $diagnostic.Path -or -not (Test-Path -LiteralPath $diagnostic.Path -PathType Leaf)) {
@@ -554,6 +556,13 @@ try {
                 DisableOemUi = $false; DisablePrintTicketProvider = $false
                 DisablePrintTicketProviderInterfaceOnly = $false; UseLegacyGeometry = $false
                 CustomOemUiDll = $PrintTicketDefaultSnapshotDll
+            },
+            [PSCustomObject]@{
+                Tag = 'PT-MUT-NO-PRIVATE-PAGE-SCOPE'; ModelName = 'HOSACO HC-630 PT No Private Page Scope Diagnostic'
+                HardwareId = 'ROOT\HOSACO_HC630_PT_MUT_NO_PRIVATE_PAGE'
+                DisableOemUi = $false; DisablePrintTicketProvider = $false
+                DisablePrintTicketProviderInterfaceOnly = $false; UseLegacyGeometry = $false
+                CustomOemUiDll = $PrintTicketNoPrivatePageScopeDll
             },
             [PSCustomObject]@{
                 Tag = 'PT-MUT-PAGE-SCOPE'; ModelName = 'HOSACO HC-630 PT Page Scope Diagnostic'
