@@ -336,3 +336,51 @@ HEAD پیش از ثبت این Checkpoint: `f5787439800ba7905c969332ff69aef9775f
 3. اگر callback کامل است اما GDI هنوز fail است، مرحلهٔ بعد یک آزمون مستقل Windows PrintTicket merge/validation روی Ticket و Capabilities ثبت‌شده است؛ HRESULT callback به‌تنهایی پذیرش schema را ثابت نمی‌کند.
 4. پاک‌سازی پورت در اجرای جدید باید PASS باقی بماند. Gateهای V3/V4 بدون تغییر بمانند.
 5. Glyphs artifact خالی را جداگانه رفع کن و RTL/complex shaping، saved-preset round-trip و آزمون فیزیکی COM/HC-630 را همچنان UNVERIFIED/NOT RUN نگه دار.
+
+
+## بررسی مجدد PrintTicket و مستقل‌سازی XPS Glyphs — 2026-12-07
+
+### شواهد جدید از Run 47743130937
+- Job ساخت هسته Windows موفق و Job درایور در نهایت **FAIL** شد؛ Gate نهایی مسیر V3/V4 همچنان شکست‌خورده است.
+- Artifact HOSACO-GDI-Vector-Diagnostics از این run دریافت و استخراج شد. هیچ فایل PrintCapabilities-*.xml در آن وجود نداشت؛ فقط PrintTicket snapshotها ثبت شده بودند.
+- گزارش A/B برای هر پنج variant نشان داد:
+  - PT-MUT-FULL: چهار probe GDI همگی FAIL.
+  - PT-MUT-NO-PRIVATE: چهار probe GDI همگی PASS.
+  - PT-MUT-NO-MEDIA: چهار probe GDI همگی FAIL.
+  - PT-MUT-NO-MUTATION: چهار probe GDI همگی PASS.
+  - PT-MUT-SNAPSHOT: چهار probe GDI همگی FAIL.
+- شمارنده‌های trace برای تمام variantها نشان می‌دهند GetSupportedVersions، BindPrinter، PublishPrintTicketHelperInterface، QueryDeviceDefaultNamespace و ConvertDevModeToPrintTicket اجرا شده‌اند؛ اما CompletePrintCapabilities=0، ValidatePrintTicket=0 و ExpandIntentOptions=0 ثبت شده‌اند.
+- بنابراین نبود PrintCapabilities XML در این Artifact فعلاً به‌دلیل اجرا نشدن callback مربوطه در این مسیر آزمایشی است، نه اثبات خرابی نوشتن فایل. از این run نمی‌توان دربارهٔ صحت ساختار 9 ParameterDef نتیجه گرفت.
+- A/B همچنان همبستگی قوی میان درج Private Feature/ParameterInit در ConvertDevModeToPrintTicket و شکست GDI را نشان می‌دهد، اما علت دقیق هنوز اثبات نشده است. هیچ workaround تشخیصی به production منتقل نشود.
+- مستندات Microsoft: PTGetPrintCapabilities برای دریافت سند قابلیت‌ها و PTMergeAndValidatePrintTicket برای merge/validation مستقل قابل استفاده‌اند. مرحلهٔ بعد باید این APIها را از یک smoke utility مستقل روی صف V3 صدا بزند تا callbackهای capability/validation عمداً فعال شوند و HRESULT، error message، XML خروجی و تغییرات ticket ذخیره شوند.
+
+### تفکیک نتیجهٔ UI از مسیر اصلی درایور
+- Run 47743131010 با **SUCCESS** پایان یافت:
+  - نسخهٔ قبلی V1.3.1.1 و DLL قدیمی به‌صورت واقعی نصب شد؛ ارتقا، DLL جدید را جایگزین کرد و SHA256 نصب‌شده با مقدار مورد انتظار تطبیق داشت.
+  - صفحات Printer Properties و Printing Preferences در Windows ظاهر شدند.
+  - Native Win32 GDI vector و XPS Path.Data/PathGeometry property-element هر دو PDL معتبر تولید کردند.
+- این موفقیت، مشکل ارتقای DLL و این دو fixture مشخص را پوشش می‌دهد؛ شکست GDI در ماتریس PrintTicket را رفع‌شده اعلام نمی‌کند.
+
+### علت واقعی خالی بودن Glyphs Artifact و اصلاح workflow
+- در workflow قبلی، تست Glyphs/RTL داخل مرحلهٔ Exercise the standalone installer and file-capture print path بود که فقط وقتی v3_xps_pipeline_passed == 'true' اجرا می‌شد؛ این خروجی ترکیبی، هم WPF/XPS و هم GDI را gate می‌کند.
+- در Run 47743130937، WPF/XPS مستقل PASS بود اما GDI FAIL؛ بنابراین مرحلهٔ installer و تست Glyphs اجرا نشدند و Upload خالی قابل انتظار بود. این مشکل مسیر فایل یا صرفاً Upload نبود، بلکه وابستگی اشتباه تست Glyphs به gate ترکیبی بود.
+- Commit 1acf8d0f0ea27e9883e943c80eb020a09fe31bad تست BMP/LTR و Persian RTL را از مرحلهٔ installer جدا و مرحلهٔ مستقل Exercise independent XPS Glyphs diagnostics اضافه کرد که با v3_wpf_pipeline_status == 'PASS' اجرا می‌شود؛ خروجی‌های PDL/XPS و گزارش مستقل را ذخیره می‌کند.
+- Commit c3ce4f2b470f7925fb394f495c7db82dc1398fc9 گزارش صریح SKIPPED را برای حالتی که WPF/XPS هم PASS نشده باشد اضافه کرد تا Artifact بی‌دلیل خالی نماند.
+- این تغییر workflow هنوز در Windows CI جدید در حال اعتبارسنجی است؛ تا دریافت Artifact جدید، موفقیت مستقل Glyphs و RTL اعلام نمی‌شود.
+
+### وضعیت اجراهای جدید
+- Run 47745949079 روی commit 1acf8d0f0ea27e9883e943c80eb020a09fe31bad: در حال اجرا؛ این نسخهٔ اول اصلاح workflow است.
+- Run 47745973953 روی commit c3ce4f2b470f7925fb394f495c7db82dc1398fc9: در حال اجرا؛ نسخهٔ نهایی اصلاح skip-report را دارد و باید نتیجهٔ اصلی ملاک قرار گیرد.
+- Branch HEAD در زمان ثبت این checkpoint: c3ce4f2b470f7925fb394f495c7db82dc1398fc9.
+
+### Automation و تداوم کار
+- Automation موجود HOSACO به‌روزرسانی و فعال شد؛ اکنون روزانه ادامهٔ پروژه را با اولویت تحلیل PrintTicket، اجرای APIهای مستقل PrintTicket، رفع/اعتبارسنجی Glyphs و حفظ checkpoint دنبال می‌کند.
+- زمان اجرای بعدی گزارش‌شده: 2026-12-07 08:00 +01:00.
+- ابزارهای متصل GitHub و Automations برای بررسی اجراها، Artifactها و ادامهٔ کار استفاده می‌شوند. اتصال ایمیل/SMTP و گیرندهٔ گزارش تأیید نشده؛ ارسال ایمیل ادعا یا اجرا نشده است.
+
+### گام‌های بعدی
+1. Run 47745973953 را تا پایان دنبال کن؛ تأیید کن مرحلهٔ مستقل Glyphs در حالی اجرا می‌شود که WPF/XPS=PASS و GDI=FAIL است؛ سپس Artifact را باز کن و وجود PDL/XPSهای غیرخالی را بررسی کن.
+2. در XpsPipelineSmoke یک آزمون مستقل مبتنی بر PTOpenProvider، PTGetPrintCapabilities و PTMergeAndValidatePrintTicket اضافه کن؛ provider را در همان thread باز/استفاده/ببند، HRESULT و BSTR خطا را ذخیره کن، و XMLهای capability و merged ticket را استخراج کن.
+3. در صورت اجرای CompletePrintCapabilities، 9 ParameterDef، 9 ParameterRef و ParameterInitهای واقعی را با هم تطبیق بده؛ سپس schema را بر اساس خروجی واقعی و نه صرفاً سورس C++ ممیزی کن.
+4. پس از هر تغییر، Windows CI را اجرا کن و gateهای V3/V4 را حفظ کن. موفقیت UI upgrade را با موفقیت driver GDI قاطی نکن.
+5. RTL فارسی را فقط در صورت داشتن XPS fixture و PDL معتبر PASS اعلام کن؛ COM/HC-630 فیزیکی همچنان NOT RUN است.
