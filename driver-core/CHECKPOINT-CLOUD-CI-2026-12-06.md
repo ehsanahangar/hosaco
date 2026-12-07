@@ -51,3 +51,22 @@ HEAD پیش از ثبت این Checkpoint: `f5787439800ba7905c969332ff69aef9775f
 1. نتیجهٔ run `47687372986` و artifactهای matrix جدید PrintTicket را بررسی و سپس همین Checkpoint را با نتیجهٔ واقعی تکمیل کن.
 2. Secrets SMTP را در تنظیمات Repository ثبت کن و workflow `HOSACO email run notifications` را با `test_email=true` اجرا کن؛ تا آن زمان Email کانال پیکربندی‌شده اما ارسال واقعی غیرفعال است.
 3. در صورت دسترسی به پلن واجد شرایط، Codex Cloud Environment را روی `ehsanahangar/hosaco` و شاخه `hc630-standalone-driver-v1` ایجاد و Publish کن.
+
+
+## ادامهٔ اصلاح PrintTicket — 2026-12-07
+
+- بررسی run ویندوز `47687372986` و artifact تشخیصی `16003752319` نشان داد:
+  - `PT-IID-ON`: چهار GDI probe شکست خورد.
+  - `PT-IID-OFF`: چهار GDI probe موفق شدند و هر دو vector PDL، فایل 70 بایتی HC-630 با HP-GL markers تولید کردند.
+  - ماتریس mutation: `PT-MUT-NO-PRIVATE` و `PT-MUT-NO-MUTATION` هر دو vector probe را PASS کردند؛ `PT-MUT-FULL`، `PT-MUT-NO-MEDIA` و `PT-MUT-SNAPSHOT` شکست خوردند.
+  - بنابراین علت محدود به افزودن private `HC630Settings` Feature است؛ حذف `PageMediaSize` به‌تنهایی کمکی نمی‌کند.
+- Runtime logهای UTF-16 از artifact بررسی شدند. هر دو تابع `SetPrivateTicketFeature` و `SetPageMediaSizeTicket` مقدار `HRESULT=0x00000000` ثبت کرده‌اند. پس شکست ناشی از HRESULT شکست‌خوردهٔ DOM نیست؛ محتمل‌ترین نقص فعلی، ساختار PrintTicket / نوع دادهٔ Value است.
+- کشف کد: `AppendScoredProperty` برای `psf:Value` فقط متن عددی می‌نوشت و `xsi:type` تعیین نمی‌کرد، درحالی‌که `AppendParameterInit` همین فایل صریحاً از `xsi:type="xsd:integer"` استفاده می‌کند.
+- اصلاح آزمایشی: `AppendScoredProperty` اکنون قبل از append کردن Value، ویژگی `xsi:type="xsd:integer"` را اضافه می‌کند. این تغییر هم private settings و هم scored properties مربوط به اندازهٔ رسانه را type-safe می‌کند.
+- این اصلاح هنوز فقط در سورس است و تا عبور Windows CI تأیید نشده است. هیچ نسخهٔ نصب‌کننده‌ای منتشر نشده و production PrintTicket provider غیرفعال نشده است.
+- منبع آزمون: [Windows run 47687372986](https://github.com/ehsanahangar/hosaco/actions/runs/47687372986)، [GDI diagnostic artifact 16003752319](https://github.com/ehsanahangar/hosaco/actions/runs/47687372986/artifacts/16003752319).
+
+### گام بعدی
+1. اجرای کامل Windows CI روی commit اصلاحی را بررسی کن؛ به‌ویژه چهار GDI probe با PT-IID-ON و matrix mutation.
+2. اگر همچنان شکست خورد، XML نهایی PrintTicket را در callback به artifact ثبت کن تا تفاوت schema/namespace مستقیماً دیده شود؛ از حذف Feature خصوصی به‌عنوان راه‌حل نهایی استفاده نکن.
+3. پس از عبور V3 GDI، دوباره مسیر V3 XPS و RTL smoke را بررسی کن؛ شکست/skip صف V4 را جدا نگه دار.

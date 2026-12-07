@@ -660,6 +660,10 @@ HRESULT AppendScoredProperty(IXMLDOMDocument2* document, IXMLDOMNode* parent,
     if (FAILED(hr)) return hr;
     IXMLDOMElement* val = nullptr;
     hr = CreateElement(document, L"psf:Value", nullptr, nullptr, value.c_str(), &val);
+    // Print Schema requires a typed Value. Without xsi:type, the private
+    // HC630Settings Feature is rejected by the print pipeline even though
+    // the XML DOM mutation itself returns S_OK.
+    if (SUCCEEDED(hr)) hr = SetElementAttribute(document, val, L"xsi:type", L"xsd:integer");
     if (SUCCEEDED(hr)) hr = AppendChild(property, val);
     if (val) val->Release();
     if (SUCCEEDED(hr)) hr = AppendChild(parent, property);
