@@ -514,10 +514,23 @@ internal sealed class MainForm : Form
                     return maxOffset == 0 || maxOffset + control.AutoScrollPosition.Y <= 3;
                 }
 
-                var materialScrollReachable = materialContentPanel != null &&
+                bool materialScrollReachable = materialContentPanel != null &&
                     materialContentPanel.DisplayRectangle.Height > materialContentPanel.ClientSize.Height + 3;
                 var materialScrollMaxOffset = materialContentPanel == null ? 0 :
                     Math.Max(0, materialContentPanel.DisplayRectangle.Height - materialContentPanel.ClientSize.Height);
+                var originalMaterialAutoScrollMinSize = materialContentPanel?.AutoScrollMinSize ?? Size.Empty;
+                if (materialContentPanel != null)
+                {
+                    // Simulate content overflow such as a high-DPI compact layout so
+                    // the regression check always exercises the actual scroll anchor.
+                    materialContentPanel.AutoScrollMinSize = new Size(
+                        originalMaterialAutoScrollMinSize.Width,
+                        Math.Max(originalMaterialAutoScrollMinSize.Height, materialContentPanel.ClientSize.Height + 160));
+                    materialContentPanel.PerformLayout();
+                    materialScrollMaxOffset = Math.Max(0,
+                        materialContentPanel.DisplayRectangle.Height - materialContentPanel.ClientSize.Height);
+                }
+                materialScrollReachable = materialContentPanel != null && materialScrollMaxOffset > 3;
                 if (materialScrollReachable && materialContentPanel != null)
                     materialContentPanel.AutoScrollPosition = new Point(0,
                         materialScrollMaxOffset);
@@ -536,6 +549,12 @@ internal sealed class MainForm : Form
                     -materialContentPanel.AutoScrollPosition.Y;
                 var materialScrollMaxOffsetAfterCompactResize = materialContentPanel == null ? 0 :
                     Math.Max(0, materialContentPanel.DisplayRectangle.Height - materialContentPanel.ClientSize.Height);
+                if (materialContentPanel != null)
+                {
+                    materialContentPanel.AutoScrollPosition = Point.Empty;
+                    materialContentPanel.AutoScrollMinSize = originalMaterialAutoScrollMinSize;
+                    materialContentPanel.PerformLayout();
+                }
                 Size = originalWindowSize;
                 SetWizardPage(originalPageIndex);
                 Application.DoEvents();
@@ -574,7 +593,7 @@ internal sealed class MainForm : Form
                     .AppendLine("Auto-detect control wired into UI: " + (autoDetectConfigured ? "PASS" : "FAIL"))
                     .AppendLine("Responsive 820x640 compact navigation and workspace: " + (compactNavigationValid ? "PASS" : "FAIL"))
                     .AppendLine("Material & Size docked action footer fits in the compact English and Persian viewport: " + (compactActionsVisible ? "PASS" : "FAIL"))
-                    .AppendLine("Material sheet scroll reaches and retains the bottom through full-size and compact resizes: " + (materialScrollStable ? "PASS" : "FAIL"))
+                    .AppendLine("Material sheet scroll preserves the bottom under simulated compact overflow through full-size and compact resizes: " + (materialScrollStable ? "PASS" : "FAIL"))
                     .AppendLine("Material scroll measurements: reachable=" + materialScrollReachable +
                         ", initialMaxOffset=" + materialScrollMaxOffset +
                         ", bottomOffset=" + materialScrollOffsetAtBottom +

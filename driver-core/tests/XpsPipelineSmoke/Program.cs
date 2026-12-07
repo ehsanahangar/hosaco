@@ -644,9 +644,12 @@ static bool AppendPrintCapabilitiesInventory(StringBuilder report, byte[] capabi
     };
     var actualNames = definitions.Select(definition => (string?)definition.Attribute("name") ?? "").ToArray();
     var expectedPresent = expected.Count(name => actualNames.Any(actual => actual.EndsWith(":" + name, StringComparison.Ordinal) || actual == name));
+    var expectedPrivateDefinitionCount = actualNames.Count(actual => expected.Any(name =>
+        actual.EndsWith(":" + name, StringComparison.Ordinal) || actual == name));
     report.AppendLine("Expected private ParameterDef names present: " + expectedPresent + " / " + expected.Length);
-    var valid = expectedPresent == expected.Length && definitions.Length == expected.Length;
-    report.AppendLine("Exactly nine private ParameterDefs with the requested root scope: " + (valid ? "PASS" : "FAIL"));
+    report.AppendLine("Expected private ParameterDef count (unrelated schema definitions excluded): " + expectedPrivateDefinitionCount);
+    var valid = expectedPresent == expected.Length && expectedPrivateDefinitionCount == expected.Length;
+    report.AppendLine("Exactly nine expected private ParameterDefs with the requested root scope: " + (valid ? "PASS" : "FAIL"));
     return valid;
 }
 

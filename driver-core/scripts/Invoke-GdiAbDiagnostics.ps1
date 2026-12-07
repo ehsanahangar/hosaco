@@ -442,6 +442,10 @@ function Invoke-AbVariant {
                     'ValidatePrintTicket'
                 )
                 Add-Report ("  OEM UI runtime trace saved: " + $traceEvidence)
+                Add-Report '  OEM UI runtime HRESULT and media trace lines:'
+                foreach ($line in ($traceText -split '\r?\n' | Where-Object { $_ -match 'HRESULT|SetPrivateTicketFeature|SetPageMediaSizeTicket|PageMediaSize|PrintTicket namespace' })) {
+                    Add-Report ("    " + $line)
+                }
                 foreach ($method in $providerMethods) {
                     # Count the callback prefix rather than requiring "entered":
                     # PublishPrintTicketHelperInterface logs its helper pointer instead.
