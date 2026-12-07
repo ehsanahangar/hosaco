@@ -419,3 +419,24 @@ HEAD پیش از ثبت این Checkpoint: `f5787439800ba7905c969332ff69aef9775f
 3. از OEMUI-runtime.log و PrintCapabilities-*.xml تأیید کن که CompletePrintCapabilities واقعاً اجرا شده است؛ سپس ValidatePrintTicket را نیز از trace بررسی کن.
 4. Artifact Glyphs را از Run 47745973953 و سپس از اجرای جدید دریافت کن؛ BMP/LTR و Persian RTL را فقط با وجود XPS fixture و PDL غیرخالی PASS اعلام کن.
 5. اگر API validation خطای scope/namespace/ParameterRef نشان داد، ابتدا A/B تشخیصی برای نام‌های فعلی و نسخهٔ scope-prefixed طراحی کن؛ تا قبل از شاهد مستقل، نام‌های production یا GDI gate را تغییر نده.
+
+
+## مقاوم‌سازی آزمون مستقیم PrintTicket API — 2026-12-07
+
+- Commit 2bbda09896cc251846f4acfbc11fc8048df7f579 آزمون PrintTicket API را مقاوم‌تر کرد:
+  - PTGetPrintCapabilities اکنون با pPrintTicket=NULL فراخوانی می‌شود؛ طبق قرارداد API این ورودی اختیاری است، بنابراین دریافت PrintCapabilities دیگر به موفقیت خواندن DefaultPrintTicket وابسته نیست.
+  - حتی در صورت HRESULT ناموفق، اگر stream خروجی محتوا داشته باشد، تلاش می‌شود آن محتوا ذخیره و بررسی شود.
+  - اگر گرفتن queue.DefaultPrintTicket شکست بخورد، گزارش خطا ثبت و یک PrintTicket عمومی خالی برای ادامهٔ تست استفاده می‌شود.
+  - وجود دقیق 9 ParameterDef مورد انتظار در XML قابلیت‌ها در گزارش ثبت و در صورت فقدان، نتیجهٔ diagnostic به‌صورت FAIL آشکار می‌شود.
+  - شکست APIها در گزارش ذخیره می‌شود و exit code آزمون را غیرصفر می‌کند؛ step همچنان continue-on-error است و gateهای اصلی V3/V4 را تغییر نمی‌دهد.
+- Run جدید 47746470476 روی همین commit شروع شده است. در زمان ثبت این Checkpoint، job هسته Windows در حال اجرا بود و نتیجهٔ build/driver هنوز مشخص نیست.
+- Run 47746259781 روی commit قبلی af15aa828d8bf09d7712ed460b416ba4d34e9959 همچنان در حال اجرای job درایور بود؛ این run شامل اولین نسخهٔ اجرای API است، اما برای بررسی نهایی باید run جدید 47746470476 ملاک باشد.
+- Run 47745973953 هنوز در مرحلهٔ Smoke-test ثبت driver/queue بود؛ تست مستقل Glyphs هنوز اجرا نشده است.
+- هنوز هیچ PrintCapabilities XML واقعی از API جدید بررسی نشده و هیچ نتیجهٔ ValidatePrintTicket یا Glyphs مستقل PASS اعلام نمی‌شود.
+
+### گام بعدی
+1. Run 47746470476 را تا پایان دنبال کن؛ build utility، ایجاد صف تشخیصی، اجرای PrintTicket API و upload Artifact مستقل را بررسی کن.
+2. اگر build خطا داد، فقط خطای واقعی کامپایل/Interop را اصلاح کن و دوباره CI اجرا کن.
+3. اگر PTGetPrintCapabilities موفق شد، XML را باز کن و 9 ParameterDef را با names/namespace/values و ParameterRef/ParameterInit تطبیق بده؛ سپس نتیجهٔ دو MergeAndValidate را تحلیل کن.
+4. اگر API شکست خورد، HRESULT و BSTR خطا را از Artifact استخراج کن؛ علت را به schema، registration یا API marshalling تفکیک کن و بدون شاهد، production feature را تغییر نده.
+5. Run 47745973953 را تا اجرای مستقل Glyphs دنبال کن؛ WPF/XPS PASS باید کافی باشد حتی اگر GDI gate شکست خورده باشد. Artifact باید یا شامل PDL/XPS غیرخالی باشد یا گزارش SKIPPED روشن داشته باشد.
