@@ -3920,6 +3920,79 @@ jobs:
           "v3_duplicate_lines_status=$v3DuplicateLinesStatus" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           Get-Content -LiteralPath $report | Write-Host
 
+      - name: Run independent PrintTicket API diagnostics
+        if: always() && steps.queue-smoke.outputs.v3_wpf_pipeline_status == 'PASS'
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $driver = 'HOSACO HC-630 Independent V1.2'
+          $printer = 'HOSACO-CI-V3-PRINTTICKET-API'
+          $captureFile = Join-Path $env:RUNNER_TEMP 'HOSACO-CI-V3-PRINTTICKET-API.prn'
+          $smoke = '.\artifacts\HOSACO-XpsPipelineSmoke\HOSACO-XpsPipelineSmoke.exe'
+          $evidenceDir = '.\artifacts\HOSACO-PrintTicket-API-Diagnostics'
+          $traceDir = Join-Path $env:ProgramData 'HOSACO\HC-630\Logs'
+          New-Item -ItemType Directory -Force -Path $evidenceDir | Out-Null
+          if (-not (Test-Path -LiteralPath $smoke)) { throw "XPS pipeline smoke utility is missing: $smoke" }
+          if (-not (Get-PrinterDriver -Name $driver -ErrorAction SilentlyContinue)) {
+            throw "The independently validated V3 XPSDrv driver is not registered: $driver"
+          }
+          if (Get-Printer -Name $printer -ErrorAction SilentlyContinue) { throw "Refusing PrintTicket API test because queue already exists: $printer" }
+          if (Get-PrinterPort -Name $captureFile -ErrorAction SilentlyContinue) { throw "Refusing PrintTicket API test because Local Port already exists: $captureFile" }
+          try {
+            New-Item -ItemType Directory -Force -Path $traceDir | Out-Null
+            Get-ChildItem -LiteralPath $traceDir -Filter 'PrintCapabilities-*.xml' -ErrorAction SilentlyContinue |
+              Remove-Item -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath (Join-Path $traceDir 'OEMUI-runtime.log') -Force -ErrorAction SilentlyContinue
+
+            Add-PrinterPort -Name $captureFile -ErrorAction Stop
+            Add-Printer -Name $printer -DriverName $driver -PortName $captureFile -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop
+            $queue = Get-Printer -Name $printer -ErrorAction Stop
+            if ($queue.DriverName -ne $driver -or
+                [System.IO.Path]::GetFullPath([string]$queue.PortName) -ine [System.IO.Path]::GetFullPath($captureFile) -or
+                $queue.PrintProcessor -ne 'WinPrint' -or $queue.Datatype -ne 'RAW') {
+              throw "PrintTicket API queue has unexpected settings: $($queue | Format-List * | Out-String)"
+            }
+
+            & $smoke --printticket-api-diagnostics $printer $evidenceDir
+            $diagnosticExit = $LASTEXITCODE
+            Get-ChildItem -LiteralPath $traceDir -Filter 'PrintCapabilities-*.xml' -ErrorAction SilentlyContinue |
+              Copy-Item -Destination $evidenceDir -Force
+            $runtimeLog = Join-Path $traceDir 'OEMUI-runtime.log'
+            if (Test-Path -LiteralPath $runtimeLog) {
+              Copy-Item -LiteralPath $runtimeLog -Destination (Join-Path $evidenceDir 'OEMUI-runtime.log') -Force
+            }
+            if ($diagnosticExit -ne 0) { throw "PrintTicket API diagnostic exited with code $diagnosticExit." }
+          } catch {
+            ("PrintTicket API workflow wrapper: FAIL" + [Environment]::NewLine + $_.Exception.ToString()) |
+              Set-Content -LiteralPath (Join-Path $evidenceDir 'Workflow-Wrapper-Report.txt') -Encoding UTF8
+            throw
+          } finally {
+            try { Remove-Printer -Name $printer -ErrorAction SilentlyContinue } catch {}
+            try { Remove-PrinterPort -Name $captureFile -ErrorAction SilentlyContinue } catch {}
+            $global:LASTEXITCODE = 0
+          }
+
+      - name: Record skipped PrintTicket API diagnostics
+        if: always() && steps.queue-smoke.outputs.v3_wpf_pipeline_status != 'PASS'
+        shell: pwsh
+        run: |
+          $dir = '.\artifacts\HOSACO-PrintTicket-API-Diagnostics'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          @(
+            'PrintTicket API diagnostics: SKIPPED'
+            'Reason: the independent V3 WPF/XPS pipeline did not report PASS.'
+            'No PTGetPrintCapabilities or PTMergeAndValidatePrintTicket call was made.'
+          ) | Set-Content -LiteralPath (Join-Path $dir 'PrintTicket-API-Report.txt') -Encoding UTF8
+
+      - name: Upload PrintTicket API diagnostic evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: HOSACO-PrintTicket-API-Diagnostics
+          path: artifacts/HOSACO-PrintTicket-API-Diagnostics/**
+          if-no-files-found: warn
+
       - name: Run isolated V3 GDI A/B probes for OEM UI and legacy CUSTOMSIZE
         if: always()
         continue-on-error: true
