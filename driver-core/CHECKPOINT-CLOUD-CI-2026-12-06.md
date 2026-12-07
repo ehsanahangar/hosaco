@@ -384,3 +384,38 @@ HEAD پیش از ثبت این Checkpoint: `f5787439800ba7905c969332ff69aef9775f
 3. در صورت اجرای CompletePrintCapabilities، 9 ParameterDef، 9 ParameterRef و ParameterInitهای واقعی را با هم تطبیق بده؛ سپس schema را بر اساس خروجی واقعی و نه صرفاً سورس C++ ممیزی کن.
 4. پس از هر تغییر، Windows CI را اجرا کن و gateهای V3/V4 را حفظ کن. موفقیت UI upgrade را با موفقیت driver GDI قاطی نکن.
 5. RTL فارسی را فقط در صورت داشتن XPS fixture و PDL معتبر PASS اعلام کن؛ COM/HC-630 فیزیکی همچنان NOT RUN است.
+
+
+## افزودن آزمون مستقیم Windows PrintTicket API و مستقل‌سازی Glyphs — 2026-12-07
+
+### تغییرات جدید
+- Commit 1acf8d0f0ea27e9883e943c80eb020a09fe31bad تست BMP/LTR و Persian RTL را از مرحلهٔ installer جدا کرد تا WPF/XPS مستقل بتواند Glyphs را حتی هنگام شکست GDI اجرا کند.
+- Commit c3ce4f2b470f7925fb394f495c7db82dc1398fc9 گزارش صریح SKIPPED را برای حالت عدم موفقیت WPF/XPS اضافه کرد.
+- Commit f624634ba8f78303bbb2a472459ea2c7b15ff29e در XpsPipelineSmoke حالت جدید --printticket-api-diagnostics را اضافه کرد. این حالت:
+  - PTOpenProvider را برای صف مشخص‌شده باز می‌کند.
+  - PTGetPrintCapabilities را با PrintTicket پیش‌فرض اجرا و XML قابلیت‌ها را ذخیره می‌کند.
+  - PTMergeAndValidatePrintTicket را یک بار روی PrintTicket پیش‌فرض با delta=NULL و یک بار روی base عمومی به‌همراه delta خصوصی HC-630 اجرا می‌کند.
+  - HRESULT، BSTR error text، XML ورودی/خروجی و موجودی ParameterDef/ParameterRef/ParameterInit را ثبت می‌کند.
+  - PTOpenProvider، همهٔ APIهای وابسته و PTCloseProvider را در همان STA thread اجرا می‌کند.
+- Commit af15aa828d8bf09d7712ed460b416ba4d34e9959 مرحلهٔ مستقل اجرای PrintTicket API را پس از queue-smoke و پیش از ماتریس GDI اضافه کرد. مرحله non-gating است و Artifact مستقل HOSACO-PrintTicket-API-Diagnostics را upload می‌کند؛ اگر WPF/XPS مستقل PASS نباشد، گزارش SKIPPED تولید می‌شود.
+- این آزمون هیچ job چاپی ارسال نمی‌کند؛ صف تشخیصی روی Local Port موقت است و صرفاً APIهای PrintTicket را فراخوانی می‌کند. هیچ COM یا سخت‌افزار فیزیکی استفاده نمی‌شود.
+
+### اجرای CI
+- Run 47746233350 روی commit f624634ba8f78303bbb2a472459ea2c7b15ff29e: Job هسته Windows **SUCCESS**؛ Job درایور هنگام ثبت این Checkpoint در مرحلهٔ Restore WDK/SDK قرار داشت. این run کد API جدید را build می‌کند، اما workflow step اجرای API در commit بعدی af15 اضافه شده است.
+- Run 47746259781 روی commit af15aa828d8bf09d7712ed460b416ba4d34e9959: Job هسته Windows **SUCCESS**؛ Job درایور در صف/مرحلهٔ آغازین Restore WDK/SDK است. این run هم build جدید و هم اجرای PrintTicket API و Glyphs مستقل را شامل می‌شود و نتیجهٔ اصلی برای بررسی Artifactها خواهد بود.
+- Run 47746233630 UI validation روی commit f624634ba8f78303bbb2a472459ea2c7b15ff29e نیز در حال اجرا بود.
+- Runهای 47745973953 و 47745949079 همچنان برای اعتبارسنجی اصلاح مستقل‌سازی Glyphs دنبال می‌شوند؛ Run 47745973953 نسخهٔ نهایی گزارش SKIPPED را دارد.
+- هیچ‌یک از این اجراها در زمان ثبت این Checkpoint هنوز نتیجهٔ نهایی API/Artifact جدید را ارائه نکرده‌اند؛ وجود کد و step به‌تنهایی PASS محسوب نمی‌شود.
+
+### Automation
+- Automation موجود HOSACO با اولویت جدید «اعتبارسنجی Artifact مستقل Glyphs و اجرای مستقیم PTGetPrintCapabilities/PTMergeAndValidatePrintTicket» به‌روزرسانی و فعال است.
+- وضعیت Automation: active؛ اجرای بعدی روزانه 2026-12-07 ساعت 08:00 با اختلاف UTC+01:00.
+- اجرای فوری نیز درخواست شده است تا پیگیری Runهای جدید و Artifactها در همین جریان ادامه یابد.
+- اتصال ایمیل/SMTP و گیرندهٔ گزارش هنوز تأیید نشده؛ ارسال ایمیل انجام نشده است.
+
+### گام‌های بعدی
+1. Run 47746259781 را تا اجرای stepهای Build WPF XPS pipeline smoke، Run independent PrintTicket API diagnostics و Exercise independent XPS Glyphs diagnostics دنبال کن.
+2. Artifact HOSACO-PrintTicket-API-Diagnostics را باز کن؛ HRESULT و BSTR خطا را تفسیر کن، تعداد ParameterDefها را با 9 مقدار مورد انتظار تطبیق بده و XMLهای capability/default/delta/merged را بررسی کن.
+3. از OEMUI-runtime.log و PrintCapabilities-*.xml تأیید کن که CompletePrintCapabilities واقعاً اجرا شده است؛ سپس ValidatePrintTicket را نیز از trace بررسی کن.
+4. Artifact Glyphs را از Run 47745973953 و سپس از اجرای جدید دریافت کن؛ BMP/LTR و Persian RTL را فقط با وجود XPS fixture و PDL غیرخالی PASS اعلام کن.
+5. اگر API validation خطای scope/namespace/ParameterRef نشان داد، ابتدا A/B تشخیصی برای نام‌های فعلی و نسخهٔ scope-prefixed طراحی کن؛ تا قبل از شاهد مستقل، نام‌های production یا GDI gate را تغییر نده.
