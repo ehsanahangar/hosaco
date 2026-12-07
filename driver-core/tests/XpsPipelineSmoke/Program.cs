@@ -18,6 +18,22 @@ using System.Windows.Media;
 using System.Windows.Xps;
 using System.Windows.Xps.Packaging;
 
+
+if (args.Length == 3 && args[0].Equals("--printticket-api-diagnostics", StringComparison.OrdinalIgnoreCase))
+{
+    try
+    {
+        RunSta(() => RunPrintTicketApiDiagnostics(args[1], args[2]));
+        return 0;
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine("PrintTicket API diagnostics: FAIL");
+        Console.Error.WriteLine(ex);
+        return 1;
+    }
+}
+
 if (args.Length == 2 && args[0].Equals("--gdi-control-only", StringComparison.OrdinalIgnoreCase))
 {
     try
@@ -348,6 +364,290 @@ Console.WriteLine("PASS: WPF/XPS and Win32 GDI vector print jobs both passed thr
 Console.WriteLine("Queue: " + args[0]);
 Console.WriteLine("No COM port was opened and no plotter movement was sent.");
 return 0;
+
+
+static void RunPrintTicketApiDiagnostics(string printerName, string outputDirectory)
+{
+    Directory.CreateDirectory(outputDirectory);
+    var report = new StringBuilder();
+    var provider = IntPtr.Zero;
+    report.AppendLine("HOSACO PrintTicket API diagnostic");
+    report.AppendLine("Queue: " + printerName);
+    report.AppendLine("Managed thread ID: " + Environment.CurrentManagedThreadId);
+    report.AppendLine("Scope: kPTJobScope (2)");
+    report.AppendLine();
+
+    try
+    {
+        using var server = new LocalPrintServer();
+        using var queue = server.GetPrintQueue(printerName);
+        queue.Refresh();
+        if (!string.Equals(queue.Name, printerName, StringComparison.Ordinal))
+            throw new InvalidOperationException("The selected print queue could not be opened: " + printerName);
+
+        var defaultTicket = queue.DefaultPrintTicket ?? new PrintTicket();
+        using var defaultTicketXml = defaultTicket.GetXmlStream();
+        var defaultTicketBytes = defaultTicketXml.ToArray();
+        File.WriteAllBytes(System.IO.Path.Combine(outputDirectory, "Default-PrintTicket.xml"), defaultTicketBytes);
+        report.AppendLine("Default PrintTicket bytes: " + defaultTicketBytes.Length);
+
+        var openHr = NativePrintTicket.PTOpenProvider(printerName, 1, out provider);
+        report.AppendLine("PTOpenProvider HRESULT: " + FormatHresult(openHr));
+        if (openHr < 0 || provider == IntPtr.Zero)
+            throw new COMException("PTOpenProvider failed for queue " + printerName, openHr);
+
+        // PTOpenProvider, PTGetPrintCapabilities, PTMergeAndValidatePrintTicket and
+        // PTCloseProvider all run synchronously on this same STA thread.
+        var baseStream = CreatePrintTicketComStream(defaultTicketBytes);
+        var capabilityStream = CreatePrintTicketComStream(Array.Empty<byte>());
+        try
+        {
+            baseStream.Seek(0, 0, IntPtr.Zero);
+            IntPtr capabilityError = IntPtr.Zero;
+            var capabilityHr = NativePrintTicket.PTGetPrintCapabilities(
+                provider, baseStream, capabilityStream, out capabilityError);
+            var capabilityErrorText = ConsumePrintTicketBstr(capabilityError);
+            report.AppendLine("PTGetPrintCapabilities HRESULT: " + FormatHresult(capabilityHr));
+            report.AppendLine("PTGetPrintCapabilities error: " + (capabilityErrorText ?? "(null)"));
+
+            if (capabilityHr >= 0)
+            {
+                var capabilityBytes = ReadPrintTicketComStream(capabilityStream);
+                var capabilityPath = System.IO.Path.Combine(outputDirectory, "PrintCapabilities.xml");
+                File.WriteAllBytes(capabilityPath, capabilityBytes);
+                report.AppendLine("PrintCapabilities bytes: " + capabilityBytes.Length);
+                report.AppendLine("PrintCapabilities file: " + capabilityPath);
+                AppendPrintCapabilitiesInventory(report, capabilityBytes);
+            }
+            else
+            {
+                report.AppendLine("PrintCapabilities output was not parsed because PTGetPrintCapabilities failed.");
+            }
+
+            var defaultMergeStream = CreatePrintTicketComStream(Array.Empty<byte>());
+            try
+            {
+                baseStream.Seek(0, 0, IntPtr.Zero);
+                IntPtr defaultMergeError = IntPtr.Zero;
+                var defaultMergeHr = NativePrintTicket.PTMergeAndValidatePrintTicket(
+                    provider, baseStream, null, 2, defaultMergeStream, out defaultMergeError);
+                var defaultMergeErrorText = ConsumePrintTicketBstr(defaultMergeError);
+                report.AppendLine();
+                report.AppendLine("PTMergeAndValidatePrintTicket (default ticket, null delta) HRESULT: " + FormatHresult(defaultMergeHr));
+                report.AppendLine("Default-ticket validation error: " + (defaultMergeErrorText ?? "(null)"));
+                if (defaultMergeHr >= 0)
+                {
+                    var mergedBytes = ReadPrintTicketComStream(defaultMergeStream);
+                    File.WriteAllBytes(System.IO.Path.Combine(outputDirectory, "Default-PrintTicket-Merged.xml"), mergedBytes);
+                    report.AppendLine("Default merged PrintTicket bytes: " + mergedBytes.Length);
+                }
+            }
+            finally
+            {
+                ReleasePrintTicketComStream(defaultMergeStream);
+            }
+
+            var emptyTicketBytes = new PrintTicket().GetXmlStream().ToArray();
+            File.WriteAllBytes(System.IO.Path.Combine(outputDirectory, "Generic-Base-PrintTicket.xml"), emptyTicketBytes);
+            var privateDeltaBytes = Encoding.UTF8.GetBytes(BuildHc630PrivateDeltaTicketXml());
+            File.WriteAllBytes(System.IO.Path.Combine(outputDirectory, "Private-Feature-Delta-PrintTicket.xml"), privateDeltaBytes);
+            var genericBaseStream = CreatePrintTicketComStream(emptyTicketBytes);
+            var privateDeltaStream = CreatePrintTicketComStream(privateDeltaBytes);
+            var privateResultStream = CreatePrintTicketComStream(Array.Empty<byte>());
+            try
+            {
+                IntPtr privateMergeError = IntPtr.Zero;
+                var privateMergeHr = NativePrintTicket.PTMergeAndValidatePrintTicket(
+                    provider, genericBaseStream, privateDeltaStream, 2, privateResultStream, out privateMergeError);
+                var privateMergeErrorText = ConsumePrintTicketBstr(privateMergeError);
+                report.AppendLine();
+                report.AppendLine("PTMergeAndValidatePrintTicket (private-feature delta) HRESULT: " + FormatHresult(privateMergeHr));
+                report.AppendLine("Private-feature validation error: " + (privateMergeErrorText ?? "(null)"));
+                if (privateMergeHr >= 0)
+                {
+                    var mergedPrivateBytes = ReadPrintTicketComStream(privateResultStream);
+                    File.WriteAllBytes(System.IO.Path.Combine(outputDirectory, "Private-Feature-Merged-PrintTicket.xml"), mergedPrivateBytes);
+                    report.AppendLine("Private merged PrintTicket bytes: " + mergedPrivateBytes.Length);
+                }
+            }
+            finally
+            {
+                ReleasePrintTicketComStream(genericBaseStream);
+                ReleasePrintTicketComStream(privateDeltaStream);
+                ReleasePrintTicketComStream(privateResultStream);
+            }
+        }
+        finally
+        {
+            ReleasePrintTicketComStream(baseStream);
+            ReleasePrintTicketComStream(capabilityStream);
+        }
+    }
+    catch (Exception ex)
+    {
+        report.AppendLine();
+        report.AppendLine("Diagnostic exception:");
+        report.AppendLine(ex.ToString());
+        File.WriteAllText(System.IO.Path.Combine(outputDirectory, "PrintTicket-API-Report.txt"), report.ToString(), Encoding.UTF8);
+        throw;
+    }
+    finally
+    {
+        if (provider != IntPtr.Zero)
+        {
+            var closeHr = NativePrintTicket.PTCloseProvider(provider);
+            report.AppendLine("PTCloseProvider HRESULT: " + FormatHresult(closeHr));
+        }
+        File.WriteAllText(System.IO.Path.Combine(outputDirectory, "PrintTicket-API-Report.txt"), report.ToString(), Encoding.UTF8);
+    }
+}
+
+static string FormatHresult(int hresult) => "0x" + unchecked((uint)hresult).ToString("X8");
+
+static System.Runtime.InteropServices.ComTypes.IStream CreatePrintTicketComStream(byte[] bytes)
+{
+    var hr = NativePrintTicket.CreateStreamOnHGlobal(IntPtr.Zero, true, out var stream);
+    if (hr < 0)
+        Marshal.ThrowExceptionForHR(hr);
+    if (bytes.Length > 0)
+        WritePrintTicketComStream(stream, bytes);
+    else
+        stream.Seek(0, 0, IntPtr.Zero);
+    return stream;
+}
+
+static void WritePrintTicketComStream(System.Runtime.InteropServices.ComTypes.IStream stream, byte[] bytes)
+{
+    var writtenPtr = Marshal.AllocHGlobal(sizeof(int));
+    try
+    {
+        Marshal.WriteInt32(writtenPtr, 0);
+        stream.Write(bytes, bytes.Length, writtenPtr);
+        var written = Marshal.ReadInt32(writtenPtr);
+        if (written != bytes.Length)
+            throw new IOException("IStream.Write wrote " + written + " of " + bytes.Length + " bytes.");
+        stream.Seek(0, 0, IntPtr.Zero);
+    }
+    finally
+    {
+        Marshal.FreeHGlobal(writtenPtr);
+    }
+}
+
+static byte[] ReadPrintTicketComStream(System.Runtime.InteropServices.ComTypes.IStream stream)
+{
+    stream.Stat(out var stat, 1);
+    if (stat.cbSize < 0 || stat.cbSize > 16 * 1024 * 1024)
+        throw new InvalidDataException("PrintTicket IStream size is outside the diagnostic limit: " + stat.cbSize);
+    stream.Seek(0, 0, IntPtr.Zero);
+    var bytes = new byte[(int)stat.cbSize];
+    if (bytes.Length == 0)
+        return bytes;
+
+    var readPtr = Marshal.AllocHGlobal(sizeof(int));
+    try
+    {
+        Marshal.WriteInt32(readPtr, 0);
+        stream.Read(bytes, bytes.Length, readPtr);
+        var read = Marshal.ReadInt32(readPtr);
+        if (read != bytes.Length)
+            throw new IOException("IStream.Read returned " + read + " of " + bytes.Length + " bytes.");
+        return bytes;
+    }
+    finally
+    {
+        Marshal.FreeHGlobal(readPtr);
+    }
+}
+
+static void ReleasePrintTicketComStream(System.Runtime.InteropServices.ComTypes.IStream? stream)
+{
+    if (stream != null && Marshal.IsComObject(stream))
+        Marshal.ReleaseComObject(stream);
+}
+
+static string? ConsumePrintTicketBstr(IntPtr bstr)
+{
+    if (bstr == IntPtr.Zero)
+        return null;
+    try
+    {
+        return Marshal.PtrToStringBSTR(bstr);
+    }
+    finally
+    {
+        NativePrintTicket.SysFreeString(bstr);
+    }
+}
+
+static void AppendPrintCapabilitiesInventory(StringBuilder report, byte[] capabilityBytes)
+{
+    using var stream = new MemoryStream(capabilityBytes, writable: false);
+    var document = XDocument.Load(stream);
+    var definitions = document.Descendants().Where(element => element.Name.LocalName == "ParameterDef").ToArray();
+    var references = document.Descendants().Where(element => element.Name.LocalName == "ParameterRef").ToArray();
+    var inits = document.Descendants().Where(element => element.Name.LocalName == "ParameterInit").ToArray();
+
+    report.AppendLine("PrintCapabilities ParameterDef count: " + definitions.Length);
+    report.AppendLine("PrintCapabilities ParameterRef count: " + references.Length);
+    report.AppendLine("PrintCapabilities ParameterInit count: " + inits.Length);
+    report.AppendLine("PrintCapabilities ParameterDef names:");
+    foreach (var definition in definitions)
+        report.AppendLine("  " + (string?)definition.Attribute("name"));
+
+    var expected = new[]
+    {
+        "HC630MediaWidthMm", "HC630MediaLengthMm", "HC630MarginMm",
+        "HC630OffsetXmm", "HC630OffsetYmm", "HC630RotationDegrees",
+        "HC630PlacementMode", "HC630MaterialProfile", "HC630MirrorWidth"
+    };
+    var actualNames = definitions.Select(definition => (string?)definition.Attribute("name") ?? "").ToArray();
+    report.AppendLine("Expected private ParameterDef names present: " +
+        expected.Count(name => actualNames.Any(actual => actual.EndsWith(":" + name, StringComparison.Ordinal) || actual == name)) +
+        " / " + expected.Length);
+}
+
+static string BuildHc630PrivateDeltaTicketXml()
+{
+    const string psf = "http://schemas.microsoft.com/windows/2003/08/printing/printschemaframework";
+    const string psk = "http://schemas.microsoft.com/windows/2003/08/printing/printschemakeywords";
+    const string privateNs = "https://ashkghalam.ir/printschema/hc630/1";
+    var parameters = new (string Property, long Value)[]
+    {
+        ("MediaWidthMm", 630),
+        ("MediaLengthMm", 1000),
+        ("MarginMm", 0),
+        ("OffsetXmm", 0),
+        ("OffsetYmm", 0),
+        ("RotationDegrees", 0),
+        ("PlacementMode", 0),
+        ("MaterialProfile", 0),
+        ("MirrorWidth", 0)
+    };
+
+    var xml = new StringBuilder();
+    xml.AppendLine("<?xml version=\"1.0\" encoding=\"utf-8\"?>");
+    xml.AppendLine("<psf:PrintTicket version=\"1\" xmlns:psf=\"" + psf + "\" xmlns:psk=\"" + psk +
+        "\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xmlns:xsd=\"http://www.w3.org/2001/XMLSchema\" xmlns:hc630=\"" + privateNs + "\">");
+    foreach (var parameter in parameters)
+    {
+        xml.AppendLine("  <psf:ParameterInit name=\"hc630:HC630" + parameter.Property + "\">");
+        xml.AppendLine("    <psf:Value xsi:type=\"xsd:integer\">" + parameter.Value + "</psf:Value>");
+        xml.AppendLine("  </psf:ParameterInit>");
+    }
+    xml.AppendLine("  <psf:Feature name=\"hc630:HC630Settings\">");
+    xml.AppendLine("    <psf:Option name=\"hc630:Default\">");
+    foreach (var parameter in parameters)
+    {
+        xml.AppendLine("      <psf:ScoredProperty name=\"hc630:" + parameter.Property + "\">");
+        xml.AppendLine("        <psf:ParameterRef name=\"hc630:HC630" + parameter.Property + "\"/>");
+        xml.AppendLine("      </psf:ScoredProperty>");
+    }
+    xml.AppendLine("    </psf:Option>");
+    xml.AppendLine("  </psf:Feature>");
+    xml.AppendLine("</psf:PrintTicket>");
+    return xml.ToString();
+}
 
 static void RunSta(Action action)
 {
@@ -1989,6 +2289,41 @@ static void VerifyPdl(string path, string pipelineName, bool requireCurrentHeadO
     Console.WriteLine("PASS: " + pipelineName + " vector print became HC-630 PDL (" + bytes.Length + " bytes).");
 }
 
+
+
+static class NativePrintTicket
+{
+    [DllImport("prntvpt.dll", EntryPoint = "PTOpenProvider", CharSet = CharSet.Unicode, PreserveSig = true)]
+    internal static extern int PTOpenProvider(string printerName, uint version, out IntPtr provider);
+
+    [DllImport("prntvpt.dll", EntryPoint = "PTGetPrintCapabilities", PreserveSig = true)]
+    internal static extern int PTGetPrintCapabilities(
+        IntPtr provider,
+        [MarshalAs(UnmanagedType.Interface)] System.Runtime.InteropServices.ComTypes.IStream? printTicket,
+        [MarshalAs(UnmanagedType.Interface)] System.Runtime.InteropServices.ComTypes.IStream capabilities,
+        out IntPtr errorMessage);
+
+    [DllImport("prntvpt.dll", EntryPoint = "PTMergeAndValidatePrintTicket", PreserveSig = true)]
+    internal static extern int PTMergeAndValidatePrintTicket(
+        IntPtr provider,
+        [MarshalAs(UnmanagedType.Interface)] System.Runtime.InteropServices.ComTypes.IStream baseTicket,
+        [MarshalAs(UnmanagedType.Interface)] System.Runtime.InteropServices.ComTypes.IStream? deltaTicket,
+        uint scope,
+        [MarshalAs(UnmanagedType.Interface)] System.Runtime.InteropServices.ComTypes.IStream resultTicket,
+        out IntPtr errorMessage);
+
+    [DllImport("prntvpt.dll", EntryPoint = "PTCloseProvider", PreserveSig = true)]
+    internal static extern int PTCloseProvider(IntPtr provider);
+
+    [DllImport("ole32.dll", EntryPoint = "CreateStreamOnHGlobal", PreserveSig = true)]
+    internal static extern int CreateStreamOnHGlobal(
+        IntPtr globalMemory,
+        [MarshalAs(UnmanagedType.Bool)] bool deleteOnRelease,
+        out System.Runtime.InteropServices.ComTypes.IStream stream);
+
+    [DllImport("oleaut32.dll", EntryPoint = "SysFreeString")]
+    internal static extern void SysFreeString(IntPtr bstr);
+}
 
 static class NativeGdi
 {
