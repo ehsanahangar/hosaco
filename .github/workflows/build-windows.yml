@@ -3932,14 +3932,32 @@ jobs:
           $smoke = '.\artifacts\HOSACO-XpsPipelineSmoke\HOSACO-XpsPipelineSmoke.exe'
           $evidenceDir = '.\artifacts\HOSACO-PrintTicket-API-Diagnostics'
           $traceDir = Join-Path $env:ProgramData 'HOSACO\HC-630\Logs'
+          $driverPackage = '.\artifacts\HOSACO-V3-XPSDrv-Serial'
+          $driverInf = Join-Path $driverPackage 'HOSACO-HC630-V3.inf'
+          $publishedInf = $null
           New-Item -ItemType Directory -Force -Path $evidenceDir | Out-Null
-          if (-not (Test-Path -LiteralPath $smoke)) { throw "XPS pipeline smoke utility is missing: $smoke" }
-          if (-not (Get-PrinterDriver -Name $driver -ErrorAction SilentlyContinue)) {
-            throw "The independently validated V3 XPSDrv driver is not registered: $driver"
-          }
-          if (Get-Printer -Name $printer -ErrorAction SilentlyContinue) { throw "Refusing PrintTicket API test because queue already exists: $printer" }
-          if (Get-PrinterPort -Name $captureFile -ErrorAction SilentlyContinue) { throw "Refusing PrintTicket API test because Local Port already exists: $captureFile" }
           try {
+            if (-not (Test-Path -LiteralPath $smoke)) { throw "XPS pipeline smoke utility is missing: $smoke" }
+            if (-not (Get-PrinterDriver -Name $driver -ErrorAction SilentlyContinue)) {
+              if (-not (Test-Path -LiteralPath $driverInf)) { throw "Production V3 XPSDrv INF is missing: $driverInf" }
+              $pnpOutput = @(& pnputil.exe /add-driver $driverInf 2>&1)
+              $pnpExit = $LASTEXITCODE
+              $pnpOutput | ForEach-Object { Write-Host $_ }
+              if ($pnpExit -ne 0) { throw "V3 XPSDrv staging failed: $pnpExit" }
+              foreach ($line in $pnpOutput) {
+                if ([string]$line -match 'Published Name:\s*(oem\d+\.inf)') { $publishedInf = $Matches[1]; break }
+              }
+              if (-not $publishedInf) { throw 'V3 XPSDrv staging did not report a published oemXX.inf.' }
+              $storeInf = Join-Path (Join-Path $env:windir 'INF') $publishedInf
+              if (-not (Test-Path -LiteralPath $storeInf)) { throw "V3 XPSDrv Driver Store INF not found: $storeInf" }
+              Add-PrinterDriver -Name $driver -InfPath $storeInf -PrinterEnvironment 'Windows x64' -ErrorAction Stop
+              Set-Content -LiteralPath (Join-Path $evidenceDir 'Published-Driver-Inf.txt') -Value $publishedInf -Encoding ASCII
+            } else {
+              Set-Content -LiteralPath (Join-Path $evidenceDir 'Published-Driver-Inf.txt') -Value 'EXISTING' -Encoding ASCII
+            }
+            if (-not (Get-PrinterDriver -Name $driver -ErrorAction SilentlyContinue)) { throw "V3 XPSDrv driver registration did not complete: $driver" }
+            if (Get-Printer -Name $printer -ErrorAction SilentlyContinue) { throw "Refusing PrintTicket API test because queue already exists: $printer" }
+            if (Get-PrinterPort -Name $captureFile -ErrorAction SilentlyContinue) { throw "Refusing PrintTicket API test because Local Port already exists: $captureFile" }
             New-Item -ItemType Directory -Force -Path $traceDir | Out-Null
             Get-ChildItem -LiteralPath $traceDir -Filter 'PrintCapabilities-*.xml' -ErrorAction SilentlyContinue |
               Remove-Item -Force -ErrorAction SilentlyContinue
@@ -4168,19 +4186,45 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $driver = 'HOSACO HC-630 Independent V1.2'
+          $driverInf = '.\artifacts\HOSACO-V3-XPSDrv-Serial\HOSACO-HC630-V3.inf'
           $printer = 'HOSACO-CI-V3-XPS-GLYPHS'
           $captureFile = Join-Path $env:RUNNER_TEMP 'HOSACO-CI-V3-XPS-GLYPHS.prn'
           $smoke = '.\artifacts\HOSACO-XpsPipelineSmoke\HOSACO-XpsPipelineSmoke.exe'
           $evidenceDir = '.\artifacts\HOSACO-XPS-Glyphs-Diagnostics'
+          $apiDriverRecord = '.\artifacts\HOSACO-PrintTicket-API-Diagnostics\Published-Driver-Inf.txt'
           $startedAt = Get-Date
+          $publishedInf = $null
+          $removeDriver = $false
           New-Item -ItemType Directory -Force -Path $evidenceDir | Out-Null
-          if (-not (Test-Path -LiteralPath $smoke)) { throw "XPS pipeline smoke utility is missing: $smoke" }
-          if (-not (Get-PrinterDriver -Name $driver -ErrorAction SilentlyContinue)) {
-            throw "The independently validated V3 XPSDrv driver is not registered: $driver"
-          }
-          if (Get-Printer -Name $printer -ErrorAction SilentlyContinue) { throw "Refusing Glyphs test because queue already exists: $printer" }
-          if (Get-PrinterPort -Name $captureFile -ErrorAction SilentlyContinue) { throw "Refusing Glyphs test because Local Port already exists: $captureFile" }
           try {
+            if (-not (Test-Path -LiteralPath $smoke)) { throw "XPS pipeline smoke utility is missing: $smoke" }
+            if (-not (Get-PrinterDriver -Name $driver -ErrorAction SilentlyContinue)) {
+              if (-not (Test-Path -LiteralPath $driverInf)) { throw "Production V3 XPSDrv INF is missing: $driverInf" }
+              $pnpOutput = @(& pnputil.exe /add-driver $driverInf 2>&1)
+              $pnpExit = $LASTEXITCODE
+              $pnpOutput | ForEach-Object { Write-Host $_ }
+              if ($pnpExit -ne 0) { throw "V3 XPSDrv staging failed: $pnpExit" }
+              foreach ($line in $pnpOutput) {
+                if ([string]$line -match 'Published Name:\s*(oem\d+\.inf)') { $publishedInf = $Matches[1]; break }
+              }
+              if (-not $publishedInf) { throw 'V3 XPSDrv staging did not report a published oemXX.inf.' }
+              $storeInf = Join-Path (Join-Path $env:windir 'INF') $publishedInf
+              if (-not (Test-Path -LiteralPath $storeInf)) { throw "V3 XPSDrv Driver Store INF not found: $storeInf" }
+              Add-PrinterDriver -Name $driver -InfPath $storeInf -PrinterEnvironment 'Windows x64' -ErrorAction Stop
+              $removeDriver = $true
+            } elseif (Test-Path -LiteralPath $apiDriverRecord) {
+              $record = (Get-Content -LiteralPath $apiDriverRecord -Raw).Trim()
+              if ($record -match '^oem\d+\.inf$') {
+                $publishedInf = $record
+                $removeDriver = $true
+              }
+            }
+            if (-not (Get-PrinterDriver -Name $driver -ErrorAction SilentlyContinue)) {
+              throw "The independently validated V3 XPSDrv driver is not registered: $driver"
+            }
+            if (Get-Printer -Name $printer -ErrorAction SilentlyContinue) { throw "Refusing Glyphs test because queue already exists: $printer" }
+            if (Get-PrinterPort -Name $captureFile -ErrorAction SilentlyContinue) { throw "Refusing Glyphs test because Local Port already exists: $captureFile" }
+
             Add-PrinterPort -Name $captureFile -ErrorAction Stop
             Add-Printer -Name $printer -DriverName $driver -PortName $captureFile -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop
             $queue = Get-Printer -Name $printer -ErrorAction Stop
@@ -4251,6 +4295,12 @@ jobs:
           } finally {
             try { Remove-Printer -Name $printer -ErrorAction SilentlyContinue } catch {}
             try { Remove-PrinterPort -Name $captureFile -ErrorAction SilentlyContinue } catch {}
+            if ($removeDriver) {
+              try { Remove-PrinterDriver -Name $driver -PrinterEnvironment 'Windows x64' -ErrorAction SilentlyContinue } catch {}
+              if ($publishedInf) {
+                try { pnputil.exe /delete-driver $publishedInf /uninstall /force | Out-Null } catch {}
+              }
+            }
             $global:LASTEXITCODE = 0
           }
 
