@@ -730,9 +730,18 @@ function Test-PropertySheet {
             $testWidthMm = 521
             $testFeedLengthMm = 1234
             $oemTracePath = Join-Path $env:ProgramData 'HOSACO\HC-630\Logs\OEMUI-runtime.log'
-            $traceLineCountBeforeApply = if (Test-Path -LiteralPath $oemTracePath) {
-                @(Get-Content -LiteralPath $oemTracePath).Count
-            } else { 0 }
+            # OEMUI-runtime.log is written as UTF-16LE wchar_t data without a
+            # BOM. Decode explicitly as Unicode so PowerShell does not read
+            # alternating NUL bytes and silently miss the PSM_CHANGED/PSN_APPLY
+            # records that are actually present in the file.
+            $traceLineCountBeforeApply = 0
+            if (Test-Path -LiteralPath $oemTracePath) {
+                $traceBeforeText = [System.IO.File]::ReadAllText(
+                    $oemTracePath, [System.Text.Encoding]::Unicode)
+                $traceLineCountBeforeApply = @(
+                    $traceBeforeText -split "\r?\n" | Where-Object { $_.Length -gt 0 }
+                ).Count
+            }
             $widthValue = $widthEditElement.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
             $feedValue = $feedEditElement.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
             $widthValue.SetValue([string]$testWidthMm)
@@ -818,7 +827,10 @@ function Test-PropertySheet {
             if ($null -eq $sheetApplyButton) {
                 $oemTracePath = Join-Path $env:ProgramData 'HOSACO\HC-630\Logs\OEMUI-runtime.log'
                 if (Test-Path -LiteralPath $oemTracePath) {
-                    $traceLines = @(Get-Content -LiteralPath $oemTracePath -Tail 80)
+                    $traceText = [System.IO.File]::ReadAllText(
+                        $oemTracePath, [System.Text.Encoding]::Unicode)
+                    $traceLines = @($traceText -split "\r?\n" | Where-Object { $_.Length -gt 0 } |
+                        Select-Object -Last 80)
                     Add-Content -LiteralPath $reportPath -Value ('[Custom media Apply] OEM UI trace: ' + ($traceLines -join ' | '))
                     $traceCopy = Join-Path $OutputDirectory 'OEMUI-runtime.log'
                     Copy-Item -LiteralPath $oemTracePath -Destination $traceCopy -Force
@@ -837,7 +849,12 @@ function Test-PropertySheet {
             if (-not (Test-Path -LiteralPath $oemTracePath)) {
                 throw 'OEM UI runtime trace was not created while applying custom media.'
             }
-            $traceAfterApply = @(Get-Content -LiteralPath $oemTracePath | Select-Object -Skip $traceLineCountBeforeApply)
+            $traceTextAfterApply = [System.IO.File]::ReadAllText(
+                $oemTracePath, [System.Text.Encoding]::Unicode)
+            $traceLinesAfterApply = @(
+                $traceTextAfterApply -split "\r?\n" | Where-Object { $_.Length -gt 0 }
+            )
+            $traceAfterApply = @($traceLinesAfterApply | Select-Object -Skip $traceLineCountBeforeApply)
             $dirtyTraceSeen = @($traceAfterApply | Where-Object { $_ -match 'Property page marked changed \(PSM_CHANGED\)' }).Count -gt 0
             $applyTraceSeen = @($traceAfterApply | Where-Object {
                 $_ -match ('PSN_APPLY committed HOSACO paper media: X=' + $testWidthMm + ' mm, Y=' + $testFeedLengthMm + ' mm')
