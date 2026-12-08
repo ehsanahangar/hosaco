@@ -11,6 +11,9 @@
 
 namespace hosaco::ui {
 
+constexpr wchar_t kPdlPreviewCanvasClass[] = L"HOSACO.HC630.PdlPreviewCanvas.v1";
+constexpr UINT kPdlPreviewRefreshMessage = WM_APP + 630;
+
 // Registers a device-safe preview control. The control only decodes and paints
 // captured PDL; it never opens a port or sends controller commands.
 bool RegisterPdlPreviewCanvas(HINSTANCE instance) noexcept;
@@ -19,7 +22,5 @@ bool RegisterPdlPreviewCanvas(HINSTANCE instance) noexcept;
 // hwnd is not a HOSACO preview canvas or the payload cannot be decoded.
 bool SetPdlPreview(HWND hwnd, const std::string& pdl,
                    double mediaWidthMm, double mediaLengthMm) noexcept;
-
-constexpr wchar_t kPdlPreviewCanvasClass[] = L"HOSACO.HC630.PdlPreviewCanvas.v1";
 
 } // namespace hosaco::ui
