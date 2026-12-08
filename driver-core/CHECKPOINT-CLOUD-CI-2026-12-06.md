@@ -545,3 +545,10 @@ HEAD پیش از ثبت این Checkpoint: `f5787439800ba7905c969332ff69aef9775f
 - بازبینی grammar تابع parseGlyphMapping نشان داد برداشت قبلی از `"(2:1),100"` اشتباه بود: بعد از `)`، نبود رقم پیش از comma یعنی GlyphIndex خالی است و `100` مقدار Advance است؛ GlyphIndex صریح باید قبل از comma بیاید، مانند `(2:1)123,100`.
 - بنابراین تست منفی اصلی `(2:1),100` از ابتدا یک cluster چندکدواحدی با GlyphIndex خالی را آزمایش می‌کرد و assertion آن صحیح بود. تست در commit `adaee4063b569c5cf826dd525d39ae88ef14dd93` به همان شکل دقیق بازگردانده شد؛ رفتار renderer تغییری نکرده است. توضیح قبلی که این تست شناسهٔ Glyph صریح داشت، پس گرفته می‌شود.
 - نگاشت cmap برای سه GlyphIndex خالی در fixture فارسی همچنان با فونت تعبیه‌شده تطبیق داده شد و موجود است. اصلاح RTL در commit `f65128f` هنوز باید در run روی آخرین HEAD ارزیابی شود.
+
+
+### تصحیح آزمون CTest و ترتیب فیلدهای XPS Indices — 2026-12-08
+- Run `47993897351` روی commit `adaee4063b569c5cf826dd525d39ae88ef14dd93` در CTest شکست خورد؛ علت مستقیم در log: `oneGlyphClusterIndices` به‌اشتباه به رشتهٔ `(2:1),100` + glyph ID تبدیل شده بود، پس GlyphIndex صریح دیگر پیش از comma قرار نداشت و آزمون موجود (2:1) one-glyph شکست خورد.
+- در grammar این parser، رقم‌های بعد از `)` و قبل از comma شناسهٔ GlyphIndex هستند؛ فیلد بعد از comma مقدار Advance است. بنابراین `(2:1),100` یک cluster با GlyphIndex خالی و Advance=100 است، نه cluster دارای GlyphIndex=100. ادعای معکوس قبلی در checkpoint پس گرفته می‌شود.
+- Commit `8a94a2961d69fc9385c457a56ebee7158b5ceab5` هر دو fixture را به شکل صریح تصحیح کرد: positive = `(2:1)` به‌علاوهٔ glyph ID؛ negative RTL = `(2:1),100` بدون glyph ID و با advance صریح. منطق renderer تغییر نکرده است.
+- آزمون جدید باید روی همین commit/HEAD اجرا شود. Run `47993809227` روی commit `cee61802` هنوز مسیر driver را اجرا می‌کرد، ولی مثبت one-glyph در آن دست‌نخورده بود؛ نتیجهٔ نهایی آن جداگانه بررسی می‌شود.
