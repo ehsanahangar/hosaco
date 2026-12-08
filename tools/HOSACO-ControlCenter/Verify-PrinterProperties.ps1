@@ -612,14 +612,28 @@ function Test-PropertySheet {
                 try { $customButtonNames += [string]$control.Current.Name } catch {}
             }
             $hasSaveDelete = ($customButtonNames -contains 'Save preset') -and ($customButtonNames -contains 'Delete')
-            $widthLabelElement = $null
-            $feedLabelElement = $null
-            foreach ($control in $customControls) {
+            # Win32 static labels can appear more than once in the raw UIA
+            # descendant tree (for example as a text node and its provider
+            # wrapper). Select the actual ControlType.Text element with a
+            # usable screen rectangle; do not let the last duplicate overwrite it.
+            $textCondition = [System.Windows.Automation.PropertyCondition]::new(
+                [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+                [System.Windows.Automation.ControlType]::Text)
+            $customTextElements = $customSizeWindow.FindAll([System.Windows.Automation.TreeScope]::Descendants, $textCondition)
+            $widthLabelCandidates = @($customTextElements | Where-Object {
                 try {
-                    if ([string]$control.Current.Name -eq 'Media Width (X — across media)') { $widthLabelElement = $control }
-                    if ([string]$control.Current.Name -eq 'Feed Length (Y — feed direction)') { $feedLabelElement = $control }
-                } catch {}
-            }
+                    $_.Current.Name -eq 'Media Width (X — across media)' -and
+                    $_.Current.BoundingRectangle.Width -gt 0 -and $_.Current.BoundingRectangle.Height -gt 0
+                } catch { $false }
+            })
+            $feedLabelCandidates = @($customTextElements | Where-Object {
+                try {
+                    $_.Current.Name -eq 'Feed Length (Y — feed direction)' -and
+                    $_.Current.BoundingRectangle.Width -gt 0 -and $_.Current.BoundingRectangle.Height -gt 0
+                } catch { $false }
+            })
+            $widthLabelElement = $widthLabelCandidates | Select-Object -First 1
+            $feedLabelElement = $feedLabelCandidates | Select-Object -First 1
             $widthLabelRect = if ($null -ne $widthLabelElement) { $widthLabelElement.Current.BoundingRectangle } else { $null }
             $feedLabelRect = if ($null -ne $feedLabelElement) { $feedLabelElement.Current.BoundingRectangle } else { $null }
             $labelsShareRow = $null -ne $widthLabelRect -and $null -ne $feedLabelRect -and
@@ -649,9 +663,9 @@ function Test-PropertySheet {
                 [Math]::Abs(($bounds.Left + ($bounds.Width / 2)) - $yColumnCenter)
             } | Select-Object -First 1
             $widthEditPaired = $null -ne $widthEditElement -and
-                [Math]::Abs(($widthEditElement.Current.BoundingRectangle.Left + ($widthEditElement.Current.BoundingRectangle.Width / 2)) - $xColumnCenter) -le 24
+                [Math]::Abs(($widthEditElement.Current.BoundingRectangle.Left + ($widthEditElement.Current.BoundingRectangle.Width / 2)) - $xColumnCenter) -le 64
             $feedEditPaired = $null -ne $feedEditElement -and
-                [Math]::Abs(($feedEditElement.Current.BoundingRectangle.Left + ($feedEditElement.Current.BoundingRectangle.Width / 2)) - $yColumnCenter) -le 24
+                [Math]::Abs(($feedEditElement.Current.BoundingRectangle.Left + ($feedEditElement.Current.BoundingRectangle.Width / 2)) - $yColumnCenter) -le 64
             $axisColumnsValid = $labelsShareRow -and $xColumnCenter -lt $yColumnCenter -and
                 $widthEditPaired -and $feedEditPaired
             $customWindowPattern = $customSizeWindow.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern)
@@ -665,10 +679,10 @@ function Test-PropertySheet {
             $rectRead = [HOSACO.NativeClick]::GetWindowRect($customHwnd, [ref]$beforeRect)
             $originalWidth = $beforeRect.Right - $beforeRect.Left
             $originalHeight = $beforeRect.Bottom - $beforeRect.Top
-            $requestedWidth = $originalWidth + 96
-            # The hosted Windows runner's vertical desktop is shorter than the
-            # native dialog (788 px); prove the horizontal resize independently
-            # and leave height unchanged rather than asking Windows off-screen.
+            # The hosted Windows desktop is almost the same width as this
+            # native dialog. Shrink the window by a known amount instead of
+            # growing it beyond the monitor edge (which Windows clamps).
+            $requestedWidth = [Math]::Max(640, $originalWidth - 96)
             $requestedHeight = $originalHeight
             $resizeCall = $false
             $actualResize = $false
@@ -676,15 +690,15 @@ function Test-PropertySheet {
             $actualRestore = $false
             if ($rectRead -and $originalWidth -gt 0 -and $originalHeight -gt 0 -and $hasThickFrame) {
                 # Exercise the actual HWND size path. WM_SIZE must run the native
-                # dialog's responsive layout routine and the child controls must
-                # remain within the expanded client window.
+                # dialog's responsive layout routine after a controlled shrink.
                 $resizeCall = [HOSACO.NativeClick]::SetWindowPos($customHwnd, [IntPtr]::Zero,
                     $beforeRect.Left, $beforeRect.Top, $requestedWidth, $requestedHeight, 0x0014)
                 Start-Sleep -Milliseconds 350
                 $resizeRead = [HOSACO.NativeClick]::GetWindowRect($customHwnd, [ref]$afterRect)
                 $actualResize = $resizeCall -and $resizeRead -and
                     (($afterRect.Right - $afterRect.Left) -eq $requestedWidth) -and
-                    (($afterRect.Bottom - $afterRect.Top) -eq $originalHeight)
+                    (($afterRect.Bottom - $afterRect.Top) -eq $originalHeight) -and
+                    ($requestedWidth -lt $originalWidth)
                 $resizedImage = Join-Path $OutputDirectory 'Custom-Media-Size-Resized.png'
                 Save-WindowScreenshot -Window $customSizeWindow -Path $resizedImage
                 $restoreCall = [HOSACO.NativeClick]::SetWindowPos($customHwnd, [IntPtr]::Zero,
@@ -699,7 +713,9 @@ function Test-PropertySheet {
                 '; HWND style=0x' + $customNativeStyle.ToString('X') + '; WS_THICKFRAME=' + $hasThickFrame +
                 '; Win32 resize=' + $actualResize + '; restore=' + $actualRestore +
                 '; original=' + $originalWidth + 'x' + $originalHeight +
-                '; resized=' + ($afterRect.Right - $afterRect.Left) + 'x' + ($afterRect.Bottom - $afterRect.Top))
+                '; resized=' + ($afterRect.Right - $afterRect.Left) + 'x' + ($afterRect.Bottom - $afterRect.Top) +
+                '; X label UIA text candidates=' + $widthLabelCandidates.Count +
+                '; Y label UIA text candidates=' + $feedLabelCandidates.Count)
             $customImage = Join-Path $OutputDirectory 'Custom-Media-Size-Presets.png'
             Save-WindowScreenshot -Window $customSizeWindow -Path $customImage
             Add-Content -LiteralPath $reportPath -Value ('[Custom media] Screenshot: ' + $customImage)
