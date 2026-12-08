@@ -842,10 +842,18 @@ function Test-PropertySheet {
             $applyTraceSeen = @($traceAfterApply | Where-Object {
                 $_ -match ('PSN_APPLY committed HOSACO paper media: X=' + $testWidthMm + ' mm, Y=' + $testFeedLengthMm + ' mm')
             }).Count -gt 0
+
+            # Always retain the OEM trace, including when the main Apply button
+            # looked enabled but the property-page notification never arrived.
+            $traceCopy = Join-Path $OutputDirectory 'OEMUI-runtime.log'
+            Copy-Item -LiteralPath $oemTracePath -Destination $traceCopy -Force
+            Add-Content -LiteralPath $reportPath -Value ('[Custom media Apply] OEM UI trace copied: ' + $traceCopy)
+            Add-Content -LiteralPath $reportPath -Value ('[Custom media Apply] recent OEM events: ' +
+                (($traceAfterApply | Select-Object -Last 36) -join ' | '))
             Add-Content -LiteralPath $reportPath -Value ('[Custom media Apply] parent summary updated=' + $parentMediaSummaryFound +
                 '; PSM_CHANGED=' + $dirtyTraceSeen + '; PSN_APPLY with 521x1234=' + $applyTraceSeen)
             if (-not $dirtyTraceSeen -or -not $applyTraceSeen) {
-                throw 'The selected X/Y dimensions did not reach the native property page PSN_APPLY handler; inspect OEMUI-runtime.log.'
+                throw 'The selected X/Y dimensions did not reach the native property page PSN_APPLY handler; inspect the attached OEMUI-runtime.log.'
             }
             Add-Content -LiteralPath $reportPath -Value '[Custom media Apply] PASS: 521 x 1234 mm reached the Windows property-page apply handler.'
 
