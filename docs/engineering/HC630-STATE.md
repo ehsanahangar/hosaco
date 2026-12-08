@@ -1,63 +1,60 @@
 # HOSACO HC-630 — وضعیت جاری مهندسی
 
-آخرین بازبینی: 2026-12-08 (UTC)
-مخزن: https://github.com/ehsanahangar/hosaco
+آخرین بازبینی: 2026-12-08 17:05 UTC  
+مخزن: https://github.com/ehsanahangar/hosaco  
 شاخه: `hc630-standalone-driver-v1`
 
 ## Snapshot مخزن
-- HEAD راه دور پیش از این Commit: `a93afb4642620d7679ff8209b817fd90a00377b4` — `ci: add AI patch application workflow`.
-- GitHub API مجوز Push را تأیید می‌کند. checkout محلی در اختیار این عامل نبود؛ بنابراین `git status` محلی قابل خواندن نیست و clean بودن working tree ادعا نمی‌شود.
-- PR شمارهٔ 1 باز است؛ مقصد `main` و در آخرین پاسخ API مقدار mergeable برابر false بود. Merge یا تغییر روی main انجام نشده است.
-- مسیر `docs/engineering/` و دو فایل وضعیت درخواستی پیش از این Commit وجود نداشتند.
 
-## آخرین Driver CI
-[Run 48001270183](https://github.com/ehsanahangar/hosaco/actions/runs/48001270183)، Commit `a93afb4642620d7679ff8209b817fd90a00377b4`، نتیجهٔ کلی **FAILURE**.
+- HEAD بررسی‌شده: `abed6253dc877fade1b31dd3db213fbdab203728` — `test(driver-ui): decode OEM runtime trace as UTF-16LE`.
+- PR شمارهٔ [#1](https://github.com/ehsanahangar/hosaco/pull/1) باز است؛ مبدأ `hc630-standalone-driver-v1` و مقصد `main` است.
+- checkout محلی در اختیار این عامل نیست؛ وضعیت شاخه، فایل‌ها، Commitها و Checkها از GitHub بررسی شده‌اند و clean بودن working tree محلی ادعا نمی‌شود.
 
-| قسمت | نتیجه | شواهد |
+## آخرین نتیجهٔ تأییدشده
+
+Check اجرای [48109824361](https://github.com/ehsanahangar/hosaco/actions/runs/48109824361) با نام `Build, upgrade-test and capture Windows native printer UI` برای Commit `abed6253dc877fade1b31dd3db213fbdab203728` با نتیجهٔ **SUCCESS** تمام شد.
+
+این نتیجه موارد زیر را تأیید می‌کند:
+
+- اسکریپت آزمون UI، فایل `OEMUI-runtime.log` را که بدون BOM و به‌صورت UTF-16LE نوشته می‌شود، صریحاً با `Encoding.Unicode` می‌خواند.
+- مسیر آزمون Native Printer UI و Apply ابعاد سفارشی در محیط Windows CI از gate عبور کرده است.
+- خطای قبلیِ از دست رفتن رکوردهای `PSM_CHANGED` و `PSN_APPLY` بر اثر تفسیر اشتباه بایت‌های NUL در اسکریپت آزمون برطرف شده است.
+
+این نتیجه موارد زیر را **تأیید نمی‌کند**:
+
+- اعمال هندسهٔ 300×400 میلی‌متر در PDL یا خروجی فیزیکی؛
+- درستی محور X/Y روی دستگاه واقعی؛
+- مبدأ فیزیکی هد؛
+- نبود خطوط تکراری روی HC-630؛
+- موفقیت عمومی PrintTicket Merge/Validate؛
+- تشخیص پایدار COM9 و Reconnect؛
+- نصب نهایی و همسانی DLL نصب‌شده با payload؛
+- چاپ سخت‌افزاری فارسی و RTL.
+
+## وضعیت مسائل اصلی
+
+| حوزه | وضعیت | شواهد/محدودیت |
 |---|---|---|
-| Core Windows، Job `147256696969` | PASS | Build و تست خودکار Core موفق؛ معادل صحت چاپ واقعی نیست. |
-| Driver package، Job `147256916606` | FAIL | نصب/File Port به‌علت نبود `ci-install-test.log` متوقف شد. ExitCode Setup ثبت نشده بود؛ علت خود Setup نامعلوم است. |
-| XPS Glyphs | PASS محدود | یک Fixture فارسی `fa-IR` از TextBlock در صف V3 و Local File Port موفق؛ PDL برابر 1813 بایت. |
-| GDI A/B | PASS محدود | پنج Variant اصلی PDL برداری 70 بایتی Default و CUSTOM300X400 تولید کردند؛ هندسهٔ واقعی از PDL استنتاج نشده است. |
-| PrintTicket API | مشکل باز | `PTGetPrintCapabilities` موفق و 9 پارامتر اختصاصی موجود؛ MergeAndValidate برای Base/Null و Private-feature با `0x80004005` شکست می‌خورد. |
+| Native UI و Apply ابعاد سفارشی | PASS در CI ویندوز | Check `147631476235` در Run `48109824361` موفق؛ تست سخت‌افزار نیست. |
+| ابعاد واقعی چاپ | باز | موفقیت UI انتقال هندسه تا PDL و دستگاه را ثابت نمی‌کند. |
+| X/Y و Orientation | باز | نیازمند Artifact هندسی و سپس تست دستگاه است. |
+| Origin و موقعیت هد | باز | فرمان Home/Reset بدون قرارداد پروتکل نباید افزوده شود. |
+| Duplicate rendering | باز در سطح سخت‌افزار | تست فیزیکی انجام نشده است. |
+| فارسی و RTL | PASS محدود | Fixture سادهٔ قبلی موفق بود؛ Clusterهای پیچیده و چاپ فیزیکی تأیید نشده‌اند. |
+| PrintTicket Merge | باز | شکست تاریخی `0x80004005` هنوز Root Cause اثبات‌شده ندارد. |
+| COM detection | باز | COM9، هویت پایدار USB/PnP و Reconnect نیازمند بررسی‌اند. |
+| Installer/DLL | باز | نتیجهٔ جدید UI معادل تأیید نصب نهایی، DriverStore یا SHA256 نیست. |
 
-Artifactهای مهم:
-- [XPS Glyphs — 16141731394](https://github.com/ehsanahangar/hosaco/actions/runs/48001270183/artifacts/16141731394)
-- [PrintTicket API — 16140888608](https://github.com/ehsanahangar/hosaco/actions/runs/48001270183/artifacts/16140888608)
-- [GDI vector — 16140499749](https://github.com/ehsanahangar/hosaco/actions/runs/48001270183/artifacts/16140499749)
-- [Setup candidate — 16140703615](https://github.com/ehsanahangar/hosaco/actions/runs/48001270183/artifacts/16140703615)
-- [Core package — 16141632205](https://github.com/ehsanahangar/hosaco/actions/runs/48001270183/artifacts/16141632205)
+## تغییرات اخیر مرتبط
 
-## مسائل محصول
-### ابعاد سفارشی
-GDI probe با `300 x 400 hundredths of an inch` اجرا شده، اما PDL حالت Default و CUSTOM300X400 هر دو 70 بایت و دارای SHA256 یکسان هستند. این فقط اجرای مسیر و markerهای PDL را نشان می‌دهد؛ اعمال هندسه یا ابعاد فیزیکی را ثابت نمی‌کند. بازگشت به 63×100 میلی‌متر، تبدیل واحدها، جابه‌جایی Width/Length و preview همچنان باز است.
+- `f617a38` تا `7a188b5`: اصلاح شناسایی property sheet، اعلان تغییر pending و فعال‌شدن Apply در CPSUI.
+- `f4975e1`: ضمیمه‌کردن OEM runtime trace برای نتایج Apply.
+- `abed625`: خواندن صریح OEM runtime trace به‌صورت UTF-16LE در آزمون UI.
 
-### مختصات و مبدأ
-طبق `AGENTS.md`: در حالت عادی X=عرض و Y=طول/Feed است؛ چرخش صریح 90 درجه‌ای حالت جابه‌جایی محورهاست. مبدأ Job باید نسبت به موقعیت واقعی هد در شروع همان Job باشد. Reset مطلق `PA0,0` یا Home به صفر ماشین ممنوع است مگر مالک قرارداد را تغییر دهد. آزمون مکانیکی در این Run انجام نشده است.
+## اولویت بعدی
 
-### خطوط تکراری
-اصلاح قبلی Path duplicate-segment باید حفظ شود؛ Run اخیر پذیرش فیزیکی عدم تکرار خطوط را ثابت نمی‌کند.
-
-### فارسی و RTL
-یک TextBlock سادهٔ fa-IR RTL از V3 XPS به Local File Port رسیده و PDL برابر 1813 بایت ثبت شده است. این نتیجه shaping عمومی فارسی/عربی، Cluster پیچیده، Non-BMP یا همهٔ فونت‌ها را تأیید نمی‌کند.
-
-### PrintTicket
-PTOpenProvider و PTGetPrintCapabilities موفق‌اند و 9 پارامتر اختصاصی HOSACO موجود است. MergeAndValidate با `0x80004005` شکست می‌خورد؛ BSTR توضیحی خالی و Root Cause نامعلوم است. Scope یا Provider را حدسی تغییر نده و Provider را برای سبز کردن تست خاموش نکن.
-
-### Installer و DLL
-Artifact نصب‌کننده تولید شده و publish/verify داخلی پیش از File Port موفق بوده‌اند. تست File Port به‌علت نبود `ci-install-test.log` پیش نرفته؛ از این خطا علت خود Setup یا وضعیت DLL نصب‌شده نتیجه‌گیری نمی‌شود. خطای تاریخی stale DLL و اختلاف SHA256 مستقل و باز است.
-
-### COM و سخت‌افزار
-این Run هیچ COM port را باز نکرده و هیچ فرمان حرکتی نفرستاده است. COM9 و Auto Detect نیازمند بررسی‌اند. تست فیزیکی HC-630 در شواهد این Run وجود ندارد؛ مبدأ هد، محورهای واقعی، ابعاد فیزیکی و عدم تکرار رسم تأیید نشده‌اند.
-
-## تغییر تشخیصی این Commit
-در `.github/workflows/build-windows.yml`:
-- ProcessId و ExitCode بلافاصله پس از اتمام Setup ثبت می‌شوند.
-- اگر log غایب باشد، SHA256 فایل اجرایی و رخدادهای Application Error/.NET Runtime/Windows Error Reporting در گزارش smoke ذخیره می‌شوند.
-- نبود log همچنان FAILURE است؛ هیچ gate حذف یا تضعیف نشده است.
-
-این تغییر فقط تشخیصی است و Installer را رفع‌شده اعلام نمی‌کند.
-
-## اقدام بعدی
-Windows Workflow جدید را بررسی و از `standalone-installer-smoke.txt` مقدار ExitCode و رخدادهای Application را برای تعیین علت واقعی Setup استخراج کن. سپس فقط Root Cause اثبات‌شده را اصلاح کن. PrintTicket Merge نیز با XML/HRESULT جدید ادامه یابد؛ تا پیش از اثبات علت، Production Schema تغییر نکند.
-
+1. Artifact اجرای `48109824361` را نگه‌داری و مقادیر واقعی ثبت‌شدهٔ X/Y در `PSN_APPLY` را با DEVMODE/PrintTicket خروجی مقایسه کن.
+2. یک capture قابل‌تحلیل اضافه کن که اندازهٔ Job را بعد از Apply در مرز GDI/XPS و پیش از تولید PDL ثبت کند.
+3. Default و Custom 300×400 را فقط بر اساس marker یا اندازهٔ فایل مقایسه نکن؛ ابعاد canonical و transform نهایی را در Artifact ثبت و assert کن.
+4. پس از اثبات انتقال ابعاد تا renderer، PrintTicket Merge `0x80004005` را با XML حداقلی و مستقل ایزوله کن.
+5. سطح D را تا زمان دسترسی به HC-630 انجام‌شده اعلام نکن.

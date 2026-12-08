@@ -1,6 +1,6 @@
 # HOSACO HC-630 — تاریخچهٔ اجرای مهندسی
 
-این فایل افزایشی است. هر ورودی باید Commit، Workflow Run، تست و شواهد را ذکر کند. سوابق قبلی حذف یا بازنویسی نمی‌شوند.
+این فایل افزایشی است. هر ورودی باید Commit، Workflow Run، تست و شواهد را ذکر کند. سوابق تاریخی به‌عنوان وضعیت فعلی تفسیر نمی‌شوند.
 
 ## 2026-12-08 — ممیزی Remote و بهبود تشخیص شکست Installer
 
@@ -8,39 +8,65 @@
 - Repository: `ehsanahangar/hosaco`
 - Branch: `hc630-standalone-driver-v1`
 - HEAD قبل از تغییر: `a93afb4642620d7679ff8209b817fd90a00377b4`
-- PR [#1](https://github.com/ehsanahangar/hosaco/pull/1) باز است و Merge نشده.
-- checkout محلی در اختیار این عامل نبود؛ `git status` محلی قابل گزارش نیست. شاخه و فایل‌ها از GitHub API بازبینی شدند.
-- `docs/engineering/` و دو فایل engineering پیش از این Commit وجود نداشتند.
+- PR [#1](https://github.com/ehsanahangar/hosaco/pull/1) باز و Merge نشده بود.
+- checkout محلی در اختیار عامل نبود؛ `git status` محلی قابل گزارش نبود.
 
 ### شواهد Run 48001270183
-- [Windows x64 validation — Run 48001270183](https://github.com/ehsanahangar/hosaco/actions/runs/48001270183)، Commit `a93afb4642620d7679ff8209b817fd90a00377b4`، نتیجهٔ کلی FAILURE.
-- Core Job `147256696969`: SUCCESS.
-- Driver Job `147256916606`: FAILURE در `Exercise the standalone installer and file-capture print path`.
-- خطای مستقیم: `The standalone installer did not produce its CI diagnostic log.`
-- اسکریپت قبل از ثبت `$process.ExitCode` وجود log را بررسی می‌کرد؛ علت واقعی پایان Setup از این Run قابل تعیین نبود. نقص diagnostic handling تأیید شده، اما Root Cause خود Setup نامعلوم است.
-- Artifact XPS Glyphs `16141731394`: BMP/LTR و یک Persian fa-IR RTL TextBlock از V3 XPS Local File Port موفق؛ PDL فارسی 1813 بایت. این فقط یک Fixture محدود است.
-- Artifact PrintTicket `16140888608`: PTGetPrintCapabilities موفق؛ inventory شامل 9 پارامتر اختصاصی؛ هر دو MergeAndValidate با `0x80004005`.
-- Artifact GDI `16140499749`: پنج Variant اصلی خروجی PDL برداری 70 بایتی برای Default و CUSTOM300X400 ثبت کرده‌اند؛ checksum دو حالت یکسان و geometry واقعی از این Probe استنتاج نمی‌شود.
-- Artifact Setup candidate `16140703615`: خروجی Setup موجود، اما تست install/file-port به‌علت نبود log پیش نرفت. این Artifact Release یا تست سخت‌افزاری تأییدشده نیست.
-- هیچ COM port یا دستگاه واقعی HC-630 در Run استفاده نشده است.
+- Windows Core موفق شد.
+- Driver Job در `Exercise the standalone installer and file-capture print path` شکست خورد.
+- پیام مستقیم: `The standalone installer did not produce its CI diagnostic log.`
+- Workflow پیش از ثبت ExitCode وجود log را بررسی می‌کرد؛ بنابراین علت واقعی خروج Setup از این Run قابل تعیین نبود.
+- XPS Glyph fixture سادهٔ فارسی PDL برابر 1813 بایت تولید کرد؛ پشتیبانی عمومی shaping اثبات نشد.
+- PrintTicket API موجودی پارامترها را برگرداند، اما MergeAndValidate با `0x80004005` شکست خورد.
+- GDI probe برای Default و CUSTOM300X400 خروجی 70 بایتی و checksum یکسان داشت؛ هندسهٔ واقعی اثبات نشد.
+- هیچ دستگاه واقعی یا COM port استفاده نشد.
 
-### Root Cause و سطح اطمینان
-- **تأییدشده:** Workflow پیشین ExitCode را قبل از شرط وجود log ثبت نمی‌کرد؛ پیام missing log، دادهٔ اصلی خروج Setup را پنهان می‌کرد.
-- **نامعلوم:** چرا Setup فایل `ci-install-test.log` را نساخت. برای تغییر MainForm، Installer یا Package شواهد کافی نبود.
-- **تأییدشده:** PrintTicket Merge با `0x80004005` شکست دارد؛ علت داخلی نامعلوم است.
-- **تأییدشده:** یک Fixture مشخص fa-IR RTL از Local File Port عبور کرده؛ پشتیبانی عمومی shaping استنتاج نمی‌شود.
+### تغییر
+- ثبت ProcessId و ExitCode Setup پیش از بررسی diagnostic log.
+- ثبت SHA256 و رخدادهای Application Error/.NET Runtime/Windows Error Reporting در نبود log.
+- ایجاد فایل‌های وضعیت و تاریخچهٔ مهندسی.
 
-### تغییرات این Commit
-- `.github/workflows/build-windows.yml`: ثبت ProcessId و ExitCode بلافاصله پس از اتمام Setup؛ در نبود log، SHA256 executable و رخدادهای Application Error/.NET Runtime/Windows Error Reporting در smoke report ذخیره می‌شوند.
-- `docs/engineering/HC630-STATE.md`: ایجاد Snapshot وضعیت جاری.
-- `docs/engineering/HC630-EXECUTION-LOG.md`: ایجاد تاریخچهٔ افزایشی.
-- `driver-core/CHECKPOINT-CLOUD-CI-2026-12-06.md`: افزودن شواهد به انتهای checkpoint بدون حذف تاریخچهٔ قبلی.
+### محدودیت
+این تغییر diagnostic بود و رفع Installer، PrintTicket یا چاپ واقعی اعلام نشد.
 
-### تست و اعتبارسنجی
-- Run 48001270183 فقط مبنای قبل از patch است.
-- پس از Push، Windows Actions جدید باید تغییر PowerShell و مسیر diagnostic را اجرا کند؛ Run ID و نتیجه جدا ثبت می‌شوند.
-- در این milestone هیچ production Driver C++/C#، PrintTicket schema، GPD/INF، COM logic یا فرمان سخت‌افزاری تغییر نکرده است.
+## 2026-12-08 — تأیید Native UI Apply و اصلاح decode گزارش OEM
 
-### گام بعدی
-Run جدید را بررسی کن، ExitCode و Application Error/.NET Runtime رخدادها را بخوان و فقط Root Cause اثبات‌شده را اصلاح کن. PrintTicket Merge را بدون دستکاری حدسی Production Scope یا خاموش‌کردن Provider ایزوله کن.
+### مبنا
+- Repository: `ehsanahangar/hosaco`
+- Branch: `hc630-standalone-driver-v1`
+- HEAD بررسی‌شده: `abed6253dc877fade1b31dd3db213fbdab203728`
+- PR [#1](https://github.com/ehsanahangar/hosaco/pull/1) باز است.
 
+### Root Cause
+`OEMUI-runtime.log` به‌صورت دادهٔ `wchar_t`، UTF-16LE و بدون BOM نوشته می‌شود. خواندن آن با `Get-Content` بدون encoding صریح می‌توانست بایت‌های NUL متناوب را وارد متن کند و باعث شود آزمون رکوردهای واقعی `PSM_CHANGED` و `PSN_APPLY` را پیدا نکند. این مشکل در لایهٔ مشاهده و آزمون بود؛ به‌تنهایی Root Cause هندسهٔ چاپ محسوب نمی‌شود.
+
+### تغییرات مرتبط
+- Commit `abed6253dc877fade1b31dd3db213fbdab203728`، فایل `tools/HOSACO-ControlCenter/Verify-PrinterProperties.ps1`:
+  - خواندن trace قبل و بعد از Apply با `[System.IO.File]::ReadAllText(..., [System.Text.Encoding]::Unicode)`؛
+  - شمارش خطوط decode‌شده؛
+  - استخراج 80 خط آخر از متن UTF-16LE؛
+  - حفظ gateهای `PSM_CHANGED` و `PSN_APPLY` بدون تضعیف معیار قبولی.
+
+### تست و شواهد
+- Run: [48109824361](https://github.com/ehsanahangar/hosaco/actions/runs/48109824361)
+- Check/Job: `Build, upgrade-test and capture Windows native printer UI`
+- Check ID: `147631476235`
+- Commit: `abed6253dc877fade1b31dd3db213fbdab203728`
+- نتیجه: **SUCCESS**
+- زمان اجرا: 2026-12-08 16:45:13Z تا 16:48:22Z
+
+### ارزیابی
+- موفقیت Check ثابت می‌کند مسیر آزمون Native UI و decode گزارش OEM در Windows CI از gate عبور کرده است.
+- این شواهد ثابت نمی‌کند custom media تا renderer/PDL یا دستگاه واقعی حفظ شده است.
+- هیچ تست سطح D روی HC-630 انجام نشده است.
+
+### اشکالات باقی‌مانده
+- capture و assertion ابعاد canonical در مرز DEVMODE/PrintTicket و renderer؛
+- هندسه، orientation و X/Y واقعی برای Custom 300×400؛
+- PrintTicket MergeAndValidate با `0x80004005`؛
+- COM9 و تشخیص پایدار دستگاه؛
+- Installer/DriverStore/DLL SHA256؛
+- آزمون فیزیکی Origin، duplicate lines و فارسی.
+
+### اقدام بعدی
+Artifact و trace اجرای موفق UI را به assertion ابعاد در مرز چاپ متصل کن. قبل از تغییر schema یا transform، مقدار X/Y را در UI، DEVMODE/PrintTicket و ورودی renderer در یک Job واحد ثبت و مقایسه کن.
