@@ -4,76 +4,27 @@
     <ProjectConfiguration Include="Debug|x64"><Configuration>Debug</Configuration><Platform>x64</Platform></ProjectConfiguration>
     <ProjectConfiguration Include="Release|x64"><Configuration>Release</Configuration><Platform>x64</Platform></ProjectConfiguration>
   </ItemGroup>
-  <PropertyGroup Label="Globals">
-    <ProjectGuid>{DA26F2F4-79DE-4A44-9D26-E5D6B1D72863}</ProjectGuid>
-    <Keyword>Win32Proj</Keyword>
-    <RootNamespace>HOSACOUI</RootNamespace>
-  </PropertyGroup>
+  <PropertyGroup Label="Globals"><ProjectGuid>{DA26F2F4-79DE-4A44-9D26-E5D6B1D72863}</ProjectGuid><Keyword>Win32Proj</Keyword><RootNamespace>HOSACOUI</RootNamespace></PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="Configuration">
-    <ConfigurationType>DynamicLibrary</ConfigurationType><UseDebugLibraries>true</UseDebugLibraries><PlatformToolset>v143</PlatformToolset><CharacterSet>Unicode</CharacterSet>
-  </PropertyGroup>
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" Label="Configuration">
-    <ConfigurationType>DynamicLibrary</ConfigurationType><UseDebugLibraries>false</UseDebugLibraries><PlatformToolset>v143</PlatformToolset><WholeProgramOptimization>true</WholeProgramOptimization><CharacterSet>Unicode</CharacterSet>
-  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="Configuration"><ConfigurationType>DynamicLibrary</ConfigurationType><UseDebugLibraries>true</UseDebugLibraries><PlatformToolset>v143</PlatformToolset><CharacterSet>Unicode</CharacterSet></PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" Label="Configuration"><ConfigurationType>DynamicLibrary</ConfigurationType><UseDebugLibraries>false</UseDebugLibraries><PlatformToolset>v143</PlatformToolset><WholeProgramOptimization>true</WholeProgramOptimization><CharacterSet>Unicode</CharacterSet></PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
-  <PropertyGroup Condition="'$(HosacoDisablePrintTicketProvider)' == 'true'">
-    <HosacoUiBuildFlavor>NoPrintTicketProvider</HosacoUiBuildFlavor>
-    <HosacoUiExtraDefinitions>HOSACO_DISABLE_PRINTTICKET_PROVIDER</HosacoUiExtraDefinitions>
-  </PropertyGroup>
-  <PropertyGroup Condition="'$(HosacoDisablePrintTicketInterfaceOnly)' == 'true'">
-    <HosacoUiBuildFlavor>NoPrintTicketInterfaceOnly</HosacoUiBuildFlavor>
-    <HosacoUiExtraDefinitions>HOSACO_DISABLE_PRINTTICKET_INTERFACE_ONLY</HosacoUiExtraDefinitions>
-  </PropertyGroup>
-  <PropertyGroup Condition="'$(HosacoDisablePrintTicketProvider)' != 'true' and '$(HosacoDisablePrintTicketInterfaceOnly)' != 'true'">
-    <HosacoUiBuildFlavor>Release</HosacoUiBuildFlavor>
-    <HosacoUiExtraDefinitions></HosacoUiExtraDefinitions>
-  </PropertyGroup>
-  <PropertyGroup Condition="'$(HosacoDiagPtNoPrivateFeature)' == 'true'">
-    <HosacoUiBuildFlavor>DiagPtNoPrivateFeature</HosacoUiBuildFlavor>
-    <HosacoUiDiagDefinitions>HOSACO_DIAG_PT_NO_PRIVATE_FEATURE</HosacoUiDiagDefinitions>
-  </PropertyGroup>
-  <PropertyGroup Condition="'$(HosacoDiagPtNoPageMediaSize)' == 'true'">
-    <HosacoUiBuildFlavor>DiagPtNoPageMediaSize</HosacoUiBuildFlavor>
-    <HosacoUiDiagDefinitions>HOSACO_DIAG_PT_NO_PAGE_MEDIA_SIZE</HosacoUiDiagDefinitions>
-  </PropertyGroup>
-  <PropertyGroup Condition="'$(HosacoDiagPtNoMutation)' == 'true'">
-    <HosacoUiBuildFlavor>DiagPtNoMutation</HosacoUiBuildFlavor>
-    <HosacoUiDiagDefinitions>HOSACO_DIAG_PT_NO_PRIVATE_FEATURE;HOSACO_DIAG_PT_NO_PAGE_MEDIA_SIZE</HosacoUiDiagDefinitions>
-  </PropertyGroup>
-  <PropertyGroup Condition="'$(HosacoDiagPtNoPrivatePageScope)' == 'true'">
-    <HosacoUiBuildFlavor>DiagPtNoPrivatePageScope</HosacoUiBuildFlavor>
-    <HosacoUiDiagDefinitions>HOSACO_DIAG_PT_NO_PRIVATE_FEATURE;HOSACO_DIAG_PT_PAGE_SCOPE</HosacoUiDiagDefinitions>
-  </PropertyGroup>
-  <PropertyGroup Condition="'$(HosacoDiagPtDefaultSnapshot)' == 'true'">
-    <HosacoUiBuildFlavor>DiagPtDefaultSnapshot</HosacoUiBuildFlavor>
-    <HosacoUiDiagDefinitions>HOSACO_DIAG_PT_USE_DEFAULT_SNAPSHOT</HosacoUiDiagDefinitions>
-  </PropertyGroup>
-  <PropertyGroup Condition="'$(HosacoDiagPtPageScope)' == 'true'">
-    <HosacoUiBuildFlavor>DiagPtPageScope</HosacoUiBuildFlavor>
-    <HosacoUiDiagDefinitions>HOSACO_DIAG_PT_PAGE_SCOPE</HosacoUiDiagDefinitions>
-  </PropertyGroup>
+  <PropertyGroup Condition="'$(HosacoDisablePrintTicketProvider)' == 'true'"><HosacoUiBuildFlavor>NoPrintTicketProvider</HosacoUiBuildFlavor><HosacoUiExtraDefinitions>HOSACO_DISABLE_PRINTTICKET_PROVIDER</HosacoUiExtraDefinitions></PropertyGroup>
+  <PropertyGroup Condition="'$(HosacoDisablePrintTicketInterfaceOnly)' == 'true'"><HosacoUiBuildFlavor>NoPrintTicketInterfaceOnly</HosacoUiBuildFlavor><HosacoUiExtraDefinitions>HOSACO_DISABLE_PRINTTICKET_INTERFACE_ONLY</HosacoUiExtraDefinitions></PropertyGroup>
+  <PropertyGroup Condition="'$(HosacoDisablePrintTicketProvider)' != 'true' and '$(HosacoDisablePrintTicketInterfaceOnly)' != 'true'"><HosacoUiBuildFlavor>Release</HosacoUiBuildFlavor><HosacoUiExtraDefinitions></HosacoUiExtraDefinitions></PropertyGroup>
+  <PropertyGroup Condition="'$(HosacoDiagPtNoPrivateFeature)' == 'true'"><HosacoUiBuildFlavor>DiagPtNoPrivateFeature</HosacoUiBuildFlavor><HosacoUiDiagDefinitions>HOSACO_DIAG_PT_NO_PRIVATE_FEATURE</HosacoUiDiagDefinitions></PropertyGroup>
+  <PropertyGroup Condition="'$(HosacoDiagPtNoPageMediaSize)' == 'true'"><HosacoUiBuildFlavor>DiagPtNoPageMediaSize</HosacoUiBuildFlavor><HosacoUiDiagDefinitions>HOSACO_DIAG_PT_NO_PAGE_MEDIA_SIZE</HosacoUiDiagDefinitions></PropertyGroup>
+  <PropertyGroup Condition="'$(HosacoDiagPtNoMutation)' == 'true'"><HosacoUiBuildFlavor>DiagPtNoMutation</HosacoUiBuildFlavor><HosacoUiDiagDefinitions>HOSACO_DIAG_PT_NO_PRIVATE_FEATURE;HOSACO_DIAG_PT_NO_PAGE_MEDIA_SIZE</HosacoUiDiagDefinitions></PropertyGroup>
+  <PropertyGroup Condition="'$(HosacoDiagPtNoPrivatePageScope)' == 'true'"><HosacoUiBuildFlavor>DiagPtNoPrivatePageScope</HosacoUiBuildFlavor><HosacoUiDiagDefinitions>HOSACO_DIAG_PT_NO_PRIVATE_FEATURE;HOSACO_DIAG_PT_PAGE_SCOPE</HosacoUiDiagDefinitions></PropertyGroup>
+  <PropertyGroup Condition="'$(HosacoDiagPtDefaultSnapshot)' == 'true'"><HosacoUiBuildFlavor>DiagPtDefaultSnapshot</HosacoUiBuildFlavor><HosacoUiDiagDefinitions>HOSACO_DIAG_PT_USE_DEFAULT_SNAPSHOT</HosacoUiDiagDefinitions></PropertyGroup>
+  <PropertyGroup Condition="'$(HosacoDiagPtPageScope)' == 'true'"><HosacoUiBuildFlavor>DiagPtPageScope</HosacoUiBuildFlavor><HosacoUiDiagDefinitions>HOSACO_DIAG_PT_PAGE_SCOPE</HosacoUiDiagDefinitions></PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'"><OutDir>$(SolutionDir)bin\Debug\</OutDir><IntDir>$(SolutionDir)obj\Debug\</IntDir><TargetName>HOSACOUI</TargetName></PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'"><OutDir>$(SolutionDir)bin\$(HosacoUiBuildFlavor)\</OutDir><IntDir>$(SolutionDir)obj\$(HosacoUiBuildFlavor)\</IntDir><TargetName>HOSACOUI</TargetName></PropertyGroup>
   <ItemDefinitionGroup>
-    <ClCompile>
-      <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
-      <WarningLevel>Level4</WarningLevel><SDLCheck>true</SDLCheck><ConformanceMode>true</ConformanceMode>
-      <PreprocessorDefinitions>WIN32;_WINDOWS;_USRDLL;UNICODE;_UNICODE;PLUGIN_PRINTTICKET;WIN32_LEAN_AND_MEAN;_WIN32_WINNT=0x0602;WINVER=0x0602;$(HosacoUiExtraDefinitions);$(HosacoUiDiagDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <AdditionalIncludeDirectories>$(WindowsSdkDir)Include\$(WindowsTargetPlatformVersion)\um;$(WindowsSdkDir)Include\$(WindowsTargetPlatformVersion)\shared;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
-      <LanguageStandard>stdcpp17</LanguageStandard><RuntimeLibrary>MultiThreaded</RuntimeLibrary>
-    </ClCompile>
+    <ClCompile><AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions><WarningLevel>Level4</WarningLevel><SDLCheck>true</SDLCheck><ConformanceMode>true</ConformanceMode><PreprocessorDefinitions>WIN32;_WINDOWS;_USRDLL;UNICODE;_UNICODE;PLUGIN_PRINTTICKET;WIN32_LEAN_AND_MEAN;_WIN32_WINNT=0x0602;WINVER=0x0602;$(HosacoUiExtraDefinitions);$(HosacoUiDiagDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions><AdditionalIncludeDirectories>$(ProjectDir)..\src;$(WindowsSdkDir)Include\$(WindowsTargetPlatformVersion)\um;$(WindowsSdkDir)Include\$(WindowsTargetPlatformVersion)\shared;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories><LanguageStandard>stdcpp17</LanguageStandard><RuntimeLibrary>MultiThreaded</RuntimeLibrary></ClCompile>
     <ResourceCompile><AdditionalIncludeDirectories>.;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories></ResourceCompile>
-    <Link>
-      <SubSystem>Windows</SubSystem><GenerateDebugInformation>true</GenerateDebugInformation><ModuleDefinitionFile>HOSACOUI.def</ModuleDefinitionFile>
-      <AdditionalDependencies>comctl32.lib;ole32.lib;oleaut32.lib;uuid.lib;winspool.lib;gdi32.lib;user32.lib;msxml6.lib;%(AdditionalDependencies)</AdditionalDependencies>
-    </Link>
+    <Link><SubSystem>Windows</SubSystem><GenerateDebugInformation>true</GenerateDebugInformation><ModuleDefinitionFile>HOSACOUI.def</ModuleDefinitionFile><AdditionalDependencies>comctl32.lib;ole32.lib;oleaut32.lib;uuid.lib;winspool.lib;gdi32.lib;user32.lib;msxml6.lib;%(AdditionalDependencies)</AdditionalDependencies></Link>
   </ItemDefinitionGroup>
-  <ItemGroup>
-    <ClCompile Include="HOSACOUI.cpp" />
-    <ResourceCompile Include="HOSACOUI.rc" />
-    <None Include="HOSACOUI.def" />
-  </ItemGroup>
+  <ItemGroup><ClCompile Include="HOSACOUI.cpp" /><ClCompile Include="PdlPreviewCanvas.cpp" /><ClCompile Include="..\src\HosacoPdlDecoder.cpp" /><ClCompile Include="..\src\HosacoProtocol.cpp" /><ResourceCompile Include="HOSACOUI.rc" /><None Include="HOSACOUI.def" /></ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>
-
