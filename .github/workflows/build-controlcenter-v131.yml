@@ -8,6 +8,7 @@ on:
     paths:
       - '.github/workflows/build-controlcenter-v131.yml'
       - 'tools/HOSACO-ControlCenter/Build-V131-CI.ps1'
+      - 'tools/HOSACO-ControlCenter/Verify-LivePreviewCanvas.ps1'
       - 'tools/HOSACO-ControlCenter/MainForm.cs'
       - 'tools/HOSACO-ControlCenter/HOSACO.ControlCenter.csproj'
       - 'tools/HOSACO-ControlCenter/Verify-PrinterProperties.ps1'
@@ -77,12 +78,22 @@ jobs:
           & '.\tools\HOSACO-ControlCenter\Build-V131-CI.ps1'
           if ($LASTEXITCODE -ne 0) { throw "Control Center 1.6.0 Windows build/runtime pipeline failed: $LASTEXITCODE" }
 
+      - name: Require live decoded preview in installed Printer Properties
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & '.\tools\HOSACO-ControlCenter\Verify-LivePreviewCanvas.ps1' -OutputDirectory '.\artifacts\LivePreviewRuntime'
+          if ($LASTEXITCODE -ne 0) { throw "Installed live preview verification failed: $LASTEXITCODE" }
+
       - name: Upload post-install Printer Properties screenshots for approval
         if: success()
         uses: actions/upload-artifact@v4
         with:
           name: HOSACO-HC630-PostInstall-Printer-Properties-Screenshots
-          path: artifacts/PrinterPropertiesRuntime/*.png
+          path: |
+            artifacts/PrinterPropertiesRuntime/*.png
+            artifacts/LivePreviewRuntime/*.png
+            artifacts/LivePreviewRuntime/live-preview-runtime-proof.txt
           if-no-files-found: error
           retention-days: 30
 
@@ -103,6 +114,7 @@ jobs:
           path: |
             artifacts/HOSACO-ControlCenter-Screenshots.zip
             artifacts/PrinterPropertiesRuntime/
+            artifacts/LivePreviewRuntime/
             artifacts/HOSACO-V3-XPSDrv-Serial/
             artifacts/ci-install-test-normal.log
             artifacts/ci-install-test-forced-fallback.log
