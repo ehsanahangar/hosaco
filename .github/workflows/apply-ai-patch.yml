@@ -1,0 +1,109 @@
+name: Apply AI Patch
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_branch:
+        description: "Target branch"
+        required: true
+        default: "hc630-standalone-driver-v1"
+      commit_message:
+        description: "Commit message"
+        required: true
+        default: "fix: apply reviewed engineering patch"
+      patch_base64:
+        description: "Base64 encoded git patch"
+        required: true
+      test_command:
+        description: "Optional test command"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apply-ai-patch-${{ inputs.target_branch }}
+  cancel-in-progress: false
+
+jobs:
+  apply-patch:
+    runs-on: windows-2022
+
+    env:
+      TARGET_BRANCH: ${{ inputs.target_branch }}
+      COMMIT_MESSAGE: ${{ inputs.commit_message }}
+      PATCH_BASE64: ${{ inputs.patch_base64 }}
+      TEST_COMMAND: ${{ inputs.test_command }}
+
+    steps:
+      - name: Validate branch
+        shell: pwsh
+        run: |
+          if ($env:TARGET_BRANCH -ne "hc630-standalone-driver-v1") {
+            throw "This workflow can only write to hc630-standalone-driver-v1."
+          }
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.target_branch }}
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Configure Git
+        shell: pwsh
+        run: |
+          git config user.name "infinall-engineering"
+          git config user.email "infinall-engineering@users.noreply.github.com"
+
+      - name: Decode patch
+        shell: pwsh
+        run: |
+          $bytes = [Convert]::FromBase64String($env:PATCH_BASE64)
+          if ($bytes.Length -eq 0) {
+            throw "Patch is empty."
+          }
+          $path = Join-Path $env:RUNNER_TEMP "ai.patch"
+          [IO.File]::WriteAllBytes($path, $bytes)
+          "PATCH_PATH=$path" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Validate patch
+        shell: pwsh
+        run: |
+          git apply --check --recount -- "$env:PATCH_PATH"
+
+      - name: Apply patch
+        shell: pwsh
+        run: |
+          git apply --recount -- "$env:PATCH_PATH"
+
+      - name: Show changes
+        shell: pwsh
+        run: |
+          git status --short
+          git diff --check
+          git diff --stat
+
+      - name: Run optional tests
+        if: ${{ inputs.test_command != '' }}
+        shell: pwsh
+        run: |
+          Invoke-Expression $env:TEST_COMMAND
+          if ($LASTEXITCODE -ne 0) {
+            throw "Test command failed with exit code $LASTEXITCODE."
+          }
+
+      - name: Commit
+        shell: pwsh
+        run: |
+          git add --all
+          if ((git diff --cached --name-only).Count -eq 0) {
+            throw "No changes to commit."
+          }
+          git commit -m "$env:COMMIT_MESSAGE"
+
+      - name: Push
+        shell: pwsh
+        run: |
+          git push origin "HEAD:$env:TARGET_BRANCH"
