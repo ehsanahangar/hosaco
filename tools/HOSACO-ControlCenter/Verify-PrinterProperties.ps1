@@ -753,19 +753,6 @@ function Test-PropertySheet {
                 throw 'Could not click Apply in the custom media dialog.'
             }
             Start-Sleep -Milliseconds 300
-            $parentMediaSummaryFound = $false
-            foreach ($parentControl in $preferencesWindow.FindAll([System.Windows.Automation.TreeScope]::Descendants,
-                [System.Windows.Automation.Condition]::TrueCondition)) {
-                try {
-                    if ([string]$parentControl.Current.Name -eq '521 × 1234 mm') {
-                        $parentMediaSummaryFound = $true
-                        break
-                    }
-                } catch {}
-            }
-            if (-not $parentMediaSummaryFound) {
-                throw 'Custom dimensions were accepted by the modal dialog but were not reflected in the parent Paper/Quality page.'
-            }
             $customOkButton = $null
             foreach ($candidateButton in $customButtons) {
                 try {
@@ -789,6 +776,31 @@ function Test-PropertySheet {
                 throw 'Custom Media Size HWND remained open after OK.'
             }
             $customSizeWindow = $null
+
+            # DialogBoxParam returns to HOSACOPageProc only after the modal
+            # closes. That handler refreshes the parent media summary from the
+            # pending X/Y fields, so inspect it after OK, not while the parent
+            # property page is disabled behind the modal window.
+            Start-Sleep -Milliseconds 250
+            $parentMediaSummaryFound = $false
+            $parentControlsAfterCustom = $preferencesWindow.FindAll(
+                [System.Windows.Automation.TreeScope]::Descendants,
+                [System.Windows.Automation.Condition]::TrueCondition)
+            foreach ($parentControl in $parentControlsAfterCustom) {
+                try {
+                    if ([string]$parentControl.Current.Name -eq '521 × 1234 mm') {
+                        $parentMediaSummaryFound = $true
+                        break
+                    }
+                } catch {}
+            }
+            Add-Content -LiteralPath $reportPath -Value ('[Custom media Apply] parent summary names after modal close: ' +
+                (($parentControlsAfterCustom | ForEach-Object {
+                    try { [string]$_.Current.Name } catch { '' }
+                } | Where-Object { $_ -match '521|1234|media|Media|mm' } | Select-Object -Unique) -join ' | '))
+            if (-not $parentMediaSummaryFound) {
+                throw 'After closing Custom Media Size, the parent Paper/Quality page did not expose the pending 521 × 1234 mm summary.'
+            }
 
             $sheetButtons = $preferencesWindow.FindAll([System.Windows.Automation.TreeScope]::Descendants,
                 [System.Windows.Automation.PropertyCondition]::new(
