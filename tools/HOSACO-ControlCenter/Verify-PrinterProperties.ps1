@@ -620,8 +620,40 @@ function Test-PropertySheet {
                     if ([string]$control.Current.Name -eq 'Feed Length (Y — feed direction)') { $feedLabelElement = $control }
                 } catch {}
             }
-            $axisOrderValid = $null -ne $widthLabelElement -and $null -ne $feedLabelElement -and
-                $widthLabelElement.Current.BoundingRectangle.Top -lt $feedLabelElement.Current.BoundingRectangle.Top
+            $widthLabelRect = if ($null -ne $widthLabelElement) { $widthLabelElement.Current.BoundingRectangle } else { $null }
+            $feedLabelRect = if ($null -ne $feedLabelElement) { $feedLabelElement.Current.BoundingRectangle } else { $null }
+            $labelsShareRow = $null -ne $widthLabelRect -and $null -ne $feedLabelRect -and
+                [Math]::Abs($widthLabelRect.Top - $feedLabelRect.Top) -le 12
+            $xColumnCenter = if ($null -ne $widthLabelRect) { $widthLabelRect.Left + ($widthLabelRect.Width / 2) } else { 0 }
+            $yColumnCenter = if ($null -ne $feedLabelRect) { $feedLabelRect.Left + ($feedLabelRect.Width / 2) } else { 0 }
+            $editCondition = [System.Windows.Automation.PropertyCondition]::new(
+                [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+                [System.Windows.Automation.ControlType]::Edit)
+            $customEdits = $customSizeWindow.FindAll([System.Windows.Automation.TreeScope]::Descendants, $editCondition)
+            $widthEditCandidates = @($customEdits | Where-Object {
+                $bounds = $_.Current.BoundingRectangle
+                $null -ne $widthLabelRect -and $bounds.Top -ge ($widthLabelRect.Bottom - 2) -and
+                    $bounds.Top -le ($widthLabelRect.Bottom + 55)
+            })
+            $feedEditCandidates = @($customEdits | Where-Object {
+                $bounds = $_.Current.BoundingRectangle
+                $null -ne $feedLabelRect -and $bounds.Top -ge ($feedLabelRect.Bottom - 2) -and
+                    $bounds.Top -le ($feedLabelRect.Bottom + 55)
+            })
+            $widthEditElement = $widthEditCandidates | Sort-Object {
+                $bounds = $_.Current.BoundingRectangle
+                [Math]::Abs(($bounds.Left + ($bounds.Width / 2)) - $xColumnCenter)
+            } | Select-Object -First 1
+            $feedEditElement = $feedEditCandidates | Sort-Object {
+                $bounds = $_.Current.BoundingRectangle
+                [Math]::Abs(($bounds.Left + ($bounds.Width / 2)) - $yColumnCenter)
+            } | Select-Object -First 1
+            $widthEditPaired = $null -ne $widthEditElement -and
+                [Math]::Abs(($widthEditElement.Current.BoundingRectangle.Left + ($widthEditElement.Current.BoundingRectangle.Width / 2)) - $xColumnCenter) -le 24
+            $feedEditPaired = $null -ne $feedEditElement -and
+                [Math]::Abs(($feedEditElement.Current.BoundingRectangle.Left + ($feedEditElement.Current.BoundingRectangle.Width / 2)) - $yColumnCenter) -le 24
+            $axisColumnsValid = $labelsShareRow -and $xColumnCenter -lt $yColumnCenter -and
+                $widthEditPaired -and $feedEditPaired
             $customWindowPattern = $customSizeWindow.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern)
             $uiaCanResize = [bool]$customWindowPattern.Current.CanResize
             $customHwnd = [IntPtr]::new([long]$customSizeWindow.Current.NativeWindowHandle)
@@ -671,11 +703,11 @@ function Test-PropertySheet {
             $customImage = Join-Path $OutputDirectory 'Custom-Media-Size-Presets.png'
             Save-WindowScreenshot -Window $customSizeWindow -Path $customImage
             Add-Content -LiteralPath $reportPath -Value ('[Custom media] Screenshot: ' + $customImage)
-            if (-not $hasPresetUi -or -not $hasSaveDelete -or -not $axisOrderValid -or
+            if (-not $hasPresetUi -or -not $hasSaveDelete -or -not $axisColumnsValid -or
                 -not $hasThickFrame -or -not $actualResize -or -not $actualRestore) {
-                throw "Custom media dialog regression: presets=$hasPresetUi save/delete=$hasSaveDelete width-before-length=$axisOrderValid WS-THICKFRAME=$hasThickFrame Win32-resize=$actualResize restore=$actualRestore; UIA-CanResize=$uiaCanResize; controls=$($customNames -join ' | ')"
+                throw "Custom media dialog regression: presets=$hasPresetUi save/delete=$hasSaveDelete X-left/Y-right-and-fields-paired=$axisColumnsValid WS-THICKFRAME=$hasThickFrame Win32-resize=$actualResize restore=$actualRestore; UIA-CanResize=$uiaCanResize; controls=$($customNames -join ' | ')"
             }
-            Add-Content -LiteralPath $reportPath -Value '[Custom media] PASS: real HWND resize/restore, save/delete controls and width X before feed length Y.'
+            Add-Content -LiteralPath $reportPath -Value '[Custom media] PASS: native dialog resizes/restores; saved presets, X width and Y feed length fields are paired in distinct columns.'
             if (-not (Close-PropertyDialog -Window $customSizeWindow)) {
                 throw 'Custom Media Size modal did not close after Cancel; refusing to continue with a stale modal window.'
             }
