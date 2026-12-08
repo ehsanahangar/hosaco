@@ -1747,21 +1747,38 @@ void LayoutCustomMediaDialog(HWND dialog) {
     place(IDC_CUSTOM_CANCEL, width - margin - (buttonWidth + gap) * 3 + gap, buttonY, buttonWidth, buttonHeight);
 }
 
+HWND FindOwningPropertySheet(HWND propertyPage) {
+    if (!propertyPage || !IsWindow(propertyPage)) return nullptr;
+
+    // PrintUIEntry can host the native property sheet inside another window.
+    // GA_ROOT may therefore identify the PrintUI host instead of the sheet.
+    // The real property-sheet dialog owns the standard ID_APPLY_NOW button.
+    for (HWND candidate = GetParent(propertyPage);
+         candidate && IsWindow(candidate);
+         candidate = GetParent(candidate)) {
+        if (GetDlgItem(candidate, ID_APPLY_NOW)) return candidate;
+    }
+    return nullptr;
+}
+
 void MarkPropertyPageChanged(HWND propertyPage) {
     if (!propertyPage || !IsWindow(propertyPage)) return;
 
-    // A property-sheet page is normally parented by the tab control, not by
-    // the top-level property-sheet HWND. PropSheet_Changed must receive the
-    // root sheet HWND; passing GetParent(page) only sent PSM_CHANGED to the
-    // tab control and left the main Apply button disabled.
-    HWND propertySheet = GetAncestor(propertyPage, GA_ROOT);
-    if (!propertySheet || !IsWindow(propertySheet)) return;
+    HWND propertySheet = FindOwningPropertySheet(propertyPage);
+    if (!propertySheet) {
+        TraceOemUi(L"PSM_CHANGED not sent: no ancestor owns the standard ID_APPLY_NOW button.");
+        return;
+    }
 
+    HWND applyButton = GetDlgItem(propertySheet, ID_APPLY_NOW);
+    const bool enabledBefore = applyButton && IsWindowEnabled(applyButton);
     PropSheet_Changed(propertySheet, propertyPage);
-    wchar_t trace[192]{};
+    const bool enabledAfter = applyButton && IsWindowEnabled(applyButton);
+
+    wchar_t trace[224]{};
     StringCchPrintfW(trace, _countof(trace),
-        L"Property page marked changed (PSM_CHANGED): sheet=0x%p page=0x%p; pending HOSACO settings await PSN_APPLY.",
-        propertySheet, propertyPage);
+        L"Property page marked changed (PSM_CHANGED): sheet=0x%p page=0x%p; ID_APPLY_NOW enabled %u -> %u; pending settings await PSN_APPLY.",
+        propertySheet, propertyPage, enabledBefore ? 1u : 0u, enabledAfter ? 1u : 0u);
     TraceOemUi(trace);
 }
 
