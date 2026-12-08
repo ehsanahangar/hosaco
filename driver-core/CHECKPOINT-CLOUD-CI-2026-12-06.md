@@ -532,3 +532,10 @@ HEAD پیش از ثبت این Checkpoint: `f5787439800ba7905c969332ff69aef9775f
 - آزمون‌ها همچنان فقط روی Local File Port هستند؛ از آن‌ها هیچ نتیجه‌ای دربارهٔ حرکت مکانیکی یا چاپ فیزیکی HC-630/COM9 استنتاج نمی‌شود. Gateهای GDI/CUSTOMSIZE، V3/V4، PrintTicket و نصب‌کننده مستقل باقی می‌مانند.
 - فایل‌های تغییرکرده در این milestone: driver-core/src/XpsGlyphRenderer.cpp, driver-core/tests/XpsDirectWriteFontTests.cpp, و همین checkpoint.
 - گام بعدی: Windows workflow را روی commit جدید اجرا کن؛ artifact جدید باید XPS fixture فارسی را حتی در شکست نگه دارد، XPS Glyphs را از حالت fail به اجرای کامل برساند و PDL نهایی/خطای دقیق را ثبت کند. فقط پس از موفقیت pipeline و بررسی PDL می‌توان RTL smoke را PASS دانست.
+
+
+### بازبینی fixture واقعی XPS و سخت‌گیری آزمون cluster — 2026-12-08
+- Artifact قدیمی 16138346304 بررسی شد و فایل XPS-Persian-RTL.fixture.xps از بسته استخراج شد. FixedPage واقعی شامل UnicodeString=سلام دنیا، BidiLevel=1 و 9 مدخل Indices است که 3 مدخل GlyphIndex خالی با advance صریح دارند.
+- فونت embedded طبق کلید obfuscation ECMA-388 بازگشایی و cmap بررسی شد: برای سه code point متناظر با مدخل‌های خالی، نگاشت یک‌به‌یک معتبر وجود دارد (م، فاصله و دال). بنابراین مسیر cmap fallback برای همین fixture قابل استفاده است.
+- در بازبینی تست، cluster منفی در commit قبلی به‌اشتباه (2:1),100 داشت؛ این شامل GlyphIndex صریح بود و نباید رد شود. تست اصلاح شد تا (2:1) بدون GlyphIndex را در RTL آزمایش کند.
+- Artifact قدیمی با کد پیش از commit f65128f ساخته شده و اثبات‌کنندهٔ شکست کد جدید نیست. نتیجهٔ معتبر اصلاح فقط از run جدید روی HEAD فعلی به‌دست می‌آید.
