@@ -495,8 +495,31 @@ HRESULT ReadPageJobSettings(IPartPrintTicket* ticket, bool& specified,
     bool inParameterInit = false;
     bool privateWidthSpecified = false;
     bool privateLengthSpecified = false;
+    std::map<std::wstring, std::wstring> parameterValues;
+    std::vector<std::pair<std::wstring, std::wstring>> privateParameterReferences;
     std::wstring propertyName;
     std::wstring parameterName;
+    auto applyPrivateProperty = [&](const std::wstring& name, const std::wstring& text) -> HRESULT {
+        wchar_t* valueEnd = nullptr;
+        const long parsed = wcstol(text.c_str(), &valueEnd, 10);
+        if (valueEnd == text.c_str() || !valueEnd || *valueEnd != L'\0')
+            return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
+
+        if (name == L"MediaWidthMm") {
+            settings.mediaWidthMm = static_cast<double>(parsed);
+            privateWidthSpecified = true;
+        } else if (name == L"MediaLengthMm") {
+            settings.mediaLengthMm = static_cast<double>(parsed);
+            privateLengthSpecified = true;
+        } else if (name == L"MarginMm") settings.marginMm = static_cast<double>(parsed);
+        else if (name == L"OffsetXmm") settings.offsetXmm = static_cast<double>(parsed);
+        else if (name == L"OffsetYmm") settings.offsetYmm = static_cast<double>(parsed);
+        else if (name == L"RotationDegrees") settings.rotationDegrees = static_cast<unsigned>(std::max<long>(0, parsed));
+        else if (name == L"PlacementMode") settings.placementMode = static_cast<unsigned>(std::max<long>(0, parsed));
+        else if (name == L"MaterialProfile") { /* UI metadata; no controller command is derived from it. */ }
+        else if (name == L"MirrorWidth") settings.mirrorWidth = parsed != 0;
+        return S_OK;
+    };
     XmlNodeType nodeType{};
     while ((hr = reader->Read(&nodeType)) == S_OK) {
         if (nodeType == XmlNodeType_Element) {
@@ -526,6 +549,7 @@ HRESULT ReadPageJobSettings(IPartPrintTicket* ticket, bool& specified,
                     const auto separator = rawName.find_last_of(L':');
                     const std::wstring localParameter = separator == std::wstring::npos
                         ? rawName : rawName.substr(separator + 1);
+                    parameterName = localParameter;
                     if (localParameter == L"PageMediaSizeMediaSizeWidth") parameterName = L"StandardMediaWidth";
                     else if (localParameter == L"PageMediaSizeMediaSizeHeight") parameterName = L"StandardMediaLength";
                 }
@@ -536,6 +560,14 @@ HRESULT ReadPageJobSettings(IPartPrintTicket* ticket, bool& specified,
                     const auto separator = rawName.find_last_of(L':');
                     propertyName = separator == std::wstring::npos ? rawName : rawName.substr(separator + 1);
                 }
+            } else if (inHOSACOFeature && elementName == L"ParameterRef" && !propertyName.empty()) {
+                std::wstring rawReference;
+                if (GetAttribute(reader.Get(), L"name", rawReference)) {
+                    const auto separator = rawReference.find_last_of(L':');
+                    const std::wstring localReference = separator == std::wstring::npos
+                        ? rawReference : rawReference.substr(separator + 1);
+                    privateParameterReferences.emplace_back(propertyName, localReference);
+                }
             }
         } else if (nodeType == XmlNodeType_Text && inParameterInit && !parameterName.empty()) {
             const wchar_t* raw = nullptr;
@@ -543,18 +575,21 @@ HRESULT ReadPageJobSettings(IPartPrintTicket* ticket, bool& specified,
             hr = reader->GetValue(&raw, &rawLength);
             if (FAILED(hr) || !raw) return FAILED(hr) ? hr : HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
             const std::wstring value(raw, rawLength);
-            wchar_t* valueEnd = nullptr;
-            const unsigned long long microns = _wcstoui64(value.c_str(), &valueEnd, 10);
-            if (valueEnd == value.c_str() || !valueEnd || *valueEnd != L'\0' ||
-                microns < 30000 || microns > 4980000)
-                return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
-            const double mm = static_cast<double>(microns) / 1000.0;
-            if (parameterName == L"StandardMediaWidth" && !privateWidthSpecified) {
-                settings.mediaWidthMm = mm;
-                specified = true;
-            } else if (parameterName == L"StandardMediaLength" && !privateLengthSpecified) {
-                settings.mediaLengthMm = mm;
-                specified = true;
+            parameterValues[parameterName] = value;
+            if (parameterName == L"StandardMediaWidth" || parameterName == L"StandardMediaLength") {
+                wchar_t* valueEnd = nullptr;
+                const unsigned long long microns = _wcstoui64(value.c_str(), &valueEnd, 10);
+                if (valueEnd == value.c_str() || !valueEnd || *valueEnd != L'\0' ||
+                    microns < 30000 || microns > 4980000)
+                    return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
+                const double mm = static_cast<double>(microns) / 1000.0;
+                if (parameterName == L"StandardMediaWidth" && !privateWidthSpecified) {
+                    settings.mediaWidthMm = mm;
+                    specified = true;
+                } else if (parameterName == L"StandardMediaLength" && !privateLengthSpecified) {
+                    settings.mediaLengthMm = mm;
+                    specified = true;
+                }
             }
         } else if (nodeType == XmlNodeType_Text && inHOSACOFeature && !propertyName.empty()) {
             const wchar_t* raw = nullptr;
@@ -562,24 +597,8 @@ HRESULT ReadPageJobSettings(IPartPrintTicket* ticket, bool& specified,
             hr = reader->GetValue(&raw, &rawLength);
             if (FAILED(hr) || !raw) return FAILED(hr) ? hr : HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
             const std::wstring value(raw, rawLength);
-            wchar_t* valueEnd = nullptr;
-            const long parsed = wcstol(value.c_str(), &valueEnd, 10);
-            if (valueEnd == value.c_str() || !valueEnd || *valueEnd != L'\0')
-                return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
-
-            if (propertyName == L"MediaWidthMm") {
-                settings.mediaWidthMm = static_cast<double>(parsed);
-                privateWidthSpecified = true;
-            } else if (propertyName == L"MediaLengthMm") {
-                settings.mediaLengthMm = static_cast<double>(parsed);
-                privateLengthSpecified = true;
-            } else if (propertyName == L"MarginMm") settings.marginMm = static_cast<double>(parsed);
-            else if (propertyName == L"OffsetXmm") settings.offsetXmm = static_cast<double>(parsed);
-            else if (propertyName == L"OffsetYmm") settings.offsetYmm = static_cast<double>(parsed);
-            else if (propertyName == L"RotationDegrees") settings.rotationDegrees = static_cast<unsigned>(std::max<long>(0, parsed));
-            else if (propertyName == L"PlacementMode") settings.placementMode = static_cast<unsigned>(std::max<long>(0, parsed));
-            else if (propertyName == L"MirrorWidth") settings.mirrorWidth = parsed != 0;
-            // MaterialProfile is a workflow profile only; no controller command is derived from it.
+            hr = applyPrivateProperty(propertyName, value);
+            if (FAILED(hr)) return hr;
             propertyName.clear();
             specified = true;
         } else if (nodeType == XmlNodeType_EndElement) {
@@ -599,6 +618,14 @@ HRESULT ReadPageJobSettings(IPartPrintTicket* ticket, bool& specified,
         }
     }
     if (FAILED(hr)) return hr;
+    for (const auto& reference : privateParameterReferences) {
+        const auto value = parameterValues.find(reference.second);
+        if (value == parameterValues.end())
+            return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
+        hr = applyPrivateProperty(reference.first, value->second);
+        if (FAILED(hr)) return hr;
+        specified = true;
+    }
     return specified ? S_OK : S_FALSE;
 }
 
@@ -609,11 +636,20 @@ void ApplyPageJobSettings(IPartPrintTicket* ticket,
         const HRESULT hr = ReadPageJobSettings(ticket, specified, inherited);
         if (FAILED(hr)) {
             Trace("Could not read the HOSACO per-job PrintTicket; retaining inherited settings.");
+        } else if (hr == S_OK && specified) {
+            char summary[256]{};
+            sprintf_s(summary, sizeof(summary),
+                "Applied PrintTicket settings: media=%.3fx%.3fmm margin=%.3fmm offset=%.3f,%.3fmm rotation=%u placement=%u mirror=%u",
+                inherited.mediaWidthMm, inherited.mediaLengthMm, inherited.marginMm,
+                inherited.offsetXmm, inherited.offsetYmm, inherited.rotationDegrees,
+                inherited.placementMode, inherited.mirrorWidth ? 1u : 0u);
+            Trace(summary);
         }
     } catch (...) {
         Trace("Unexpected error while reading HOSACO per-job PrintTicket; retaining inherited settings.");
     }
 }
+
 
 HRESULT RenderFixedPage(IFixedPage* fixedPage, const std::string& markup, std::string& pdl,
                         const hosaco::xps::PageOptions& requestedOptions) {
