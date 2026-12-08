@@ -623,3 +623,11 @@ Run جدید با diagnostic patch بررسی شود؛ ExitCode فرایند و 
 3. برای MergeAndValidate ابتدا base ticket و ورودی scope را با نمونهٔ minimal استاندارد و سپس با private delta مقایسه کن؛ HRESULT=`0x80004005` با error string تهی، بدون dump ورودی/خروجی و کنترل namespace/ParameterRef قابل علت‌یابی نیست. تا موفقیت هر دو فراخوانی، تغییر production ممنوع است.
 4. installer smoke failure را مستقل از Glyphs/PrintTicket تحلیل کن؛ ExitCode، stdout/stderr، process lifetime و Windows Application/.NET Runtime events باید در artifact باقی بمانند.
 5. هیچ GDI/CUSTOMSIZE یا V3/V4 release gate را تغییر نده. هیچ تست فیزیکی HC-630/COM انجام نشده است.
+
+
+### علت‌یابی قطعی Crash نصب‌کننده در همان Run — 2026-12-08
+- ادامهٔ بررسی log کامل job `147268112430`، علت واقعی Crash را مشخص کرد: `System.IO.InvalidDataException: Expected exactly one content-versioned HOSACO OEM UI DLL resource; found 0.`
+- Stack: `MainForm.get_UiPackageFileName()` → `MainForm.get_PackageFiles()` → `MainForm.CheckPackage(Boolean showLog)` → constructor → `Program.Main`.
+- فرآیند `HOSACO-ControlCenter.exe` نسخهٔ 1.5.0.0 با ExitCode برابر `-532462766` (CLR unhandled exception) خاتمه یافت؛ Windows Application Error 1000 و .NET Runtime 1026 نیز همین exception را ثبت کردند. SHA-256 فایل اجرایی: `A8434F91EAEEA8700E906EA4E9E2405BED119B3DA4718BCB55C97B259390E5A1`.
+- بنابراین نبودن `ci-install-test.log` علت اصلی نبود؛ پیامد crash پیش از آغاز مسیر تست است. بستهٔ standalone فاقد resource نسخه‌دار OEM UI است، درحالی‌که کد startup دقیقاً یک resource از این نوع را الزام می‌کند. مسیر بعدی باید مرحلهٔ packaging/resource embedding در build-controlcenter و قرارداد نام‌گذاری/نسخه‌گذاری DLL را تطبیق دهد؛ تا آن زمان installer smoke **FAIL** باقی می‌ماند.
+- این یافته در commit `1e5d1854253e599304afe4607f12036122450f7d` به Checkpoint افزوده شد؛ این commit فقط سند append-only را تغییر داده و به‌علت paths-ignore، اجرای خودکار driver workflow برای آن انتظار نمی‌رود.
