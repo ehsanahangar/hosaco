@@ -121,7 +121,7 @@ int main(int argc, char** argv) {
                 clusterGlyph != 0,
                 "The test font must provide a nominal glyph for cluster fixtures.");
 
-        const std::wstring oneGlyphClusterIndices = L"(2:1),100" + std::to_wstring(clusterGlyph);
+        const std::wstring oneGlyphClusterIndices = L"(2:1)" + std::to_wstring(clusterGlyph);
         hosaco::xps::XpsGlyphRun oneGlyphClusterRun;
         const HRESULT oneGlyphClusterHr = hosaco::xps::buildXpsGlyphRun(
             font.get(), L"AB", oneGlyphClusterIndices, 36.0f, oneGlyphClusterRun);
@@ -202,7 +202,7 @@ int main(int argc, char** argv) {
         require(SUCCEEDED(rtlCmapFallbackOutlineHr) && !rtlCmapFallbackOutlines.empty(),
                 "DirectWrite must outline an RTL run that mixes explicit GlyphIndex and permitted cmap fallback.");
         require(FAILED(hosaco::xps::buildXpsGlyphRun(
-                    font.get(), L"\u0628\u0627", L"(2:1)", 36.0f,
+                    font.get(), L"\u0628\u0627", L"(2:1),100", 36.0f,
                     rejectedRun, true)),
                 "RTL contextual clusters without an explicit GlyphIndex must fail closed.");
 
