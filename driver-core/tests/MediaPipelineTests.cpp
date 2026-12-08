@@ -28,7 +28,7 @@ int main() {
         const std::string custom = render(
             "M0,0 L1511.811023622,0 M0,0 L0,1889.763779528", 300.0, 400.0);
         require(custom ==
-            "\r\n;PR;PU;PU0,0;PD12000,0;PU0,0;PD0,16000;PU;!PG;",
+            "\r\n;PR;PU;PU0,0;PD12000,0;PU-12000,0;PD0,16000;PU;!PG;",
             "CUSTOM300X400 was not preserved as X=300 mm and Y=400 mm at the renderer boundary");
 
         // The same geometry on the default 63 x 100 mm media must produce a
@@ -36,7 +36,7 @@ int main() {
         const std::string defaults = render(
             "M0,0 L1511.811023622,0 M0,0 L0,1889.763779528", 63.0, 100.0);
         require(defaults ==
-            "\r\n;PR;PU;PU0,0;PD2520,0;PU0,0;PD0,4000;PU;!PG;",
+            "\r\n;PR;PU;PU0,0;PD2520,0;PU-2520,0;PD0,4000;PU;!PG;",
             "Default 63x100 renderer boundary did not preserve X/Y dimensions");
         require(custom != defaults,
             "Custom and default media generated identical PDL; media dimensions were ignored");
