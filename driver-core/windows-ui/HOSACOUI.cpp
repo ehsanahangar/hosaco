@@ -1747,33 +1747,62 @@ void LayoutCustomMediaDialog(HWND dialog) {
     place(IDC_CUSTOM_CANCEL, width - margin - (buttonWidth + gap) * 3 + gap, buttonY, buttonWidth, buttonHeight);
 }
 
-constexpr int kPropertySheetApplyButtonId = 0x3021; // kPropertySheetApplyButtonId from prsht.h
+constexpr int kPropertySheetApplyButtonId = 0x3021; // ID_APPLY_NOW from prsht.h
 
-HWND FindOwningPropertySheet(HWND propertyPage) {
+struct PROPERTY_SHEET_SEARCH {
+    HWND propertyPage = nullptr;
+    HWND propertySheet = nullptr;
+    HWND applyFallback = nullptr;
+    DWORD threadId = 0;
+    unsigned windowsScanned = 0;
+};
+
+BOOL CALLBACK InspectThreadWindowForPropertySheet(HWND candidate, LPARAM parameter) {
+    auto* search = reinterpret_cast<PROPERTY_SHEET_SEARCH*>(parameter);
+    if (!search || !candidate || !IsWindow(candidate)) return TRUE;
+    ++search->windowsScanned;
+
+    // CPSUI hosts OEM pages in its own property-sheet window. That window is
+    // not guaranteed to be a parent of the page HWND, so enumerate every
+    // top-level window on the page's UI thread and ask the property-sheet
+    // protocol which page is active.
+    const HWND currentPage = PropSheet_GetCurrentPageHwnd(candidate);
+    if (currentPage == search->propertyPage) {
+        search->propertySheet = candidate;
+        return FALSE;
+    }
+
+    if (!search->applyFallback &&
+        GetDlgItem(candidate, kPropertySheetApplyButtonId))
+        search->applyFallback = candidate;
+    return TRUE;
+}
+
+HWND FindOwningPropertySheet(HWND propertyPage, PROPERTY_SHEET_SEARCH* diagnostics = nullptr) {
     if (!propertyPage || !IsWindow(propertyPage)) return nullptr;
 
-    // PrintUIEntry can host the native property sheet inside another window.
-    // Walk the HWND owner chain and ask each candidate which page it currently
-    // owns. This is stronger than assuming the first parent is the sheet or
-    // relying only on the presence of a button with a particular control ID.
-    HWND applyButtonFallback = nullptr;
-    for (HWND candidate = GetParent(propertyPage);
-         candidate && IsWindow(candidate);
-         candidate = GetParent(candidate)) {
-        const HWND currentPage = PropSheet_GetCurrentPageHwnd(candidate);
-        if (currentPage == propertyPage) return candidate;
-        if (!applyButtonFallback && GetDlgItem(candidate, kPropertySheetApplyButtonId))
-            applyButtonFallback = candidate;
-    }
-    return applyButtonFallback;
+    PROPERTY_SHEET_SEARCH search{};
+    search.propertyPage = propertyPage;
+    search.threadId = GetWindowThreadProcessId(propertyPage, nullptr);
+    if (search.threadId)
+        EnumThreadWindows(search.threadId, InspectThreadWindowForPropertySheet,
+            reinterpret_cast<LPARAM>(&search));
+
+    if (diagnostics) *diagnostics = search;
+    return search.propertySheet ? search.propertySheet : search.applyFallback;
 }
 
 void MarkPropertyPageChanged(HWND propertyPage) {
     if (!propertyPage || !IsWindow(propertyPage)) return;
 
-    HWND propertySheet = FindOwningPropertySheet(propertyPage);
+    PROPERTY_SHEET_SEARCH search{};
+    HWND propertySheet = FindOwningPropertySheet(propertyPage, &search);
     if (!propertySheet) {
-        TraceOemUi(L"PSM_CHANGED not sent: no ancestor owns the standard kPropertySheetApplyButtonId button.");
+        wchar_t trace[256]{};
+        StringCchPrintfW(trace, _countof(trace),
+            L"PSM_CHANGED not sent: no CPSUI sheet found on thread %lu (top-level HWNDs scanned=%u; page=0x%p).",
+            static_cast<unsigned long>(search.threadId), search.windowsScanned, propertyPage);
+        TraceOemUi(trace);
         return;
     }
 
@@ -1782,9 +1811,9 @@ void MarkPropertyPageChanged(HWND propertyPage) {
     PropSheet_Changed(propertySheet, propertyPage);
     const bool enabledAfter = applyButton && IsWindowEnabled(applyButton);
 
-    wchar_t trace[224]{};
+    wchar_t trace[256]{};
     StringCchPrintfW(trace, _countof(trace),
-        L"Property page marked changed (PSM_CHANGED): sheet=0x%p page=0x%p; kPropertySheetApplyButtonId enabled %u -> %u; pending settings await PSN_APPLY.",
+        L"Property page marked changed (PSM_CHANGED): sheet=0x%p page=0x%p; source=thread-window enumeration; Apply enabled %u -> %u; await PSN_APPLY.",
         propertySheet, propertyPage, enabledBefore ? 1u : 0u, enabledAfter ? 1u : 0u);
     TraceOemUi(trace);
 }
@@ -1804,7 +1833,8 @@ bool CommitCustomDialog(HWND dialog, CUSTOM_SIZE_CONTEXT* context) {
     SetMediaSummary(propertyPage, context->page);
     HWND preview = GetDlgItem(propertyPage, IDC_PREVIEW);
     if (preview) InvalidateRect(preview, nullptr, TRUE);
-    MarkPropertyPageChanged(propertyPage);
+    // The parent page is disabled while this modal editor is open. It is
+    // marked changed by HOSACOPageProc after DialogBoxParamW returns.
     return true;
 }
 
@@ -2229,6 +2259,8 @@ INT_PTR CALLBACK HOSACOPageProc(HWND dialog, UINT message, WPARAM wParam, LPARAM
         if (LOWORD(wParam) == IDC_CUSTOM_SIZE && HIWORD(wParam) == BN_CLICKED && context &&
             context->kind == HOSACO_PAGE_KIND::Paper) {
             CUSTOM_SIZE_CONTEXT custom{context, false};
+            const DWORD previousWidthMm = context->pendingWidthMm;
+            const DWORD previousLengthMm = context->pendingLengthMm;
             TraceOemUi(L"CustomMediaSize: entering DialogBoxParamW");
             SetLastError(ERROR_SUCCESS);
             const INT_PTR modalResult = DialogBoxParamW(g_instance, MAKEINTRESOURCEW(IDD_HOSACO_CUSTOM_SIZE),
@@ -2244,6 +2276,12 @@ INT_PTR CALLBACK HOSACOPageProc(HWND dialog, UINT message, WPARAM wParam, LPARAM
             }
             SetMediaSummary(dialog, context);
             InvalidateRect(GetDlgItem(dialog, IDC_PREVIEW), nullptr, TRUE);
+            if (modalResult != -1 &&
+                (context->pendingWidthMm != previousWidthMm ||
+                 context->pendingLengthMm != previousLengthMm)) {
+                TraceOemUi(L"CustomMediaSize: pending media changed; notifying CPSUI property sheet after modal close.");
+                MarkPropertyPageChanged(dialog);
+            }
             return TRUE;
         }
         if (LOWORD(wParam) == IDC_MARGIN || LOWORD(wParam) == IDC_XOFFSET ||
