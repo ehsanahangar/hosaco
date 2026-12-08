@@ -1750,8 +1750,10 @@ void LayoutCustomMediaDialog(HWND dialog) {
 void MarkPropertyPageChanged(HWND propertyPage) {
     if (!propertyPage || !IsWindow(propertyPage)) return;
     HWND propertySheet = GetParent(propertyPage);
-    if (propertySheet && IsWindow(propertySheet))
+    if (propertySheet && IsWindow(propertySheet)) {
         PropSheet_Changed(propertySheet, propertyPage);
+        TraceOemUi(L"Property page marked changed (PSM_CHANGED); pending HOSACO settings await PSN_APPLY.");
+    }
 }
 
 bool CommitCustomDialog(HWND dialog, CUSTOM_SIZE_CONTEXT* context) {
@@ -2260,6 +2262,14 @@ INT_PTR CALLBACK HOSACOPageProc(HWND dialog, UINT message, WPARAM wParam, LPARAM
                 return TRUE;
             }
             *context->settings = candidate;
+            if (context->kind == HOSACO_PAGE_KIND::Paper) {
+                wchar_t applyTrace[160]{};
+                StringCchPrintfW(applyTrace, _countof(applyTrace),
+                    L"PSN_APPLY committed HOSACO paper media: X=%lu mm, Y=%lu mm",
+                    static_cast<unsigned long>(candidate.mediaWidthMm),
+                    static_cast<unsigned long>(candidate.mediaLengthMm));
+                TraceOemUi(applyTrace);
+            }
             if (context->kind == HOSACO_PAGE_KIND::Paper && context->publicSettings) {
                 if (candidate.mediaWidthMm <= 3276 && candidate.mediaLengthMm <= 3276) {
                     context->publicSettings->dmFields |= DM_PAPERWIDTH | DM_PAPERLENGTH;
