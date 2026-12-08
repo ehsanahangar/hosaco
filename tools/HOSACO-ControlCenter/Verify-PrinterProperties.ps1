@@ -816,6 +816,16 @@ function Test-PropertySheet {
                 } catch {}
             }
             if ($null -eq $sheetApplyButton) {
+                $oemTracePath = Join-Path $env:ProgramData 'HOSACO\HC-630\Logs\OEMUI-runtime.log'
+                if (Test-Path -LiteralPath $oemTracePath) {
+                    $traceLines = @(Get-Content -LiteralPath $oemTracePath -Tail 80)
+                    Add-Content -LiteralPath $reportPath -Value ('[Custom media Apply] OEM UI trace: ' + ($traceLines -join ' | '))
+                    $traceCopy = Join-Path $OutputDirectory 'OEMUI-runtime.log'
+                    Copy-Item -LiteralPath $oemTracePath -Destination $traceCopy -Force
+                    Add-Content -LiteralPath $reportPath -Value ('[Custom media Apply] OEM UI trace copied: ' + $traceCopy)
+                } else {
+                    Add-Content -LiteralPath $reportPath -Value '[Custom media Apply] OEM UI runtime trace file was not created.'
+                }
                 throw 'The main Windows printer-properties sheet did not enable Apply after Custom Media Size was changed.'
             }
             $sheetApplyHandle = [IntPtr]::new([long]$sheetApplyButton.Current.NativeWindowHandle)
