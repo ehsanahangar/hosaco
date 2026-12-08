@@ -514,12 +514,10 @@ HRESULT buildXpsGlyphRun(
 
                 if (selectedGlyphs.size() >= kMaxGlyphsPerRun)
                     return HRESULT_FROM_WIN32(ERROR_FILE_TOO_LARGE);
-                if (isRightToLeft && !hasGlyphIndex) {
-                    // The plotter renderer does not run an OpenType shaping
-                    // engine. Require the exact shaped glyph IDs from XPS for
-                    // every RTL glyph; do not silently fall back to cmap.
-                    return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
-                }
+                // XPS permits an empty GlyphIndex when the corresponding UTF-16
+                // code unit maps one-to-one through the font cmap. This is also
+                // valid for RTL runs; contextual/non-1:1 clusters still require
+                // explicit glyph IDs in the cluster validation below.
 
                 std::size_t cmapIndex = consumedCodeUnits;
                 if (hasClusterMapping) {

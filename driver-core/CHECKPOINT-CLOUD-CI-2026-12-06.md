@@ -520,3 +520,15 @@ HEAD پیش از ثبت این Checkpoint: `f5787439800ba7905c969332ff69aef9775f
 ### گام بعدی
 1. Run `47770007515` را تا پایان دنبال کن و artifact Glyphs را بررسی کن؛ در صورت شکست RTL باید fixture و inventory جدید موجود باشند و BMP/LTR PDL قبلی همچنان سالم بماند.
 2. سپس variant مجزای OEM UI را با نام‌های محلی `Job...` در Feature/ParameterInit/ParameterDef/ParameterRef بساز و در queue تشخیصی مستقل اجرا کن. شرط عبور همچنان PrintCapabilities معتبر با دقیقاً 9 ParameterDef و دو MergeAndValidate موفق است.
+
+
+## اصلاح محدود RTL: پذیرش GlyphIndex خالیِ مجاز در XPS — 2026-12-08
+
+- مبنای بررسی: شاخه hc630-standalone-driver-v1 روی commit 84e650cd783e4d034a1e1d820dc411b747a41a40؛ Windows workflow run 47975175363، attempt 2، job درایور 147227850317 هنگام ثبت این checkpoint هنوز در حال اجرا بود و در step شمارهٔ 27 (GDI A/B) قرار داشت. Job هسته 147227853190 با SUCCESS تمام شده بود.
+- علت کد-level با اطمینان بالا مشخص شد: buildXpsGlyphRun تمام GlyphMappingهای RTL بدون GlyphIndex صریح را با ERROR_NOT_SUPPORTED رد می‌کرد. اما XPS Specification صریحاً خالی بودن GlyphIndex را مجاز می‌داند؛ در این حالت glyph از cmap فونت و با استفاده از code unit متن تعیین می‌شود، مشروط بر اینکه نگاشت یک‌به‌یک باشد. برای نگاشت‌های cluster/non-1:1، GlyphIndex صریح الزامی است. مرجع: https://www.ecma-international.org/wp-content/uploads/XPS-Standard.pdf#page=127
+- اصلاح فقط همان منع اضافی RTL را حذف می‌کند؛ مسیر RTL بدون Indices همچنان fail-closed می‌ماند و خوشه‌های چند-code-unit/چند-glyph بدون شناسهٔ صریح همچنان رد می‌شوند. BidiLevel فرد همچنان به GetGlyphRunOutline به‌عنوان isRightToLeft داده می‌شود؛ موتور shaping جدیدی اضافه نشده است.
+- آزمون XpsDirectWriteFontTests.cpp اصلاح شد: تست قبلی رشتهٔ L"\\\\u0628" را به‌صورت escape لفظی آزمایش می‌کرد و آزمون معتبر یک نویسهٔ عربی نبود. اکنون یک run واقعی ب ا با GlyphIndex صریح برای نویسهٔ اول و GlyphIndex خالی/Advance صریح برای دومی، نگاشت cmap، advance و outline RTL را assert می‌کند؛ تست منفی برای cluster (2:1) بدون GlyphIndex اضافه شد.
+- هنوز نتیجهٔ build/Windows CI بعد از این تغییر وجود ندارد؛ این اصلاح تا اجرای workflow جدید CI-verified نیست. خطای PrintService پیشین 0x80076A06 همچنان صرفاً شکست stage ششم RenderFixedPage را نشان می‌دهد؛ HRESULT درونیِ Glyphs در artifact قبلی ثبت نشده بود، بنابراین اتصال قطعی رخداد به این guard هنوز نیازمند اجرای مجدد fixture است.
+- آزمون‌ها همچنان فقط روی Local File Port هستند؛ از آن‌ها هیچ نتیجه‌ای دربارهٔ حرکت مکانیکی یا چاپ فیزیکی HC-630/COM9 استنتاج نمی‌شود. Gateهای GDI/CUSTOMSIZE، V3/V4، PrintTicket و نصب‌کننده مستقل باقی می‌مانند.
+- فایل‌های تغییرکرده در این milestone: driver-core/src/XpsGlyphRenderer.cpp, driver-core/tests/XpsDirectWriteFontTests.cpp, و همین checkpoint.
+- گام بعدی: Windows workflow را روی commit جدید اجرا کن؛ artifact جدید باید XPS fixture فارسی را حتی در شکست نگه دارد، XPS Glyphs را از حالت fail به اجرای کامل برساند و PDL نهایی/خطای دقیق را ثبت کند. فقط پس از موفقیت pipeline و بررسی PDL می‌توان RTL smoke را PASS دانست.

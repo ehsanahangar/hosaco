@@ -183,9 +183,29 @@ int main(int argc, char** argv) {
         require(FAILED(hosaco::xps::buildXpsGlyphRun(
                     font.get(), L"\u0628\u0627", L"", 36.0f, rejectedRun, true)),
                 "RTL runs without shaped XPS Indices must fail closed.");
+        hosaco::xps::XpsGlyphRun rtlCmapFallbackRun;
+        const std::wstring rtlMixedIndices =
+            std::to_wstring(arabicGlyphs[0]) + L";,100";
+        const HRESULT rtlCmapFallbackHr = hosaco::xps::buildXpsGlyphRun(
+            font.get(), L"\u0628\u0627", rtlMixedIndices, 36.0f,
+            rtlCmapFallbackRun, true);
+        require(SUCCEEDED(rtlCmapFallbackHr) &&
+                rtlCmapFallbackRun.isRightToLeft &&
+                rtlCmapFallbackRun.glyphIndices.size() == 2 &&
+                rtlCmapFallbackRun.glyphIndices[0] == arabicGlyphs[0] &&
+                rtlCmapFallbackRun.glyphIndices[1] == arabicGlyphs[1] &&
+                std::abs(rtlCmapFallbackRun.advancesDip[1] - 36.0f) < 0.001f,
+                "An RTL XPS Indices entry with an empty GlyphIndex must use the one-to-one font cmap mapping.");
+        std::vector<hosaco::xps::Figure> rtlCmapFallbackOutlines;
+        const HRESULT rtlCmapFallbackOutlineHr = hosaco::xps::renderXpsGlyphRunOutline(
+            font.get(), rtlCmapFallbackRun, 36.0f, rtlCmapFallbackOutlines);
+        require(SUCCEEDED(rtlCmapFallbackOutlineHr) && !rtlCmapFallbackOutlines.empty(),
+                "DirectWrite must outline an RTL run that mixes explicit GlyphIndex and permitted cmap fallback.");
         require(FAILED(hosaco::xps::buildXpsGlyphRun(
-                    font.get(), L"\\u0628", L",100", 36.0f, rejectedRun, true)),
-                "RTL Indices that omit the explicit shaped glyph ID must fail closed.");
+                    font.get(), L"\u0628\u0627", L"(2:1),100", 36.0f,
+                    rejectedRun, true)),
+                "RTL contextual clusters without an explicit GlyphIndex must fail closed.");
+
 
         font.reset();
         require(font.get() == nullptr && font.glyphCount() == 0,
