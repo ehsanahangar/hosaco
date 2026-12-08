@@ -253,6 +253,7 @@ struct PAGE_CONTEXT {
     bool devicePage = false;
     DWORD queueStatusFlags = 0;
     bool queueMetadataRead = false;
+    bool initializing = true;
 };
 
 struct MEDIA_PRESET {
@@ -1440,6 +1441,8 @@ void UpdateCustomSizeLanguage(HWND dialog, bool persian) {
     SetControlText(dialog, IDC_CUSTOM_PRESET_NAME_LABEL, persian ? L"\u0646\u0627\u0645 \u067e\u0631\u0648\u0641\u0627\u06cc\u0644" : L"Preset name");
     SetControlText(dialog, IDC_CUSTOM_SAVE_PRESET, persian ? L"\u0630\u062e\u06cc\u0631\u0647" : L"Save preset");
     SetControlText(dialog, IDC_CUSTOM_DELETE_PRESET, persian ? L"\u062d\u0630\u0641" : L"Delete");
+    SetControlText(dialog, IDC_CUSTOM_WIDTH_GROUP, persian ? L"X · عرض رسانه" : L"X · MEDIA WIDTH");
+    SetControlText(dialog, IDC_CUSTOM_LENGTH_GROUP, persian ? L"Y · طول تغذیه" : L"Y · FEED LENGTH");
     SetControlText(dialog, IDC_CUSTOM_WIDTH_LABEL, persian ? L"\u0639\u0631\u0636 \u0645\u062f\u06cc\u0627 (X \u00b7 \u0639\u0631\u0636\u06cc)" : L"Media Width (X — across media)");
     SetControlText(dialog, IDC_CUSTOM_LENGTH_LABEL, persian ? L"\u0637\u0648\u0644 \u062a\u063a\u0630\u06cc\u0647 (Y \u00b7 \u062c\u0647\u062a \u062a\u063a\u0630\u06cc\u0647)" : L"Feed Length (Y — feed direction)");
     SetControlText(dialog, IDC_CUSTOM_UNITS_LABEL, persian ? L"\u0648\u0627\u062d\u062f \u0627\u0646\u062f\u0627\u0632\u0647\u200c\u06af\u06cc\u0631\u06cc" : L"Units");
@@ -1699,13 +1702,17 @@ void LayoutCustomMediaDialog(HWND dialog) {
     const int width = client.right - client.left;
     const int height = client.bottom - client.top;
     if (width < 320 || height < 420) return;
+
     const int margin = 18;
     const int rowWidth = width - margin * 2;
+    const int columnGap = 16;
+    const int columnWidth = (std::max)(110, (rowWidth - columnGap) / 2);
     auto place = [&](int id, int x, int y, int w, int h) {
         HWND control = GetDlgItem(dialog, id);
         if (control) SetWindowPos(control, nullptr, x, y, (std::max)(1, w), (std::max)(1, h),
             SWP_NOZORDER | SWP_NOACTIVATE);
     };
+
     place(IDC_CUSTOM_LANGUAGE, width - margin - 82, 8, 82, 28);
     place(IDC_CUSTOM_PRESET_LABEL, margin, 40, rowWidth, 20);
     place(IDC_CUSTOM_PRESETS, margin, 61, rowWidth, 28);
@@ -1716,35 +1723,53 @@ void LayoutCustomMediaDialog(HWND dialog) {
     place(IDC_CUSTOM_SAVE_PRESET, margin + nameWidth + buttonGap, 120, saveWidth, 30);
     place(IDC_CUSTOM_DELETE_PRESET, margin + nameWidth + buttonGap + saveWidth + buttonGap,
         120, deleteWidth, 30);
-    place(IDC_CUSTOM_WIDTH_LABEL, margin, 160, rowWidth, 20);
-    place(IDC_CUSTOM_WIDTH, margin, 181, rowWidth, 28);
-    place(IDC_CUSTOM_LENGTH_LABEL, margin, 220, rowWidth, 20);
-    place(IDC_CUSTOM_LENGTH, margin, 241, rowWidth, 28);
-    place(IDC_CUSTOM_UNITS_LABEL, margin, 280, rowWidth, 20);
-    place(IDC_CUSTOM_UNITS, margin, 301, (std::min)(260, rowWidth), 28);
-    place(IDC_CUSTOM_RANGE, margin, 340, rowWidth, 38);
-    place(IDC_CUSTOM_JOB_ONLY, margin, 382, rowWidth, 44);
-    place(IDC_CUSTOM_STATUS, margin, 430, rowWidth, 34);
+
+    // Keep X and Y as two separate, equally prominent controls. They share a row
+    // so the across-media axis cannot be mistaken for the feed direction.
+    const int rightColumn = margin + columnWidth + columnGap;
+    place(IDC_CUSTOM_WIDTH_GROUP, margin, 154, columnWidth, 104);
+    place(IDC_CUSTOM_LENGTH_GROUP, rightColumn, 154, columnWidth, 104);
+    place(IDC_CUSTOM_WIDTH_LABEL, margin + 12, 174, columnWidth - 24, 20);
+    place(IDC_CUSTOM_WIDTH, margin + 12, 198, columnWidth - 24, 30);
+    place(IDC_CUSTOM_LENGTH_LABEL, rightColumn + 12, 174, columnWidth - 24, 20);
+    place(IDC_CUSTOM_LENGTH, rightColumn + 12, 198, columnWidth - 24, 30);
+
+    place(IDC_CUSTOM_UNITS_LABEL, margin, 270, rowWidth, 20);
+    place(IDC_CUSTOM_UNITS, margin, 291, (std::min)(260, rowWidth), 30);
+    place(IDC_CUSTOM_RANGE, margin, 330, rowWidth, 38);
+    place(IDC_CUSTOM_JOB_ONLY, margin, 371, rowWidth, 46);
+
     const int buttonWidth = 84, buttonHeight = 30, gap = 8, bottom = 12;
     const int buttonY = (std::max)(height - buttonHeight - bottom, 470);
+    place(IDC_CUSTOM_STATUS, margin, buttonY - 40, rowWidth, 32);
     place(IDC_CUSTOM_OK, width - margin - buttonWidth, buttonY, buttonWidth, buttonHeight);
     place(IDC_CUSTOM_APPLY, width - margin - (buttonWidth + gap) * 2 + gap, buttonY, buttonWidth, buttonHeight);
     place(IDC_CUSTOM_CANCEL, width - margin - (buttonWidth + gap) * 3 + gap, buttonY, buttonWidth, buttonHeight);
+}
+
+void MarkPropertyPageChanged(HWND propertyPage) {
+    if (!propertyPage || !IsWindow(propertyPage)) return;
+    HWND propertySheet = GetParent(propertyPage);
+    if (propertySheet && IsWindow(propertySheet))
+        PropSheet_Changed(propertySheet, propertyPage);
 }
 
 bool CommitCustomDialog(HWND dialog, CUSTOM_SIZE_CONTEXT* context) {
     if (!context || !context->page) return false;
     DWORD widthMm = 0, lengthMm = 0;
     if (!ReadCustomDimensionsMm(dialog, context, widthMm, lengthMm)) return false;
+
+    // Keep the edit in the page's pending state until Windows sends PSN_APPLY.
+    // Writing DEVMODE here bypassed the property-sheet dirty/apply contract,
+    // allowing the dialog to show the new size while the print job kept its
+    // previous 630 x 1000 mm media.
     context->page->pendingWidthMm = widthMm;
     context->page->pendingLengthMm = lengthMm;
-    if (context->page->settings) {
-        context->page->settings->mediaWidthMm = widthMm;
-        context->page->settings->mediaLengthMm = lengthMm;
-    }
-    SetMediaSummary(GetParent(dialog), context->page);
-    HWND preview = GetDlgItem(GetParent(dialog), IDC_PREVIEW);
+    HWND propertyPage = GetParent(dialog);
+    SetMediaSummary(propertyPage, context->page);
+    HWND preview = GetDlgItem(propertyPage, IDC_PREVIEW);
     if (preview) InvalidateRect(preview, nullptr, TRUE);
+    MarkPropertyPageChanged(propertyPage);
     return true;
 }
 
@@ -2129,6 +2154,7 @@ INT_PTR CALLBACK HOSACOPageProc(HWND dialog, UINT message, WPARAM wParam, LPARAM
         LayoutHOSACOPropertyPage(dialog, context);
         if (context->kind == HOSACO_PAGE_KIND::Paper || context->kind == HOSACO_PAGE_KIND::Layout)
             InvalidateRect(GetDlgItem(dialog, IDC_PREVIEW), nullptr, TRUE);
+        context->initializing = false;
         return TRUE;
     }
     case WM_SIZE:
@@ -2140,6 +2166,24 @@ INT_PTR CALLBACK HOSACOPageProc(HWND dialog, UINT message, WPARAM wParam, LPARAM
         }
         return TRUE;
     case WM_COMMAND:
+        if (context && !context->initializing) {
+            const int commandId = LOWORD(wParam);
+            const int notificationCode = HIWORD(wParam);
+            const bool paperSettingChanged =
+                context->kind == HOSACO_PAGE_KIND::Paper &&
+                ((commandId == IDC_PAPER_SIZE && notificationCode == CBN_SELCHANGE) ||
+                 (commandId == IDC_MATERIAL && notificationCode == CBN_SELCHANGE));
+            const bool layoutSettingChanged =
+                context->kind == HOSACO_PAGE_KIND::Layout &&
+                ((commandId == IDC_ORIENTATION && notificationCode == CBN_SELCHANGE) ||
+                 (commandId == IDC_ROTATION && notificationCode == CBN_SELCHANGE) ||
+                 (commandId == IDC_PLACEMENT && notificationCode == CBN_SELCHANGE) ||
+                 (commandId == IDC_MIRROR && notificationCode == BN_CLICKED) ||
+                 ((commandId == IDC_MARGIN || commandId == IDC_XOFFSET || commandId == IDC_YOFFSET) &&
+                  notificationCode == EN_CHANGE));
+            if (paperSettingChanged || layoutSettingChanged)
+                MarkPropertyPageChanged(dialog);
+        }
         if (LOWORD(wParam) == IDC_LANGUAGE && HIWORD(wParam) == BN_CLICKED && context) {
             context->persian = !context->persian;
             UpdateLanguage(dialog, context->persian, context->kind);
