@@ -4182,7 +4182,7 @@ jobs:
               throw 'The repeated installer did not produce its diagnostic log.'
             }
             $repeatLog = Get-Content -LiteralPath $installerLog -Raw
-            if ($repeatLog -notmatch 'Existing HOSACO queue verified and reused without changes') {
+          if ($repeatLog -notmatch 'Existing HOSACO queue reused;' -or $repeatLog -match 'Independent HOSACO queue created') {
               throw 'The repeated installer did not report safe reuse of the existing HOSACO queue.'
             }
             $queueAgain = Get-Printer -Name $printer -ErrorAction Stop
