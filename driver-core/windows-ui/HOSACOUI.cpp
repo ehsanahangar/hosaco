@@ -1754,28 +1754,50 @@ struct PROPERTY_SHEET_SEARCH {
     HWND propertySheet = nullptr;
     HWND applyFallback = nullptr;
     DWORD threadId = 0;
-    unsigned windowsScanned = 0;
+    DWORD processId = 0;
+    unsigned topLevelWindowsScanned = 0;
+    unsigned childWindowsScanned = 0;
 };
 
-BOOL CALLBACK InspectThreadWindowForPropertySheet(HWND candidate, LPARAM parameter) {
-    auto* search = reinterpret_cast<PROPERTY_SHEET_SEARCH*>(parameter);
-    if (!search || !candidate || !IsWindow(candidate)) return TRUE;
-    ++search->windowsScanned;
+bool InspectPropertySheetCandidate(HWND candidate, PROPERTY_SHEET_SEARCH* search) {
+    if (!candidate || !IsWindow(candidate) || !search) return true;
+    DWORD processId = 0;
+    GetWindowThreadProcessId(candidate, &processId);
+    if (processId != search->processId) return true;
 
-    // CPSUI hosts OEM pages in its own property-sheet window. That window is
-    // not guaranteed to be a parent of the page HWND, so enumerate every
-    // top-level window on the page's UI thread and ask the property-sheet
-    // protocol which page is active.
+    ++search->childWindowsScanned;
     const HWND currentPage = PropSheet_GetCurrentPageHwnd(candidate);
     if (currentPage == search->propertyPage) {
         search->propertySheet = candidate;
-        return FALSE;
+        return false;
     }
-
     if (!search->applyFallback &&
         GetDlgItem(candidate, kPropertySheetApplyButtonId))
         search->applyFallback = candidate;
-    return TRUE;
+    return true;
+}
+
+BOOL CALLBACK InspectPropertySheetChild(HWND candidate, LPARAM parameter) {
+    auto* search = reinterpret_cast<PROPERTY_SHEET_SEARCH*>(parameter);
+    return InspectPropertySheetCandidate(candidate, search) ? TRUE : FALSE;
+}
+
+BOOL CALLBACK InspectPropertySheetTopLevel(HWND candidate, LPARAM parameter) {
+    auto* search = reinterpret_cast<PROPERTY_SHEET_SEARCH*>(parameter);
+    if (!search || !candidate || !IsWindow(candidate)) return TRUE;
+    DWORD processId = 0;
+    GetWindowThreadProcessId(candidate, &processId);
+    if (processId != search->processId) return TRUE;
+
+    ++search->topLevelWindowsScanned;
+    if (!InspectPropertySheetCandidate(candidate, search)) return FALSE;
+    if (search->propertySheet) return FALSE;
+
+    // CPSUI/PrintUI can host the actual sheet below another process-owned
+    // top-level window. Scan all descendants as a fallback, not only HWND
+    // ancestors of the OEM page.
+    EnumChildWindows(candidate, InspectPropertySheetChild, parameter);
+    return search->propertySheet == nullptr;
 }
 
 HWND FindOwningPropertySheet(HWND propertyPage, PROPERTY_SHEET_SEARCH* diagnostics = nullptr) {
@@ -1783,10 +1805,18 @@ HWND FindOwningPropertySheet(HWND propertyPage, PROPERTY_SHEET_SEARCH* diagnosti
 
     PROPERTY_SHEET_SEARCH search{};
     search.propertyPage = propertyPage;
-    search.threadId = GetWindowThreadProcessId(propertyPage, nullptr);
+    search.threadId = GetWindowThreadProcessId(propertyPage, &search.processId);
+
+    // First search the page's UI thread (the normal PropertySheet case).
     if (search.threadId)
-        EnumThreadWindows(search.threadId, InspectThreadWindowForPropertySheet,
+        EnumThreadWindows(search.threadId, InspectPropertySheetTopLevel,
             reinterpret_cast<LPARAM>(&search));
+
+    // If PrintUI/CPSUI hosted the page on a separate UI thread or nested it
+    // under another dialog, search all top-level windows and descendants in
+    // the process that owns the page HWND.
+    if (!search.propertySheet && search.processId)
+        EnumWindows(InspectPropertySheetTopLevel, reinterpret_cast<LPARAM>(&search));
 
     if (diagnostics) *diagnostics = search;
     return search.propertySheet ? search.propertySheet : search.applyFallback;
@@ -1800,8 +1830,9 @@ void MarkPropertyPageChanged(HWND propertyPage) {
     if (!propertySheet) {
         wchar_t trace[256]{};
         StringCchPrintfW(trace, _countof(trace),
-            L"PSM_CHANGED not sent: no CPSUI sheet found on thread %lu (top-level HWNDs scanned=%u; page=0x%p).",
-            static_cast<unsigned long>(search.threadId), search.windowsScanned, propertyPage);
+            L"PSM_CHANGED not sent: no CPSUI sheet found (PID=%lu thread=%lu top-level HWNDs=%u child HWNDs=%u page=0x%p).",
+            static_cast<unsigned long>(search.processId), static_cast<unsigned long>(search.threadId),
+            search.topLevelWindowsScanned, search.childWindowsScanned, propertyPage);
         TraceOemUi(trace);
         return;
     }
