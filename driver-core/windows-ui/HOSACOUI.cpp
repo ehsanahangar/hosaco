@@ -1747,16 +1747,18 @@ void LayoutCustomMediaDialog(HWND dialog) {
     place(IDC_CUSTOM_CANCEL, width - margin - (buttonWidth + gap) * 3 + gap, buttonY, buttonWidth, buttonHeight);
 }
 
+constexpr int kPropertySheetApplyButtonId = 0x3021; // kPropertySheetApplyButtonId from prsht.h
+
 HWND FindOwningPropertySheet(HWND propertyPage) {
     if (!propertyPage || !IsWindow(propertyPage)) return nullptr;
 
     // PrintUIEntry can host the native property sheet inside another window.
     // GA_ROOT may therefore identify the PrintUI host instead of the sheet.
-    // The real property-sheet dialog owns the standard ID_APPLY_NOW button.
+    // The real property-sheet dialog owns the standard kPropertySheetApplyButtonId button.
     for (HWND candidate = GetParent(propertyPage);
          candidate && IsWindow(candidate);
          candidate = GetParent(candidate)) {
-        if (GetDlgItem(candidate, ID_APPLY_NOW)) return candidate;
+        if (GetDlgItem(candidate, kPropertySheetApplyButtonId)) return candidate;
     }
     return nullptr;
 }
@@ -1766,18 +1768,18 @@ void MarkPropertyPageChanged(HWND propertyPage) {
 
     HWND propertySheet = FindOwningPropertySheet(propertyPage);
     if (!propertySheet) {
-        TraceOemUi(L"PSM_CHANGED not sent: no ancestor owns the standard ID_APPLY_NOW button.");
+        TraceOemUi(L"PSM_CHANGED not sent: no ancestor owns the standard kPropertySheetApplyButtonId button.");
         return;
     }
 
-    HWND applyButton = GetDlgItem(propertySheet, ID_APPLY_NOW);
+    HWND applyButton = GetDlgItem(propertySheet, kPropertySheetApplyButtonId);
     const bool enabledBefore = applyButton && IsWindowEnabled(applyButton);
     PropSheet_Changed(propertySheet, propertyPage);
     const bool enabledAfter = applyButton && IsWindowEnabled(applyButton);
 
     wchar_t trace[224]{};
     StringCchPrintfW(trace, _countof(trace),
-        L"Property page marked changed (PSM_CHANGED): sheet=0x%p page=0x%p; ID_APPLY_NOW enabled %u -> %u; pending settings await PSN_APPLY.",
+        L"Property page marked changed (PSM_CHANGED): sheet=0x%p page=0x%p; kPropertySheetApplyButtonId enabled %u -> %u; pending settings await PSN_APPLY.",
         propertySheet, propertyPage, enabledBefore ? 1u : 0u, enabledAfter ? 1u : 0u);
     TraceOemUi(trace);
 }
