@@ -70,3 +70,26 @@
 
 ### اقدام بعدی
 Artifact و trace اجرای موفق UI را به assertion ابعاد در مرز چاپ متصل کن. قبل از تغییر schema یا transform، مقدار X/Y را در UI، DEVMODE/PrintTicket و ورودی renderer در یک Job واحد ثبت و مقایسه کن.
+
+## 2026-12-08 — تثبیت دامنه روی Printer Properties و برنامهٔ تحویل
+
+### درخواست محصول
+کاربر تصریح کرد که تصاویر قبلی مربوط به Installer اهمیت UX ندارند. تمام درخواست‌های ابعاد کاغذ، Preset، فشار و سرعت مربوط به صفحهٔ **Printer Properties/Printing Preferences پس از نصب** هستند.
+
+### وضعیت فنی مبنا
+- HEAD قبل از این checkpoint: `82318183bd97db93a7d5f8f3107831ce0814219b`.
+- Run [48126405832](https://github.com/ehsanahangar/hosaco/actions/runs/48126405832):
+  - Windows core/hardware utility job: SUCCESS؛
+  - XPS driver package job: SUCCESS.
+- `MediaPipelineTests` تبدیل 300×400 و 63×100 را در مرز renderer و حالت relative origin تأیید کرد.
+
+### تغییر مستندات
+- `HC630-STATE.md` با دامنهٔ قطعی Property Sheet، معیار تصاویر و مسیر اجرایی تا RC بازنویسی شد.
+- `HC630-PROPERTIES-DELIVERY-PLAN.md` ایجاد شد و Gateهای UI، persistence، DEVMODE، PrintTicket، GDI/XPS، PDL، screenshot، port، package و hardware را ثبت کرد.
+- این ورودی به تاریخچه افزوده شد؛ سوابق قبلی حفظ شدند.
+
+### محدودیت
+این Commit مستنداتی است. هنوز ادعایی دربارهٔ انتقال end-to-end pressure/speed/media، تصاویر جدید Property Sheet یا چاپ سخت‌افزاری مطرح نمی‌شود.
+
+### اقدام بعدی
+مسیر Width/Length، Pressure و Speed را از callbackهای Property Sheet تا private DEVMODE ممیزی کن و capture/assertion پس از `PSN_APPLY` را برای سناریوی 300×400 با pressure/speed غیرپیش‌فرض اضافه کن.
