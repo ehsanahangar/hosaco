@@ -93,3 +93,24 @@ Artifact و trace اجرای موفق UI را به assertion ابعاد در م�
 
 ### اقدام بعدی
 مسیر Width/Length، Pressure و Speed را از callbackهای Property Sheet تا private DEVMODE ممیزی کن و capture/assertion پس از `PSN_APPLY` را برای سناریوی 300×400 با pressure/speed غیرپیش‌فرض اضافه کن.
+
+## 2026-12-08 — ثبت نقشهٔ Preview/Decoder/Editor داخلی برای Printer Properties
+
+### درخواست محصول
+کاربر درخواست کرد که مسیر توسعه بدون گزارش میانی، روی responsive بودن پنجره‌های Printer Properties، auto-detect/auto-fit ارتفاع، ثبت لحظه‌ای تغییر ابعاد صفحه، پیش‌نمایش نهایی، Decoder داخلی، Debugger خطوط خروجی و ارسال کنترل‌شده از همان بخش Properties متمرکز شود. تصاویر Installer همچنان خارج از معیار اصلی هستند.
+
+### وضعیت فنی مبنا
+- آخرین HEAD مشاهده‌شده پیش از این checkpoint: `dd722192d9836df24735458d754ee9950f91e2ff` — `ci: publish post-install printer properties screenshots separately`.
+- آخرین commitهای شاخه شامل تولید Artifact جداگانهٔ تصاویر post-install Properties، تثبیت دامنهٔ Properties، و تست مرز renderer برای media dimensions هستند.
+- فایل‌های `HC630-STATE.md`، `HC630-EXECUTION-LOG.md` و `HC630-PROPERTIES-DELIVERY-PLAN.md` خوانده شدند.
+
+### تغییر مستندات
+- `HC630-PREVIEW-EDITOR-PLAN.md` ایجاد شد و معماری preview/decoder/editor داخلی، gateهای پذیرش و محدودیت‌های ارسال سخت‌افزاری را ثبت کرد.
+- `HC630-STATE.md` با دامنهٔ جدید live preview، decoder، debug overlay، controlled send، responsive shell و خروجی تصویری موردنیاز به‌روزرسانی شد.
+- این ورودی به تاریخچه افزوده شد.
+
+### تصمیم ایمنی
+اولین تغییر اجرایی آینده نباید فرمان سخت‌افزاری جدید، send مستقیم به COM، Home/Reset یا ارسال فیزیکی اضافه کند. مرحله بعد باید فقط responsive shell، canonical live dimension state و preview placeholder قابل تست را پیاده کند.
+
+### اقدام بعدی
+فایل‌ها و callbackهای Property Sheet را ممیزی کن و تغییر اجرایی کوچک برای responsive shell + live dimension preview state را بساز. سپس در CI تصاویر Properties/Preview و trace تغییر لحظه‌ای ابعاد را تولید کن.
