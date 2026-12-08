@@ -7,6 +7,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 add_library(HosacoProtocol
     src/HosacoProtocol.cpp
+    src/HosacoPdlDecoder.cpp
     src/XpsGeometry.cpp
     src/XpsFontResources.cpp
     src/XpsJobConverter.cpp
@@ -37,6 +38,9 @@ endif()
 add_executable(ProtocolTests tests/ProtocolTests.cpp)
 target_link_libraries(ProtocolTests PRIVATE HosacoProtocol)
 
+add_executable(PdlDecoderTests tests/PdlDecoderTests.cpp)
+target_link_libraries(PdlDecoderTests PRIVATE HosacoProtocol)
+
 add_executable(XpsGeometryTests tests/XpsGeometryTests.cpp)
 target_link_libraries(XpsGeometryTests PRIVATE HosacoProtocol)
 
@@ -45,6 +49,7 @@ target_link_libraries(MediaPipelineTests PRIVATE HosacoProtocol)
 
 enable_testing()
 add_test(NAME ProtocolTests COMMAND ProtocolTests)
+add_test(NAME PdlDecoderTests COMMAND PdlDecoderTests)
 add_test(NAME XpsGeometryTests COMMAND XpsGeometryTests)
 add_test(NAME MediaPipelineTests COMMAND MediaPipelineTests)
 if(WIN32)
