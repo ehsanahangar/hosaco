@@ -708,6 +708,109 @@ function Test-PropertySheet {
                 throw "Custom media dialog regression: presets=$hasPresetUi save/delete=$hasSaveDelete X-left/Y-right-and-fields-paired=$axisColumnsValid WS-THICKFRAME=$hasThickFrame Win32-resize=$actualResize restore=$actualRestore; UIA-CanResize=$uiaCanResize; controls=$($customNames -join ' | ')"
             }
             Add-Content -LiteralPath $reportPath -Value '[Custom media] PASS: native dialog resizes/restores; saved presets, X width and Y feed length fields are paired in distinct columns.'
+
+            # Verify that a custom size moves beyond the modal editor into the
+            # parent property page, and that Windows actually sends PSN_APPLY.
+            $testWidthMm = 521
+            $testFeedLengthMm = 1234
+            $oemTracePath = Join-Path $env:ProgramData 'HOSACO\HC-630\Logs\OEMUI-runtime.log'
+            $traceLineCountBeforeApply = if (Test-Path -LiteralPath $oemTracePath) {
+                @(Get-Content -LiteralPath $oemTracePath).Count
+            } else { 0 }
+            $widthValue = $widthEditElement.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
+            $feedValue = $feedEditElement.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
+            $widthValue.SetValue([string]$testWidthMm)
+            $feedValue.SetValue([string]$testFeedLengthMm)
+            $customApplyButton = $null
+            foreach ($candidateButton in $customButtons) {
+                try {
+                    if ([string]$candidateButton.Current.Name -eq 'Apply') {
+                        $customApplyButton = $candidateButton
+                        break
+                    }
+                } catch {}
+            }
+            if ($null -eq $customApplyButton) { throw 'Custom Media Size does not expose its Apply button.' }
+            $customApplyHandle = [IntPtr]::new([long]$customApplyButton.Current.NativeWindowHandle)
+            if ($customApplyHandle -eq [IntPtr]::Zero -or
+                -not [HOSACO.NativeClick]::PostMessage($customApplyHandle, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero)) {
+                throw 'Could not click Apply in the custom media dialog.'
+            }
+            Start-Sleep -Milliseconds 300
+            $parentMediaSummaryFound = $false
+            foreach ($parentControl in $preferencesWindow.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+                [System.Windows.Automation.Condition]::TrueCondition)) {
+                try {
+                    if ([string]$parentControl.Current.Name -eq '521 × 1234 mm') {
+                        $parentMediaSummaryFound = $true
+                        break
+                    }
+                } catch {}
+            }
+            if (-not $parentMediaSummaryFound) {
+                throw 'Custom dimensions were accepted by the modal dialog but were not reflected in the parent Paper/Quality page.'
+            }
+            $customOkButton = $null
+            foreach ($candidateButton in $customButtons) {
+                try {
+                    if ([string]$candidateButton.Current.Name -eq 'OK') {
+                        $customOkButton = $candidateButton
+                        break
+                    }
+                } catch {}
+            }
+            if ($null -eq $customOkButton) { throw 'Custom Media Size does not expose its OK button.' }
+            $customOkHandle = [IntPtr]::new([long]$customOkButton.Current.NativeWindowHandle)
+            if ($customOkHandle -eq [IntPtr]::Zero -or
+                -not [HOSACO.NativeClick]::PostMessage($customOkHandle, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero)) {
+                throw 'Could not close the custom media dialog after Apply.'
+            }
+            $customDeadline = (Get-Date).AddSeconds(3)
+            while ([HOSACO.NativeClick]::IsWindow($customHwnd) -and (Get-Date) -lt $customDeadline) {
+                Start-Sleep -Milliseconds 100
+            }
+            if ([HOSACO.NativeClick]::IsWindow($customHwnd)) {
+                throw 'Custom Media Size HWND remained open after OK.'
+            }
+            $customSizeWindow = $null
+
+            $sheetButtons = $preferencesWindow.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+                [System.Windows.Automation.PropertyCondition]::new(
+                    [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+                    [System.Windows.Automation.ControlType]::Button))
+            $sheetApplyButton = $null
+            foreach ($candidateButton in $sheetButtons) {
+                try {
+                    if ([string]$candidateButton.Current.Name -eq 'Apply' -and $candidateButton.Current.IsEnabled) {
+                        $sheetApplyButton = $candidateButton
+                        break
+                    }
+                } catch {}
+            }
+            if ($null -eq $sheetApplyButton) {
+                throw 'The main Windows printer-properties sheet did not enable Apply after Custom Media Size was changed.'
+            }
+            $sheetApplyHandle = [IntPtr]::new([long]$sheetApplyButton.Current.NativeWindowHandle)
+            if ($sheetApplyHandle -eq [IntPtr]::Zero -or
+                -not [HOSACO.NativeClick]::PostMessage($sheetApplyHandle, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero)) {
+                throw 'Could not click Apply in the main Windows printer-properties sheet.'
+            }
+            Start-Sleep -Milliseconds 700
+            if (-not (Test-Path -LiteralPath $oemTracePath)) {
+                throw 'OEM UI runtime trace was not created while applying custom media.'
+            }
+            $traceAfterApply = @(Get-Content -LiteralPath $oemTracePath | Select-Object -Skip $traceLineCountBeforeApply)
+            $dirtyTraceSeen = @($traceAfterApply | Where-Object { $_ -match 'Property page marked changed \(PSM_CHANGED\)' }).Count -gt 0
+            $applyTraceSeen = @($traceAfterApply | Where-Object {
+                $_ -match ('PSN_APPLY committed HOSACO paper media: X=' + $testWidthMm + ' mm, Y=' + $testFeedLengthMm + ' mm')
+            }).Count -gt 0
+            Add-Content -LiteralPath $reportPath -Value ('[Custom media Apply] parent summary updated=' + $parentMediaSummaryFound +
+                '; PSM_CHANGED=' + $dirtyTraceSeen + '; PSN_APPLY with 521x1234=' + $applyTraceSeen)
+            if (-not $dirtyTraceSeen -or -not $applyTraceSeen) {
+                throw 'The selected X/Y dimensions did not reach the native property page PSN_APPLY handler; inspect OEMUI-runtime.log.'
+            }
+            Add-Content -LiteralPath $reportPath -Value '[Custom media Apply] PASS: 521 x 1234 mm reached the Windows property-page apply handler.'
+
             if (-not (Close-PropertyDialog -Window $customSizeWindow)) {
                 throw 'Custom Media Size modal did not close after Cancel; refusing to continue with a stale modal window.'
             }
