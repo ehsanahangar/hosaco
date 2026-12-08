@@ -77,6 +77,15 @@ jobs:
           & '.\tools\HOSACO-ControlCenter\Build-V131-CI.ps1'
           if ($LASTEXITCODE -ne 0) { throw "Control Center 1.6.0 Windows build/runtime pipeline failed: $LASTEXITCODE" }
 
+      - name: Upload post-install Printer Properties screenshots for approval
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: HOSACO-HC630-PostInstall-Printer-Properties-Screenshots
+          path: artifacts/PrinterPropertiesRuntime/*.png
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Upload clean end-user package
         if: success()
         uses: actions/upload-artifact@v4
@@ -102,4 +111,3 @@ jobs:
             artifacts/ci-ui-verification.txt
           if-no-files-found: warn
           retention-days: 30
-
