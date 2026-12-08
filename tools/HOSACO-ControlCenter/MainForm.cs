@@ -494,16 +494,32 @@ internal sealed class MainForm : Form
                     return footerInsideGroup && scrollAreaStopsAboveFooter && buttonsInsideFooter;
                 }
 
+                bool AreMediaAxesSideBySide()
+                {
+                    if (widthLabel.Parent == null || lengthLabel.Parent == null ||
+                        !ReferenceEquals(materialWidth.Parent, widthLabel.Parent) ||
+                        !ReferenceEquals(materialLength.Parent, lengthLabel.Parent))
+                        return false;
+
+                    var xRow = widthLabel.Parent;
+                    var yRow = lengthLabel.Parent;
+                    var xBounds = new Rectangle(xRow.PointToScreen(Point.Empty), xRow.Size);
+                    var yBounds = new Rectangle(yRow.PointToScreen(Point.Empty), yRow.Size);
+                    var sameVisualRow = Math.Abs(xBounds.Top - yBounds.Top) <= 8 &&
+                                        Math.Abs(xBounds.Height - yBounds.Height) <= 12;
+                    var separateColumns = xBounds.Width >= 180 && yBounds.Width >= 180 &&
+                        (xBounds.Right <= yBounds.Left + 2 || yBounds.Right <= xBounds.Left + 2);
+                    var editorsVisible = materialWidth.Visible && materialLength.Visible &&
+                        materialWidth.Bounds.Width >= 100 && materialLength.Bounds.Width >= 100;
+                    return sameVisualRow && separateColumns && editorsVisible;
+                }
+
                 var compactActionsVisibleEnglish = IsCompactActionFooterVisible();
-                var widthAxisTop = widthLabel.PointToScreen(Point.Empty).Y;
-                var lengthAxisTop = lengthLabel.PointToScreen(Point.Empty).Y;
-                var widthBeforeFeedLength = widthAxisTop < lengthAxisTop;
+                var mediaAxesSideBySideEnglish = AreMediaAxesSideBySide();
                 if (!fa) language.PerformClick();
                 Application.DoEvents();
                 var compactActionsVisiblePersian = IsCompactActionFooterVisible();
-                var persianAxisTop = widthLabel.PointToScreen(Point.Empty).Y;
-                var persianFeedTop = lengthLabel.PointToScreen(Point.Empty).Y;
-                var persianOrderValid = persianAxisTop < persianFeedTop;
+                var mediaAxesSideBySidePersian = AreMediaAxesSideBySide();
                 var compactActionsVisible = compactActionsVisibleEnglish && compactActionsVisiblePersian;
                 if (fa != originalLanguageState) language.PerformClick();
                 bool IsScrollAtBottom(ScrollableControl? control)
@@ -563,7 +579,7 @@ internal sealed class MainForm : Form
                 var valid = wizardTabs.TabPages.Count == expectedPages.Length &&
                             compactNavigationValid && compactActionsVisible &&
                             materialScrollStable &&
-                            widthBeforeFeedLength && persianOrderValid && mediaPresetStorageValid &&
+                            mediaAxesSideBySideEnglish && mediaAxesSideBySidePersian && mediaPresetStorageValid &&
                             actualPages.SequenceEqual(expectedPages, StringComparer.Ordinal) &&
                             actualHeadings.SequenceEqual(expectedHeadings, StringComparer.Ordinal) &&
                             initialPageValid &&
@@ -602,7 +618,8 @@ internal sealed class MainForm : Form
                         ", compactMaxOffset=" + materialScrollMaxOffsetAfterCompactResize)
                      .AppendLine("Compact action footer English: " + (compactActionsVisibleEnglish ? "PASS" : "FAIL"))
                      .AppendLine("Compact action footer Persian: " + (compactActionsVisiblePersian ? "PASS" : "FAIL"))
-                    .AppendLine("Width X precedes Feed Length Y in English and Persian: " + (widthBeforeFeedLength && persianOrderValid ? "PASS" : "FAIL"))
+                    .AppendLine("Width X and Feed Length Y occupy separate side-by-side columns in English and Persian: " +
+                        (mediaAxesSideBySideEnglish && mediaAxesSideBySidePersian ? "PASS" : "FAIL"))
                     .AppendLine("Named media preset registry round-trip (123 x 4567 mm, exact axes): " + (mediaPresetStorageValid ? "PASS" : "FAIL"))
                     .AppendLine("Dedicated installation progress control: " + (installProgress.Style == ProgressBarStyle.Blocks && progressHeading.AutoSize));
                 try { File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "ci-ui-verification.txt"), report.ToString(), Encoding.UTF8); } catch { }
