@@ -1749,11 +1749,20 @@ void LayoutCustomMediaDialog(HWND dialog) {
 
 void MarkPropertyPageChanged(HWND propertyPage) {
     if (!propertyPage || !IsWindow(propertyPage)) return;
-    HWND propertySheet = GetParent(propertyPage);
-    if (propertySheet && IsWindow(propertySheet)) {
-        PropSheet_Changed(propertySheet, propertyPage);
-        TraceOemUi(L"Property page marked changed (PSM_CHANGED); pending HOSACO settings await PSN_APPLY.");
-    }
+
+    // A property-sheet page is normally parented by the tab control, not by
+    // the top-level property-sheet HWND. PropSheet_Changed must receive the
+    // root sheet HWND; passing GetParent(page) only sent PSM_CHANGED to the
+    // tab control and left the main Apply button disabled.
+    HWND propertySheet = GetAncestor(propertyPage, GA_ROOT);
+    if (!propertySheet || !IsWindow(propertySheet)) return;
+
+    PropSheet_Changed(propertySheet, propertyPage);
+    wchar_t trace[192]{};
+    StringCchPrintfW(trace, _countof(trace),
+        L"Property page marked changed (PSM_CHANGED): sheet=0x%p page=0x%p; pending HOSACO settings await PSN_APPLY.",
+        propertySheet, propertyPage);
+    TraceOemUi(trace);
 }
 
 bool CommitCustomDialog(HWND dialog, CUSTOM_SIZE_CONTEXT* context) {
