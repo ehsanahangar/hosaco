@@ -137,10 +137,10 @@ internal sealed class MainForm : Form
 
     public MainForm(string[] args)
     {
-        Text = "HOSACO HC-630 | Plotter Control Center 1.3.1.6";
+        Text = "HOSACO HC-630 | Plotter Control Center 1.6.0";
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(760, 620);
-        Size = new Size(1240, 840);
+        Size = new Size(1360, 900);
         Font = new Font("Segoe UI", 9F);
         BackColor = Color.FromArgb(245, 247, 250);
         var root = new FlowLayoutPanel
@@ -165,7 +165,7 @@ internal sealed class MainForm : Form
         });
         header.Controls.Add(new Label
         {
-            Text = "Independent Driver Setup Wizard  |  Version 1.3.1.6",
+            Text = "CUSTOM MEDIA WORKSPACE  |  Control Center 1.6.0",
             AutoSize = true, ForeColor = Color.FromArgb(92, 105, 121),
             Margin = new Padding(0, 18, 20, 0)
         });
@@ -873,7 +873,7 @@ internal sealed class MainForm : Form
         appSubtitle.Margin = new Padding(1, -2, 0, 0);
         brand.Controls.Add(appTitle);
         brand.Controls.Add(appSubtitle);
-        designBadge.Text = "DESIGN PREVIEW";
+        designBadge.Text = "JOB MEDIA · X / Y";
         designBadge.AutoSize = true;
         designBadge.Padding = new Padding(9, 6, 9, 6);
         designBadge.ForeColor = Color.FromArgb(40, 100, 205);
@@ -1165,6 +1165,100 @@ internal sealed class MainForm : Form
                 row.WrapContents = true;
                 row.AutoSize = true;
                 row.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            }
+
+            // Put the two print axes in a dedicated, side-by-side card. This is
+            // the Control Center's reusable default profile; per-job media is
+            // committed in the native HOSACO Paper/Quality dialog.
+            var widthRow = materialControls.Controls.OfType<FlowLayoutPanel>()
+                .FirstOrDefault(row => row.Controls.Contains(materialWidth));
+            var lengthRow = materialControls.Controls.OfType<FlowLayoutPanel>()
+                .FirstOrDefault(row => row.Controls.Contains(materialLength));
+            if (widthRow != null && lengthRow != null)
+            {
+                var widthIndex = materialControls.Controls.IndexOf(widthRow);
+                var lengthIndex = materialControls.Controls.IndexOf(lengthRow);
+                var insertIndex = Math.Min(widthIndex, lengthIndex);
+                materialControls.Controls.Remove(widthRow);
+                materialControls.Controls.Remove(lengthRow);
+
+                foreach (var row in new[] { widthRow, lengthRow })
+                {
+                    row.Dock = DockStyle.Fill;
+                    row.AutoSize = false;
+                    row.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+                    row.WrapContents = false;
+                    row.Margin = new Padding(4);
+                    row.Padding = new Padding(6, 4, 6, 4);
+                    row.BackColor = Color.White;
+                    foreach (Control child in row.Controls)
+                    {
+                        if (child is Label label)
+                        {
+                            label.AutoSize = false;
+                            label.Width = 142;
+                            label.Height = 42;
+                            label.TextAlign = ContentAlignment.MiddleLeft;
+                            label.ForeColor = Color.FromArgb(43, 67, 93);
+                            label.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
+                        }
+                        else if (child is NumericUpDown numeric)
+                        {
+                            numeric.Width = 138;
+                            numeric.Height = 32;
+                            numeric.Font = new Font("Segoe UI", 11F, FontStyle.Bold);
+                            numeric.BackColor = Color.FromArgb(247, 250, 254);
+                        }
+                    }
+                }
+
+                var dimensionsGrid = new TableLayoutPanel
+                {
+                    Name = "mediaDimensionsGrid",
+                    Dock = DockStyle.Fill,
+                    ColumnCount = 2,
+                    RowCount = 1,
+                    Padding = new Padding(2, 6, 2, 2),
+                    BackColor = Color.White,
+                    Margin = new Padding(0)
+                };
+                dimensionsGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+                dimensionsGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+                dimensionsGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+                dimensionsGrid.Controls.Add(widthRow, 0, 0);
+                dimensionsGrid.Controls.Add(lengthRow, 1, 0);
+
+                var dimensionsHeading = new Label
+                {
+                    Name = "mediaDimensionsHeading",
+                    Text = "CUSTOM MEDIA DIMENSIONS · X / Y",
+                    Dock = DockStyle.Top,
+                    Height = 26,
+                    Padding = new Padding(4, 4, 4, 0),
+                    ForeColor = Color.FromArgb(24, 53, 82),
+                    Font = new Font("Segoe UI", 9F, FontStyle.Bold),
+                    BackColor = Color.White
+                };
+                RegisterDashboardTranslation(dimensionsHeading,
+                    "CUSTOM MEDIA DIMENSIONS · X / Y",
+                    "ابعاد سفارشی رسانه · محور X / Y");
+
+                var dimensionsCard = new Panel
+                {
+                    Name = "mediaDimensionsCard",
+                    Width = Math.Max(430, materialControls.ClientSize.Width - 24),
+                    Height = 116,
+                    MinimumSize = new Size(430, 116),
+                    Margin = new Padding(6, 8, 6, 8),
+                    Padding = new Padding(10),
+                    BackColor = Color.White,
+                    BorderStyle = BorderStyle.FixedSingle
+                };
+                dimensionsCard.Controls.Add(dimensionsGrid);
+                dimensionsCard.Controls.Add(dimensionsHeading);
+                materialControls.Controls.Add(dimensionsCard);
+                materialControls.Controls.SetChildIndex(dimensionsCard,
+                    Math.Clamp(insertIndex, 0, materialControls.Controls.Count - 1));
             }
 
             // The input rows can scroll, but the three primary actions stay docked
@@ -1562,6 +1656,8 @@ internal sealed class MainForm : Form
                 {
                     if (child is FlowLayoutPanel row)
                         row.Width = Math.Max(splitDeviceColumn ? 180 : 400, content.ClientSize.Width - 18);
+                    else if (child is Panel card && card.Name == "mediaDimensionsCard")
+                        card.Width = Math.Max(430, content.ClientSize.Width - 18);
                     else if (child is Label label && label.AutoSize)
                         label.MaximumSize = new Size(Math.Max(splitDeviceColumn ? 170 : 260, content.ClientSize.Width - 34), 0);
                 }
@@ -1919,7 +2015,7 @@ internal sealed class MainForm : Form
 
         appTitle.Text = "HOSACO HC-630";
         appSubtitle.Text = fa ? "مرکز کنترل پلاتر" : "PLOTTER CONTROL CENTER";
-        designBadge.Text = fa ? "پیش‌نمایش طراحی" : "DESIGN PREVIEW";
+        designBadge.Text = fa ? "ابعاد چاپ · X / Y" : "JOB MEDIA · X / Y";
         language.Text = fa ? "English" : "فارسی";
         foreach (var translation in dashboardTranslations)
             translation.Control.Text = fa ? translation.Persian : translation.English;
@@ -1953,6 +2049,20 @@ internal sealed class MainForm : Form
                     row.FlowDirection = fa ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
                 }
             }
+        if (pageSetupGroup.Controls.Count > 0 && pageSetupGroup.Controls[0] is FlowLayoutPanel materialPanel)
+        {
+            var dimensionGrid = materialPanel.Controls.Find("mediaDimensionsGrid", true)
+                .OfType<TableLayoutPanel>().FirstOrDefault();
+            if (dimensionGrid != null)
+            {
+                dimensionGrid.RightToLeft = fa ? RightToLeft.Yes : RightToLeft.No;
+                foreach (var row in dimensionGrid.Controls.OfType<FlowLayoutPanel>())
+                {
+                    row.RightToLeft = fa ? RightToLeft.Yes : RightToLeft.No;
+                    row.FlowDirection = fa ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+                }
+            }
+        }
 
         packageGroup.Text = fa ? "نصب و بستهٔ درایور" : "Driver package and installation";
         connectionGroup.Text = fa ? "اتصال چاپگر" : "Printer connection";
@@ -1960,16 +2070,16 @@ internal sealed class MainForm : Form
         reviewGroup.Text = fa ? "مرور نهایی نصب" : "Review and install";
         doneProperties.Text = fa ? "ویژگی‌های چاپگر و پورت سریال" : "Printer properties and serial port";
         pageSetupInfo.Text = fa
-            ? "این مقادیر پروفایل پایهٔ Control Center هستند. ابعاد دلخواه هر سند را پس از نصب از Printer Properties > HOSACO Paper/Quality وارد کنید؛ نیازی به ساخت فرم دائمی ویندوز نیست."
-            : "These are Control Center defaults. After installation, enter each document's custom dimensions in Printer Properties > HOSACO Paper/Quality; no permanent Windows form is required.";
+            ? "این صفحه فقط پروفایل پیش‌فرض و پروفایل‌های ذخیره‌شده را نگه می‌دارد. برای اعمال ابعاد به همین سند، «تنظیمات چاپ HOSACO» را باز کنید؛ در Paper/Quality گزینهٔ Custom Size را بزنید، عرض X و طول تغذیه Y را وارد کنید، Apply را در پنجرهٔ اندازه و سپس Apply/OK را در پنجرهٔ اصلی چاپ بزنید."
+            : "This page stores reusable defaults and named presets. To apply dimensions to the current document, open HOSACO Printer Preferences, choose Custom Size on Paper/Quality, enter Width X and Feed Length Y, click Apply in the size dialog, then Apply/OK in the main Windows print-properties window.";
         mirrorOutput.Text = fa ? "خروجی آینه‌ای" : "Mirror output";
         materialLabel.Text = fa ? "نوع متریال:" : "Material profile:";
         savedMediaPresetLabel.Text = fa ? "کاغذهای ذخیره‌شده:" : "Saved paper presets:";
         mediaPresetNameLabel.Text = fa ? "نام کاغذ:" : "Paper name:";
         saveNamedMediaPreset.Text = fa ? "ذخیرهٔ کاغذ" : "Save paper";
         deleteNamedMediaPreset.Text = fa ? "حذف" : "Delete";
-        widthLabel.Text = fa ? "۱ ـ عرض مدیا X (میلی‌متر):" : "1 — Media width X (mm):";
-        lengthLabel.Text = fa ? "۲ ـ طول تغذیه Y (میلی‌متر):" : "2 — Feed length Y (mm):";
+        widthLabel.Text = fa ? "عرض X · امتداد عرضی مدیا (میلی‌متر):" : "Width X · Across media (mm):";
+        lengthLabel.Text = fa ? "طول Y · جهت تغذیه (میلی‌متر):" : "Feed length Y · Feed direction (mm):";
         var selectedMaterialIndex = Math.Max(0, materialProfile.SelectedIndex);
         materialProfile.Items.Clear();
         materialProfile.Items.AddRange(fa
@@ -1988,8 +2098,8 @@ internal sealed class MainForm : Form
         quickPreviewAction.Text = fa ? "  پیش‌نمایش چاپ               ←" : "  Print Preview                    OPEN";
         quickDeviceAction.Text = fa ? "  دستگاه و پورت               ←" : "  Device & Port                    OPEN";
         aboutInfo.Text = fa
-            ? "HOSACO HC-630 V1.3.1.6 — مرکز کنترل مستقل چاپگر\n\nWindows 10/11 x64 • رابط و بستهٔ تنظیمات چاپ V1.3.1\n\nزبان پیش‌فرض انگلیسی است و رابط فارسی نیز در دسترس است.\n\nتوسعه‌دهنده: احسان آهنگر\nوب‌سایت: https://ashkghalam.ir\n\nهویت قدیمی نام درایور صف برای به‌روزرسانی امن حفظ می‌شود. ابعاد موقت هر سند از تب HOSACO Paper/Quality و پنجرهٔ Custom Media Size وارد می‌شود؛ فرم دائمی Windows ساخته نمی‌شود. تنظیمات Device Properties از تنظیمات همان سند جداست. پیش‌نمایش واقعی طرح و جای‌گذاری پیش از چاپ در FreeHand یا HyCAD انجام می‌شود."
-            : "HOSACO HC-630 V1.3.1.6 — Independent Printer Control Center\n\nWindows 10/11 x64 • V1.3.1 driver preferences and installation package\n\nEnglish is the default interface language. Persian is available from the language switch.\n\nDeveloper: Ehsan Ahangar\nWebsite: https://ashkghalam.ir\n\nThe existing spooler driver model name is retained for safe in-place package upgrade. Enter per-job dimensions in HOSACO Paper/Quality and the Custom Media Size dialog; no permanent Windows Form is created. Device Properties remain separate from per-document settings. Actual artwork preview and positioning remain in FreeHand or HyCAD.";
+            ? "HOSACO HC-630 Control Center V1.6.0 — نسخهٔ بازطراحی‌شدهٔ رابط و تنظیمات چاپ\n\nWindows 10/11 x64 • ورودی‌های X/Y در دو ستون مستقل و پنجرهٔ سفارشی قابل تغییر اندازه\n\nزبان پیش‌فرض انگلیسی است و رابط فارسی نیز در دسترس است.\n\nتوسعه‌دهنده: احسان آهنگر\nوب‌سایت: https://ashkghalam.ir\n\nپروفایل‌های این صفحه پیش‌فرض‌های Control Center هستند. برای اعمال ابعاد به سند جاری، در HOSACO Paper/Quality پنجرهٔ Custom Size را باز کنید و پس از Apply در آن پنجره، Apply/OK پنجرهٔ اصلی تنظیمات چاپ را نیز بزنید. پیش‌نمایش واقعی طرح در FreeHand یا HyCAD انجام می‌شود."
+            : "HOSACO HC-630 Control Center V1.6.0 — refreshed interface and print settings\n\nWindows 10/11 x64 • side-by-side X/Y media controls and resizable Custom Media dialog\n\nEnglish is the default interface language. Persian is available from the language switch.\n\nDeveloper: Ehsan Ahangar\nWebsite: https://ashkghalam.ir\n\nValues on this page are Control Center defaults. To apply dimensions to the active document, open Custom Size on HOSACO Paper/Quality, click Apply in that dialog, then Apply/OK in the main printer-properties window. Actual artwork preview remains in FreeHand or HyCAD.";
         attribution.Text = fa
             ? "توسعه‌دهنده: احسان آهنگر | وب‌سایت: https://ashkghalam.ir"
             : "Developer: Ehsan Ahangar | Website: https://ashkghalam.ir";
