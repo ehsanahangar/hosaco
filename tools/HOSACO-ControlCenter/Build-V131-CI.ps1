@@ -135,7 +135,7 @@ $newSection = "[HOSACO_V3_INSTALL]`r`n" + $body
 $infText = $infText.Substring(0,$sect.Index) + $newSection + $infText.Substring($sect.Index+$sect.Length)
 $dv = [regex]::Matches($infText,'(?im)^DriverVer=[^\r\n]*')
 if ($dv.Count -ne 1) { throw "Expected one DriverVer, found $($dv.Count)." }
-$infText = [regex]::Replace($infText,'(?im)^DriverVer=[^\r\n]*','DriverVer=12/07/2026,1.3.1.6')
+$infText = [regex]::Replace($infText,'(?im)^DriverVer=[^\r\n]*','DriverVer=12/08/2026,1.3.1.7')
 [IO.File]::WriteAllText($inf,$infText,[Text.Encoding]::ASCII)
 Get-ChildItem $pkg -Filter '*.cat' -File | Remove-Item -Force
 $inf2cat = Get-ChildItem '.\packages' -Filter 'Inf2Cat.exe' -File -Recurse | Sort-Object FullName -Descending | Select-Object -First 1
@@ -342,10 +342,35 @@ $images = @(Get-ChildItem $shots -Filter '*.png' -File)
 if ($images.Count -ne 16 -or ($images | Where-Object Length -lt 10000)) { throw "Expected 16 valid English/Persian and compact UI images; found $($images.Count)." }
 Compress-Archive -Path (Join-Path $shots '*') -DestinationPath '.\artifacts\HOSACO-ControlCenter-Screenshots.zip' -Force
 
-$dist = '.\artifacts\HOSACO-HC630-V1.3.1.6-Windows-x64'
+$dist = '.\artifacts\HOSACO-HC630-V1.6.0-Windows-x64'
 if (Test-Path -LiteralPath $dist) { Remove-Item -LiteralPath $dist -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $dist | Out-Null
-Copy-Item $exe (Join-Path $dist 'HOSACO-HC630-V1.3.1.6-Setup.exe') -Force
+Copy-Item $exe (Join-Path $dist 'HOSACO-HC630-V1.6.0-Setup.exe') -Force
+
+@(
+  'HOSACO HC-630 Control Center 1.6.0 — Windows x64'
+  'OEM printer preferences package: 1.3.1.7'
+  ''
+  'VISIBLE CHANGES'
+  '- Material & Size now presents media width X and feed length Y in a dedicated two-column workspace.'
+  '- HOSACO Custom Media Size is resizable and presents X and Y in separate side-by-side panels.'
+  '- Applying custom media now marks the Windows property page as changed; the main printer-properties Apply/OK commits the pending X/Y dimensions.'
+  ''
+  'APPLYING CUSTOM DIMENSIONS TO A PRINT JOB'
+  '1. Open Windows Printer Properties for the HOSACO HC-630 queue.'
+  '2. Select HOSACO Paper/Quality and open Custom Size.'
+  '3. Enter Media Width X and Feed Length Y (mm), then click Apply or OK in the custom-size dialog.'
+  '4. Click Apply or OK in the main Windows printer-properties window. The CI regression test verifies this PSN_APPLY path.'
+  ''
+  'CONTROL CENTER DEFAULTS AND SAVED PRESETS'
+  'Values on the Control Center Material & Size page are reusable defaults. They do not replace the per-document Custom Size action above.'
+  'Named custom-media presets are saved in the current Windows user profile.'
+  ''
+  'SECURITY AND TEST SCOPE'
+  'The package uses a locally issued self-signed test-signing certificate. It is not Microsoft WHQL or a commercially trusted publisher signature.'
+  'Windows CI validates software printing via temporary Local File Ports. No physical HC-630 or COM9 device was opened or sent commands during CI.'
+  'Physical output, COM-port communication, and calibration must still be checked on the target HC-630 before production use.'
+) | Set-Content -LiteralPath (Join-Path $dist 'INSTALL-INFO.txt') -Encoding UTF8
 
 # The executable already embeds all eight package resources. Keep a matching
 # external DriverPackage folder for manual inspection / alternative deployment.
@@ -382,8 +407,8 @@ if ($releaseCertHash -ne $embeddedCertHash) {
   throw "Release certificate mismatch: external=$releaseCertHash embedded=$embeddedCertHash"
 }
 
-Compress-Archive -Path (Join-Path $dist '*') -DestinationPath '.\artifacts\HOSACO-HC630-V1.3.1.6-Windows-x64.zip' -Force
-Get-FileHash '.\artifacts\HOSACO-HC630-V1.3.1.6-Windows-x64.zip' -Algorithm SHA256
+Compress-Archive -Path (Join-Path $dist '*') -DestinationPath '.\artifacts\HOSACO-HC630-V1.6.0-Windows-x64.zip' -Force
+Get-FileHash '.\artifacts\HOSACO-HC630-V1.6.0-Windows-x64.zip' -Algorithm SHA256
 Remove-Printer -Name $queue -ErrorAction SilentlyContinue
 Remove-PrinterPort -Name $port -ErrorAction SilentlyContinue
 
