@@ -655,6 +655,37 @@ jobs:
           Copy-Item -LiteralPath (Join-Path $source 'HOSACO-HC630-TestSigning.cer') -Destination $diagDir -Force
           Copy-Item -LiteralPath (Join-Path $source 'HOSACO-HC630-V3.ini') -Destination $diagDir -Force
           Copy-Item -LiteralPath '.\artifacts\HOSACO-PrintStudio\HOSACOUI.dll' -Destination $diagDir -Force
+          
+          # Keep the OEM UI binary, INF dependency and Unidrv OEMConfigFile1
+          # on one content-addressed filename. A previous version of this
+          # workflow embedded no UI DLL: installer expected HOSACOUI-V131*.dll
+          # while this package contained only HOSACOUI.dll.
+          $sourceUi = Join-Path $diagDir 'HOSACOUI.dll'
+          if (-not (Test-Path -LiteralPath $sourceUi -PathType Leaf)) {
+            throw 'The freshly built HOSACO OEM UI DLL is missing from the V3 package.'
+          }
+          $uiHash = (Get-FileHash -LiteralPath $sourceUi -Algorithm SHA256).Hash.ToUpperInvariant()
+          $uiFileName = "HOSACOUI-V131-$($uiHash.Substring(0,16)).dll"
+          $versionedUi = Join-Path $diagDir $uiFileName
+          Copy-Item -LiteralPath $sourceUi -Destination $versionedUi -Force
+          if ((Get-FileHash -LiteralPath $versionedUi -Algorithm SHA256).Hash -ne $uiHash) {
+            throw "Content-versioned OEM UI DLL hash mismatch: $uiFileName"
+          }
+          Remove-Item -LiteralPath $sourceUi -Force
+
+          $iniPath = Join-Path $diagDir 'HOSACO-HC630-V3.ini'
+          $iniText = [System.IO.File]::ReadAllText($iniPath)
+          $legacyIniReferences = ([regex]::Matches($iniText,'(?im)^OEMConfigFile1=HOSACOUI\.dll\s*$')).Count
+          if ($legacyIniReferences -ne 1) {
+            throw "Expected one legacy OEMConfigFile1 reference before versioning; found $legacyIniReferences."
+          }
+          $iniText = [regex]::Replace($iniText,'(?im)^OEMConfigFile1=HOSACOUI\.dll\s*$',"OEMConfigFile1=$uiFileName")
+          if ($iniText -match '(?im)^OEMConfigFile1=HOSACOUI\.dll\s*$') {
+            throw 'A stale HOSACOUI.dll OEMConfigFile1 reference remains.'
+          }
+          [System.IO.File]::WriteAllText($iniPath,$iniText,[System.Text.Encoding]::ASCII)
+          "HOSACO_UI_PACKAGE_FILE=$uiFileName" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "Versioned OEM UI package file: $uiFileName (SHA256=$uiHash)"
 
 
           # Build the V3 XPSDrv GPD from the real, inbox Generic / Text Only
@@ -878,6 +909,20 @@ jobs:
           [Strings]
           DiskName="HOSACO HC-630 V3 XPSDrv Package"
           '@ | Set-Content -LiteralPath (Join-Path $diagDir 'HOSACO-HC630-V3.inf') -Encoding ASCII
+          
+          # Retarget all three INF references before generating the signed CAT:
+          # DependentFiles, CopyFiles and SourceDisksFiles must use the exact DLL name.
+          $infPath = Join-Path $diagDir 'HOSACO-HC630-V3.inf'
+          $infText = [System.IO.File]::ReadAllText($infPath)
+          $legacyInfReferences = ([regex]::Matches($infText,'HOSACOUI\.dll')).Count
+          if ($legacyInfReferences -ne 3) {
+            throw "Expected exactly three legacy OEM UI DLL references in the generated INF; found $legacyInfReferences."
+          }
+          $infText = $infText.Replace('HOSACOUI.dll',$uiFileName)
+          if ($infText.Contains('HOSACOUI.dll') -or -not $infText.Contains($uiFileName)) {
+            throw 'The generated V3 INF does not consistently reference the content-versioned OEM UI DLL.'
+          }
+          [System.IO.File]::WriteAllText($infPath,$infText,[System.Text.Encoding]::ASCII)
 
           $inf2cat = Get-ChildItem -LiteralPath '.\packages' -Filter 'Inf2Cat.exe' -File -Recurse |
             Sort-Object FullName -Descending | Select-Object -First 1
@@ -1409,7 +1454,12 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $package = '.\artifacts\HOSACO-V3-XPSDrv-Serial'
+          if ([string]::IsNullOrWhiteSpace($env:HOSACO_UI_PACKAGE_FILE) -or
+              $env:HOSACO_UI_PACKAGE_FILE -notmatch '^HOSACOUI-V131-[A-F0-9]{16}\.dll$') {
+            throw "The content-versioned OEM UI filename was not propagated to installer publishing: '$env:HOSACO_UI_PACKAGE_FILE'."
+          }
           $required = @(
+            (Join-Path $package $env:HOSACO_UI_PACKAGE_FILE),
             (Join-Path $package 'HOSACO-HC630-V3.inf'),
             (Join-Path $package 'HOSACO-HC630-V3.cat'),
             (Join-Path $package 'HOSACO-HC630-V3.gpd'),
@@ -1420,7 +1470,7 @@ jobs:
           foreach ($file in $required) {
             if (-not (Test-Path -LiteralPath $file)) { throw "V3 installer input is missing: $file" }
           }
-          dotnet publish .\tools\HOSACO-ControlCenter\HOSACO.ControlCenter.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:DebugSymbols=false -o .\artifacts\HOSACO-HC630-Standalone-Installer
+          dotnet publish .\tools\HOSACO-ControlCenter\HOSACO.ControlCenter.csproj -c Release -r win-x64 --self-contained true "-p:HosacoUiPackageFile=$env:HOSACO_UI_PACKAGE_FILE" -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:DebugSymbols=false -o .\artifacts\HOSACO-HC630-Standalone-Installer
           if ($LASTEXITCODE -ne 0) { throw "V3 standalone installer publish failed: $LASTEXITCODE" }
           $exe = '.\artifacts\HOSACO-HC630-Standalone-Installer\HOSACO-ControlCenter.exe'
           if (-not (Test-Path -LiteralPath $exe)) { throw "V3 standalone installer executable was not produced: $exe" }
@@ -1527,7 +1577,7 @@ jobs:
           & $signtool.FullName sign /fd SHA256 /sha1 $env:CERT_THUMBPRINT $cat
           if ($LASTEXITCODE -ne 0) { throw "PathClip Test catalog signing failed: $LASTEXITCODE" }
 
-          dotnet publish .\tools\HOSACO-ControlCenter\HOSACO.ControlCenter.csproj -c Release -r win-x64 --self-contained true -p:HosacoPathClipTestBuild=true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:DebugSymbols=false -o .\artifacts\HOSACO-HC630-PathClip-Test-Installer
+          dotnet publish .\tools\HOSACO-ControlCenter\HOSACO.ControlCenter.csproj -c Release -r win-x64 --self-contained true -p:HosacoPathClipTestBuild=true "-p:HosacoUiPackageFile=$env:HOSACO_UI_PACKAGE_FILE" -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:DebugSymbols=false -o .\artifacts\HOSACO-HC630-PathClip-Test-Installer
           if ($LASTEXITCODE -ne 0) { throw "PathClip Test installer publish failed: $LASTEXITCODE" }
           $clipExe = '.\artifacts\HOSACO-HC630-PathClip-Test-Installer\HOSACO-HC630-PathClip-Test-Setup.exe'
           if (-not (Test-Path -LiteralPath $clipExe)) { throw 'PathClip Test installer EXE was not produced.' }
