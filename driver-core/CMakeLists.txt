@@ -40,9 +40,13 @@ target_link_libraries(ProtocolTests PRIVATE HosacoProtocol)
 add_executable(XpsGeometryTests tests/XpsGeometryTests.cpp)
 target_link_libraries(XpsGeometryTests PRIVATE HosacoProtocol)
 
+add_executable(MediaPipelineTests tests/MediaPipelineTests.cpp)
+target_link_libraries(MediaPipelineTests PRIVATE HosacoProtocol)
+
 enable_testing()
 add_test(NAME ProtocolTests COMMAND ProtocolTests)
 add_test(NAME XpsGeometryTests COMMAND XpsGeometryTests)
+add_test(NAME MediaPipelineTests COMMAND MediaPipelineTests)
 if(WIN32)
     add_test(
         NAME XpsDirectWriteFontTests
