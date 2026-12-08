@@ -656,6 +656,12 @@ static bool AppendPrintCapabilitiesInventory(StringBuilder report, byte[] capabi
     foreach (var definition in definitions)
         report.AppendLine("  " + (string?)definition.Attribute("name"));
 
+    var pageMediaSizeFeature = document.Descendants().FirstOrDefault(element =>
+        element.Name.LocalName == "Feature" &&
+        ((string?)element.Attribute("name") ?? "").EndsWith(":PageMediaSize", StringComparison.Ordinal));
+    report.AppendLine("PageMediaSize capability XML:");
+    report.AppendLine(pageMediaSizeFeature?.ToString(SaveOptions.DisableFormatting) ?? "(feature missing)");
+
     var expected = new[]
     {
         scopePrefix + "HC630MediaWidthMm", scopePrefix + "HC630MediaLengthMm", scopePrefix + "HC630MarginMm",
