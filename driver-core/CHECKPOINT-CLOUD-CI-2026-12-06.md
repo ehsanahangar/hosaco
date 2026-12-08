@@ -588,3 +588,38 @@ HEAD پیش از ثبت این Checkpoint: `f5787439800ba7905c969332ff69aef9775f
 
 ### گام بعدی
 Run جدید با diagnostic patch بررسی شود؛ ExitCode فرایند و Application Error/.NET Runtime رخدادها باید علت‌یابی را هدایت کنند. سپس PrintTicket Merge بدون دستکاری حدسی Production Scope یا خاموش‌کردن Provider ایزوله شود.
+
+
+## بازبینی Run 48004635623: پیشرفت RTL و نتیجهٔ واقعی PrintTicket — 2026-12-08
+
+### شواهد مستقیم CI
+- آخرین run قابل مشاهده هنگام این بررسی: [48004635623](https://github.com/ehsanahangar/hosaco/actions/runs/48004635623)، روی commit `a69971924d4b4feb9b39890f439c12d6e427c370`، نتیجهٔ کلی **FAILURE**.
+- Core/build/test job `147267791905`: **SUCCESS**. Driver package job `147268112430`: **FAILURE** فقط در step «Exercise the standalone installer and file-capture print path». Artifactهای شش‌گانه تولید شده‌اند؛ PrintTicket و Glyphs هر دو قابل دریافت و بررسی بودند.
+- Artifact PrintTicket `16142443288`، SHA-256 برابر `97e58b6673e4a72dc9f4de32ff2bfffa869dc88614b5cdef0766d62fdb3336cd`.
+- Artifact Glyphs `16142702252`، SHA-256 برابر `73458b99450692cb292907daa9dc41294483b4c177f6371db437ffa3b7cf7f5d`.
+
+### نتیجهٔ مهم RTL: شکست قبلی در این fixture تکرار نشد
+- در همان run، Embedded-font BMP/LTR همچنان **PASS** است: PDL برابر 1774 bytes، شامل 9 pen-down contours و 250 coordinate pairs.
+- Persian fa-IR RTL از مسیر WPF `TextBlock` با `FlowDirection=RightToLeft` نیز **PASS** شد؛ XPS شامل یک shaped Glyphs run با odd BidiLevel، Indices صریح و `IsSideways=false` بود.
+- RTL PDL برابر 1813 bytes تولید کرد؛ span افقی X=2687 و عمودی Y=755، نسبت X/Y=3.56 و 267 pen-down points. بنابراین برای همین fixture، متن در خروجی افقی است و خطای پیشین Print Filter Pipeline برابر `0x80076A06` بازتولید نشد.
+- این نتیجه نشان می‌دهد crash قبلی عمومی/قطعی برای این متن و مسیر نیست؛ اما علت اختلاف run قبلی هنوز با ماتریس تک‌متغیرهٔ BidiLevel/Indices/FontUri/IsSideways جدا نشده است. مسیر WPF shaping در fixture موفق فعلی یک متغیر کلیدی است. BMP/LTR نیز مستقل و سالم باقی ماند.
+- فایل‌های واقعی `XPS-Persian-RTL.fixture.xps` و `XPS-Persian-RTL.pdl` اکنون در artifact حفظ شده‌اند. آزمون صرفاً Local Port است؛ هیچ COM یا سخت‌افزاری استفاده نشده است.
+
+### PrintTicket: ریشهٔ نام‌گذاری تا حدی اصلاح شده، Merge هنوز مسدود است
+- در artifact جدید، `PTGetPrintCapabilities` با HRESULT=`0x00000000` موفق شد و XML خروجی 29,836 بایتی تولید شد. XML قابل parse است.
+- گزارش API تعداد 13 ParameterDef کلی را نشان می‌دهد که 9 مورد آن private HC630 هستند؛ هر 9 نام مورد انتظار Job-prefixed در capabilities حاضرند و گزارش صریحاً «Exactly nine expected private ParameterDefs with the requested root scope: PASS» ثبت کرده است. چهار ParameterDef دیگر مربوط به schema استاندارد/صفحه‌اند؛ بنابراین تعداد کل 13 است، نه 9.
+- Queue Default PrintTicket و private delta هر دو local nameهای `JobHC630...` دارند؛ Feature نیز `JobHC630Settings` است و ParameterRefها به همان نام‌های Job-prefixed اشاره می‌کنند. این شواهد با خطای root-level unscoped قبلی متفاوت است.
+- با وجود موفقیت PrintCapabilities، `PTMergeAndValidatePrintTicket` همچنان برای base ticket با null delta و برای private-feature delta هر دو HRESULT=`0x80004005` برمی‌گرداند؛ error string هر دو null است. بنابراین شرط کامل MergeAndValidate هنوز **FAIL** است و PrintTicket را نمی‌توان validated اعلام کرد.
+- نکتهٔ انحراف از درخواست A/B: سورس فعلی `HOSACOUI.cpp` از `JobHC630Settings` و `JobHC630` به‌عنوان نام پیش‌فرض (غیرتشخیصی) استفاده می‌کند و فقط variant شرطی `HOSACO_DIAG_PT_PAGE_SCOPE` برای Page دارد. در نتیجه Job-prefix فعلی در build مورد آزمایش صرفاً یک A/B تشخیصی جدا از schema تولیدی نیست. Production schema را در این مرحله بیشتر تغییر نده؛ ابتدا یک variant تشخیصی صریح و ایزوله بساز/اثبات کن و مسیر تولیدی را تا تصمیم مبتنی بر شواهد ثابت نگه دار.
+- فایل `PrintCapabilities.xml` در artifact موجود است؛ inventory دقیق 9 private ParameterDef را تأیید می‌کند. معیار نهایی همچنان باید شامل XML معتبر، دقیقاً 9 تعریف private مورد انتظار (با تفکیک از تعریف‌های استاندارد)، و موفقیت هر دو MergeAndValidate باشد.
+
+### مانع مستقل نصب‌کننده
+- Run کلی به‌علت step «Exercise the standalone installer and file-capture print path» شکست خورده است؛ Core job موفق بوده و Glyphs diagnostic در همان driver job با موفقیت کامل شده است. این شکست را نباید به RTL نسبت داد.
+- بستهٔ Setup نیز به‌عنوان artifact `16143596439` تولید شده، اما تولید artifact معادل نصب موفق یا عبور smoke test نیست. علت دقیق installer باید از بخش ابتدایی log همان step و فایل `standalone-installer-smoke.txt` پیگیری شود.
+
+### تصمیم‌های اجرایی و گام بعد
+1. RTL را برای همین fixture و مسیر WPF TextBlock به‌عنوان **CI Local-Port PASS** ثبت کن؛ crash قبلی را «رفع‌شدهٔ قطعی» یا پشتیبانی عمومی RTL اعلام نکن. یک ماتریس کنترل‌شده بساز که هر بار فقط BidiLevel، Indices، FontUri یا IsSideways را تغییر دهد و BMP/LTR را در هر اجرا به‌عنوان کنترل مثبت حفظ کند.
+2. PrintTicket production schema را فعلاً دست‌نخورده نگه دار. یک variant تشخیصی مستقل Job-prefixed در برابر baseline فعلی بساز، با DLL/queue/artifact مجزا؛ نام‌ها را در Feature، ParameterInit، ParameterDef و ParameterRef هماهنگ کن.
+3. برای MergeAndValidate ابتدا base ticket و ورودی scope را با نمونهٔ minimal استاندارد و سپس با private delta مقایسه کن؛ HRESULT=`0x80004005` با error string تهی، بدون dump ورودی/خروجی و کنترل namespace/ParameterRef قابل علت‌یابی نیست. تا موفقیت هر دو فراخوانی، تغییر production ممنوع است.
+4. installer smoke failure را مستقل از Glyphs/PrintTicket تحلیل کن؛ ExitCode، stdout/stderr، process lifetime و Windows Application/.NET Runtime events باید در artifact باقی بمانند.
+5. هیچ GDI/CUSTOMSIZE یا V3/V4 release gate را تغییر نده. هیچ تست فیزیکی HC-630/COM انجام نشده است.
