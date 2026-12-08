@@ -1753,14 +1753,19 @@ HWND FindOwningPropertySheet(HWND propertyPage) {
     if (!propertyPage || !IsWindow(propertyPage)) return nullptr;
 
     // PrintUIEntry can host the native property sheet inside another window.
-    // GA_ROOT may therefore identify the PrintUI host instead of the sheet.
-    // The real property-sheet dialog owns the standard kPropertySheetApplyButtonId button.
+    // Walk the HWND owner chain and ask each candidate which page it currently
+    // owns. This is stronger than assuming the first parent is the sheet or
+    // relying only on the presence of a button with a particular control ID.
+    HWND applyButtonFallback = nullptr;
     for (HWND candidate = GetParent(propertyPage);
          candidate && IsWindow(candidate);
          candidate = GetParent(candidate)) {
-        if (GetDlgItem(candidate, kPropertySheetApplyButtonId)) return candidate;
+        const HWND currentPage = PropSheet_GetCurrentPageHwnd(candidate);
+        if (currentPage == propertyPage) return candidate;
+        if (!applyButtonFallback && GetDlgItem(candidate, kPropertySheetApplyButtonId))
+            applyButtonFallback = candidate;
     }
-    return nullptr;
+    return applyButtonFallback;
 }
 
 void MarkPropertyPageChanged(HWND propertyPage) {
