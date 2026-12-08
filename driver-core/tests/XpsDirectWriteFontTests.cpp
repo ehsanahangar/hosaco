@@ -121,7 +121,7 @@ int main(int argc, char** argv) {
                 clusterGlyph != 0,
                 "The test font must provide a nominal glyph for cluster fixtures.");
 
-        const std::wstring oneGlyphClusterIndices = L"(2:1)" + std::to_wstring(clusterGlyph);
+        const std::wstring oneGlyphClusterIndices = L"(2:1),100" + std::to_wstring(clusterGlyph);
         hosaco::xps::XpsGlyphRun oneGlyphClusterRun;
         const HRESULT oneGlyphClusterHr = hosaco::xps::buildXpsGlyphRun(
             font.get(), L"AB", oneGlyphClusterIndices, 36.0f, oneGlyphClusterRun);
