@@ -4070,15 +4070,49 @@ jobs:
           # Regression: run Setup twice with the same queue and File Port. The second pass must reuse the queue without changing it.
           if (Test-Path -LiteralPath $captureFile) { Remove-Item -LiteralPath $captureFile -Force }
           try {
+            $processStartedAt = Get-Date
             $process = Start-Process -FilePath $exe -ArgumentList "--ci-file-install-test --capture-file $captureFile" -Wait -PassThru
+            $process.Refresh()
+            $installerExitCode = $process.ExitCode
+            Write-Host "Standalone installer process completed: PID=$($process.Id); ExitCode=$installerExitCode"
             $installerLog = Join-Path (Split-Path -Parent $exe) 'ci-install-test.log'
             if (Test-Path -LiteralPath $installerLog) {
               Get-Content -LiteralPath $installerLog | Write-Host
               Copy-Item -LiteralPath $installerLog -Destination '.\artifacts\standalone-installer-ci.log' -Force
             } else {
-              throw 'The standalone installer did not produce its CI diagnostic log.'
+              # Preserve the process result and nearby Windows application-crash evidence.
+              $diagnosticLines = @(
+                'Standalone installer diagnostic log: MISSING'
+                "ProcessId: $($process.Id)"
+                "ExitCode: $installerExitCode"
+                "Executable: $exe"
+                "Executable SHA256: $((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash)"
+                "Capture file: $captureFile"
+                "StartedAtLocal: $($processStartedAt.ToString('o'))"
+              )
+              try {
+                $applicationEvents = @(
+                  Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = $processStartedAt } -ErrorAction SilentlyContinue |
+                    Where-Object { $_.ProviderName -in @('Application Error', '.NET Runtime', 'Windows Error Reporting') } |
+                    Sort-Object TimeCreated -Descending |
+                    Select-Object -First 8
+                )
+                foreach ($event in $applicationEvents) {
+                  $eventMessage = ([string]$event.Message -replace '[\r\n]+', ' ').Trim()
+                  if ($eventMessage.Length -gt 1200) { $eventMessage = $eventMessage.Substring(0, 1200) }
+                  $diagnosticLines += "ApplicationEvent[$($event.TimeCreated.ToString('o'))][$($event.ProviderName)][$($event.Id)]: $eventMessage"
+                }
+                if ($applicationEvents.Count -eq 0) {
+                  $diagnosticLines += 'No matching Application Error, .NET Runtime, or Windows Error Reporting events were found.'
+                }
+              } catch {
+                $diagnosticLines += "Application event collection failed: $($_.Exception.Message)"
+              }
+              $diagnosticLines | Set-Content -LiteralPath $report -Encoding UTF8
+              $diagnosticLines | Write-Host
+              throw "The standalone installer did not produce its CI diagnostic log (process exit code $installerExitCode)."
             }
-            if ($process.ExitCode -ne 0) { throw "Standalone installer file-port mode failed with exit code $($process.ExitCode)." }
+            if ($installerExitCode -ne 0) { throw "Standalone installer file-port mode failed with exit code $installerExitCode." }
             $queue = Get-Printer -Name $printer -ErrorAction Stop
             $expectedPort = [System.IO.Path]::GetFullPath($captureFile)
             $actualPort = [System.IO.Path]::GetFullPath([string]$queue.PortName)

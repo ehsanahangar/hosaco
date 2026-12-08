@@ -552,3 +552,39 @@ HEAD پیش از ثبت این Checkpoint: `f5787439800ba7905c969332ff69aef9775f
 - در grammar این parser، رقم‌های بعد از `)` و قبل از comma شناسهٔ GlyphIndex هستند؛ فیلد بعد از comma مقدار Advance است. بنابراین `(2:1),100` یک cluster با GlyphIndex خالی و Advance=100 است، نه cluster دارای GlyphIndex=100. ادعای معکوس قبلی در checkpoint پس گرفته می‌شود.
 - Commit `8a94a2961d69fc9385c457a56ebee7158b5ceab5` هر دو fixture را به شکل صریح تصحیح کرد: positive = `(2:1)` به‌علاوهٔ glyph ID؛ negative RTL = `(2:1),100` بدون glyph ID و با advance صریح. منطق renderer تغییر نکرده است.
 - آزمون جدید باید روی همین commit/HEAD اجرا شود. Run `47993809227` روی commit `cee61802` هنوز مسیر driver را اجرا می‌کرد، ولی مثبت one-glyph در آن دست‌نخورده بود؛ نتیجهٔ نهایی آن جداگانه بررسی می‌شود.
+
+
+## ممیزی عامل اجرایی و تفکیک شکست Installer — 2026-12-08، Run 48001270183
+
+### وضعیت مخزن و CI
+- شاخه `hc630-standalone-driver-v1` پیش از تغییر روی Commit `a93afb4642620d7679ff8209b817fd90a00377b4` بود؛ پیام آن `ci: add AI patch application workflow` است.
+- PR #1 باز و مقصد آن `main` است؛ Merge انجام نشد.
+- `docs/engineering/` و دو فایل HC630-STATE / HC630-EXECUTION-LOG در این نقطه وجود نداشتند.
+- checkout محلی در اختیار عامل نبود؛ `git status` محلی قابل گزارش نبود. وضعیت Remote ref از GitHub API خوانده شد.
+
+### نتایج Run 48001270183
+- https://github.com/ehsanahangar/hosaco/actions/runs/48001270183
+- Core job `147256696969`: SUCCESS.
+- Driver job `147256916606`: FAILURE در مرحلهٔ `Exercise the standalone installer and file-capture print path`.
+- خطای مستقیم: `The standalone installer did not produce its CI diagnostic log.`
+- اسکریپت قبلی پیش از ثبت `$process.ExitCode`، وجود log را بررسی می‌کرد؛ بنابراین خروج Setup ثبت نشده بود. نقص diagnostic handling تأیید شده است؛ علت شکست خود Setup هنوز معلوم نیست.
+- مرحلهٔ XPS Glyphs موفق شد. Artifact `16141731394`: BMP/LTR و یک Persian fa-IR RTL TextBlock از V3 XPS Local File Port موفق، PDL برابر 1813 bytes. فقط همین Fixture ساده اثبات شده است.
+- GDI diagnostics پنج Variant اصلی را با PDL برداری 70-byte برای Default و CUSTOM300X400 ثبت کرده‌اند؛ checksum دو حالت یکسان است و geometry واقعی از این Probe استنتاج نمی‌شود.
+- PrintTicket API همچنان `PTMergeAndValidatePrintTicket=0x80004005` برای Base/Null delta و Private-feature delta دارد؛ PTGetPrintCapabilities موفق و inventory شامل 9 پارامتر خصوصی است.
+- Artifact Setup `16140703615` Candidate است؛ تست File Port از مرحلهٔ نبود log عبور نکرد.
+
+### تغییر تشخیصی این milestone
+- Workflow باید ExitCode و ProcessId را پیش از بررسی log ثبت کند.
+- در نبود log، SHA256 executable و رخدادهای Windows Application Log در smoke report ذخیره شوند.
+- Missing log همچنان Failure است؛ gate کاهش نیافته است.
+- هیچ تغییر production در Driver، PrintTicket، INF/GPD، rendering یا حرکت دستگاه انجام نشده است.
+
+### ریسک‌های باز
+- Root Cause واقعی Setup و اختلاف‌های تاریخی DLL/SHA256 هنوز حل نشده‌اند.
+- PrintTicket Merge علت‌یابی نشده است.
+- تست CUSTOM300X400 هندسهٔ فیزیکی را اثبات نمی‌کند.
+- COM9/Auto Detect و تست فیزیکی HC-630 انجام نشده‌اند.
+- نتیجهٔ RTL فقط یک Fixture سادهٔ Local File Port است.
+
+### گام بعدی
+Run جدید با diagnostic patch بررسی شود؛ ExitCode فرایند و Application Error/.NET Runtime رخدادها باید علت‌یابی را هدایت کنند. سپس PrintTicket Merge بدون دستکاری حدسی Production Scope یا خاموش‌کردن Provider ایزوله شود.
