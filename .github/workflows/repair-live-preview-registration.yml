@@ -1,0 +1,48 @@
+name: Repair live preview registration
+
+on:
+  push:
+    branches: [hc630-standalone-driver-v1]
+    paths:
+      - scripts/Repair-LivePreviewRegistration.ps1
+      - .github/workflows/repair-live-preview-registration.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: repair-live-preview-registration
+  cancel-in-progress: false
+
+jobs:
+  repair:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: hc630-standalone-driver-v1
+          fetch-depth: 0
+      - name: Apply guarded source repair
+        shell: pwsh
+        run: ./scripts/Repair-LivePreviewRegistration.ps1
+      - name: Build native OEM UI
+        shell: pwsh
+        run: |
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $vs = & $vswhere -latest -products '*' -requires Microsoft.Component.MSBuild -property installationPath
+          if (-not $vs) { throw 'Visual Studio/MSBuild not found.' }
+          $msbuild = Join-Path $vs.Trim() 'MSBuild\Current\Bin\MSBuild.exe'
+          & $msbuild '.\driver-core\windows-ui\HOSACOUI.sln' /m /t:Build /p:Configuration=Release /p:Platform=x64 /v:minimal
+          if ($LASTEXITCODE -ne 0) { throw "HOSACOUI build failed: $LASTEXITCODE" }
+      - name: Commit repaired registration path
+        shell: pwsh
+        run: |
+          git config user.name 'infinall-engineering'
+          git config user.email 'infinall-engineering@users.noreply.github.com'
+          git add driver-core/windows-ui/HOSACOUI.cpp driver-core/windows-ui/PdlPreviewCanvas.cpp
+          git diff --cached --check
+          if (-not (git diff --cached --name-only)) { throw 'Repair produced no source changes.' }
+          git commit -m 'fix: register preview canvas before property sheet creation'
+          git push origin HEAD:hc630-standalone-driver-v1
