@@ -24,6 +24,30 @@ jobs:
         with:
           ref: hc630-standalone-driver-v1
           fetch-depth: 0
+      - name: Apply guarded source repair
+        shell: pwsh
+        run: ./scripts/Repair-LivePreviewRegistration.ps1
+      - name: Validate repaired source invariants
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ui = Get-Content '.\driver-core\windows-ui\HOSACOUI.cpp' -Raw
+          $canvas = Get-Content '.\driver-core\windows-ui\PdlPreviewCanvas.cpp' -Raw
+          if ($ui -notmatch '#include "PdlPreviewCanvas.hpp"') { throw 'Preview header is not included by HOSACOUI.cpp.' }
+          if ($ui -notmatch 'RegisterPdlPreviewCanvas\(g_instance\)') { throw 'Explicit preview registration is absent.' }
+          if ($canvas -match 'AutomaticRegistrar|CanvasClassAutoRegistration') { throw 'Loader-lock auto registration remains.' }
+          if ($canvas -notmatch 'ERROR_CLASS_ALREADY_EXISTS') { throw 'Existing-class ownership validation is absent.' }
+      - name: Commit guarded source repair
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          git config user.name 'infinall-engineering'
+          git config user.email 'infinall-engineering@users.noreply.github.com'
+          git add driver-core/windows-ui/HOSACOUI.cpp driver-core/windows-ui/PdlPreviewCanvas.cpp
+          git diff --cached --check
+          if (-not (git diff --cached --name-only)) { throw 'Repair produced no source changes.' }
+          git commit -m 'fix: register preview canvas before property sheet creation'
+          git push origin HEAD:hc630-standalone-driver-v1
       - name: Restore WDK and Windows SDK packages
         shell: pwsh
         run: |
@@ -37,9 +61,6 @@ jobs:
           }
           & $nugetPath restore .\packages.config -PackagesDirectory .\packages -NonInteractive -Verbosity normal
           if ($LASTEXITCODE -ne 0) { throw "WDK/SDK restore failed: $LASTEXITCODE" }
-      - name: Apply guarded source repair
-        shell: pwsh
-        run: ./scripts/Repair-LivePreviewRegistration.ps1
       - name: Build native OEM UI
         shell: pwsh
         run: |
@@ -50,14 +71,3 @@ jobs:
           $msbuild = Join-Path $vs.Trim() 'MSBuild\Current\Bin\MSBuild.exe'
           & $msbuild '.\driver-core\windows-ui\HOSACOUI.sln' /m /t:Build /p:Configuration=Release /p:Platform=x64 /v:minimal
           if ($LASTEXITCODE -ne 0) { throw "HOSACOUI build failed: $LASTEXITCODE" }
-      - name: Commit repaired registration path
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          git config user.name 'infinall-engineering'
-          git config user.email 'infinall-engineering@users.noreply.github.com'
-          git add driver-core/windows-ui/HOSACOUI.cpp driver-core/windows-ui/PdlPreviewCanvas.cpp
-          git diff --cached --check
-          if (-not (git diff --cached --name-only)) { throw 'Repair produced no source changes.' }
-          git commit -m 'fix: register preview canvas before property sheet creation'
-          git push origin HEAD:hc630-standalone-driver-v1
