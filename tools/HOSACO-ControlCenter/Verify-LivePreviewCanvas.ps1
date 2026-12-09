@@ -34,11 +34,24 @@ function Get-Windows {
   [System.Windows.Automation.AutomationElement]::RootElement.FindAll(
     [System.Windows.Automation.TreeScope]::Children, $condition)
 }
-function Find-Window([datetime]$deadline) {
+function Get-TabNames($window) {
+  $condition = [System.Windows.Automation.PropertyCondition]::new(
+    [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+    [System.Windows.Automation.ControlType]::TabItem)
+  $names = @()
+  foreach ($tab in $window.FindAll([System.Windows.Automation.TreeScope]::Descendants,$condition)) {
+    try { if ($tab.Current.Name) { $names += [string]$tab.Current.Name } } catch {}
+  }
+  return @($names | Select-Object -Unique)
+}
+function Find-PreferencesWindow([datetime]$deadline) {
   do {
     foreach ($window in (Get-Windows)) {
       try {
-        if ([string]$window.Current.Name -like "*$QueueName*") { return $window }
+        $tabs = @(Get-TabNames $window)
+        if (($tabs -contains 'HOSACO Paper/Quality') -and
+            ($tabs -contains 'HOSACO Layout') -and
+            ($tabs -contains 'HOSACO Advanced')) { return $window }
       } catch {}
     }
     Start-Sleep -Milliseconds 300
@@ -59,10 +72,9 @@ function Select-Tab($window,[string]$name) {
   $pattern.Select()
   Start-Sleep -Milliseconds 800
 }
-function Assert-Canvas($window,[string]$page) {
-  $title = Find-Exact $window 'LIVE DECODED PREVIEW'
-  if (-not $title) { $title = Find-Exact $window 'LIVE MEDIA BOUNDS' }
-  if (-not $title) { throw "[$page] preview title is absent; stale or wrong OEM UI DLL is loaded." }
+function Assert-Canvas($window,[string]$page,[string]$expectedTitle) {
+  $title = Find-Exact $window $expectedTitle
+  if (-not $title) { throw "[$page] expected preview title '$expectedTitle' is absent; stale or wrong OEM UI DLL is loaded." }
   $classes = New-Object System.Collections.Generic.List[string]
   $callback = [HosacoPreviewNative+EnumProc]{ param($hwnd,$unused)
     $builder = New-Object Text.StringBuilder 256
@@ -77,6 +89,7 @@ function Assert-Canvas($window,[string]$page) {
 }
 function Save-Shot($window,[string]$name) {
   $bounds = $window.Current.BoundingRectangle
+  if ($bounds.IsEmpty -or $bounds.Width -lt 200 -or $bounds.Height -lt 120) { throw "Property window has unusable bounds: $bounds" }
   $bitmap = New-Object Drawing.Bitmap ([int][Math]::Ceiling($bounds.Width)),([int][Math]::Ceiling($bounds.Height))
   $graphics = [Drawing.Graphics]::FromImage($bitmap)
   try {
@@ -87,18 +100,22 @@ function Save-Shot($window,[string]$name) {
   if ((Get-Item $path).Length -lt 4096) { throw "Preview screenshot is unexpectedly small: $path" }
 }
 
-# Live preview belongs to document Printing Preferences, not the printer-level
-# Device Properties sheet. Use the same /e route and canonical tab names as the
-# full post-install Properties verification.
-$process = Start-Process rundll32.exe -ArgumentList @('printui.dll,PrintUIEntry','/e','/n',('"'+$QueueName+'"')) -PassThru
+$process = Start-Process (Join-Path $env:WINDIR 'System32\rundll32.exe') -ArgumentList ('printui.dll,PrintUIEntry /e /n "' + $QueueName + '"') -PassThru
+$window = $null
 try {
-  $window = Find-Window ((Get-Date).AddSeconds(30))
-  if (-not $window) { throw 'Installed Printing Preferences window did not open.' }
+  $window = Find-PreferencesWindow ((Get-Date).AddSeconds(35))
+  if (-not $window) {
+    $observed = @()
+    foreach ($candidate in (Get-Windows)) {
+      try { $observed += ('Title="{0}" Tabs="{1}"' -f $candidate.Current.Name, ((Get-TabNames $candidate) -join ' | ')) } catch {}
+    }
+    throw ('Installed Printing Preferences with all HOSACO document tabs did not open. Observed windows: ' + ($observed -join '; '))
+  }
   Select-Tab $window 'HOSACO Paper/Quality'
-  Assert-Canvas $window 'Paper/Quality'
+  Assert-Canvas $window 'Paper/Quality' 'LIVE DECODED PREVIEW'
   Save-Shot $window 'Installed-Paper-Quality-Live-Preview.png'
   Select-Tab $window 'HOSACO Layout'
-  Assert-Canvas $window 'Layout'
+  Assert-Canvas $window 'Layout' 'LIVE MEDIA BOUNDS'
   Save-Shot $window 'Installed-Layout-Live-Preview.png'
   @(
     'PASS: installed content-versioned OEM UI loaded.'
