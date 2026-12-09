@@ -87,20 +87,23 @@ function Save-Shot($window,[string]$name) {
   if ((Get-Item $path).Length -lt 4096) { throw "Preview screenshot is unexpectedly small: $path" }
 }
 
-$process = Start-Process rundll32.exe -ArgumentList @('printui.dll,PrintUIEntry','/p','/n',('"'+$QueueName+'"')) -PassThru
+# Live preview belongs to document Printing Preferences, not the printer-level
+# Device Properties sheet. Use the same /e route and canonical tab names as the
+# full post-install Properties verification.
+$process = Start-Process rundll32.exe -ArgumentList @('printui.dll,PrintUIEntry','/e','/n',('"'+$QueueName+'"')) -PassThru
 try {
   $window = Find-Window ((Get-Date).AddSeconds(30))
-  if (-not $window) { throw 'Installed Printer Properties window did not open.' }
-  Select-Tab $window 'HOSACO Paper / Quality'
-  Assert-Canvas $window 'Paper / Quality'
+  if (-not $window) { throw 'Installed Printing Preferences window did not open.' }
+  Select-Tab $window 'HOSACO Paper/Quality'
+  Assert-Canvas $window 'Paper/Quality'
   Save-Shot $window 'Installed-Paper-Quality-Live-Preview.png'
   Select-Tab $window 'HOSACO Layout'
   Assert-Canvas $window 'Layout'
   Save-Shot $window 'Installed-Layout-Live-Preview.png'
   @(
     'PASS: installed content-versioned OEM UI loaded.'
-    'PASS: LIVE DECODED PREVIEW title is visible on Paper / Quality.'
-    'PASS: HOSACO.HC630.PdlPreviewCanvas.v1 native child window exists on Paper / Quality.'
+    'PASS: LIVE DECODED PREVIEW title is visible on Paper/Quality.'
+    'PASS: HOSACO.HC630.PdlPreviewCanvas.v1 native child window exists on Paper/Quality.'
     'PASS: LIVE MEDIA BOUNDS title is visible on Layout.'
     'PASS: HOSACO.HC630.PdlPreviewCanvas.v1 native child window exists on Layout.'
   ) | Set-Content (Join-Path $OutputDirectory 'live-preview-runtime-proof.txt') -Encoding UTF8
