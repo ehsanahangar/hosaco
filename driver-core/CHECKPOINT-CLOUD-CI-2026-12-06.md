@@ -660,3 +660,17 @@ Run جدید با diagnostic patch بررسی شود؛ ExitCode فرایند و 
 - محدودیت فعلی: گزارش PrintTicket هیچ متن تشخیصی برای HRESULT `0x80004005` برنگردانده است؛ بنابراین علت دقیق شکست merge هنوز نامشخص است. مرحلهٔ بعد باید بررسی تطابق ParameterDef/ParameterInit و scope/name در XML capabilities، schema namespace و پارامترهای الزامی در default ticket باشد؛ سپس log سطح API و ورودی/خروجی Merge به‌صورت جداگانه ثبت شود.
 - تمام تست‌های چاپ این run از Local Port فایل‌محور در runner ویندوز استفاده کرده‌اند؛ هیچ پورت COM باز نشده و هیچ حرکت فیزیکی HC-630 آزمایش نشده است.
 - وضعیت تولید: schema فعلی production بدون تغییر باقی می‌ماند؛ GDI/V3/V4 release gates بدون تغییر؛ هیچ ادعای تست سخت‌افزاری وجود ندارد.
+
+
+## تحلیل کد MergeAndValidate پس از run 48237738260 — 2026-12-09
+
+- کد تشخیصی `driver-core/tests/XpsPipelineSmoke/Program.cs` بازبینی شد:
+  - مقادیر `EPrintTicketScope` درست‌اند: `kPTPageScope=0` و `kPTJobScope=2`؛ این مورد علت شکست نیست.
+  - helper ساخت COM IStream پس از هر Write، موقعیت stream را به ابتدای داده برمی‌گرداند؛ بنابراین فرضیهٔ سادهٔ «delta stream در انتهای فایل مانده» نیز با کد فعلی تأیید نمی‌شود.
+  - stream مربوط به base ticket نیز پیش از `PTMergeAndValidatePrintTicket` صریحاً Seek می‌شود.
+  - خطای هر دو مسیر base-null-delta و generic-base/private-delta با `0x80004005` و BSTR تهی رخ می‌دهد؛ پس شکست فقط به private delta محدود نیست و نباید با اصلاح صرفاً نام‌گذاری private Feature حل‌شده تلقی شود.
+- مستند رسمی Microsoft برای `PTMergeAndValidatePrintTicket` تأیید می‌کند که base ticket ابتدا با Print Schema Framework اعتبارسنجی می‌شود، سپس viability بررسی می‌شود؛ وقتی delta برابر NULL باشد، base ticket به‌تنهایی validate و بررسی می‌شود. در نتیجه مرحلهٔ بعد باید مرز شکست را با ورودی‌های حداقلی جدا کند: generic empty base، queue-default base، یک delta فقط شامل 9 ParameterInit بدون Feature، سپس Feature تنها با ParameterRefها. برای هر حالت باید HRESULT، BSTR، اندازه و XML خروجی ثبت شود.
+- منابع فنی:
+  - https://learn.microsoft.com/en-us/windows/win32/api/prntvpt/nf-prntvpt-ptmergeandvalidateprintticket
+  - https://learn.microsoft.com/en-us/windows/win32/api/prntvpt/ne-prntvpt-eprintticketscope
+- هیچ تغییر production schema یا release gate در این مرحله انجام نشده است. این یک نتیجهٔ کدخوانی/تحلیل مستندات است؛ نه تست جدید Windows و نه اثبات سخت‌افزاری.
