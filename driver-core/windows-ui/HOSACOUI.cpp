@@ -3135,8 +3135,11 @@ extern "C" HRESULT WINAPI HosacoDllGetClassObject(REFCLSID clsid, REFIID iid, vo
         StringCchPrintfW(previewTrace, ARRAYSIZE(previewTrace),
             L"Preview canvas registration Win32 error=%lu.", previewRegistrationError);
         TraceOemUi(previewTrace);
-        return HRESULT_FROM_WIN32(previewRegistrationError != ERROR_SUCCESS
-            ? previewRegistrationError : ERROR_CLASS_DOES_NOT_EXIST);
+        // Non-fatal by design: DllGetClassObject also activates the
+        // spooler-side IPrintOemPrintTicketProvider, where a usable window
+        // station is not guaranteed. Failing activation here would break
+        // PrintTicket merge in the print pipeline; the preview page
+        // simply fails to create when the class is unavailable.
     }
     TraceOemUi(L"DllGetClassObject invoked");
     if (!object) return E_POINTER;
