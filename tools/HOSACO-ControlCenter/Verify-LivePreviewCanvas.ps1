@@ -21,6 +21,8 @@ public static class HosacoPreviewNative {
 '@
 
 New-Item -ItemType Directory -Force -Path $OutputDirectory | Out-Null
+$proofPath = Join-Path $OutputDirectory 'live-preview-runtime-proof.txt'
+$diagnosticPath = Join-Path $OutputDirectory 'live-preview-failure-diagnostics.txt'
 $portPath = Join-Path $env:RUNNER_TEMP 'HOSACO-LivePreview-Evidence.prn'
 $portName = [IO.Path]::GetFullPath($portPath)
 if (-not (Get-PrinterPort -Name $portName -ErrorAction SilentlyContinue)) { Add-PrinterPort -Name $portName }
@@ -43,6 +45,18 @@ function Get-TabNames($window) {
     try { if ($tab.Current.Name) { $names += [string]$tab.Current.Name } } catch {}
   }
   return @($names | Select-Object -Unique)
+}
+function Get-ChildClasses($window) {
+  $classes = New-Object System.Collections.Generic.List[string]
+  if (-not $window) { return @() }
+  $callback = [HosacoPreviewNative+EnumProc]{ param($hwnd,$unused)
+    $builder = New-Object Text.StringBuilder 256
+    [void][HosacoPreviewNative]::GetClassName($hwnd,$builder,$builder.Capacity)
+    if ($builder.Length) { $classes.Add($builder.ToString()) }
+    return $true
+  }
+  [void][HosacoPreviewNative]::EnumChildWindows([IntPtr]::new([long]$window.Current.NativeWindowHandle),$callback,[IntPtr]::Zero)
+  return @($classes)
 }
 function Find-PreferencesWindow([datetime]$deadline) {
   do {
@@ -75,19 +89,12 @@ function Select-Tab($window,[string]$name) {
 function Assert-Canvas($window,[string]$page,[string]$expectedTitle) {
   $title = Find-Exact $window $expectedTitle
   if (-not $title) { throw "[$page] expected preview title '$expectedTitle' is absent; stale or wrong OEM UI DLL is loaded." }
-  $classes = New-Object System.Collections.Generic.List[string]
-  $callback = [HosacoPreviewNative+EnumProc]{ param($hwnd,$unused)
-    $builder = New-Object Text.StringBuilder 256
-    [void][HosacoPreviewNative]::GetClassName($hwnd,$builder,$builder.Capacity)
-    if ($builder.Length) { $classes.Add($builder.ToString()) }
-    return $true
-  }
-  [void][HosacoPreviewNative]::EnumChildWindows([IntPtr]::new([long]$window.Current.NativeWindowHandle),$callback,[IntPtr]::Zero)
+  $classes = @(Get-ChildClasses $window)
   if (-not ($classes -contains 'HOSACO.HC630.PdlPreviewCanvas.v1')) {
     throw "[$page] native PDL preview canvas class was not instantiated. Loaded child classes: $($classes -join ', ')"
   }
 }
-function Save-Shot($window,[string]$name) {
+function Save-Shot($window,[string]$name,[int]$minimumBytes = 4096) {
   $bounds = $window.Current.BoundingRectangle
   if ($bounds.IsEmpty -or $bounds.Width -lt 200 -or $bounds.Height -lt 120) { throw "Property window has unusable bounds: $bounds" }
   $bitmap = New-Object Drawing.Bitmap ([int][Math]::Ceiling($bounds.Width)),([int][Math]::Ceiling($bounds.Height))
@@ -97,7 +104,37 @@ function Save-Shot($window,[string]$name) {
     $path = Join-Path $OutputDirectory $name
     $bitmap.Save($path,[Drawing.Imaging.ImageFormat]::Png)
   } finally { $graphics.Dispose(); $bitmap.Dispose() }
-  if ((Get-Item $path).Length -lt 4096) { throw "Preview screenshot is unexpectedly small: $path" }
+  if ((Get-Item $path).Length -lt $minimumBytes) { throw "Preview screenshot is unexpectedly small: $path" }
+}
+function Write-FailureDiagnostics([string]$message,$window) {
+  $lines = New-Object System.Collections.Generic.List[string]
+  $lines.Add('FAIL: ' + $message)
+  $lines.Add('UTC: ' + [DateTime]::UtcNow.ToString('o'))
+  $lines.Add('Queue: ' + $QueueName)
+  $lines.Add('Driver: ' + $DriverName)
+  try {
+    $driver = Get-PrinterDriver -Name $DriverName -ErrorAction Stop
+    $lines.Add('Driver data file: ' + $driver.DataFile)
+    if (Test-Path -LiteralPath $driver.DataFile) {
+      $lines.Add('Driver data SHA256: ' + (Get-FileHash -LiteralPath $driver.DataFile -Algorithm SHA256).Hash)
+    }
+  } catch { $lines.Add('Driver query failed: ' + $_.Exception.Message) }
+  foreach ($candidate in (Get-Windows)) {
+    try {
+      $lines.Add(('Window: title="{0}" hwnd={1} pid={2} tabs="{3}"' -f
+        $candidate.Current.Name,$candidate.Current.NativeWindowHandle,$candidate.Current.ProcessId,((Get-TabNames $candidate) -join ' | ')))
+    } catch {}
+  }
+  if ($window) {
+    try { $lines.Add('Selected window child classes: ' + ((Get-ChildClasses $window) -join ', ')) } catch {}
+    try { Save-Shot $window 'Installed-Live-Preview-FAILED.png' 2048 } catch { $lines.Add('Failure screenshot failed: ' + $_.Exception.Message) }
+  }
+  $oemTrace = Join-Path $env:ProgramData 'HOSACO\HC-630\Logs\OEMUI-runtime.log'
+  if (Test-Path -LiteralPath $oemTrace) {
+    $lines.Add('OEM UI trace tail:')
+    foreach ($line in (Get-Content -LiteralPath $oemTrace -Tail 80 -Encoding Unicode)) { $lines.Add($line) }
+  } else { $lines.Add('OEM UI trace was not created.') }
+  $lines | Set-Content -LiteralPath $diagnosticPath -Encoding UTF8
 }
 
 $process = Start-Process (Join-Path $env:WINDIR 'System32\rundll32.exe') -ArgumentList ('printui.dll,PrintUIEntry /e /n "' + $QueueName + '"') -PassThru
@@ -123,7 +160,10 @@ try {
     'PASS: HOSACO.HC630.PdlPreviewCanvas.v1 native child window exists on Paper/Quality.'
     'PASS: LIVE MEDIA BOUNDS title is visible on Layout.'
     'PASS: HOSACO.HC630.PdlPreviewCanvas.v1 native child window exists on Layout.'
-  ) | Set-Content (Join-Path $OutputDirectory 'live-preview-runtime-proof.txt') -Encoding UTF8
+  ) | Set-Content $proofPath -Encoding UTF8
+} catch {
+  Write-FailureDiagnostics -message $_.Exception.Message -window $window
+  throw
 } finally {
   if ($window) { [void][HosacoPreviewNative]::PostMessage([IntPtr]::new([long]$window.Current.NativeWindowHandle),0x0010,[IntPtr]::Zero,[IntPtr]::Zero) }
   Start-Sleep -Milliseconds 500
