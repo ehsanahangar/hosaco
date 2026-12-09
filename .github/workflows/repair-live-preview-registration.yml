@@ -35,6 +35,8 @@ jobs:
           $canvas = Get-Content '.\driver-core\windows-ui\PdlPreviewCanvas.cpp' -Raw
           if ($ui -notmatch '#include "PdlPreviewCanvas.hpp"') { throw 'Preview header is not included by HOSACOUI.cpp.' }
           if ($ui -notmatch 'RegisterPdlPreviewCanvas\(g_instance\)') { throw 'Explicit preview registration is absent.' }
+          if ($ui -match 'HRESULT_FROM_WIN32\(previewRegistrationError') { throw 'Fatal preview registration failure remains.' }
+          if ($ui -notmatch 'Non-fatal by design') { throw 'Non-fatal preview registration rationale is absent.' }
           if ($canvas -match 'AutomaticRegistrar|CanvasClassAutoRegistration') { throw 'Loader-lock auto registration remains.' }
           if ($canvas -notmatch 'ERROR_CLASS_ALREADY_EXISTS') { throw 'Existing-class ownership validation is absent.' }
       - name: Commit guarded source repair
@@ -49,5 +51,5 @@ jobs:
             Write-Host 'Source registration path is already repaired.'
             exit 0
           }
-          git commit -m 'fix: register preview canvas before property sheet creation'
+          git commit -m 'fix: keep preview class registration failure non-fatal in DllGetClassObject'
           git push origin HEAD:hc630-standalone-driver-v1

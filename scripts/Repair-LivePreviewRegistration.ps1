@@ -23,6 +23,8 @@ if (-not $signatureMatch.Success) {
 }
 
 if ($ui -notmatch 'Preview canvas registration succeeded before OEM property-sheet creation') {
+    # DllGetClassObject is shared by the UI plugin and the spooler-side
+    # IPrintOemPrintTicketProvider, so registration is best-effort here.
     $signature = $signatureMatch.Value.TrimEnd()
     $registration = @"
 $signature
@@ -37,12 +39,37 @@ $signature
         StringCchPrintfW(previewTrace, ARRAYSIZE(previewTrace),
             L"Preview canvas registration Win32 error=%lu.", previewRegistrationError);
         TraceOemUi(previewTrace);
-        return HRESULT_FROM_WIN32(previewRegistrationError != ERROR_SUCCESS
-            ? previewRegistrationError : ERROR_CLASS_DOES_NOT_EXIST);
+        // Non-fatal by design: failing DllGetClassObject here would also
+        // break the spooler-side PrintTicket provider activation.
     }
 "@
     $insertAt = $signatureMatch.Index
     $ui = $ui.Substring(0, $insertAt) + $registration.TrimEnd() + $ui.Substring($insertAt + $signatureMatch.Length)
+}
+
+# Downgrade any earlier fatal registration failure to a traced, non-fatal
+# one. DllGetClassObject also activates the spooler-side
+# IPrintOemPrintTicketProvider, where a usable window station is not
+# guaranteed; a fatal HRESULT there would break PrintTicket merge in the
+# print pipeline (priority 6 regression risk).
+$newline = if ($ui.Contains("`r`n")) { "`r`n" } else { "`n" }
+$fatalPattern = 'return HRESULT_FROM_WIN32\(previewRegistrationError != ERROR_SUCCESS\r?\n[ \t]*\? previewRegistrationError : ERROR_CLASS_DOES_NOT_EXIST\);'
+$nonFatalLines = @(
+    '// Non-fatal by design: DllGetClassObject also activates the',
+    '        // spooler-side IPrintOemPrintTicketProvider, where a usable window',
+    '        // station is not guaranteed. Failing activation here would break',
+    '        // PrintTicket merge in the print pipeline; the preview page',
+    '        // simply fails to create when the class is unavailable.'
+)
+$nonFatalReplacement = $nonFatalLines -join $newline
+if ($ui -match $fatalPattern) {
+    $ui = [regex]::Replace($ui, $fatalPattern, $nonFatalReplacement, 1)
+}
+if ($ui -match 'HRESULT_FROM_WIN32\(previewRegistrationError') {
+    throw 'Fatal preview registration failure remains in HOSACOUI.cpp.'
+}
+if ($ui -notmatch 'Non-fatal by design') {
+    throw 'Non-fatal preview registration rationale is absent from HOSACOUI.cpp.'
 }
 
 # The project file already defines UNICODE, _UNICODE and WIN32_LEAN_AND_MEAN.
@@ -76,4 +103,5 @@ if ($canvas -notmatch 'existing\.hInstance\s*==\s*instance' -or
 
 Write-Host 'Preview registration repair applied.'
 Select-String -Path $uiPath -Pattern 'Preview canvas registration'
+Select-String -Path $uiPath -Pattern 'Non-fatal by design'
 Select-String -Path $canvasPath -Pattern 'ERROR_CLASS_ALREADY_EXISTS'
