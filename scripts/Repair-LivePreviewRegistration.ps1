@@ -12,17 +12,18 @@ if ($ui -notmatch '#include "PdlPreviewCanvas.hpp"') {
     $ui = $ui.Replace($needle, "$needle`r`n#include `"PdlPreviewCanvas.hpp`"")
 }
 
-# DllGetClassObject runs after LoadLibrary has returned and before Unidrv can
-# create OEM property-sheet pages. Register the resource control here instead
-# of from a translation-unit constructor under loader lock.
-$signatures = @(
-    'STDAPI DllGetClassObject(REFCLSID classId, REFIID interfaceId, void** object) {',
-    'HRESULT __stdcall DllGetClassObject(REFCLSID classId, REFIID interfaceId, void** object) {'
-)
-$signature = $signatures | Where-Object { $ui.Contains($_) } | Select-Object -First 1
-if (-not $signature) { throw 'DllGetClassObject insertion point was not found.' }
+# DllGetClassObject runs after LoadLibrary has returned and before the spooler
+# host can create OEM property-sheet pages. HOSACOUI.def exports this entry
+# point under the internal name HosacoDllGetClassObject, so locate that
+# function by name regardless of declaration style and register the preview
+# class at the top of its body, outside the loader lock.
+$signatureMatch = [regex]::Match($ui, '(?m)^[^\r\n]*\bHosacoDllGetClassObject\s*\([^;{]*\)\s*\{')
+if (-not $signatureMatch.Success) {
+    throw 'HosacoDllGetClassObject insertion point was not found.'
+}
 
 if ($ui -notmatch 'Preview canvas registration succeeded before OEM property-sheet creation') {
+    $signature = $signatureMatch.Value.TrimEnd()
     $registration = @"
 $signature
     SetLastError(ERROR_SUCCESS);
@@ -40,8 +41,14 @@ $signature
             ? previewRegistrationError : ERROR_CLASS_DOES_NOT_EXIST);
     }
 "@
-    $ui = $ui.Replace($signature, $registration.TrimEnd())
+    $insertAt = $signatureMatch.Index
+    $ui = $ui.Substring(0, $insertAt) + $registration.TrimEnd() + $ui.Substring($insertAt + $signatureMatch.Length)
 }
+
+# The project file already defines UNICODE, _UNICODE and WIN32_LEAN_AND_MEAN.
+# Removing the duplicated in-source defines clears the C4005 redefinition
+# warnings. NOMINMAX is not defined by the project and must stay in source.
+$ui = [regex]::Replace($ui, '(?m)^#define (UNICODE|_UNICODE|WIN32_LEAN_AND_MEAN)\r?\n', '', 3)
 
 # Remove every known form of static USER32 registration. This operation is
 # idempotent and intentionally fails if a stale registrar symbol survives.
