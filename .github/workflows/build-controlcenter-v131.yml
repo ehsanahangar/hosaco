@@ -85,6 +85,29 @@ jobs:
           & '.\tools\HOSACO-ControlCenter\Verify-LivePreviewCanvas.ps1' -OutputDirectory '.\artifacts\LivePreviewRuntime'
           if ($LASTEXITCODE -ne 0) { throw "Installed live preview verification failed: $LASTEXITCODE" }
 
+      - name: Print live preview diagnostics
+        if: failure()
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          Write-Host '--- Live Preview failure diagnostics ---'
+          $diagnosticFiles = @(
+            '.\artifacts\LivePreviewRuntime\live-preview-failure-diagnostics.txt',
+            '.\artifacts\LivePreviewRuntime\live-preview-runtime-proof.txt',
+            '.\artifacts\PrinterPropertiesRuntime\printer-properties-runtime-test.txt',
+            'C:\ProgramData\HOSACO\HC-630\Logs\OEMUI-runtime.log'
+          )
+          foreach ($file in $diagnosticFiles) {
+            Write-Host "--- FILE: $file ---"
+            if (Test-Path -LiteralPath $file -PathType Leaf) {
+              try { Get-Content -LiteralPath $file -Raw -Encoding Unicode | Write-Host }
+              catch { Get-Content -LiteralPath $file -Raw | Write-Host }
+            } else {
+              Write-Host 'NOT FOUND'
+            }
+          }
+          Write-Host '--- End Live Preview failure diagnostics ---'
+
       - name: Upload post-install Printer Properties screenshots for approval
         if: success()
         uses: actions/upload-artifact@v4
