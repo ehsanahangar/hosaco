@@ -631,3 +631,32 @@ Run جدید با diagnostic patch بررسی شود؛ ExitCode فرایند و 
 - فرآیند `HOSACO-ControlCenter.exe` نسخهٔ 1.5.0.0 با ExitCode برابر `-532462766` (CLR unhandled exception) خاتمه یافت؛ Windows Application Error 1000 و .NET Runtime 1026 نیز همین exception را ثبت کردند. SHA-256 فایل اجرایی: `A8434F91EAEEA8700E906EA4E9E2405BED119B3DA4718BCB55C97B259390E5A1`.
 - بنابراین نبودن `ci-install-test.log` علت اصلی نبود؛ پیامد crash پیش از آغاز مسیر تست است. بستهٔ standalone فاقد resource نسخه‌دار OEM UI است، درحالی‌که کد startup دقیقاً یک resource از این نوع را الزام می‌کند. مسیر بعدی باید مرحلهٔ packaging/resource embedding در build-controlcenter و قرارداد نام‌گذاری/نسخه‌گذاری DLL را تطبیق دهد؛ تا آن زمان installer smoke **FAIL** باقی می‌ماند.
 - این یافته در commit `1e5d1854253e599304afe4607f12036122450f7d` به Checkpoint افزوده شد؛ این commit فقط سند append-only را تغییر داده و به‌علت paths-ignore، اجرای خودکار driver workflow برای آن انتظار نمی‌رود.
+
+
+## ممیزی مستقل Windows run — 2026-12-09
+
+- شاخه در زمان ممیزی روی commit `142ecc4dff25af9ffe52b5ab33240b8c280fc54b` بود.
+- آخرین Windows x64 validation run: [48237738260](https://github.com/ehsanahangar/hosaco/actions/runs/48237738260)، نتیجهٔ workflow: **SUCCESS**. هر دو job ساخت/تست core و ساخت/امضای بستهٔ XPS driver موفق شدند.
+- Artifactهای run حفظ شده‌اند؛ از جمله:
+  - PrintTicket API Diagnostics: [16253675965](https://github.com/ehsanahangar/hosaco/actions/runs/48237738260/artifacts/16253675965)
+  - XPS Glyphs Diagnostics: [16253547981](https://github.com/ehsanahangar/hosaco/actions/runs/48237738260/artifacts/16253547981)
+  - Setup x64: [16253602836](https://github.com/ehsanahangar/hosaco/actions/runs/48237738260/artifacts/16253602836)
+  - Driver x64 test package: [16253503036](https://github.com/ehsanahangar/hosaco/actions/runs/48237738260/artifacts/16253503036)
+- PrintTicket A/B تشخیصی اکنون در scope برابر `kPTJobScope (2)` و با پیشوند `Job` اجرا شده است:
+  - `PTOpenProvider`: PASS، HRESULT صفر.
+  - `PTGetPrintCapabilities`: PASS، HRESULT صفر؛ XML معتبر با 29,836 بایت.
+  - دقیقاً 9 مورد از 9 نام private مورد انتظار HC630 در میان ParameterDefها وجود دارد. کل ParameterDefها 13 است، چون چهار تعریف استاندارد/نامرتبط نیز وجود دارند؛ بنابراین معیار «دقیقاً 9» برای مجموعهٔ private برقرار است، نه کل XML.
+  - Base-ticket `PTMergeAndValidatePrintTicket`: FAIL، HRESULT `0x80004005`؛ متن خطا null.
+  - Private-feature delta `PTMergeAndValidatePrintTicket`: FAIL، HRESULT `0x80004005`؛ متن خطا null.
+  - نتیجه: Job-prefixed نام‌گذاری، مشکل enumeration/PrintCapabilities را رفع می‌کند؛ اما اعتبارسنجی/merge هنوز موفق نیست. این A/B صرفاً تشخیصی است و هیچ مجوزی برای تغییر schema تولیدی ایجاد نمی‌کند.
+  - فایل‌های XML ورودی و خروجی و `PrintTicket-API-Report.txt` در artifact فوق نگهداری شده‌اند.
+- XPS Glyphs در همان run:
+  - Embedded-font BMP/LTR: PASS؛ PDL برابر 1,787 بایت.
+  - Persian fa-IR RTL TextBlock: PASS؛ PDL برابر 1,811 بایت.
+  - این اعداد با runهای قبلی تفاوت جزئی دارند؛ خروجی این run مستقل ثبت می‌شود و فقط یک fixture ساده را پوشش می‌دهد.
+  - Artifact شامل XPS fixtureها و PDL هر دو مسیر است. گزارش صریحاً complex scripts دیگر، cluster mapping و non-BMP را خارج از دامنه می‌داند.
+- Smoke تست نصب standalone و چاپ Local Port نیز PASS گزارش شده؛ نصب تکراری queue/port/processor/datatype را حفظ کرده است. این نتیجه جایگزین آزمون فیزیکی نیست.
+- اجرای موفق کل workflow به معنای عبور از همهٔ release gateها نیست: گام fail نهایی V3/V4 در این run به‌صورت skipped ثبت شده، زیرا مسیر XPS مستقل شرط لازم آن را برآورده نکرده بود. هیچ‌یک از gateهای GDI/V3/V4 تغییر داده نشده‌اند.
+- محدودیت فعلی: گزارش PrintTicket هیچ متن تشخیصی برای HRESULT `0x80004005` برنگردانده است؛ بنابراین علت دقیق شکست merge هنوز نامشخص است. مرحلهٔ بعد باید بررسی تطابق ParameterDef/ParameterInit و scope/name در XML capabilities، schema namespace و پارامترهای الزامی در default ticket باشد؛ سپس log سطح API و ورودی/خروجی Merge به‌صورت جداگانه ثبت شود.
+- تمام تست‌های چاپ این run از Local Port فایل‌محور در runner ویندوز استفاده کرده‌اند؛ هیچ پورت COM باز نشده و هیچ حرکت فیزیکی HC-630 آزمایش نشده است.
+- وضعیت تولید: schema فعلی production بدون تغییر باقی می‌ماند؛ GDI/V3/V4 release gates بدون تغییر؛ هیچ ادعای تست سخت‌افزاری وجود ندارد.
