@@ -174,34 +174,33 @@ LRESULT CALLBACK CanvasProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPara
     }
 }
 
-struct AutomaticRegistrar {
-    AutomaticRegistrar() noexcept {
-        HMODULE module = nullptr;
-        if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
-                               GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                               reinterpret_cast<LPCWSTR>(&CanvasProc), &module))
-            RegisterPdlPreviewCanvas(module);
-    }
-};
-AutomaticRegistrar g_automaticRegistrar;
-
 } // namespace
 
 bool RegisterPdlPreviewCanvas(HINSTANCE instance) noexcept {
-    WNDCLASSEXW existing{sizeof(existing)};
-    if (GetClassInfoExW(nullptr, kPdlPreviewCanvasClass, &existing) ||
-        GetClassInfoExW(instance, kPdlPreviewCanvasClass, &existing)) return true;
+    if (!instance) {
+        SetLastError(ERROR_INVALID_HANDLE);
+        return false;
+    }
+
     WNDCLASSEXW windowClass{sizeof(windowClass)};
-    // Property-sheet child controls are created by the spooler host, not by
-    // this DLL. CS_GLOBALCLASS makes the registered control discoverable by
-    // that host while the OEM UI module is loaded.
     windowClass.style = CS_HREDRAW | CS_VREDRAW | CS_DBLCLKS | CS_GLOBALCLASS;
     windowClass.lpfnWndProc = CanvasProc;
     windowClass.hInstance = instance;
     windowClass.hCursor = LoadCursorW(nullptr, IDC_ARROW);
     windowClass.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1);
     windowClass.lpszClassName = kPdlPreviewCanvasClass;
-    return RegisterClassExW(&windowClass) != 0;
+
+    const ATOM atom = RegisterClassExW(&windowClass);
+    if (atom != 0) return true;
+
+    const DWORD error = GetLastError();
+    if (error != ERROR_CLASS_ALREADY_EXISTS) return false;
+
+    WNDCLASSEXW existing{sizeof(existing)};
+    if (!GetClassInfoExW(nullptr, kPdlPreviewCanvasClass, &existing)) return false;
+    const bool ownedByThisModule = existing.hInstance == instance && existing.lpfnWndProc == CanvasProc;
+    if (!ownedByThisModule) SetLastError(ERROR_CLASS_ALREADY_EXISTS);
+    return ownedByThisModule;
 }
 
 bool SetPdlPreview(HWND hwnd, const std::string& pdl,
