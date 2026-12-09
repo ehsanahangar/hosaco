@@ -12,58 +12,57 @@ if ($ui -notmatch '#include "PdlPreviewCanvas.hpp"') {
     $ui = $ui.Replace($needle, "$needle`r`n#include `"PdlPreviewCanvas.hpp`"")
 }
 
-# DllGetClassObject is invoked by COM after LoadLibrary has returned, so it is
-# outside loader lock and precedes creation of OEM property-sheet pages.
-$signature = 'STDAPI DllGetClassObject(REFCLSID classId, REFIID interfaceId, void** object) {'
-if (-not $ui.Contains($signature)) {
-    $signature = 'HRESULT __stdcall DllGetClassObject(REFCLSID classId, REFIID interfaceId, void** object) {'
-}
-if (-not $ui.Contains($signature)) { throw 'DllGetClassObject insertion point was not found.' }
-if ($ui -notmatch 'Preview canvas registration (succeeded|failed)') {
+# DllGetClassObject runs after LoadLibrary has returned and before Unidrv can
+# create OEM property-sheet pages. Register the resource control here instead
+# of from a translation-unit constructor under loader lock.
+$signatures = @(
+    'STDAPI DllGetClassObject(REFCLSID classId, REFIID interfaceId, void** object) {',
+    'HRESULT __stdcall DllGetClassObject(REFCLSID classId, REFIID interfaceId, void** object) {'
+)
+$signature = $signatures | Where-Object { $ui.Contains($_) } | Select-Object -First 1
+if (-not $signature) { throw 'DllGetClassObject insertion point was not found.' }
+
+if ($ui -notmatch 'Preview canvas registration succeeded before OEM property-sheet creation') {
     $registration = @"
 $signature
+    SetLastError(ERROR_SUCCESS);
     const bool previewRegistered = hosaco::ui::RegisterPdlPreviewCanvas(g_instance);
+    const DWORD previewRegistrationError = previewRegistered ? ERROR_SUCCESS : GetLastError();
     TraceOemUi(previewRegistered
         ? L"Preview canvas registration succeeded before OEM property-sheet creation."
         : L"Preview canvas registration failed before OEM property-sheet creation.");
-    if (!previewRegistered) return HRESULT_FROM_WIN32(GetLastError() ? GetLastError() : ERROR_CLASS_DOES_NOT_EXIST);
+    if (!previewRegistered) {
+        wchar_t previewTrace[192]{};
+        StringCchPrintfW(previewTrace, ARRAYSIZE(previewTrace),
+            L"Preview canvas registration Win32 error=%lu.", previewRegistrationError);
+        TraceOemUi(previewTrace);
+        return HRESULT_FROM_WIN32(previewRegistrationError != ERROR_SUCCESS
+            ? previewRegistrationError : ERROR_CLASS_DOES_NOT_EXIST);
+    }
 "@
     $ui = $ui.Replace($signature, $registration.TrimEnd())
 }
 
-# Remove the translation-unit static auto-registration object. Registration
-# must not call USER32 from a global constructor while the DLL loader lock is held.
-# The current source calls this type AutomaticRegistrar; accept the older name too.
+# Remove every known form of static USER32 registration. This operation is
+# idempotent and intentionally fails if a stale registrar symbol survives.
 $autoPatterns = @(
     '(?s)struct\s+AutomaticRegistrar\s*\{.*?\};\s*(?:const\s+)?AutomaticRegistrar\s+[^;]+;',
     '(?s)struct\s+CanvasClassAutoRegistration\s*\{.*?\};\s*(?:const\s+)?CanvasClassAutoRegistration\s+[^;]+;'
 )
 foreach ($pattern in $autoPatterns) {
-    if ($canvas -match $pattern) {
-        $canvas = [regex]::Replace($canvas, $pattern, '', 1)
-    }
+    $canvas = [regex]::Replace($canvas, $pattern, '', 1)
 }
 if ($canvas -match 'AutomaticRegistrar|CanvasClassAutoRegistration') {
     throw 'Static preview auto-registration remains after repair.'
 }
 
-# Treat an already registered class as success only when the existing class
-# belongs to this module and uses this canvas procedure.
-$old = 'return RegisterClassExW(&windowClass) != 0;'
-$new = @"
-const ATOM atom = RegisterClassExW(&windowClass);
-    if (atom != 0) return true;
-    const DWORD error = GetLastError();
-    if (error == ERROR_CLASS_ALREADY_EXISTS) {
-        WNDCLASSEXW processClass{sizeof(processClass)};
-        return GetClassInfoExW(nullptr, kPdlPreviewCanvasClass, &processClass) != FALSE &&
-               processClass.hInstance == instance &&
-               processClass.lpfnWndProc == CanvasProc;
-    }
-    return false;
-"@.TrimEnd()
-if ($canvas.Contains($old)) { $canvas = $canvas.Replace($old, $new) }
-elseif ($canvas -notmatch 'ERROR_CLASS_ALREADY_EXISTS') { throw 'RegisterClassExW return statement was not found.' }
+if ($canvas -notmatch 'ERROR_CLASS_ALREADY_EXISTS') {
+    throw 'Existing-class ownership validation is absent from PdlPreviewCanvas.cpp.'
+}
+if ($canvas -notmatch 'existing\.hInstance\s*==\s*instance' -or
+    $canvas -notmatch 'existing\.lpfnWndProc\s*==\s*CanvasProc') {
+    throw 'Existing preview class ownership is not validated.'
+}
 
 [IO.File]::WriteAllText($uiPath, $ui, [Text.UTF8Encoding]::new($false))
 [IO.File]::WriteAllText($canvasPath, $canvas, [Text.UTF8Encoding]::new($false))
