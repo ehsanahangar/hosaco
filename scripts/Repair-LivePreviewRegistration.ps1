@@ -33,18 +33,22 @@ $signature
 
 # Remove the translation-unit static auto-registration object. Registration
 # must not call USER32 from a global constructor while the DLL loader lock is held.
-$autoPattern = '(?s)namespace\s*\{\s*struct\s+CanvasClassAutoRegistration\s*\{.*?\};\s*CanvasClassAutoRegistration\s+[^;]+;\s*\}\s*//\s*namespace'
-if ($canvas -match $autoPattern) {
-    $canvas = [regex]::Replace($canvas, $autoPattern, '', 1)
+# The current source calls this type AutomaticRegistrar; accept the older name too.
+$autoPatterns = @(
+    '(?s)struct\s+AutomaticRegistrar\s*\{.*?\};\s*(?:const\s+)?AutomaticRegistrar\s+[^;]+;',
+    '(?s)struct\s+CanvasClassAutoRegistration\s*\{.*?\};\s*(?:const\s+)?CanvasClassAutoRegistration\s+[^;]+;'
+)
+foreach ($pattern in $autoPatterns) {
+    if ($canvas -match $pattern) {
+        $canvas = [regex]::Replace($canvas, $pattern, '', 1)
+    }
 }
-$autoPattern2 = '(?s)struct\s+CanvasClassAutoRegistration\s*\{.*?\};\s*(?:const\s+)?CanvasClassAutoRegistration\s+[^;]+;'
-if ($canvas -match $autoPattern2) {
-    $canvas = [regex]::Replace($canvas, $autoPattern2, '', 1)
+if ($canvas -match 'AutomaticRegistrar|CanvasClassAutoRegistration') {
+    throw 'Static preview auto-registration remains after repair.'
 }
-if ($canvas -match 'CanvasClassAutoRegistration') { throw 'Static preview auto-registration remains after repair.' }
 
-# Treat an already registered class as success even when it was registered by
-# another plugin instance in the same host process.
+# Treat an already registered class as success only when the existing class
+# belongs to this module and uses this canvas procedure.
 $old = 'return RegisterClassExW(&windowClass) != 0;'
 $new = @"
 const ATOM atom = RegisterClassExW(&windowClass);
@@ -52,7 +56,9 @@ const ATOM atom = RegisterClassExW(&windowClass);
     const DWORD error = GetLastError();
     if (error == ERROR_CLASS_ALREADY_EXISTS) {
         WNDCLASSEXW processClass{sizeof(processClass)};
-        return GetClassInfoExW(nullptr, kPdlPreviewCanvasClass, &processClass) != FALSE;
+        return GetClassInfoExW(nullptr, kPdlPreviewCanvasClass, &processClass) != FALSE &&
+               processClass.hInstance == instance &&
+               processClass.lpfnWndProc == CanvasProc;
     }
     return false;
 "@.TrimEnd()
