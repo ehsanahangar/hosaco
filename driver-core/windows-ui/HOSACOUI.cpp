@@ -1,6 +1,3 @@
-#define UNICODE
-#define _UNICODE
-#define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #define INITGUID
 #include <windows.h>
@@ -28,6 +25,7 @@
 #include <string>
 #include <vector>
 #include "resource.h"
+#include "PdlPreviewCanvas.hpp"
 
 #pragma comment(lib, "comctl32.lib")
 #pragma comment(lib, "ole32.lib")
@@ -3126,6 +3124,20 @@ extern "C" BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
 }
 
 extern "C" HRESULT WINAPI HosacoDllGetClassObject(REFCLSID clsid, REFIID iid, void** object) {
+    SetLastError(ERROR_SUCCESS);
+    const bool previewRegistered = hosaco::ui::RegisterPdlPreviewCanvas(g_instance);
+    const DWORD previewRegistrationError = previewRegistered ? ERROR_SUCCESS : GetLastError();
+    TraceOemUi(previewRegistered
+        ? L"Preview canvas registration succeeded before OEM property-sheet creation."
+        : L"Preview canvas registration failed before OEM property-sheet creation.");
+    if (!previewRegistered) {
+        wchar_t previewTrace[192]{};
+        StringCchPrintfW(previewTrace, ARRAYSIZE(previewTrace),
+            L"Preview canvas registration Win32 error=%lu.", previewRegistrationError);
+        TraceOemUi(previewTrace);
+        return HRESULT_FROM_WIN32(previewRegistrationError != ERROR_SUCCESS
+            ? previewRegistrationError : ERROR_CLASS_DOES_NOT_EXIST);
+    }
     TraceOemUi(L"DllGetClassObject invoked");
     if (!object) return E_POINTER;
     *object = nullptr;
