@@ -20,13 +20,15 @@ param(
     [string]$PrintTicketMinimalProviderDefaultSnapshotDll,
     [string]$PrintTicketMinimalProviderNoSnapshotDll,
     [string]$PrintTicketNoCoreHelperRequestDll,
+    [string]$PrintTicketPublishDriverUiContractDll,
     [switch]$OnlyPrintTicketProviderVariant,
     [switch]$OnlyPrintTicketInterfaceVariant,
     [switch]$OnlyPrintTicketMutationMatrix,
     [switch]$OnlyPrintTicketHelperRetentionVariant,
     [switch]$OnlyPrintTicketPublicDevmodeVariant,
     [switch]$OnlyPrintTicketMinimalProviderVariant,
-    [switch]$OnlyPrintTicketCoreHelperRequestVariant
+    [switch]$OnlyPrintTicketCoreHelperRequestVariant,
+    [switch]$OnlyPrintTicketPublishDriverUiContractVariant
 )
 
 $ErrorActionPreference = 'Stop'
@@ -368,7 +370,7 @@ function Invoke-AbVariant {
                 Remove-Item -Force -ErrorAction SilentlyContinue
         }
 
-        if ($Variant.Tag -in @('PT-IID-ON', 'PT-IID-OFF', 'PT-MUT-FULL', 'PT-MUT-NO-PRIVATE', 'PT-MUT-NO-MEDIA', 'PT-MUT-NO-MUTATION', 'PT-MUT-NO-CAPABILITY', 'PT-MUT-NO-PRIVATE-NAMESPACE', 'PT-MUT-PAGE-SCOPE', 'PT-MUT-NO-PRIVATE-PAGE-SCOPE', 'PT-MUT-SNAPSHOT', 'PT-HELPER-ON', 'PT-HELPER-OFF', 'PT-PUBLIC-ON', 'PT-PUBLIC-OFF', 'PT-MINIMAL-DEFAULT-SNAPSHOT', 'PT-MINIMAL-NO-SNAPSHOT', 'PT-CORE-HELPER-REQUEST-ON', 'PT-CORE-HELPER-REQUEST-OFF')) {
+        if ($Variant.Tag -in @('PT-IID-ON', 'PT-IID-OFF', 'PT-MUT-FULL', 'PT-MUT-NO-PRIVATE', 'PT-MUT-NO-MEDIA', 'PT-MUT-NO-MUTATION', 'PT-MUT-NO-CAPABILITY', 'PT-MUT-NO-PRIVATE-NAMESPACE', 'PT-MUT-PAGE-SCOPE', 'PT-MUT-NO-PRIVATE-PAGE-SCOPE', 'PT-MUT-SNAPSHOT', 'PT-HELPER-ON', 'PT-HELPER-OFF', 'PT-PUBLIC-ON', 'PT-PUBLIC-OFF', 'PT-MINIMAL-DEFAULT-SNAPSHOT', 'PT-MINIMAL-NO-SNAPSHOT', 'PT-CORE-HELPER-REQUEST-ON', 'PT-CORE-HELPER-REQUEST-OFF', 'PT-PUBLISH-DRIVER-UI-LEGACY', 'PT-PUBLISH-DRIVER-UI-CONTRACT')) {
             # Run the same provider-independent API matrix against both isolated
             # queues. The OFF clone still keeps the OEM UI/class factory but
             # deliberately withholds IID_IPrintOemPrintTicketProvider.
@@ -412,7 +414,7 @@ function Invoke-AbVariant {
         }
 
 
-        if ($Variant.Tag -in @('PT-HELPER-ON', 'PT-HELPER-OFF', 'PT-PUBLIC-ON', 'PT-PUBLIC-OFF', 'PT-MINIMAL-DEFAULT-SNAPSHOT', 'PT-MINIMAL-NO-SNAPSHOT', 'PT-CORE-HELPER-REQUEST-ON', 'PT-CORE-HELPER-REQUEST-OFF')) {
+        if ($Variant.Tag -in @('PT-HELPER-ON', 'PT-HELPER-OFF', 'PT-PUBLIC-ON', 'PT-PUBLIC-OFF', 'PT-MINIMAL-DEFAULT-SNAPSHOT', 'PT-MINIMAL-NO-SNAPSHOT', 'PT-CORE-HELPER-REQUEST-ON', 'PT-CORE-HELPER-REQUEST-OFF', 'PT-PUBLISH-DRIVER-UI-LEGACY', 'PT-PUBLISH-DRIVER-UI-CONTRACT')) {
             $helperApiEvidence = Join-Path $EvidenceDirectory ($Variant.Tag + '-Full-API')
             New-Item -ItemType Directory -Force -Path $helperApiEvidence | Out-Null
             $helperApiOutput = @(& $SmokePath '--printticket-api-diagnostics' $queueName $helperApiEvidence 'Job' 2>&1)
@@ -578,7 +580,32 @@ try {
     # Run a matched provider-interface A/B pair. PT-IID-ON uses the production
     # OEM UI DLL unchanged; PT-IID-OFF retains OEM UI/DEVMODE but returns
     # E_NOINTERFACE only for IID_IPrintOemPrintTicketProvider.
-    if ($OnlyPrintTicketCoreHelperRequestVariant) {
+    if ($OnlyPrintTicketPublishDriverUiContractVariant) {
+        foreach ($entry in @(
+            @{ Name = 'PrintTicketNoCoreHelperRequestDll'; Path = $PrintTicketNoCoreHelperRequestDll },
+            @{ Name = 'PrintTicketPublishDriverUiContractDll'; Path = $PrintTicketPublishDriverUiContractDll }
+        )) {
+            if (-not $entry.Path -or -not (Test-Path -LiteralPath $entry.Path -PathType Leaf)) {
+                throw ("OnlyPrintTicketPublishDriverUiContractVariant requires " + $entry.Name + ".")
+            }
+        }
+        $variants = @(
+            [PSCustomObject]@{
+                Tag = 'PT-PUBLISH-DRIVER-UI-LEGACY'; ModelName = 'HOSACO HC-630 PrintTicket Legacy PublishDriverInterface Diagnostic'
+                HardwareId = 'ROOT\HOSACO_HC630_PT_PUBLISH_DRIVER_UI_LEGACY'
+                DisableOemUi = $false; DisablePrintTicketProvider = $false
+                DisablePrintTicketProviderInterfaceOnly = $false; UseLegacyGeometry = $false
+                CustomOemUiDll = $PrintTicketNoCoreHelperRequestDll
+            },
+            [PSCustomObject]@{
+                Tag = 'PT-PUBLISH-DRIVER-UI-CONTRACT'; ModelName = 'HOSACO HC-630 PrintTicket QueryInterface PublishDriverInterface Diagnostic'
+                HardwareId = 'ROOT\HOSACO_HC630_PT_PUBLISH_DRIVER_UI_CONTRACT'
+                DisableOemUi = $false; DisablePrintTicketProvider = $false
+                DisablePrintTicketProviderInterfaceOnly = $false; UseLegacyGeometry = $false
+                CustomOemUiDll = $PrintTicketPublishDriverUiContractDll
+            }
+        )
+    } elseif ($OnlyPrintTicketCoreHelperRequestVariant) {
         if (-not $PrintTicketNoCoreHelperRequestDll -or
             -not (Test-Path -LiteralPath $PrintTicketNoCoreHelperRequestDll -PathType Leaf)) {
             throw 'OnlyPrintTicketCoreHelperRequestVariant requires the no-IPrintCoreHelperUni OEM UI DLL.'

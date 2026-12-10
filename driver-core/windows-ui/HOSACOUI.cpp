@@ -2804,6 +2804,9 @@ public:
         IUnknown* ticketHelper = static_cast<IUnknown*>(InterlockedExchangePointer(
             reinterpret_cast<PVOID volatile*>(&printTicketHelper_), nullptr));
         if (ticketHelper) ticketHelper->Release();
+        IPrintOemDriverUI* driverUi = static_cast<IPrintOemDriverUI*>(InterlockedExchangePointer(
+            reinterpret_cast<PVOID volatile*>(&driverUi_), nullptr));
+        if (driverUi) driverUi->Release();
         InterlockedDecrement(&g_objectCount);
     }
 
@@ -2922,11 +2925,32 @@ public:
             TraceOemUi(L"IPrintOemUI::PublishDriverInterface received null");
             return E_POINTER;
         }
-        // This UI plug-in does not call IPrintCoreHelperUni. Do not retain an
-        // unused published helper: Unidrv can publish a different helper object
-        // to the same UI instance during property-sheet initialization.
-        TraceOemUi(L"IPrintOemUI::PublishDriverInterface received unused IPrintCoreHelperUni.");
+#if defined(HOSACO_DIAG_PT_PUBLISH_DRIVER_UI_CONTRACT)
+        // The UI plug-in needs IPrintOemDriverUI. Accept it only after
+        // QueryInterface succeeds and retain the AddRef'd pointer until this
+        // COM object is destroyed. The optional IPrintCoreHelperUni is not used.
+        IPrintOemDriverUI* publishedDriverUi = nullptr;
+        const HRESULT queryHr = driverInterface->QueryInterface(
+            IID_IPrintOemDriverUI, reinterpret_cast<void**>(&publishedDriverUi));
+        if (SUCCEEDED(queryHr) && publishedDriverUi) {
+            IPrintOemDriverUI* previous = static_cast<IPrintOemDriverUI*>(InterlockedExchangePointer(
+                reinterpret_cast<PVOID volatile*>(&driverUi_), publishedDriverUi));
+            if (previous) previous->Release();
+            TraceOemUi(L"PublishDriverInterface retained IPrintOemDriverUI after QueryInterface (S_OK).");
+            return S_OK;
+        }
+        if (publishedDriverUi) publishedDriverUi->Release();
+        wchar_t trace[192]{};
+        StringCchPrintfW(trace, ARRAYSIZE(trace),
+            L"PublishDriverInterface did not support published interface; IPrintOemDriverUI QI=0x%08lX; returning E_FAIL.",
+            static_cast<unsigned long>(queryHr));
+        TraceOemUi(trace);
+        return E_FAIL;
+#else
+        // Legacy A/B path: claims success without querying or retaining.
+        TraceOemUi(L"PublishDriverInterface legacy path returned S_OK without retaining.");
         return S_OK;
+#endif
     }
     HRESULT STDMETHODCALLTYPE CommonUIProp(DWORD, POEMCUIPPARAM) override { return E_NOTIMPL; }
 
@@ -3323,6 +3347,7 @@ public:
 private:
     volatile LONG references_{1};
     IUnknown* volatile printTicketHelper_{nullptr};
+    IPrintOemDriverUI* volatile driverUi_{nullptr};
 };
 
 class HosacoClassFactory final : public IClassFactory {
