@@ -2797,7 +2797,32 @@ INT_PTR CALLBACK HOSACODevicePageProc(HWND dialog, UINT message, WPARAM wParam, 
 class HosacoPlugin final : public IPrintOemUI, public IPrintOemPrintTicketProvider {
 public:
     HosacoPlugin() { InterlockedIncrement(&g_objectCount); }
-    ~HosacoPlugin() { InterlockedDecrement(&g_objectCount); }
+    ~HosacoPlugin() {
+        // Unidrv publishes helper interfaces during provider/UI initialization.
+        // The OEM plug-in owns a reference after accepting each publication and
+        // must release it only when this COM object is destroyed.
+        IUnknown* ticketHelper = static_cast<IUnknown*>(InterlockedExchangePointer(
+            reinterpret_cast<PVOID volatile*>(&printTicketHelper_), nullptr));
+        if (ticketHelper) ticketHelper->Release();
+        IUnknown* uiHelper = static_cast<IUnknown*>(InterlockedExchangePointer(
+            reinterpret_cast<PVOID volatile*>(&uiDriverHelper_), nullptr));
+        if (uiHelper) uiHelper->Release();
+        InterlockedDecrement(&g_objectCount);
+    }
+
+    static HRESULT RetainPublishedHelper(IUnknown* helper, IUnknown* volatile* slot) noexcept {
+        if (!helper || !slot) return E_POINTER;
+        helper->AddRef();
+        IUnknown* previous = static_cast<IUnknown*>(InterlockedCompareExchangePointer(
+            reinterpret_cast<PVOID volatile*>(slot), helper, nullptr));
+        if (previous) {
+            helper->Release();
+            // The same helper can be published more than once for the same
+            // object; different objects are not valid for one provider instance.
+            return previous == helper ? S_OK : E_UNEXPECTED;
+        }
+        return S_OK;
+    }
 
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID iid, void** object) override {
         if (!object) return E_POINTER;
@@ -2896,10 +2921,13 @@ public:
             TraceOemUi(L"IPrintOemUI::PublishDriverInterface received null");
             return E_POINTER;
         }
-        // The interface is owned by Unidrv; this plug-in only confirms receipt.
-        // Querying or retaining it is unnecessary for the current page controls.
-        TraceOemUi(L"IPrintOemUI::PublishDriverInterface received IPrintCoreHelper");
-        return S_OK;
+        // Per the Unidrv publishing contract, retain one published helper
+        // reference before returning S_OK. Do not use the borrowed pointer later.
+        const HRESULT hr = RetainPublishedHelper(driverInterface, &uiDriverHelper_);
+        TraceOemUi(SUCCEEDED(hr)
+            ? L"IPrintOemUI::PublishDriverInterface retained IPrintCoreHelperUni."
+            : L"IPrintOemUI::PublishDriverInterface could not retain the helper.");
+        return hr;
     }
     HRESULT STDMETHODCALLTYPE CommonUIProp(DWORD, POEMCUIPPARAM) override { return E_NOTIMPL; }
 
@@ -3097,11 +3125,13 @@ public:
 #endif
     }
     HRESULT STDMETHODCALLTYPE PublishPrintTicketHelperInterface(IUnknown* helper) override {
-        wchar_t trace[192]{};
+        const HRESULT hr = RetainPublishedHelper(helper, &printTicketHelper_);
+        wchar_t trace[224]{};
         StringCchPrintfW(trace, ARRAYSIZE(trace),
-            L"IPrintOemPrintTicketProvider::PublishPrintTicketHelperInterface helper=%p", helper);
+            L"IPrintOemPrintTicketProvider::PublishPrintTicketHelperInterface retained=%u HRESULT=0x%08lX",
+            SUCCEEDED(hr) ? 1u : 0u, static_cast<unsigned long>(hr));
         TraceOemUi(trace);
-        return S_OK;
+        return hr;
     }
     HRESULT STDMETHODCALLTYPE QueryDeviceDefaultNamespace(BSTR* namespaceUri) override {
         TraceOemUi(L"IPrintOemPrintTicketProvider::QueryDeviceDefaultNamespace entered");
@@ -3251,6 +3281,8 @@ public:
 
 private:
     volatile LONG references_{1};
+    IUnknown* volatile printTicketHelper_{nullptr};
+    IUnknown* volatile uiDriverHelper_{nullptr};
 };
 
 class HosacoClassFactory final : public IClassFactory {
