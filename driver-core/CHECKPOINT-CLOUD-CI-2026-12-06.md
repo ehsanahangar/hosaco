@@ -674,3 +674,24 @@ Run جدید با diagnostic patch بررسی شود؛ ExitCode فرایند و 
   - https://learn.microsoft.com/en-us/windows/win32/api/prntvpt/nf-prntvpt-ptmergeandvalidateprintticket
   - https://learn.microsoft.com/en-us/windows/win32/api/prntvpt/ne-prntvpt-eprintticketscope
 - هیچ تغییر production schema یا release gate در این مرحله انجام نشده است. این یک نتیجهٔ کدخوانی/تحلیل مستندات است؛ نه تست جدید Windows و نه اثبات سخت‌افزاری.
+
+
+## ممیزی run ویندوز 48391375127 — 2026-12-09
+
+- آخرین run شاخه در زمان این بررسی: [48391375127](https://github.com/ehsanahangar/hosaco/actions/runs/48391375127)، commit `d48801a3db9cc1d4a9be0e7773474313fbc3a733`؛ workflow نتیجهٔ **FAILURE** دارد. اجرای همراه UI preview با همان commit موفق بوده، اما این به معنی موفقیت تست درایور نیست.
+- Job اصلی core و بستهٔ ابزار تست موفق شد. Job ساخت/آزمون XPS در گام **Verify OEM UI / DEVMODE without PrintTicket provider** متوقف شد: `HosacoVerifyPlugin()` از DLL تشخیصی `HOSACOUI-PT-OFF.dll` مقدار `0x80004005` برگرداند.
+- کد `HosacoVerifyPlugin` در flavor بدون PrintTicket علاوه بر آزمون‌های IPrintOemUI و DEVMODE، چندین شرط دیگر را هم در یک HRESULT واحد تجمیع می‌کند (GetInfo، helper-interface request، DevMode defaults، DeviceCapabilities، رد QI/provider CLSID و DevMode size/convert/merge). در این run هیچ stage-specific failure marker ثبت نشده است؛ بنابراین از روی `0x80004005` نمی‌توان با اطمینان گفت کدام assertion شکست خورده. نباید آن را به‌عنوان اثبات خرابی خود IPrintOemUI یا DEVMODE تفسیر کرد.
+- به‌دلیل توقف زودهنگام:
+  - PrintTicket API مستقل **اجرا نشد**؛ artifact فقط گزارش SKIPPED با دلیل عدم PASS مسیر مستقل WPF/XPS دارد.
+  - Glyphs/BMP و Persian RTL **اجرا نشدند**؛ artifact فقط گزارش SKIPPED دارد. نتایج موفق run قبلی همچنان شواهد مستقل همان commit قبلی‌اند و این run آنها را تکرار نکرده است.
+  - اسکریپت GDI A/B نیز با مسیر ناموجود `artifacts/HOSACO-V3-XPSDrv-Serial` اجرا نشد؛ خطای آن پیامد توقف/عدم تولید package در این مسیر است، نه نتیجهٔ آزمون GDI.
+- Artifactهای run حفظ شده‌اند:
+  - PrintTicket API Diagnostics: [16327762578](https://github.com/ehsanahangar/hosaco/actions/runs/48391375127/artifacts/16327762578) — فقط SKIPPED.
+  - GDI Vector Diagnostics: [16328322441](https://github.com/ehsanahangar/hosaco/actions/runs/48391375127/artifacts/16328322441) — شامل DLLهای تشخیصی و گزارش TOP-LEVEL ERROR مربوط به مسیر ناموجود.
+  - XPS Glyphs Diagnostics: [16327223361](https://github.com/ehsanahangar/hosaco/actions/runs/48391375127/artifacts/16327223361) — فقط SKIPPED.
+  - Pen Test Windows x64: [16329076967](https://github.com/ehsanahangar/hosaco/actions/runs/48391375127/artifacts/16329076967).
+  - Spooler Health: [16329955194](https://github.com/ehsanahangar/hosaco/actions/runs/48391375127/artifacts/16329955194).
+- SHA-256 فایل provider-disabled تشخیصی: `8DBF2E3E51E3243BB5EC311F65252D33F05EF4A999703BB3368477A0083EC1F4`. Artifact GDI شامل خود DLL و variantهای دیگر است؛ اما چون گام verify قبل از تست‌های پایین‌دستی fail شد، هیچ‌یک از آنها در این run به‌عنوان آزمون رفتاری تأیید نشده‌اند.
+- اقدام لازم برای بازگشایی: `HosacoVerifyPlugin` باید failure stage را به‌صورت جداگانه trace/گزارش کند (بدون تغییر رفتار production)، سپس همان دو flavor `HosacoDisablePrintTicketProvider` و `HosacoDisablePrintTicketInterfaceOnly` دوباره اجرا شوند. تا روشن شدن assertion، نباید شرط را ساده‌سازی کرد یا نتیجهٔ PASS جعلی ثبت کرد.
+- PrintTicket production schema در این run تغییر نکرده است. Job-prefixed A/B و MergeAndValidate همچنان به معیارهای قبلی وابسته‌اند و در این run اصلاً اجرا نشدند. هیچ GDI/V3/V4 release gate تغییر نکرده است.
+- تمام artifactهای چاپ این workflow مربوط به runner ویندوز/Local Port ایزوله‌اند؛ هیچ COM port یا حرکت فیزیکی HC-630 آزمایش نشده است.
