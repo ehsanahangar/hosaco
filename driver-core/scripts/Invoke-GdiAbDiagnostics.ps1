@@ -357,7 +357,7 @@ function Invoke-AbVariant {
                 Remove-Item -Force -ErrorAction SilentlyContinue
         }
 
-        if ($Variant.Tag -in @('PT-IID-ON', 'PT-IID-OFF')) {
+        if ($Variant.Tag -in @('PT-IID-ON', 'PT-IID-OFF', 'PT-MUT-FULL', 'PT-MUT-NO-PRIVATE', 'PT-MUT-NO-MEDIA', 'PT-MUT-NO-MUTATION', 'PT-MUT-PAGE-SCOPE', 'PT-MUT-NO-PRIVATE-PAGE-SCOPE', 'PT-MUT-SNAPSHOT')) {
             # Run the same provider-independent API matrix against both isolated
             # queues. The OFF clone still keeps the OEM UI/class factory but
             # deliberately withholds IID_IPrintOemPrintTicketProvider.
