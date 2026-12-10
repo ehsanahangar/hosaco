@@ -418,13 +418,45 @@ void EnsureBrushes() {
     if (!g_editBrush) g_editBrush = CreateSolidBrush(RGB(247,250,253));
 }
 
+void ReadConfiguredDefaultMedia(DWORD& widthMm, DWORD& feedLengthMm) noexcept {
+    widthMm = kDefaultWidthMm;
+    feedLengthMm = kDefaultLengthMm;
+
+    wchar_t programData[MAX_PATH]{};
+    const DWORD programDataLength = GetEnvironmentVariableW(
+        L"ProgramData", programData, ARRAYSIZE(programData));
+    if (programDataLength == 0 || programDataLength >= ARRAYSIZE(programData))
+        return;
+
+    std::wstring settingsPath(programData, programDataLength);
+    if (!settingsPath.empty() && settingsPath.back() != L'\\')
+        settingsPath.push_back(L'\\');
+    settingsPath += L"HOSACO\\HC-630\\settings.ini";
+
+    const UINT configuredWidth = GetPrivateProfileIntW(
+        L"Media", L"WidthMm", kDefaultWidthMm, settingsPath.c_str());
+    const UINT configuredLength = GetPrivateProfileIntW(
+        L"Media", L"LengthMm", kDefaultLengthMm, settingsPath.c_str());
+
+    // The Control Center writes these exact keys when the operator saves a
+    // media profile. Consume them when a new job DEVMODE is initialized so the
+    // saved Width X / Feed Length Y become the starting size in Printer
+    // Properties. The user can still override the values for this one job.
+    if (configuredWidth >= static_cast<UINT>(kMinWidthMm) &&
+        configuredWidth <= static_cast<UINT>(kMaxWidthMm) &&
+        configuredLength >= static_cast<UINT>(kMinLengthMm) &&
+        configuredLength <= static_cast<UINT>(kMaxLengthMm)) {
+        widthMm = configuredWidth;
+        feedLengthMm = configuredLength;
+    }
+}
+
 void SetDefaults(HOSACO_PRIVATE_DEVMODE& s) {
     ZeroMemory(&s, sizeof(s));
     s.header.dwSize = sizeof(s);
     s.header.dwSignature = kSignature;
     s.header.dwVersion = kVersion;
-    s.mediaWidthMm = kDefaultWidthMm;
-    s.mediaLengthMm = kDefaultLengthMm;
+    ReadConfiguredDefaultMedia(s.mediaWidthMm, s.mediaLengthMm);
     s.marginMm = 0; // no hidden page inset; X/Y offsets are relative to the current head origin
     s.offsetXmm = 0;
     s.offsetYmm = 0;
@@ -432,6 +464,66 @@ void SetDefaults(HOSACO_PRIVATE_DEVMODE& s) {
     s.placementMode = 0;
     s.materialProfile = 0;
     s.mirrorWidth = 0;
+}
+
+bool VerifyConfiguredDefaultMediaRoundTrip() noexcept {
+    wchar_t programData[MAX_PATH]{};
+    const DWORD programDataLength = GetEnvironmentVariableW(
+        L"ProgramData", programData, ARRAYSIZE(programData));
+    if (programDataLength == 0 || programDataLength >= ARRAYSIZE(programData))
+        return false;
+
+    std::wstring directory(programData, programDataLength);
+    if (!directory.empty() && directory.back() != L'\\')
+        directory.push_back(L'\\');
+    directory += L"HOSACO";
+    if (!CreateDirectoryW(directory.c_str(), nullptr) &&
+        GetLastError() != ERROR_ALREADY_EXISTS)
+        return false;
+    directory += L"\\HC-630";
+    if (!CreateDirectoryW(directory.c_str(), nullptr) &&
+        GetLastError() != ERROR_ALREADY_EXISTS)
+        return false;
+
+    const std::wstring settingsPath = directory + L"\\settings.ini";
+    const std::wstring backupPath = settingsPath + L".hosaco-verify-backup";
+    const DWORD existingAttributes = GetFileAttributesW(settingsPath.c_str());
+    const bool hadOriginal = existingAttributes != INVALID_FILE_ATTRIBUTES;
+    if (hadOriginal && !CopyFileW(settingsPath.c_str(), backupPath.c_str(), FALSE))
+        return false;
+
+    constexpr char testSettings[] =
+        "[Media]\\r\\n"
+        "WidthMm=123\\r\\n"
+        "LengthMm=4567\\r\\n";
+    HANDLE file = CreateFileW(settingsPath.c_str(), GENERIC_WRITE, 0, nullptr,
+        CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    bool wrote = false;
+    if (file != INVALID_HANDLE_VALUE) {
+        DWORD written = 0;
+        wrote = WriteFile(file, testSettings, sizeof(testSettings) - 1, &written, nullptr) &&
+            written == sizeof(testSettings) - 1 && FlushFileBuffers(file);
+        CloseHandle(file);
+    }
+
+    bool valuesMatch = false;
+    if (wrote) {
+        HOSACO_PRIVATE_DEVMODE defaults{};
+        SetDefaults(defaults);
+        valuesMatch = defaults.mediaWidthMm == 123 && defaults.mediaLengthMm == 4567;
+    }
+
+    bool restored = false;
+    if (hadOriginal) {
+        restored = MoveFileExW(backupPath.c_str(), settingsPath.c_str(),
+            MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != FALSE;
+    } else {
+        restored = DeleteFileW(settingsPath.c_str()) != FALSE ||
+            GetLastError() == ERROR_FILE_NOT_FOUND;
+    }
+    // Discard any profile-API cache entry for the temporary CI contents.
+    WritePrivateProfileStringW(nullptr, nullptr, nullptr, settingsPath.c_str());
+    return wrote && valuesMatch && restored;
 }
 
 bool ValidateSettings(const HOSACO_PRIVATE_DEVMODE& s) {
@@ -3237,6 +3329,8 @@ extern "C" __declspec(dllexport) HRESULT WINAPI HosacoVerifyPlugin() {
         return finish(1, HRESULT_FROM_WIN32(ERROR_RESOURCE_DATA_NOT_FOUND));
     if (!VerifyMediaPresetStorage())
         return finish(2, HRESULT_FROM_WIN32(ERROR_INVALID_DATA));
+    if (!VerifyConfiguredDefaultMediaRoundTrip())
+        return finish(3, HRESULT_FROM_WIN32(ERROR_INVALID_DATA));
 
     HRESULT init = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     const bool uninitialize = SUCCEEDED(init);
