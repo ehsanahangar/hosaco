@@ -357,10 +357,11 @@ function Invoke-AbVariant {
                 Remove-Item -Force -ErrorAction SilentlyContinue
         }
 
-        if ($Variant.Tag -in @('PT-MUT-PAGE-SCOPE', 'PT-MUT-NO-PRIVATE-PAGE-SCOPE')) {
+        if ($Variant.Tag -in @('PT-MUT-PAGE-SCOPE', 'PT-MUT-NO-PRIVATE-PAGE-SCOPE', 'PT-MUT-SNAPSHOT')) {
             $printTicketEvidence = Join-Path $EvidenceDirectory ($Variant.Tag + '-API')
             New-Item -ItemType Directory -Force -Path $printTicketEvidence | Out-Null
-            $printTicketOutput = @(& $SmokePath '--printticket-api-diagnostics' $queueName $printTicketEvidence 'Page' 2>&1)
+            $printTicketScope = if ($Variant.Tag -eq 'PT-MUT-SNAPSHOT') { 'Job' } else { 'Page' }
+            $printTicketOutput = @(& $SmokePath '--printticket-api-diagnostics' $queueName $printTicketEvidence $printTicketScope 2>&1)
             $printTicketExit = $LASTEXITCODE
             foreach ($line in $printTicketOutput) { Add-Report ("  PrintTicket API: " + [string]$line) }
             $printTicketReport = Join-Path $printTicketEvidence 'PrintTicket-API-Report.txt'
@@ -368,11 +369,11 @@ function Invoke-AbVariant {
                 Add-Report '  PrintTicket API report contents:'
                 foreach ($line in Get-Content -LiteralPath $printTicketReport) { Add-Report ("    " + [string]$line) }
             }
-            Add-Report ("  PrintTicket API exit code=" + $printTicketExit)
+            Add-Report ("  PrintTicket API scope=" + $printTicketScope + "; exit code=" + $printTicketExit)
             if ($printTicketExit -ne 0) {
-                throw 'Page-scoped PrintTicket A/B did not pass capability inventory and both MergeAndValidate calls.'
+                throw ($printTicketScope + '-scoped PrintTicket A/B did not pass capability inventory and both MergeAndValidate calls.')
             }
-            Add-Report '  Page-scoped PrintTicket API: PASS (nine scoped definitions and base/private-delta validation).'
+            Add-Report ("  " + $printTicketScope + "-scoped PrintTicket API: PASS (nine scoped definitions and base/private-delta validation).")
         }
 
         $probeResults = @()
@@ -414,7 +415,7 @@ function Invoke-AbVariant {
     }
     catch {
         Add-Report ("VARIANT " + $Variant.Tag + " SETUP/EXECUTION FAIL: " + $_.Exception.ToString())
-        if ($Variant.Tag -in @('PT-MUT-PAGE-SCOPE', 'PT-MUT-NO-PRIVATE-PAGE-SCOPE')) { throw }
+        if ($Variant.Tag -in @('PT-MUT-PAGE-SCOPE', 'PT-MUT-NO-PRIVATE-PAGE-SCOPE', 'PT-MUT-SNAPSHOT')) { throw }
     }
     finally {
         if ($ticketXmlDirectory -and (Test-Path -LiteralPath $ticketXmlDirectory)) {
@@ -423,7 +424,7 @@ function Invoke-AbVariant {
                 $snapshotEvidence = Join-Path $EvidenceDirectory ($Variant.Tag + '-' + $snapshot.Name)
                 Copy-Item -LiteralPath $snapshot.FullName -Destination $snapshotEvidence -Force -ErrorAction SilentlyContinue
                 Add-Report ("  PrintTicket XML snapshot saved: " + $snapshotEvidence)
-                if ($Variant.Tag -in @('PT-MUT-PAGE-SCOPE', 'PT-MUT-NO-PRIVATE-PAGE-SCOPE')) {
+                if ($Variant.Tag -in @('PT-MUT-PAGE-SCOPE', 'PT-MUT-NO-PRIVATE-PAGE-SCOPE', 'PT-MUT-SNAPSHOT')) {
                     Add-Report ("  PrintTicket XML snapshot contents: " + $snapshot.Name)
                     foreach ($line in Get-Content -LiteralPath $snapshot.FullName -Encoding Unicode -ErrorAction SilentlyContinue) {
                         Add-Report ("    " + [string]$line)
