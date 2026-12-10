@@ -15,6 +15,7 @@ param(
     [string]$PrintTicketDefaultSnapshotDll,
     [string]$PrintTicketPageScopeDll,
     [string]$PrintTicketNoPrivatePageScopeDll,
+    [string]$PrintTicketNoPublicMediaDevmodeDll,
     [switch]$OnlyPrintTicketProviderVariant,
     [switch]$OnlyPrintTicketInterfaceVariant,
     [switch]$OnlyPrintTicketMutationMatrix
@@ -359,7 +360,7 @@ function Invoke-AbVariant {
                 Remove-Item -Force -ErrorAction SilentlyContinue
         }
 
-        if ($Variant.Tag -in @('PT-IID-ON', 'PT-IID-OFF', 'PT-MUT-FULL', 'PT-MUT-NO-PRIVATE', 'PT-MUT-NO-MEDIA', 'PT-MUT-NO-MUTATION', 'PT-MUT-NO-CAPABILITY', 'PT-MUT-NO-PRIVATE-NAMESPACE', 'PT-MUT-PAGE-SCOPE', 'PT-MUT-NO-PRIVATE-PAGE-SCOPE', 'PT-MUT-SNAPSHOT')) {
+        if ($Variant.Tag -in @('PT-IID-ON', 'PT-IID-OFF', 'PT-MUT-FULL', 'PT-MUT-NO-PRIVATE', 'PT-MUT-NO-MEDIA', 'PT-MUT-NO-MUTATION', 'PT-MUT-NO-CAPABILITY', 'PT-MUT-NO-PRIVATE-NAMESPACE', 'PT-MUT-PAGE-SCOPE', 'PT-MUT-NO-PRIVATE-PAGE-SCOPE', 'PT-MUT-SNAPSHOT', 'PT-MUT-NO-PUBLIC-DEVMODE')) {
             # Run the same provider-independent API matrix against both isolated
             # queues. The OFF clone still keeps the OEM UI/class factory but
             # deliberately withholds IID_IPrintOemPrintTicketProvider.
@@ -557,7 +558,8 @@ try {
             @{ Name = 'PrintTicketNoPrivateNamespaceDll'; Path = $PrintTicketNoPrivateNamespaceDll },
             @{ Name = 'PrintTicketDefaultSnapshotDll'; Path = $PrintTicketDefaultSnapshotDll },
             @{ Name = 'PrintTicketPageScopeDll'; Path = $PrintTicketPageScopeDll },
-            @{ Name = 'PrintTicketNoPrivatePageScopeDll'; Path = $PrintTicketNoPrivatePageScopeDll }
+            @{ Name = 'PrintTicketNoPrivatePageScopeDll'; Path = $PrintTicketNoPrivatePageScopeDll },
+            @{ Name = 'PrintTicketNoPublicMediaDevmodeDll'; Path = $PrintTicketNoPublicMediaDevmodeDll }
         )
         foreach ($diagnostic in $requiredDiagnostics) {
             if (-not $diagnostic.Path -or -not (Test-Path -LiteralPath $diagnostic.Path -PathType Leaf)) {
@@ -627,6 +629,13 @@ try {
                 DisableOemUi = $false; DisablePrintTicketProvider = $false
                 DisablePrintTicketProviderInterfaceOnly = $false; UseLegacyGeometry = $false
                 CustomOemUiDll = $PrintTicketPageScopeDll
+            }
+            [PSCustomObject]@{
+                Tag = 'PT-MUT-NO-PUBLIC-DEVMODE'; ModelName = 'HOSACO HC-630 PT No Public DEVMODE Mutation Diagnostic'
+                HardwareId = 'ROOT\\HOSACO_HC630_PT_MUT_NO_PUBLIC_DEVMODE'
+                DisableOemUi = $false; DisablePrintTicketProvider = $false
+                DisablePrintTicketProviderInterfaceOnly = $false; UseLegacyGeometry = $false
+                CustomOemUiDll = $PrintTicketNoPublicMediaDevmodeDll
             }
         )
     } elseif ($OnlyPrintTicketInterfaceVariant) {

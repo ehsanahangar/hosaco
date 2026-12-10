@@ -3163,7 +3163,11 @@ public:
             TraceOemUi(conversionTrace);
         }
         if (!ValidateSettings(*settings)) SetDefaults(*settings);
+#if defined(HOSACO_DIAG_PT_NO_PUBLIC_MEDIA_DEVMODE)
+        TraceOemUi(L"ConvertPrintTicketToDevMode skipped public DEVMODE media fields (diagnostic).");
+#else
         ApplyMediaSizeToPublicDevmode(publicMode, *settings);
+#endif
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE ConvertDevModeToPrintTicket(ULONG cbDevmode, PDEVMODE publicMode,
