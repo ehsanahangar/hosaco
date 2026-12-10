@@ -433,6 +433,11 @@ void ReadConfiguredDefaultMedia(DWORD& widthMm, DWORD& feedLengthMm) noexcept {
         settingsPath.push_back(L'\\');
     settingsPath += L"HOSACO\\HC-630\\settings.ini";
 
+    // The Control Center replaces settings.ini atomically with File.Move.
+    // Invalidate the Win32 profile API cache so a newly saved preset is not
+    // shadowed by values read before the file replacement.
+    WritePrivateProfileStringW(nullptr, nullptr, nullptr, settingsPath.c_str());
+
     const UINT configuredWidth = GetPrivateProfileIntW(
         L"Media", L"WidthMm", kDefaultWidthMm, settingsPath.c_str());
     const UINT configuredLength = GetPrivateProfileIntW(
@@ -492,27 +497,43 @@ bool VerifyConfiguredDefaultMediaRoundTrip() noexcept {
     if (hadOriginal && !CopyFileW(settingsPath.c_str(), backupPath.c_str(), FALSE))
         return false;
 
-    constexpr char testSettings[] =
+    auto writeSettings = [&](const char* contents, DWORD byteCount) noexcept -> bool {
+        HANDLE file = CreateFileW(settingsPath.c_str(), GENERIC_WRITE, 0, nullptr,
+            CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (file == INVALID_HANDLE_VALUE) return false;
+        DWORD written = 0;
+        const bool ok = WriteFile(file, contents, byteCount, &written, nullptr) &&
+            written == byteCount && FlushFileBuffers(file);
+        CloseHandle(file);
+        return ok;
+    };
+
+    constexpr char firstSettings[] =
         "[Media]\r\n"
         "WidthMm=123\r\n"
         "LengthMm=4567\r\n";
-    HANDLE file = CreateFileW(settingsPath.c_str(), GENERIC_WRITE, 0, nullptr,
-        CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-    bool wrote = false;
-    if (file != INVALID_HANDLE_VALUE) {
-        DWORD written = 0;
-        const DWORD testSettingsBytes = static_cast<DWORD>(sizeof(testSettings) - 1);
-        wrote = WriteFile(file, testSettings, testSettingsBytes, &written, nullptr) &&
-            written == testSettingsBytes && FlushFileBuffers(file);
-        CloseHandle(file);
-    }
+    constexpr char updatedSettings[] =
+        "[Media]\r\n"
+        "WidthMm=321\r\n"
+        "LengthMm=4000\r\n";
 
-    bool valuesMatch = false;
-    if (wrote) {
-        HOSACO_PRIVATE_DEVMODE defaults{};
-        SetDefaults(defaults);
-        valuesMatch = defaults.mediaWidthMm == 123 && defaults.mediaLengthMm == 4567;
-    }
+    const bool firstWrite = writeSettings(
+        firstSettings, static_cast<DWORD>(sizeof(firstSettings) - 1));
+    HOSACO_PRIVATE_DEVMODE firstDefaults{};
+    if (firstWrite) SetDefaults(firstDefaults);
+
+    // Replace the file as the Control Center does and verify that the
+    // subsequent DEVMODE initialization observes the new values, not cache.
+    const bool secondWrite = firstWrite && writeSettings(
+        updatedSettings, static_cast<DWORD>(sizeof(updatedSettings) - 1));
+    HOSACO_PRIVATE_DEVMODE updatedDefaults{};
+    if (secondWrite) SetDefaults(updatedDefaults);
+
+    const bool valuesMatch = firstDefaults.mediaWidthMm == 123 &&
+        firstDefaults.mediaLengthMm == 4567 &&
+        updatedDefaults.mediaWidthMm == 321 &&
+        updatedDefaults.mediaLengthMm == 4000;
+    const bool wrote = firstWrite && secondWrite;
 
     bool restored = false;
     if (hadOriginal) {
