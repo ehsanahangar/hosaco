@@ -3054,7 +3054,11 @@ public:
     }
     HRESULT STDMETHODCALLTYPE ValidatePrintTicket(IXMLDOMDocument2* ticket) override {
         TraceOemUi(L"IPrintOemPrintTicketProvider::ValidatePrintTicket entered");
-        if (!ticket) return E_POINTER;
+        if (!ticket) {
+            TraceOemUi(L"ValidatePrintTicket returning E_POINTER because the ticket document is null.");
+            return E_POINTER;
+        }
+
         std::wstring prefix;
         HRESULT hr = FindNamespacePrefix(ticket, kPrivateNamespace, prefix);
         if (hr == HRESULT_FROM_WIN32(ERROR_NOT_FOUND)) {
@@ -3062,13 +3066,24 @@ public:
             // private settings. Validate only private data that is actually
             // present; do not make unrelated applications fail merely
             // because the HOSACO namespace has not been introduced yet.
-            TraceOemUi(L"ValidatePrintTicket accepted a ticket without the HOSACO private namespace.");
+            TraceOemUi(L"ValidatePrintTicket accepted generic ticket: HOSACO namespace is absent (S_OK).");
             return S_OK;
         }
-        if (FAILED(hr)) return hr;
+        if (FAILED(hr)) {
+            wchar_t trace[192]{};
+            StringCchPrintfW(trace, ARRAYSIZE(trace),
+                L"ValidatePrintTicket FindNamespacePrefix failed HRESULT=0x%08lX",
+                static_cast<unsigned long>(hr));
+            TraceOemUi(trace);
+            return hr;
+        }
+
         const std::wstring featureName = prefix + L":" + kPrivateFeatureLocalName;
         IXMLDOMElement* feature = FindFeature(ticket, featureName.c_str());
-        if (!feature) return S_OK;
+        if (!feature) {
+            TraceOemUi(L"ValidatePrintTicket accepted ticket: HOSACO namespace exists but private Feature is absent (S_OK).");
+            return S_OK;
+        }
         feature->Release();
 
         HOSACO_PRIVATE_DEVMODE settings;
@@ -3077,9 +3092,12 @@ public:
         // exist and satisfy the DEVMODE constraints. Never silently accept a
         // partial or malformed private ticket.
         const bool validPrivateFeature = ReadPrivateTicketFeature(ticket, settings);
-        if (!validPrivateFeature)
-            TraceOemUi(L"ValidatePrintTicket rejected the private feature: a required parameter was missing or invalid.");
-        return validPrivateFeature ? S_OK : E_INVALIDARG;
+        if (!validPrivateFeature) {
+            TraceOemUi(L"ValidatePrintTicket rejected private Feature: missing, malformed or out-of-range ParameterInit (E_INVALIDARG).");
+            return E_INVALIDARG;
+        }
+        TraceOemUi(L"ValidatePrintTicket accepted complete HOSACO private Feature (S_OK).");
+        return S_OK;
     }
 
 private:
