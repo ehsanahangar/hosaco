@@ -4,7 +4,7 @@ name: HOSACO HC-630 Windows x64 validation
 on:
   workflow_dispatch:
   push:
-    branches: [ main, master, hosaco-standalone-driver-v0.5, hc630-standalone-driver-v1 ]
+    branches: [ main, master, hosaco-standalone-driver-v0.5, hc630-standalone-driver-v1, hc630-printticket-provider-fix ]
     paths-ignore:
       - 'driver-core/PROJECT-CHECKPOINT-FA.md'
       - 'driver-core/CHECKPOINT-INSTALL-ERROR-0x8007007B-FA.md'
@@ -300,7 +300,8 @@ jobs:
             @{ Property = 'HosacoDiagPtNoPrivateNamespace'; Folder = 'DiagPtNoPrivateNamespace'; Package = 'HOSACO-PrintStudio-DiagNoPrivateNamespace'; File = 'HOSACOUI-PT-NO-PRIVATE-NAMESPACE.dll' },
             @{ Property = 'HosacoDiagPtDefaultSnapshot'; Folder = 'DiagPtDefaultSnapshot'; Package = 'HOSACO-PrintStudio-DiagDefaultSnapshot'; File = 'HOSACOUI-PT-DEFAULT-SNAPSHOT.dll' },
             @{ Property = 'HosacoDiagPtPageScope'; Folder = 'DiagPtPageScope'; Package = 'HOSACO-PrintStudio-DiagPageScope'; File = 'HOSACOUI-PT-PAGE-SCOPE.dll' },
-            @{ Property = 'HosacoDiagPtNoPrivatePageScope'; Folder = 'DiagPtNoPrivatePageScope'; Package = 'HOSACO-PrintStudio-DiagNoPrivatePageScope'; File = 'HOSACOUI-PT-NO-PRIVATE-PAGE-SCOPE.dll' }
+            @{ Property = 'HosacoDiagPtNoPrivatePageScope'; Folder = 'DiagPtNoPrivatePageScope'; Package = 'HOSACO-PrintStudio-DiagNoPrivatePageScope'; File = 'HOSACOUI-PT-NO-PRIVATE-PAGE-SCOPE.dll' },
+            @{ Property = 'HosacoDiagPtNoHelperRetention'; Folder = 'DiagPtNoHelperRetention'; Package = 'HOSACO-PrintStudio-DiagNoHelperRetention'; File = 'HOSACOUI-PT-NO-HELPER-RETENTION.dll' }
           )
           foreach ($diagnostic in $ptDiagnosticBuilds) {
             $property = [string]$diagnostic.Property
@@ -4146,6 +4147,7 @@ jobs:
           $script = '.\driver-core\scripts\Invoke-GdiAbDiagnostics.ps1'
           if (-not (Test-Path -LiteralPath $script)) { throw "GDI A/B diagnostic script missing: $script" }
           & $script -SourcePackage '.\artifacts\HOSACO-V3-XPSDrv-Serial' -SmokePath '.\artifacts\HOSACO-XpsPipelineSmoke\HOSACO-XpsPipelineSmoke.exe' -EvidenceDirectory '.\artifacts\HOSACO-GDI-Vector-Diagnostics' -PrintTicketProviderInterfaceDisabledDll '.\artifacts\HOSACO-PrintStudio-NoPTInterface\HOSACOUI-PT-IID-OFF.dll' -OnlyPrintTicketInterfaceVariant
+          & $script -SourcePackage '.\artifacts\HOSACO-V3-XPSDrv-Serial' -SmokePath '.\artifacts\HOSACO-XpsPipelineSmoke\HOSACO-XpsPipelineSmoke.exe' -EvidenceDirectory '.\artifacts\HOSACO-PT-Helper-Lifetime-Diagnostics' -PrintTicketNoHelperRetentionDll '.\artifacts\HOSACO-PrintStudio-DiagNoHelperRetention\HOSACOUI-PT-NO-HELPER-RETENTION.dll' -OnlyPrintTicketHelperRetentionVariant
 
           & $script -SourcePackage '.\artifacts\HOSACO-V3-XPSDrv-Serial' -SmokePath '.\artifacts\HOSACO-XpsPipelineSmoke\HOSACO-XpsPipelineSmoke.exe' -EvidenceDirectory '.\artifacts\HOSACO-GDI-Vector-Diagnostics' -PrintTicketNoPrivateFeatureDll '.\artifacts\HOSACO-PrintStudio-DiagNoPrivateFeature\HOSACOUI-PT-NO-PRIVATE-FEATURE.dll' -PrintTicketNoPageMediaSizeDll '.\artifacts\HOSACO-PrintStudio-DiagNoPageMediaSize\HOSACOUI-PT-NO-PAGEMEDIASIZE.dll' -PrintTicketNoMutationDll '.\artifacts\HOSACO-PrintStudio-DiagNoMutation\HOSACOUI-PT-NO-MUTATION.dll' -PrintTicketNoCapabilityNoMutationDll '.\artifacts\HOSACO-PrintStudio-DiagNoCapabilityNoMutation\HOSACOUI-PT-NO-CAPABILITY-NO-MUTATION.dll' -PrintTicketNoPrivateNamespaceDll '.\artifacts\HOSACO-PrintStudio-DiagNoPrivateNamespace\HOSACOUI-PT-NO-PRIVATE-NAMESPACE.dll' -PrintTicketDefaultSnapshotDll '.\artifacts\HOSACO-PrintStudio-DiagDefaultSnapshot\HOSACOUI-PT-DEFAULT-SNAPSHOT.dll' -PrintTicketPageScopeDll '.\artifacts\HOSACO-PrintStudio-DiagPageScope\HOSACOUI-PT-PAGE-SCOPE.dll' -PrintTicketNoPrivatePageScopeDll '.\artifacts\HOSACO-PrintStudio-DiagNoPrivatePageScope\HOSACOUI-PT-NO-PRIVATE-PAGE-SCOPE.dll' -OnlyPrintTicketMutationMatrix
 
@@ -4179,6 +4181,8 @@ jobs:
             artifacts/HOSACO-PrintStudio-DiagDefaultSnapshot/**
             artifacts/HOSACO-PrintStudio-DiagPageScope/**
             artifacts/HOSACO-PrintStudio-DiagNoPrivatePageScope/**
+            artifacts/HOSACO-PrintStudio-DiagNoHelperRetention/**
+            artifacts/HOSACO-PT-Helper-Lifetime-Diagnostics/**
           if-no-files-found: warn
 
       - name: Exercise the standalone installer and file-capture print path

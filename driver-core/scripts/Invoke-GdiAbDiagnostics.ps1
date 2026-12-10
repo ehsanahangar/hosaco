@@ -15,9 +15,11 @@ param(
     [string]$PrintTicketDefaultSnapshotDll,
     [string]$PrintTicketPageScopeDll,
     [string]$PrintTicketNoPrivatePageScopeDll,
+    [string]$PrintTicketNoHelperRetentionDll,
     [switch]$OnlyPrintTicketProviderVariant,
     [switch]$OnlyPrintTicketInterfaceVariant,
-    [switch]$OnlyPrintTicketMutationMatrix
+    [switch]$OnlyPrintTicketMutationMatrix,
+    [switch]$OnlyPrintTicketHelperRetentionVariant
 )
 
 $ErrorActionPreference = 'Stop'
@@ -359,7 +361,7 @@ function Invoke-AbVariant {
                 Remove-Item -Force -ErrorAction SilentlyContinue
         }
 
-        if ($Variant.Tag -in @('PT-IID-ON', 'PT-IID-OFF', 'PT-MUT-FULL', 'PT-MUT-NO-PRIVATE', 'PT-MUT-NO-MEDIA', 'PT-MUT-NO-MUTATION', 'PT-MUT-NO-CAPABILITY', 'PT-MUT-NO-PRIVATE-NAMESPACE', 'PT-MUT-PAGE-SCOPE', 'PT-MUT-NO-PRIVATE-PAGE-SCOPE', 'PT-MUT-SNAPSHOT')) {
+        if ($Variant.Tag -in @('PT-IID-ON', 'PT-IID-OFF', 'PT-MUT-FULL', 'PT-MUT-NO-PRIVATE', 'PT-MUT-NO-MEDIA', 'PT-MUT-NO-MUTATION', 'PT-MUT-NO-CAPABILITY', 'PT-MUT-NO-PRIVATE-NAMESPACE', 'PT-MUT-PAGE-SCOPE', 'PT-MUT-NO-PRIVATE-PAGE-SCOPE', 'PT-MUT-SNAPSHOT', 'PT-HELPER-ON', 'PT-HELPER-OFF')) {
             # Run the same provider-independent API matrix against both isolated
             # queues. The OFF clone still keeps the OEM UI/class factory but
             # deliberately withholds IID_IPrintOemPrintTicketProvider.
@@ -402,6 +404,27 @@ function Invoke-AbVariant {
             Add-Report ("  " + $printTicketScope + "-scoped PrintTicket API: PASS (nine scoped definitions and base/private-delta validation).")
         }
 
+
+        if ($Variant.Tag -in @('PT-HELPER-ON', 'PT-HELPER-OFF')) {
+            $helperApiEvidence = Join-Path $EvidenceDirectory ($Variant.Tag + '-Full-API')
+            New-Item -ItemType Directory -Force -Path $helperApiEvidence | Out-Null
+            $helperApiOutput = @(& $SmokePath '--printticket-api-diagnostics' $queueName $helperApiEvidence 'Job' 2>&1)
+            $helperApiExit = $LASTEXITCODE
+            foreach ($line in $helperApiOutput) { Add-Report ("  Helper lifetime PrintTicket API: " + [string]$line) }
+            $helperApiReport = Join-Path $helperApiEvidence 'PrintTicket-API-Report.txt'
+            if (Test-Path -LiteralPath $helperApiReport) {
+                Add-Report ("  Helper lifetime API report saved: " + $helperApiReport)
+                foreach ($line in Get-Content -LiteralPath $helperApiReport) {
+                    Add-Report ("    " + [string]$line)
+                }
+            }
+            Add-Report ("  " + $Variant.Tag + " full PrintTicket API diagnostic exit code=" + $helperApiExit)
+            if ($helperApiExit -eq 0) {
+                Add-Report ("  " + $Variant.Tag + " full PrintTicket API: PASS")
+            } else {
+                Add-Report ("  " + $Variant.Tag + " full PrintTicket API: FAIL (captured; continuing the A/B pair).")
+            }
+        }
         $probeResults = @()
         $probeResults += Invoke-AbProbe -Tag $Variant.Tag -Label 'GDI-Empty-Default' -Arguments @('--gdi-control-only',$queueName) -CapturePath $capturePath
         $probeResults += Invoke-AbProbe -Tag $Variant.Tag -Label 'GDI-Empty-CUSTOM300X400' -Arguments @('--gdi-custom-control',$queueName,'300','400') -CapturePath $capturePath
@@ -548,7 +571,28 @@ try {
     # Run a matched provider-interface A/B pair. PT-IID-ON uses the production
     # OEM UI DLL unchanged; PT-IID-OFF retains OEM UI/DEVMODE but returns
     # E_NOINTERFACE only for IID_IPrintOemPrintTicketProvider.
-    if ($OnlyPrintTicketMutationMatrix) {
+    if ($OnlyPrintTicketHelperRetentionVariant) {
+        if (-not $PrintTicketNoHelperRetentionDll -or
+            -not (Test-Path -LiteralPath $PrintTicketNoHelperRetentionDll -PathType Leaf)) {
+            throw 'OnlyPrintTicketHelperRetentionVariant requires the no-helper-retention OEM UI DLL.'
+        }
+        $variants = @(
+            [PSCustomObject]@{
+                Tag = 'PT-HELPER-ON'; ModelName = 'HOSACO HC-630 PrintTicket Helper Retention On Diagnostic'
+                HardwareId = 'ROOT\HOSACO_HC630_PT_HELPER_ON_DIAG'
+                DisableOemUi = $false; DisablePrintTicketProvider = $false
+                DisablePrintTicketProviderInterfaceOnly = $false; UseLegacyGeometry = $false
+                CustomOemUiDll = $null
+            },
+            [PSCustomObject]@{
+                Tag = 'PT-HELPER-OFF'; ModelName = 'HOSACO HC-630 PrintTicket Helper Retention Off Diagnostic'
+                HardwareId = 'ROOT\HOSACO_HC630_PT_HELPER_OFF_DIAG'
+                DisableOemUi = $false; DisablePrintTicketProvider = $false
+                DisablePrintTicketProviderInterfaceOnly = $false; UseLegacyGeometry = $false
+                CustomOemUiDll = $PrintTicketNoHelperRetentionDll
+            }
+        )
+    } elseif ($OnlyPrintTicketMutationMatrix) {
         $requiredDiagnostics = @(
             @{ Name = 'PrintTicketNoPrivateFeatureDll'; Path = $PrintTicketNoPrivateFeatureDll },
             @{ Name = 'PrintTicketNoPageMediaSizeDll'; Path = $PrintTicketNoPageMediaSizeDll },
