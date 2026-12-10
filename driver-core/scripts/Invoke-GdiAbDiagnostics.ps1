@@ -629,10 +629,10 @@ try {
                 DisableOemUi = $false; DisablePrintTicketProvider = $false
                 DisablePrintTicketProviderInterfaceOnly = $false; UseLegacyGeometry = $false
                 CustomOemUiDll = $PrintTicketPageScopeDll
-            }
+            },
             [PSCustomObject]@{
                 Tag = 'PT-MUT-NO-PUBLIC-DEVMODE'; ModelName = 'HOSACO HC-630 PT No Public DEVMODE Mutation Diagnostic'
-                HardwareId = 'ROOT\\HOSACO_HC630_PT_MUT_NO_PUBLIC_DEVMODE'
+                HardwareId = 'ROOT\HOSACO_HC630_PT_MUT_NO_PUBLIC_DEVMODE'
                 DisableOemUi = $false; DisablePrintTicketProvider = $false
                 DisablePrintTicketProviderInterfaceOnly = $false; UseLegacyGeometry = $false
                 CustomOemUiDll = $PrintTicketNoPublicMediaDevmodeDll
