@@ -297,6 +297,7 @@ jobs:
             @{ Property = 'HosacoDiagPtNoPageMediaSize'; Folder = 'DiagPtNoPageMediaSize'; Package = 'HOSACO-PrintStudio-DiagNoPageMediaSize'; File = 'HOSACOUI-PT-NO-PAGEMEDIASIZE.dll' },
             @{ Property = 'HosacoDiagPtNoMutation'; Folder = 'DiagPtNoMutation'; Package = 'HOSACO-PrintStudio-DiagNoMutation'; File = 'HOSACOUI-PT-NO-MUTATION.dll' },
             @{ Property = 'HosacoDiagPtNoCapabilityNoMutation'; Folder = 'DiagPtNoCapabilityNoMutation'; Package = 'HOSACO-PrintStudio-DiagNoCapabilityNoMutation'; File = 'HOSACOUI-PT-NO-CAPABILITY-NO-MUTATION.dll' },
+            @{ Property = 'HosacoDiagPtNoPrivateNamespace'; Folder = 'DiagPtNoPrivateNamespace'; Package = 'HOSACO-PrintStudio-DiagNoPrivateNamespace'; File = 'HOSACOUI-PT-NO-PRIVATE-NAMESPACE.dll' },
             @{ Property = 'HosacoDiagPtDefaultSnapshot'; Folder = 'DiagPtDefaultSnapshot'; Package = 'HOSACO-PrintStudio-DiagDefaultSnapshot'; File = 'HOSACOUI-PT-DEFAULT-SNAPSHOT.dll' },
             @{ Property = 'HosacoDiagPtPageScope'; Folder = 'DiagPtPageScope'; Package = 'HOSACO-PrintStudio-DiagPageScope'; File = 'HOSACOUI-PT-PAGE-SCOPE.dll' },
             @{ Property = 'HosacoDiagPtNoPrivatePageScope'; Folder = 'DiagPtNoPrivatePageScope'; Package = 'HOSACO-PrintStudio-DiagNoPrivatePageScope'; File = 'HOSACOUI-PT-NO-PRIVATE-PAGE-SCOPE.dll' }
@@ -4146,7 +4147,7 @@ jobs:
           if (-not (Test-Path -LiteralPath $script)) { throw "GDI A/B diagnostic script missing: $script" }
           & $script -SourcePackage '.\artifacts\HOSACO-V3-XPSDrv-Serial' -SmokePath '.\artifacts\HOSACO-XpsPipelineSmoke\HOSACO-XpsPipelineSmoke.exe' -EvidenceDirectory '.\artifacts\HOSACO-GDI-Vector-Diagnostics' -PrintTicketProviderInterfaceDisabledDll '.\artifacts\HOSACO-PrintStudio-NoPTInterface\HOSACOUI-PT-IID-OFF.dll' -OnlyPrintTicketInterfaceVariant
 
-          & $script -SourcePackage '.\artifacts\HOSACO-V3-XPSDrv-Serial' -SmokePath '.\artifacts\HOSACO-XpsPipelineSmoke\HOSACO-XpsPipelineSmoke.exe' -EvidenceDirectory '.\artifacts\HOSACO-GDI-Vector-Diagnostics' -PrintTicketNoPrivateFeatureDll '.\artifacts\HOSACO-PrintStudio-DiagNoPrivateFeature\HOSACOUI-PT-NO-PRIVATE-FEATURE.dll' -PrintTicketNoPageMediaSizeDll '.\artifacts\HOSACO-PrintStudio-DiagNoPageMediaSize\HOSACOUI-PT-NO-PAGEMEDIASIZE.dll' -PrintTicketNoMutationDll '.\artifacts\HOSACO-PrintStudio-DiagNoMutation\HOSACOUI-PT-NO-MUTATION.dll' -PrintTicketNoCapabilityNoMutationDll '.\artifacts\HOSACO-PrintStudio-DiagNoCapabilityNoMutation\HOSACOUI-PT-NO-CAPABILITY-NO-MUTATION.dll' -PrintTicketDefaultSnapshotDll '.\artifacts\HOSACO-PrintStudio-DiagDefaultSnapshot\HOSACOUI-PT-DEFAULT-SNAPSHOT.dll' -PrintTicketPageScopeDll '.\artifacts\HOSACO-PrintStudio-DiagPageScope\HOSACOUI-PT-PAGE-SCOPE.dll' -PrintTicketNoPrivatePageScopeDll '.\artifacts\HOSACO-PrintStudio-DiagNoPrivatePageScope\HOSACOUI-PT-NO-PRIVATE-PAGE-SCOPE.dll' -OnlyPrintTicketMutationMatrix
+          & $script -SourcePackage '.\artifacts\HOSACO-V3-XPSDrv-Serial' -SmokePath '.\artifacts\HOSACO-XpsPipelineSmoke\HOSACO-XpsPipelineSmoke.exe' -EvidenceDirectory '.\artifacts\HOSACO-GDI-Vector-Diagnostics' -PrintTicketNoPrivateFeatureDll '.\artifacts\HOSACO-PrintStudio-DiagNoPrivateFeature\HOSACOUI-PT-NO-PRIVATE-FEATURE.dll' -PrintTicketNoPageMediaSizeDll '.\artifacts\HOSACO-PrintStudio-DiagNoPageMediaSize\HOSACOUI-PT-NO-PAGEMEDIASIZE.dll' -PrintTicketNoMutationDll '.\artifacts\HOSACO-PrintStudio-DiagNoMutation\HOSACOUI-PT-NO-MUTATION.dll' -PrintTicketNoCapabilityNoMutationDll '.\artifacts\HOSACO-PrintStudio-DiagNoCapabilityNoMutation\HOSACOUI-PT-NO-CAPABILITY-NO-MUTATION.dll' -PrintTicketNoPrivateNamespaceDll '.\artifacts\HOSACO-PrintStudio-DiagNoPrivateNamespace\HOSACOUI-PT-NO-PRIVATE-NAMESPACE.dll' -PrintTicketDefaultSnapshotDll '.\artifacts\HOSACO-PrintStudio-DiagDefaultSnapshot\HOSACOUI-PT-DEFAULT-SNAPSHOT.dll' -PrintTicketPageScopeDll '.\artifacts\HOSACO-PrintStudio-DiagPageScope\HOSACOUI-PT-PAGE-SCOPE.dll' -PrintTicketNoPrivatePageScopeDll '.\artifacts\HOSACO-PrintStudio-DiagNoPrivatePageScope\HOSACOUI-PT-NO-PRIVATE-PAGE-SCOPE.dll' -OnlyPrintTicketMutationMatrix
 
       - name: Record skipped GDI A/B diagnostics when the V3 package is unavailable
         if: always() && steps.queue-smoke.outputs.v3_xps_pipeline_passed != 'true'
@@ -4174,6 +4175,7 @@ jobs:
             artifacts/HOSACO-PrintStudio-DiagNoPageMediaSize/**
             artifacts/HOSACO-PrintStudio-DiagNoMutation/**
             artifacts/HOSACO-PrintStudio-DiagNoCapabilityNoMutation/**
+            artifacts/HOSACO-PrintStudio-DiagNoPrivateNamespace/**
             artifacts/HOSACO-PrintStudio-DiagDefaultSnapshot/**
             artifacts/HOSACO-PrintStudio-DiagPageScope/**
             artifacts/HOSACO-PrintStudio-DiagNoPrivatePageScope/**
