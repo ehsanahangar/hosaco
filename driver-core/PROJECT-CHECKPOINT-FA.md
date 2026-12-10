@@ -5161,3 +5161,38 @@ Artifact V1.3 با شناسهٔ 15831570140 و Run #18 همچنان مدرک bui
 - پس از اجرای اسکریپت، Workflow محتوای proof و وجود/حداقل اندازهٔ هر دو PNG را مستقلاً assert می‌کند؛ بنابراین خطا پنهان یا gate خاموش نمی‌شود.
 - هنوز تا اجرای مجدد Workflow و upload موفق `HOSACO-HC630-ControlCenter-1.6.0-Clean-Installer`، بستهٔ 1.6.0 قابل تحویل اعلام نمی‌شود.
 - هیچ COM باز/نوشته نمی‌شود و هیچ دستور حرکتی یا چاپ فیزیکی اجرا نشده است.
+
+
+## تأیید نهایی Control Center 1.6.0 و بستهٔ مشتری — 2026-12-10
+
+### Windows CI و انتشار
+- Control Center workflow run #161: `48568972825` — **SUCCESS**, commit `ca672de9ffb4d8fcc4824e8c429d7919f361d2ce`.
+- گام‌های build، native plugin، build/publish WinForms، آزمون‌های UI، ارتقای پکیج قبلی، hash verification، آزمون انتخاب پورت صف، تست چهار صفحهٔ Printer Properties، GDI/XPS Local File capture، بررسی پیش‌نمایش بومی و packaging/upload همگی موفق شدند.
+- خطای قبلی شرط `$LASTEXITCODE` با اصلاح Workflow برطرف شد. این بار فایل PowerShell preview با try/catch اجرا و پنج assertion مربوط به دو صفحه و class window بررسی شد.
+- Driver workflow run #532: `48567973019` — **SUCCESS** روی commit `d4cc56435cec01822d553fed949815cd6ca74247`.
+- Installer artifact ID: `16415493647`; GitHub artifact wrapper size 68,409,094 bytes; digest `a923affc90b0a7f039ef87def1999c07f3f140ff9e332e45e53123f2ebd64de2`.
+- Post-install screenshot artifact ID: `16415378702`; digest `2ec992deb2bf917c6618b18cef31b4c467124d63b4d18127ee472b351efc2529`.
+- CI evidence artifact ID: `16417715700`; digest `9697bf03cec98e2a748e1afd2da334c1a1ccea16df4182ddc8cef9e444e8ec6b`.
+
+### بستهٔ واقعی مشتری و هش‌ها
+- Customer ZIP: `HOSACO-HC630-V1.6.0-Windows-x64.zip`؛ بستهٔ 9 فایل دارد و تست `unzip -t` با موفقیت انجام شد.
+- SHA-256 Customer ZIP: `641d9fbb93a3f3a2973bb13fc0e370e34f605a22df9581bac8c190e75d8c2e4b`.
+- Setup: `HOSACO-HC630-V1.6.0-Setup.exe`؛ فایل PE32+ / x64؛ اندازه 163,006,246 bytes؛ SHA-256 `37ba4077da1d9651cab198cdf5bfffa2294e44dbc58eaa0257bbae8cb2ce59d3`.
+- INF: `DriverVer=12/08/2026,1.3.1.7`.
+- OEM UI dependency داخل بسته: `HOSACOUI-V131-9B0D5F170C932ADA.dll`; SHA-256 `9B0D5F170C932ADADAAD8C5FEE4206DF4B57ACEAD6C353DBDC8FF1E2EB2875B7`.
+- بستهٔ مشتری دقیقاً 8 فایل در DriverPackage و یک Setup EXE و INSTALL-INFO دارد؛ گواهی تست در DriverPackage ارائه شده است.
+
+### اثبات‌های آزمون
+- UI report: داشبورد و navigation، حالت compact 820×640، صفحات فارسی و انگلیسی، selector تمام گزینه‌های COM1..COM256، ورود دستی COM999، پذیرش COM2 واقعیِ Runner، wiring کنترل Auto-detect، ترتیب X و Y و preset registry round-trip برابر 123×4567mm همگی PASS.
+- Installer smoke: ثبت پکیج امضاشده، حفظ صف موجود و RAW Local File Port، اجرای fallback مربوط به ERROR_INVALID_NAME، hash verification فایل DLL نصب‌شده و حفظ تنظیمات صف PASS.
+- Printer Properties runtime: چهار صفحهٔ native HOSACO باز و capture شدند؛ Custom Media Size resize و restore شد؛ Named presets، عرض X و طول Y و Apply/PSN_APPLY مسیر سفارشی PASS.
+- Live Preview proof: content-versioned OEM UI loaded، label `SCHEMATIC MEDIA PREVIEW` در Paper/Quality و `MEDIA BOUNDS` در Layout حاضر، و HWND کلاس `HOSACO.HC630.PdlPreviewCanvas.v1` در هر دو صفحه مشاهده شد.
+- GDI native و XPS PathGeometry از طریق Local File Port خروجی PDL تولید کردند (152 bytes و 1416 bytes).
+
+### محدودیت‌ها و دستور تست
+- این CI از Local File Port استفاده کرد؛ هیچ HC-630 فیزیکی یا COM9 باز/نوشته نشد و هیچ فرمان حرکتی ارسال نشد. خروجی واقعی، اتصال USB-serial روی PC کاربر، سازگاری end-to-end با FreeHand/HyCAD و رفتار مکانیکی هنوز تأیید نشده‌اند.
+- Canvas در Printer Properties فقط media-boundary geometry شماتیک را نشان می‌دهد، نه artwork واقعی سند؛ artwork در برنامهٔ CAD باقی می‌ماند.
+- گواهی DriverPackage self-signed است، WHQL یا ناشر تجاری مورد اعتماد Microsoft نیست. پیش از trust/import مشخصات گواهی بررسی شود؛ حالت امنیتی Windows را برای نصب خاموش نکن.
+- برای آزمون کاربر، ZIP مشتری 1.6.0 را استخراج و Setup را با دسترسی Administrator اجرا کن؛ فقط پس از بررسی گواهی تست ادامه بده. نخست نصب را بدون ارسال job چاپ واقعی بررسی کن؛ چاپ فیزیکی/فرمان به پلاتر فقط با تأیید صریح جداگانه انجام شود.
+- هیچ‌یک از این نتایج، PrintTicket `MergeAndValidate` را به‌عنوان PASS اعلام نمی‌کند؛ diagnostics مربوط به API در Driver workflow جداگانه‌اند.
+
