@@ -19,6 +19,21 @@ using System.Windows.Xps;
 using System.Windows.Xps.Packaging;
 
 
+if (args.Length == 3 && args[0].Equals("--printticket-core-api-smoke", StringComparison.OrdinalIgnoreCase))
+{
+    try
+    {
+        RunSta(() => RunPrintTicketCoreApiSmoke(args[1], args[2]));
+        return 0;
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine("PrintTicket core API A/B smoke: FAIL");
+        Console.Error.WriteLine(ex);
+        return 1;
+    }
+}
+
 if ((args.Length == 3 || args.Length == 4) && args[0].Equals("--printticket-api-diagnostics", StringComparison.OrdinalIgnoreCase))
 {
     try
@@ -368,6 +383,104 @@ Console.WriteLine("Queue: " + args[0]);
 Console.WriteLine("No COM port was opened and no plotter movement was sent.");
 return 0;
 
+
+static void RunPrintTicketCoreApiSmoke(string printerName, string outputDirectory)
+{
+    Directory.CreateDirectory(outputDirectory);
+    var report = new StringBuilder();
+    IntPtr provider = IntPtr.Zero;
+    report.AppendLine("PrintTicket core API smoke (no HOSACO feature assumptions)");
+    report.AppendLine("Queue: " + printerName);
+    report.AppendLine("Managed thread ID: " + Environment.CurrentManagedThreadId);
+
+    try
+    {
+        using var server = new LocalPrintServer();
+        using var queue = server.GetPrintQueue(printerName);
+        queue.Refresh();
+        if (!string.Equals(queue.Name, printerName, StringComparison.Ordinal))
+            throw new InvalidOperationException("The selected print queue could not be opened: " + printerName);
+
+        var openHr = NativePrintTicket.PTOpenProvider(printerName, 1, out provider);
+        report.AppendLine("PTOpenProvider HRESULT: " + FormatHresult(openHr));
+        if (openHr < 0 || provider == IntPtr.Zero)
+            throw new COMException("PTOpenProvider failed.", openHr);
+
+        var capabilityStream = CreatePrintTicketComStream(Array.Empty<byte>());
+        try
+        {
+            IntPtr capabilityError = IntPtr.Zero;
+            var capabilityHr = NativePrintTicket.PTGetPrintCapabilities(
+                provider, null, capabilityStream, out capabilityError);
+            var capabilityErrorText = ConsumePrintTicketBstr(capabilityError);
+            report.AppendLine("PTGetPrintCapabilities HRESULT: " + FormatHresult(capabilityHr));
+            report.AppendLine("PTGetPrintCapabilities error: " + (capabilityErrorText ?? "(null)"));
+            var capabilityBytes = ReadPrintTicketComStream(capabilityStream);
+            report.AppendLine("PrintCapabilities bytes: " + capabilityBytes.Length);
+            if (capabilityBytes.Length > 0)
+                File.WriteAllBytes(System.IO.Path.Combine(outputDirectory, "Core-PrintCapabilities.xml"), capabilityBytes);
+            if (capabilityHr < 0 || capabilityBytes.Length == 0)
+                throw new COMException("PTGetPrintCapabilities failed or returned an empty stream.", capabilityHr);
+        }
+        finally
+        {
+            ReleasePrintTicketComStream(capabilityStream);
+        }
+
+        byte[] queueDefaultBytes;
+        using (var defaultXml = (queue.DefaultPrintTicket ?? new PrintTicket()).GetXmlStream())
+            queueDefaultBytes = defaultXml.ToArray();
+        byte[] genericBytes;
+        using (var genericXml = new PrintTicket().GetXmlStream())
+            genericBytes = genericXml.ToArray();
+
+        File.WriteAllBytes(System.IO.Path.Combine(outputDirectory, "Core-Queue-Default-PrintTicket.xml"), queueDefaultBytes);
+        File.WriteAllBytes(System.IO.Path.Combine(outputDirectory, "Core-Generic-PrintTicket.xml"), genericBytes);
+        report.AppendLine("Queue default ticket bytes: " + queueDefaultBytes.Length);
+        report.AppendLine("Generic empty ticket bytes: " + genericBytes.Length);
+        report.AppendLine();
+        report.AppendLine("Native PTMergeAndValidatePrintTicket matrix; successful HRESULTs are non-negative:");
+
+        var genericJob = RunPrintTicketMergeProbe(
+            provider, "Core-Generic-Job-NullDelta", genericBytes, null, 2,
+            outputDirectory, report, "Core-Generic-Job-NullDelta-Merged.xml", out _);
+        var queueJob = RunPrintTicketMergeProbe(
+            provider, "Core-Queue-Default-Job-NullDelta", queueDefaultBytes, null, 2,
+            outputDirectory, report, "Core-Queue-Default-Job-NullDelta-Merged.xml", out _);
+        var queuePage = RunPrintTicketMergeProbe(
+            provider, "Core-Queue-Default-Page-NullDelta", queueDefaultBytes, null, 0,
+            outputDirectory, report, "Core-Queue-Default-Page-NullDelta-Merged.xml", out _);
+        var genericExplicitEmptyDelta = RunPrintTicketMergeProbe(
+            provider, "Core-Generic-Job-Explicit-Empty-Delta", genericBytes, genericBytes, 2,
+            outputDirectory, report, "Core-Generic-Job-Explicit-Empty-Delta-Merged.xml", out _);
+        var queueExplicitEmptyDelta = RunPrintTicketMergeProbe(
+            provider, "Core-Queue-Default-Job-Explicit-Empty-Delta", queueDefaultBytes, genericBytes, 2,
+            outputDirectory, report, "Core-Queue-Default-Job-Explicit-Empty-Delta-Merged.xml", out _);
+
+        report.AppendLine();
+        report.AppendLine("CORE A/B SUMMARY:");
+        report.AppendLine("  Generic job / null delta: " + FormatHresult(genericJob) + " (" + (genericJob >= 0 ? "PASS" : "FAIL") + ")");
+        report.AppendLine("  Queue default job / null delta: " + FormatHresult(queueJob) + " (" + (queueJob >= 0 ? "PASS" : "FAIL") + ")");
+        report.AppendLine("  Queue default page / null delta: " + FormatHresult(queuePage) + " (" + (queuePage >= 0 ? "PASS" : "FAIL") + ")");
+        report.AppendLine("  Generic job / explicit empty delta: " + FormatHresult(genericExplicitEmptyDelta) + " (" + (genericExplicitEmptyDelta >= 0 ? "PASS" : "FAIL") + ")");
+        report.AppendLine("  Queue default job / explicit empty delta: " + FormatHresult(queueExplicitEmptyDelta) + " (" + (queueExplicitEmptyDelta >= 0 ? "PASS" : "FAIL") + ")");
+        report.AppendLine("Interpretation: compare PT-IID-ON with PT-IID-OFF on equivalent isolated queues; this smoke does not require HOSACO private capabilities.");
+    }
+    catch (Exception ex)
+    {
+        report.AppendLine();
+        report.AppendLine("Core API smoke exception:");
+        report.AppendLine(ex.ToString());
+        throw;
+    }
+    finally
+    {
+        if (provider != IntPtr.Zero)
+            report.AppendLine("PTCloseProvider HRESULT: " + FormatHresult(NativePrintTicket.PTCloseProvider(provider)));
+        File.WriteAllText(System.IO.Path.Combine(outputDirectory, "PrintTicket-Core-API-Smoke.txt"), report.ToString(), Encoding.UTF8);
+        Console.WriteLine(report.ToString());
+    }
+}
 
 static void RunPrintTicketApiDiagnostics(string printerName, string outputDirectory, string scopePrefix)
 {
