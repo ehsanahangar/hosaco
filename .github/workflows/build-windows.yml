@@ -304,7 +304,8 @@ jobs:
             @{ Property = 'HosacoDiagPtNoHelperRetention'; Folder = 'DiagPtNoHelperRetention'; Package = 'HOSACO-PrintStudio-DiagNoHelperRetention'; File = 'HOSACOUI-PT-NO-HELPER-RETENTION.dll' },
             @{ Property = 'HosacoDiagPtNoPublicMediaDevmode'; Folder = 'DiagPtNoPublicMediaDevmode'; Package = 'HOSACO-PrintStudio-DiagNoPublicMediaDevmode'; File = 'HOSACOUI-PT-NO-PUBLIC-DEVMODE.dll' },
             @{ Property = 'HosacoDiagPtMinimalProviderDefaultSnapshot'; Folder = 'DiagPtMinimalProviderDefaultSnapshot'; Package = 'HOSACO-PrintStudio-DiagMinimalProviderDefaultSnapshot'; File = 'HOSACOUI-PT-MINIMAL-DEFAULT-SNAPSHOT.dll' },
-            @{ Property = 'HosacoDiagPtMinimalProviderNoSnapshot'; Folder = 'DiagPtMinimalProviderNoSnapshot'; Package = 'HOSACO-PrintStudio-DiagMinimalProviderNoSnapshot'; File = 'HOSACOUI-PT-MINIMAL-NO-SNAPSHOT.dll' }
+            @{ Property = 'HosacoDiagPtMinimalProviderNoSnapshot'; Folder = 'DiagPtMinimalProviderNoSnapshot'; Package = 'HOSACO-PrintStudio-DiagMinimalProviderNoSnapshot'; File = 'HOSACOUI-PT-MINIMAL-NO-SNAPSHOT.dll' },
+            @{ Property = 'HosacoDiagPtNoRequestPrintCoreHelper'; Folder = 'DiagPtNoRequestPrintCoreHelper'; Package = 'HOSACO-PrintStudio-DiagNoRequestPrintCoreHelper'; File = 'HOSACOUI-PT-NO-CORE-HELPER-REQUEST.dll' }
           )
           foreach ($diagnostic in $ptDiagnosticBuilds) {
             $property = [string]$diagnostic.Property
@@ -4153,6 +4154,7 @@ jobs:
           & $script -SourcePackage '.\artifacts\HOSACO-V3-XPSDrv-Serial' -SmokePath '.\artifacts\HOSACO-XpsPipelineSmoke\HOSACO-XpsPipelineSmoke.exe' -EvidenceDirectory '.\artifacts\HOSACO-PT-Helper-Lifetime-Diagnostics' -PrintTicketNoHelperRetentionDll '.\artifacts\HOSACO-PrintStudio-DiagNoHelperRetention\HOSACOUI-PT-NO-HELPER-RETENTION.dll' -OnlyPrintTicketHelperRetentionVariant
           & $script -SourcePackage '.\artifacts\HOSACO-V3-XPSDrv-Serial' -SmokePath '.\artifacts\HOSACO-XpsPipelineSmoke\HOSACO-XpsPipelineSmoke.exe' -EvidenceDirectory '.\artifacts\HOSACO-PT-Public-Devmode-Diagnostics' -PrintTicketNoPublicMediaDevmodeDll '.\artifacts\HOSACO-PrintStudio-DiagNoPublicMediaDevmode\HOSACOUI-PT-NO-PUBLIC-DEVMODE.dll' -OnlyPrintTicketPublicDevmodeVariant
           & $script -SourcePackage '.\artifacts\HOSACO-V3-XPSDrv-Serial' -SmokePath '.\artifacts\HOSACO-XpsPipelineSmoke\HOSACO-XpsPipelineSmoke.exe' -EvidenceDirectory '.\artifacts\HOSACO-PT-Minimal-Provider-Diagnostics' -PrintTicketMinimalProviderDefaultSnapshotDll '.\artifacts\HOSACO-PrintStudio-DiagMinimalProviderDefaultSnapshot\HOSACOUI-PT-MINIMAL-DEFAULT-SNAPSHOT.dll' -PrintTicketMinimalProviderNoSnapshotDll '.\artifacts\HOSACO-PrintStudio-DiagMinimalProviderNoSnapshot\HOSACOUI-PT-MINIMAL-NO-SNAPSHOT.dll' -OnlyPrintTicketMinimalProviderVariant
+          & $script -SourcePackage '.\artifacts\HOSACO-V3-XPSDrv-Serial' -SmokePath '.\artifacts\HOSACO-XpsPipelineSmoke\HOSACO-XpsPipelineSmoke.exe' -EvidenceDirectory '.\artifacts\HOSACO-PT-Core-Helper-Request-Diagnostics' -PrintTicketNoCoreHelperRequestDll '.\artifacts\HOSACO-PrintStudio-DiagNoRequestPrintCoreHelper\HOSACOUI-PT-NO-CORE-HELPER-REQUEST.dll' -OnlyPrintTicketCoreHelperRequestVariant
 
           & $script -SourcePackage '.\artifacts\HOSACO-V3-XPSDrv-Serial' -SmokePath '.\artifacts\HOSACO-XpsPipelineSmoke\HOSACO-XpsPipelineSmoke.exe' -EvidenceDirectory '.\artifacts\HOSACO-GDI-Vector-Diagnostics' -PrintTicketNoPrivateFeatureDll '.\artifacts\HOSACO-PrintStudio-DiagNoPrivateFeature\HOSACOUI-PT-NO-PRIVATE-FEATURE.dll' -PrintTicketNoPageMediaSizeDll '.\artifacts\HOSACO-PrintStudio-DiagNoPageMediaSize\HOSACOUI-PT-NO-PAGEMEDIASIZE.dll' -PrintTicketNoMutationDll '.\artifacts\HOSACO-PrintStudio-DiagNoMutation\HOSACOUI-PT-NO-MUTATION.dll' -PrintTicketNoCapabilityNoMutationDll '.\artifacts\HOSACO-PrintStudio-DiagNoCapabilityNoMutation\HOSACOUI-PT-NO-CAPABILITY-NO-MUTATION.dll' -PrintTicketNoPrivateNamespaceDll '.\artifacts\HOSACO-PrintStudio-DiagNoPrivateNamespace\HOSACOUI-PT-NO-PRIVATE-NAMESPACE.dll' -PrintTicketDefaultSnapshotDll '.\artifacts\HOSACO-PrintStudio-DiagDefaultSnapshot\HOSACOUI-PT-DEFAULT-SNAPSHOT.dll' -PrintTicketPageScopeDll '.\artifacts\HOSACO-PrintStudio-DiagPageScope\HOSACOUI-PT-PAGE-SCOPE.dll' -PrintTicketNoPrivatePageScopeDll '.\artifacts\HOSACO-PrintStudio-DiagNoPrivatePageScope\HOSACOUI-PT-NO-PRIVATE-PAGE-SCOPE.dll' -OnlyPrintTicketMutationMatrix
 
@@ -4193,6 +4195,8 @@ jobs:
             artifacts/HOSACO-PrintStudio-DiagMinimalProviderDefaultSnapshot/**
             artifacts/HOSACO-PrintStudio-DiagMinimalProviderNoSnapshot/**
             artifacts/HOSACO-PT-Minimal-Provider-Diagnostics/**
+            artifacts/HOSACO-PrintStudio-DiagNoRequestPrintCoreHelper/**
+            artifacts/HOSACO-PT-Core-Helper-Request-Diagnostics/**
           if-no-files-found: warn
 
       - name: Exercise the standalone installer and file-capture print path

@@ -2863,10 +2863,14 @@ public:
             value = kVersion;
             break;
         case OEMGI_GETREQUESTEDHELPERINTERFACES:
-            // Request the print-core helper interfaces. Unidrv publishes the
-            // helper object through PublishDriverInterface; the OEM UI plug-in
-            // needs this contract even when its current pages use private data.
+#if defined(HOSACO_DIAG_PT_NO_REQUEST_PRINTCOREHELPER)
+            // Diagnostic: this plug-in does not call IPrintCoreHelperUni.
+            // Do not request an unused helper from Unidrv.
+            value = 0;
+            TraceOemUi(L"GetInfo diagnostic: no IPrintCoreHelperUni requested.");
+#else
             value = OEMPUBLISH_IPRINTCOREHELPER;
+#endif
             break;
         default:
             *needed = 0;
