@@ -3193,6 +3193,16 @@ public:
     HRESULT STDMETHODCALLTYPE ConvertPrintTicketToDevMode(IXMLDOMDocument2* ticket, ULONG cbDevmode,
         PDEVMODE publicMode, ULONG privateSize, PVOID privateMode) override {
         TraceOemUi(L"IPrintOemPrintTicketProvider::ConvertPrintTicketToDevMode entered");
+#if defined(HOSACO_DIAG_PT_BYPASS_CONVERSION_SIZE_GUARDS)
+        wchar_t args[320]{};
+        StringCchPrintfW(args, ARRAYSIZE(args),
+            L"ConvertPrintTicketToDevMode args ticket=%p cbDevmode=%lu public=%p privateSize=%lu private=%p requiredPrivate=%llu requiredPublic=%llu",
+            ticket, cbDevmode, publicMode, privateSize, privateMode,
+            static_cast<unsigned long long>(sizeof(HOSACO_PRIVATE_DEVMODE)),
+            static_cast<unsigned long long>(sizeof(DEVMODEW)));
+        TraceOemUi(args);
+        return ticket ? S_OK : E_POINTER;
+#endif
         if (!ticket || !publicMode || !privateMode || privateSize < sizeof(HOSACO_PRIVATE_DEVMODE) ||
             cbDevmode < sizeof(DEVMODEW)) return E_INVALIDARG;
 #if defined(HOSACO_DIAG_PT_MINIMAL_PROVIDER_DEFAULT_SNAPSHOT) || defined(HOSACO_DIAG_PT_MINIMAL_PROVIDER_NO_SNAPSHOT)
@@ -3227,6 +3237,16 @@ public:
     HRESULT STDMETHODCALLTYPE ConvertDevModeToPrintTicket(ULONG cbDevmode, PDEVMODE publicMode,
         ULONG privateSize, PVOID privateMode, IXMLDOMDocument2* ticket) override {
         TraceOemUi(L"IPrintOemPrintTicketProvider::ConvertDevModeToPrintTicket entered");
+#if defined(HOSACO_DIAG_PT_BYPASS_CONVERSION_SIZE_GUARDS)
+        wchar_t args[320]{};
+        StringCchPrintfW(args, ARRAYSIZE(args),
+            L"ConvertDevModeToPrintTicket args cbDevmode=%lu public=%p privateSize=%lu private=%p ticket=%p requiredPrivate=%llu requiredPublic=%llu",
+            cbDevmode, publicMode, privateSize, privateMode, ticket,
+            static_cast<unsigned long long>(sizeof(HOSACO_PRIVATE_DEVMODE)),
+            static_cast<unsigned long long>(sizeof(DEVMODEW)));
+        TraceOemUi(args);
+        return ticket ? S_OK : E_POINTER;
+#endif
         if (!publicMode || !privateMode || !ticket || privateSize < sizeof(HOSACO_PRIVATE_DEVMODE) ||
             cbDevmode < sizeof(DEVMODEW)) return E_INVALIDARG;
 #if defined(HOSACO_DIAG_PT_MINIMAL_PROVIDER_DEFAULT_SNAPSHOT) || defined(HOSACO_DIAG_PT_MINIMAL_PROVIDER_NO_SNAPSHOT)

@@ -21,6 +21,7 @@ param(
     [string]$PrintTicketMinimalProviderNoSnapshotDll,
     [string]$PrintTicketNoCoreHelperRequestDll,
     [string]$PrintTicketPublishDriverUiContractDll,
+    [string]$PrintTicketBypassConversionSizeGuardsDll,
     [switch]$OnlyPrintTicketProviderVariant,
     [switch]$OnlyPrintTicketInterfaceVariant,
     [switch]$OnlyPrintTicketMutationMatrix,
@@ -28,7 +29,8 @@ param(
     [switch]$OnlyPrintTicketPublicDevmodeVariant,
     [switch]$OnlyPrintTicketMinimalProviderVariant,
     [switch]$OnlyPrintTicketCoreHelperRequestVariant,
-    [switch]$OnlyPrintTicketPublishDriverUiContractVariant
+    [switch]$OnlyPrintTicketPublishDriverUiContractVariant,
+    [switch]$OnlyPrintTicketConversionSizeGuardVariant
 )
 
 $ErrorActionPreference = 'Stop'
@@ -370,7 +372,7 @@ function Invoke-AbVariant {
                 Remove-Item -Force -ErrorAction SilentlyContinue
         }
 
-        if ($Variant.Tag -in @('PT-IID-ON', 'PT-IID-OFF', 'PT-MUT-FULL', 'PT-MUT-NO-PRIVATE', 'PT-MUT-NO-MEDIA', 'PT-MUT-NO-MUTATION', 'PT-MUT-NO-CAPABILITY', 'PT-MUT-NO-PRIVATE-NAMESPACE', 'PT-MUT-PAGE-SCOPE', 'PT-MUT-NO-PRIVATE-PAGE-SCOPE', 'PT-MUT-SNAPSHOT', 'PT-HELPER-ON', 'PT-HELPER-OFF', 'PT-PUBLIC-ON', 'PT-PUBLIC-OFF', 'PT-MINIMAL-DEFAULT-SNAPSHOT', 'PT-MINIMAL-NO-SNAPSHOT', 'PT-CORE-HELPER-REQUEST-ON', 'PT-CORE-HELPER-REQUEST-OFF', 'PT-PUBLISH-DRIVER-UI-LEGACY', 'PT-PUBLISH-DRIVER-UI-CONTRACT')) {
+        if ($Variant.Tag -in @('PT-IID-ON', 'PT-IID-OFF', 'PT-MUT-FULL', 'PT-MUT-NO-PRIVATE', 'PT-MUT-NO-MEDIA', 'PT-MUT-NO-MUTATION', 'PT-MUT-NO-CAPABILITY', 'PT-MUT-NO-PRIVATE-NAMESPACE', 'PT-MUT-PAGE-SCOPE', 'PT-MUT-NO-PRIVATE-PAGE-SCOPE', 'PT-MUT-SNAPSHOT', 'PT-HELPER-ON', 'PT-HELPER-OFF', 'PT-PUBLIC-ON', 'PT-PUBLIC-OFF', 'PT-MINIMAL-DEFAULT-SNAPSHOT', 'PT-MINIMAL-NO-SNAPSHOT', 'PT-CORE-HELPER-REQUEST-ON', 'PT-CORE-HELPER-REQUEST-OFF', 'PT-PUBLISH-DRIVER-UI-LEGACY', 'PT-PUBLISH-DRIVER-UI-CONTRACT', 'PT-CONVERSION-GUARDS-ON', 'PT-CONVERSION-GUARDS-OFF')) {
             # Run the same provider-independent API matrix against both isolated
             # queues. The OFF clone still keeps the OEM UI/class factory but
             # deliberately withholds IID_IPrintOemPrintTicketProvider.
@@ -414,7 +416,7 @@ function Invoke-AbVariant {
         }
 
 
-        if ($Variant.Tag -in @('PT-HELPER-ON', 'PT-HELPER-OFF', 'PT-PUBLIC-ON', 'PT-PUBLIC-OFF', 'PT-MINIMAL-DEFAULT-SNAPSHOT', 'PT-MINIMAL-NO-SNAPSHOT', 'PT-CORE-HELPER-REQUEST-ON', 'PT-CORE-HELPER-REQUEST-OFF', 'PT-PUBLISH-DRIVER-UI-LEGACY', 'PT-PUBLISH-DRIVER-UI-CONTRACT')) {
+        if ($Variant.Tag -in @('PT-HELPER-ON', 'PT-HELPER-OFF', 'PT-PUBLIC-ON', 'PT-PUBLIC-OFF', 'PT-MINIMAL-DEFAULT-SNAPSHOT', 'PT-MINIMAL-NO-SNAPSHOT', 'PT-CORE-HELPER-REQUEST-ON', 'PT-CORE-HELPER-REQUEST-OFF', 'PT-PUBLISH-DRIVER-UI-LEGACY', 'PT-PUBLISH-DRIVER-UI-CONTRACT', 'PT-CONVERSION-GUARDS-ON', 'PT-CONVERSION-GUARDS-OFF')) {
             $helperApiEvidence = Join-Path $EvidenceDirectory ($Variant.Tag + '-Full-API')
             New-Item -ItemType Directory -Force -Path $helperApiEvidence | Out-Null
             $helperApiOutput = @(& $SmokePath '--printticket-api-diagnostics' $queueName $helperApiEvidence 'Job' 2>&1)
@@ -580,7 +582,28 @@ try {
     # Run a matched provider-interface A/B pair. PT-IID-ON uses the production
     # OEM UI DLL unchanged; PT-IID-OFF retains OEM UI/DEVMODE but returns
     # E_NOINTERFACE only for IID_IPrintOemPrintTicketProvider.
-    if ($OnlyPrintTicketPublishDriverUiContractVariant) {
+    if ($OnlyPrintTicketConversionSizeGuardVariant) {
+        if (-not $PrintTicketBypassConversionSizeGuardsDll -or
+            -not (Test-Path -LiteralPath $PrintTicketBypassConversionSizeGuardsDll -PathType Leaf)) {
+            throw 'OnlyPrintTicketConversionSizeGuardVariant requires the bypass-conversion-size-guards OEM UI DLL.'
+        }
+        $variants = @(
+            [PSCustomObject]@{
+                Tag = 'PT-CONVERSION-GUARDS-ON'; ModelName = 'HOSACO HC-630 PrintTicket Conversion Guards On Diagnostic'
+                HardwareId = 'ROOT\HOSACO_HC630_PT_GUARDS_ON'
+                DisableOemUi = $false; DisablePrintTicketProvider = $false
+                DisablePrintTicketProviderInterfaceOnly = $false; UseLegacyGeometry = $false
+                CustomOemUiDll = $null
+            },
+            [PSCustomObject]@{
+                Tag = 'PT-CONVERSION-GUARDS-OFF'; ModelName = 'HOSACO HC-630 PrintTicket Conversion Guards Off Diagnostic'
+                HardwareId = 'ROOT\HOSACO_HC630_PT_GUARDS_OFF'
+                DisableOemUi = $false; DisablePrintTicketProvider = $false
+                DisablePrintTicketProviderInterfaceOnly = $false; UseLegacyGeometry = $false
+                CustomOemUiDll = $PrintTicketBypassConversionSizeGuardsDll
+            }
+        )
+    } elseif ($OnlyPrintTicketPublishDriverUiContractVariant) {
         foreach ($entry in @(
             @{ Name = 'PrintTicketNoCoreHelperRequestDll'; Path = $PrintTicketNoCoreHelperRequestDll },
             @{ Name = 'PrintTicketPublishDriverUiContractDll'; Path = $PrintTicketPublishDriverUiContractDll }
