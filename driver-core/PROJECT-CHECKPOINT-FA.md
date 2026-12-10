@@ -5144,3 +5144,20 @@ Artifact V1.3 با شناسهٔ 15831570140 و Run #18 همچنان مدرک bui
 - این اصلاح هنوز **PENDING CI** است. فقط پس از موفقیت Workflow ویندوز، ثبت کلاس و ایجاد child window در صفحه‌های Paper/Quality و Layout تأیید می‌شوند.
 - هیچ COM باز یا نوشته نمی‌شود و هیچ دستور حرکتی/چاپ فیزیکی اجرا نشده است.
 - تا تکمیل CI و بررسی ZIP نهایی، نسخهٔ Control Center 1.6.0 برای تحویل نهایی اعلام نمی‌شود.
+
+
+## اصلاح شرط نامعتبر LastExitCode در Gate پیش‌نمایش — 2026-12-10
+
+### نتیجهٔ اجرای Control Center #160
+- Run #160: `48567973129` روی commit `d4cc56435cec01822d553fed949815cd6ca74247`.
+- Build 1.6.0، upgrade test، hash verification، آزمون چهار صفحهٔ Printer Properties، آزمون Custom Media Size و تولید خروجی GDI/XPS همه موفق شدند؛ مرحلهٔ ساخت و آزمون اصلی شمارهٔ 7 با SUCCESS تمام شد.
+- کد اصلاح ثبت کلاس Preview به‌درستی عمل کرد: OEM trace هیچ `ERROR_CLASS_ALREADY_EXISTS / 1410` تازه‌ای برای کلاس preview ثبت نکرد؛ دو screenshot صفحهٔ Preview تولید شدند و `live-preview-runtime-proof.txt` هر پنج assertion صفحه‌های Paper/Quality و Layout را PASS ثبت کرد.
+- علت FAIL نهایی فقط در wrapper مرحلهٔ 8 Workflow بود: پس از فراخوانی یک فایل PowerShell با `& Verify-LivePreviewCanvas.ps1`، شرط نامعتبر `$LASTEXITCODE -ne 0` اجرا می‌شد. `$LASTEXITCODE` کد خروجی اسکریپت PowerShell نیست و پس از موفقیت اسکریپت مقدار قابل اتکایی ندارد؛ به همین دلیل exception با پیام خالی رخ داد و Artifact مشتری upload نشد.
+- Evidence artifact: `HOSACO-HC630-ControlCenter-1.6.0-CI-Evidence`, ID `16416537081`, digest `sha256:7eb4900a168d96ed86bdbe37289199842a191a015fc86f07b610304efd9919af`.
+- فایل proof داخل همان Evidence صریحاً وجود کلاس native در هر دو صفحه را تأیید کرده است؛ دو screenshot واقعی نیز داخل Evidence هستند.
+
+### اصلاح Workflow
+- شرط `$LASTEXITCODE` برای فایل PowerShell حذف می‌شود و به‌جای آن خطای terminating با `try/catch` گزارش می‌شود.
+- پس از اجرای اسکریپت، Workflow محتوای proof و وجود/حداقل اندازهٔ هر دو PNG را مستقلاً assert می‌کند؛ بنابراین خطا پنهان یا gate خاموش نمی‌شود.
+- هنوز تا اجرای مجدد Workflow و upload موفق `HOSACO-HC630-ControlCenter-1.6.0-Clean-Installer`، بستهٔ 1.6.0 قابل تحویل اعلام نمی‌شود.
+- هیچ COM باز/نوشته نمی‌شود و هیچ دستور حرکتی یا چاپ فیزیکی اجرا نشده است.

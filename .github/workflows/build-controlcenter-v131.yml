@@ -82,8 +82,40 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          & '.\tools\HOSACO-ControlCenter\Verify-LivePreviewCanvas.ps1' -OutputDirectory '.\artifacts\LivePreviewRuntime'
-          if ($LASTEXITCODE -ne 0) { throw "Installed live preview verification failed: $LASTEXITCODE" }
+          $previewOutput = '.\artifacts\LivePreviewRuntime'
+          try {
+            & '.\tools\HOSACO-ControlCenter\Verify-LivePreviewCanvas.ps1' -OutputDirectory $previewOutput
+          }
+          catch {
+            throw ("Installed live preview verification failed: " + $_.Exception.Message)
+          }
+
+          # The verifier is a PowerShell script, not a native executable. Do not
+          # test $LASTEXITCODE here: that variable belongs to native processes
+          # and can be null or stale after a successful .ps1 invocation.
+          $proofPath = Join-Path $previewOutput 'live-preview-runtime-proof.txt'
+          if (-not (Test-Path -LiteralPath $proofPath -PathType Leaf)) {
+            throw "Live preview verification did not create its proof file: $proofPath"
+          }
+          $proof = Get-Content -LiteralPath $proofPath -Raw
+          foreach ($requiredText in @(
+            'PASS: installed content-versioned OEM UI loaded.',
+            'PASS: SCHEMATIC MEDIA PREVIEW section label is visible on Paper/Quality.',
+            'PASS: HOSACO.HC630.PdlPreviewCanvas.v1 native child window exists on Paper/Quality.',
+            'PASS: MEDIA BOUNDS section label is visible on Layout.',
+            'PASS: HOSACO.HC630.PdlPreviewCanvas.v1 native child window exists on Layout.'
+          )) {
+            if (-not $proof.Contains($requiredText)) {
+              throw "Live preview proof is incomplete; missing: $requiredText"
+            }
+          }
+          foreach ($shot in @('Installed-Paper-Quality-Schematic-Media.png','Installed-Layout-Media-Bounds.png')) {
+            $shotPath = Join-Path $previewOutput $shot
+            if (-not (Test-Path -LiteralPath $shotPath -PathType Leaf) -or (Get-Item -LiteralPath $shotPath).Length -lt 4096) {
+              throw "Live preview screenshot is missing or unexpectedly small: $shotPath"
+            }
+          }
+          Write-Host 'PASS: installed live preview canvas, labels and screenshots were verified.'
 
       - name: Print live preview diagnostics
         if: failure()
