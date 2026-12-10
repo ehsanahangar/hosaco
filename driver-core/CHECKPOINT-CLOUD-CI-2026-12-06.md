@@ -695,3 +695,35 @@ Run جدید با diagnostic patch بررسی شود؛ ExitCode فرایند و 
 - اقدام لازم برای بازگشایی: `HosacoVerifyPlugin` باید failure stage را به‌صورت جداگانه trace/گزارش کند (بدون تغییر رفتار production)، سپس همان دو flavor `HosacoDisablePrintTicketProvider` و `HosacoDisablePrintTicketInterfaceOnly` دوباره اجرا شوند. تا روشن شدن assertion، نباید شرط را ساده‌سازی کرد یا نتیجهٔ PASS جعلی ثبت کرد.
 - PrintTicket production schema در این run تغییر نکرده است. Job-prefixed A/B و MergeAndValidate همچنان به معیارهای قبلی وابسته‌اند و در این run اصلاً اجرا نشدند. هیچ GDI/V3/V4 release gate تغییر نکرده است.
 - تمام artifactهای چاپ این workflow مربوط به runner ویندوز/Local Port ایزوله‌اند؛ هیچ COM port یا حرکت فیزیکی HC-630 آزمایش نشده است.
+
+## ممیزی و اصلاح مسیر تشخیصی OEM UI — 2026-12-10
+
+### شواهد مستقیم آخرین Windows CI
+- آخرین اجرای کامل Windows x64 در شاخه هنگام این ممیزی: [48391375127](https://github.com/ehsanahangar/hosaco/actions/runs/48391375127)، روی commit زمان اجرا `d48801a3db9cc1d4a9be0e7773474313fbc3a733`؛ وضعیت کلی **FAILURE**.
+- HEAD شاخه پیش از این اصلاح `0f7f43367b7cbc5ab964b8dee3507cbf8b6a6fc1` بود و دو commit از `d48801a` جلوتر قرار داشت؛ برای همین HEAD هیچ push-run مستقلی در API پیدا نشد. تغییرات حاضر مستقیماً بر HEAD فعلی ساخته شده‌اند، نه بر commit قدیمی run.
+- Job ساخت Core و ابزار pen-test موفق شد. Job ساخت/تست XPS در مرحلهٔ «Verify OEM UI / DEVMODE without PrintTicket provider» شکست خورد: `HosacoVerifyPlugin()` برابر `0x80004005` برگرداند. مرحلهٔ دوم provider-interface-only به علت شکست مرحلهٔ اول **SKIPPED** شد.
+- PrintTicket API و Glyphs هر دو در همین run به‌درستی به‌صورت **SKIPPED** ثبت شدند؛ بنابراین از این run هیچ نتیجهٔ جدیدی دربارهٔ MergeAndValidate، BMP/LTR یا Persian RTL به دست نمی‌آید.
+- Artifact `HOSACO-GDI-Vector-Diagnostics` شامل هشت DLL تشخیصی و hashهای آنها بود، اما گزارش GDI نشان داد اسکریپت با مسیر ناموجود `artifacts/HOSACO-V3-XPSDrv-Serial` اجرا شده است. این یک خطای ترتیب/شرط workflow بود؛ نه آزمون واقعی GDI و نه نتیجهٔ منفی CUSTOMSIZE.
+- Artifactهای اصلی همان run:
+  - [GDI Vector Diagnostics](https://github.com/ehsanahangar/hosaco/actions/runs/48391375127/artifacts/16328322441)
+  - [PrintTicket API Diagnostics](https://github.com/ehsanahangar/hosaco/actions/runs/48391375127/artifacts/16327762578) — فقط گزارش SKIPPED
+  - [XPS Glyphs Diagnostics](https://github.com/ehsanahangar/hosaco/actions/runs/48391375127/artifacts/16327223361) — فقط گزارش SKIPPED
+  - [Pen Test Windows x64 utility](https://github.com/ehsanahangar/hosaco/actions/runs/48391375127/artifacts/16329076967) — ابزار قابل اجرای مالک، نه شاهد تست سخت‌افزاری انجام‌شده.
+
+### اصلاحات تشخیصی و محافظتی اعمال‌شده
+- در buildهای صرفاً تشخیصی `HOSACO_DISABLE_PRINTTICKET_PROVIDER` و `HOSACO_DISABLE_PRINTTICKET_INTERFACE_ONLY`، exportهای `HosacoGetVerifyFailureStage` و `HosacoGetVerifyFailureHresult` اضافه شده‌اند. `HosacoVerifyPlugin()` اکنون در این buildها اولین مرحلهٔ شکست را با شناسهٔ stage و HRESULT داخلی در اختیار workflow می‌گذارد؛ مرحله‌ها از resource/registry/COM و IPrintOemUI/GetInfo تا DeviceCapabilities، QI/CLSID و OEMDM_SIZE/CONVERT/MERGE تفکیک شده‌اند.
+- این instrumentation فقط در دو flavor تشخیصی فعال است؛ DLL و PrintTicket schema تولیدی با این macro تغییر نمی‌کند.
+- در مسیر diagnostic قبلی، `ui->Release()` داخل شاخهٔ production-only قرار داشت و در flavorهای provider-disabled اجرا نمی‌شد. Release به بیرون شرط compile-time منتقل شد تا reference مربوط به IPrintOemUI در همهٔ flavorها آزاد شود.
+- هر دو آزمون provider-disabled و interface-only اکنون مستقل اجرا می‌شوند، حتی اگر آزمون اول شکست بخورد. خطاها تا پایان تولید Artifactها به‌صورت continue-on-error جمع می‌شوند، اما یک مرحلهٔ enforcement پس از upload همچنان موفقیت هر دو Probe را الزامی می‌کند؛ بنابراین شرط عبور حذف نشده است.
+- GDI A/B فقط وقتی اجرا می‌شود که upstream V3 package واقعاً ساخته و WPF/XPS آن PASS شده باشد. در غیر این صورت Artifact صریحاً SKIPPED می‌شود و دیگر خطای کاذب «SourcePackage does not exist» به‌عنوان نتیجهٔ GDI ثبت نمی‌شود.
+- متن BUILD-REPORT دیگر ادعای انجام/موفقیت چاپ فیزیکی HC-630 را نمی‌کند؛ تصریح می‌کند Local Port فقط بسته و PDL نرم‌افزاری را بررسی می‌کند و تست واقعی حرکت/خروجی دستگاه جداگانه لازم است.
+
+### مرز تغییرات
+- هیچ Production PrintTicket Feature/ParameterInit/ParameterDef/ParameterRef تغییر نکرده است.
+- هیچ GDI/CUSTOMSIZE یا V3/V4 release gate حذف، تضعیف یا دور زده نشده است؛ شرط نهایی V4/V3 حفظ شده و gate دو Probe نیز پس از کامل‌شدن artifactها enforce می‌شود.
+- تست‌های انجام‌شده در CI تا این نقطه فقط روی runner ویندوز و Local Port ایزوله بوده‌اند. هیچ COM port باز نشده و هیچ تست فیزیکی HC-630 انجام‌شده یا ادعا نشده است.
+
+### شرط ادامه
+- ابتدا run جدید را بررسی کن و stage ثبت‌شده برای هر دو flavor را از Artifact بخوان.
+- پس از روشن‌شدن مرحلهٔ دقیق شکست، فقط همان assertion/قرارداد را اصلاح کن و دوباره هر دو variant را بسنج.
+- PrintTicket A/B، MergeAndValidate و ماتریس متغیرهای RTL باید پس از عبور upstream V3/WPF اجرا شوند؛ تا آن زمان دربارهٔ آنها نتیجهٔ تازه صادر نکن.

@@ -237,6 +237,7 @@ jobs:
           Get-FileHash $dll,$cat -Algorithm SHA256 | Format-Table -AutoSize | Out-String | Set-Content .\artifacts\native-package-hashes.txt -Encoding UTF8
 
       - name: Build and verify native HOSACO Printing Preferences plug-in
+        id: build-oemui
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -315,6 +316,8 @@ jobs:
           }
 
       - name: Verify OEM UI / DEVMODE without PrintTicket provider
+        id: verify-no-pt
+        continue-on-error: true
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -325,15 +328,47 @@ jobs:
           public static class HOSACOUINoPrintTicketProbe {
               [DllImport("HOSACOUI-PT-OFF.dll", CallingConvention = CallingConvention.StdCall)]
               public static extern int HosacoVerifyPlugin();
+              [DllImport("HOSACOUI-PT-OFF.dll", CallingConvention = CallingConvention.StdCall)]
+              public static extern uint HosacoGetVerifyFailureStage();
+              [DllImport("HOSACOUI-PT-OFF.dll", CallingConvention = CallingConvention.StdCall)]
+              public static extern int HosacoGetVerifyFailureHresult();
           }
           '@
           $hr = [HOSACOUINoPrintTicketProbe]::HosacoVerifyPlugin()
-          if ($hr -ne 0) { throw ('OEM UI/DEVMODE-only verification failed: 0x{0:X8}' -f ($hr -band 0xffffffffL)) }
+          $stage = [HOSACOUINoPrintTicketProbe]::HosacoGetVerifyFailureStage()
+          $detailHr = [HOSACOUINoPrintTicketProbe]::HosacoGetVerifyFailureHresult()
+          $stageName = switch ([uint32]$stage) {
+            1 { 'Dialog resources' }
+            2 { 'Media preset registry round-trip' }
+            3 { 'COM initialization' }
+            4 { 'OEM UI class factory activation' }
+            5 { 'IPrintOemUI activation' }
+            6 { 'OEMGI_GETSIGNATURE' }
+            7 { 'OEMGI_GETVERSION' }
+            8 { 'OEMGI_GETREQUESTEDHELPERINTERFACES' }
+            9 { 'OEMDM_DEFAULT' }
+            10 { 'IPrintOemUI::DeviceCapabilities passthrough' }
+            11 { 'IID_IPrintOemPrintTicketProvider QueryInterface rejection' }
+            12 { 'PrintTicket provider CLSID / class factory rejection' }
+            13 { 'OEMDM_SIZE' }
+            14 { 'OEMDM_CONVERT round-trip' }
+            15 { 'OEMDM_MERGE round-trip' }
+            default { 'Unknown / unclassified' }
+          }
+          @(
+            ("HosacoVerifyPlugin HRESULT: 0x{0:X8}" -f ($hr -band 0xffffffffL))
+            ("First failure stage: {0} ({1})" -f $stage, $stageName)
+            ("Recorded internal HRESULT: 0x{0:X8}" -f ($detailHr -band 0xffffffffL))
+          ) | Set-Content -LiteralPath (Join-Path $directory 'HosacoVerifyPlugin-stage.txt') -Encoding UTF8
+          if ($hr -ne 0) { throw ("OEM UI/DEVMODE-only verification failed at stage {0} ({1}): 0x{2:X8}" -f $stage, $stageName, ($hr -band 0xffffffffL)) }
           Write-Host 'PASS: IPrintOemUI and OEM DEVMODE remain available; PrintTicket provider is unavailable by design.'
           Get-FileHash '.\artifacts\HOSACO-PrintStudio-NoPT\HOSACOUI-PT-OFF.dll' -Algorithm SHA256 | Format-List
 
 
       - name: Verify OEM UI / DEVMODE with provider CLSID but no provider interface
+        id: verify-no-pt-interface
+        if: always() && steps.build-oemui.outcome == 'success'
+        continue-on-error: true
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -344,10 +379,39 @@ jobs:
           public static class HOSACOUIPtInterfaceProbe {
               [DllImport("HOSACOUI-PT-IID-OFF.dll", CallingConvention = CallingConvention.StdCall)]
               public static extern int HosacoVerifyPlugin();
+              [DllImport("HOSACOUI-PT-IID-OFF.dll", CallingConvention = CallingConvention.StdCall)]
+              public static extern uint HosacoGetVerifyFailureStage();
+              [DllImport("HOSACOUI-PT-IID-OFF.dll", CallingConvention = CallingConvention.StdCall)]
+              public static extern int HosacoGetVerifyFailureHresult();
           }
           '@
           $hr = [HOSACOUIPtInterfaceProbe]::HosacoVerifyPlugin()
-          if ($hr -ne 0) { throw ('OEM UI/class-factory-only verification failed: 0x{0:X8}' -f ($hr -band 0xffffffffL)) }
+          $stage = [HOSACOUIPtInterfaceProbe]::HosacoGetVerifyFailureStage()
+          $detailHr = [HOSACOUIPtInterfaceProbe]::HosacoGetVerifyFailureHresult()
+          $stageName = switch ([uint32]$stage) {
+            1 { 'Dialog resources' }
+            2 { 'Media preset registry round-trip' }
+            3 { 'COM initialization' }
+            4 { 'OEM UI class factory activation' }
+            5 { 'IPrintOemUI activation' }
+            6 { 'OEMGI_GETSIGNATURE' }
+            7 { 'OEMGI_GETVERSION' }
+            8 { 'OEMGI_GETREQUESTEDHELPERINTERFACES' }
+            9 { 'OEMDM_DEFAULT' }
+            10 { 'IPrintOemUI::DeviceCapabilities passthrough' }
+            11 { 'IID_IPrintOemPrintTicketProvider QueryInterface rejection' }
+            12 { 'PrintTicket provider CLSID / class factory behavior' }
+            13 { 'OEMDM_SIZE' }
+            14 { 'OEMDM_CONVERT round-trip' }
+            15 { 'OEMDM_MERGE round-trip' }
+            default { 'Unknown / unclassified' }
+          }
+          @(
+            ("HosacoVerifyPlugin HRESULT: 0x{0:X8}" -f ($hr -band 0xffffffffL))
+            ("First failure stage: {0} ({1})" -f $stage, $stageName)
+            ("Recorded internal HRESULT: 0x{0:X8}" -f ($detailHr -band 0xffffffffL))
+          ) | Set-Content -LiteralPath (Join-Path $directory 'HosacoVerifyPlugin-stage.txt') -Encoding UTF8
+          if ($hr -ne 0) { throw ("OEM UI/class-factory-only verification failed at stage {0} ({1}): 0x{2:X8}" -f $stage, $stageName, ($hr -band 0xffffffffL)) }
           Write-Host 'PASS: provider CLSID/class factory remains available; provider IID is withheld; OEM UI/DEVMODE still works.'
           Get-FileHash '.\artifacts\HOSACO-PrintStudio-NoPTInterface\HOSACOUI-PT-IID-OFF.dll' -Algorithm SHA256 | Format-List
 
@@ -384,7 +448,7 @@ jobs:
           Installer: Setup Wizard / Control Center 1.4.0 installs the native HOSACO Print Studio preferences UI and per-job PrintTicket layout settings; Speed/Pressure remain locked pending controller-protocol verification., detects and safely reuses a matching existing HOSACO V3 queue without changing its port or settings, and creates a separate Add-only queue only when one is absent. Existing non-HOSACO queues are never changed; COM9 is blocked.
           Installer errors are displayed as concise localized messages; full technical details are written to the local Control Center log instead of being dumped into the UI.
           Filter: vector XPS Path/PathGeometry, PathFigure segments, tested rectangular clipping, and embedded-font XPS Glyphs-to-vector contours. Run #340 passed a simple BMP/LTR fixture with an embedded OpenType font; complex shaping, cluster mappings, surrogate-pair/non-BMP text are not validated and fail closed. Raster images, brush-resource rendering and resource-based Path.Data are not validated.
-          The owner confirms successful real HC-630 printing, including correct head movement and drawing, for the configuration and jobs personally tested. The released UI does not repeat the hardware motion test.
+          Physical HC-630/COM hardware validation is NOT performed by this CI workflow. Local Port file captures validate software packaging and generated PDL only; actual device motion and output must be recorded separately after a real hardware test.
           "@
           $report | Set-Content (Join-Path $package 'BUILD-REPORT-FA.txt') -Encoding UTF8
           $stage = '.\artifacts\HOSACO-HC630-Driver-x64-Test'
@@ -4070,7 +4134,7 @@ jobs:
           if-no-files-found: warn
 
       - name: Run isolated V3 GDI A/B probes for OEM UI and legacy CUSTOMSIZE
-        if: always()
+        if: always() && steps.queue-smoke.outputs.v3_xps_pipeline_passed == 'true'
         continue-on-error: true
         shell: pwsh
         env:
@@ -4082,6 +4146,19 @@ jobs:
           & $script -SourcePackage '.\artifacts\HOSACO-V3-XPSDrv-Serial' -SmokePath '.\artifacts\HOSACO-XpsPipelineSmoke\HOSACO-XpsPipelineSmoke.exe' -EvidenceDirectory '.\artifacts\HOSACO-GDI-Vector-Diagnostics' -PrintTicketProviderInterfaceDisabledDll '.\artifacts\HOSACO-PrintStudio-NoPTInterface\HOSACOUI-PT-IID-OFF.dll' -OnlyPrintTicketInterfaceVariant
 
           & $script -SourcePackage '.\artifacts\HOSACO-V3-XPSDrv-Serial' -SmokePath '.\artifacts\HOSACO-XpsPipelineSmoke\HOSACO-XpsPipelineSmoke.exe' -EvidenceDirectory '.\artifacts\HOSACO-GDI-Vector-Diagnostics' -PrintTicketNoPrivateFeatureDll '.\artifacts\HOSACO-PrintStudio-DiagNoPrivateFeature\HOSACOUI-PT-NO-PRIVATE-FEATURE.dll' -PrintTicketNoPageMediaSizeDll '.\artifacts\HOSACO-PrintStudio-DiagNoPageMediaSize\HOSACOUI-PT-NO-PAGEMEDIASIZE.dll' -PrintTicketNoMutationDll '.\artifacts\HOSACO-PrintStudio-DiagNoMutation\HOSACOUI-PT-NO-MUTATION.dll' -PrintTicketDefaultSnapshotDll '.\artifacts\HOSACO-PrintStudio-DiagDefaultSnapshot\HOSACOUI-PT-DEFAULT-SNAPSHOT.dll' -PrintTicketPageScopeDll '.\artifacts\HOSACO-PrintStudio-DiagPageScope\HOSACOUI-PT-PAGE-SCOPE.dll' -PrintTicketNoPrivatePageScopeDll '.\artifacts\HOSACO-PrintStudio-DiagNoPrivatePageScope\HOSACOUI-PT-NO-PRIVATE-PAGE-SCOPE.dll' -OnlyPrintTicketMutationMatrix
+
+      - name: Record skipped GDI A/B diagnostics when the V3 package is unavailable
+        if: always() && steps.queue-smoke.outputs.v3_xps_pipeline_passed != 'true'
+        shell: pwsh
+        run: |
+          $directory = '.\artifacts\HOSACO-GDI-Vector-Diagnostics'
+          New-Item -ItemType Directory -Force -Path $directory | Out-Null
+          @(
+            'HOSACO V3 XPSDrv GDI A/B diagnostics: SKIPPED'
+            'Reason: the upstream V3 WPF/XPS pipeline did not produce a validated package in this run.'
+            'The PrintTicket-provider and interface-only OEM UI DLLs are preserved separately in the artifact.'
+            'No GDI/CUSTOMSIZE conclusion can be drawn from this skipped diagnostic.'
+          ) | Set-Content -LiteralPath (Join-Path $directory 'GDI-AB-report.txt') -Encoding UTF8
 
       - name: Upload isolated GDI vector diagnostic evidence
         if: always()
@@ -4564,6 +4641,12 @@ jobs:
             artifacts\Inbox-Generic-Text-Only
           if-no-files-found: error
           retention-days: 30
+
+      - name: Enforce OEM UI / DEVMODE diagnostic gates
+        if: always() && steps.build-oemui.outcome == 'success' && (steps.verify-no-pt.outcome != 'success' || steps.verify-no-pt-interface.outcome != 'success')
+        shell: pwsh
+        run: |
+          throw 'OEM UI / DEVMODE isolation diagnostics did not both pass. Inspect HosacoVerifyPlugin-stage.txt in HOSACO-GDI-Vector-Diagnostics before changing the production PrintTicket schema.'
 
       - name: Fail the workflow if neither V4 nor V3 XPSDrv print path passed
         if: steps.queue-smoke.outputs.passed != 'true' && steps.queue-smoke.outputs.v3_xps_pipeline_passed != 'true'

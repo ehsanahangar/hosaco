@@ -64,6 +64,10 @@ constexpr wchar_t kPskNamespace[] = L"http://schemas.microsoft.com/windows/2003/
 HINSTANCE g_instance = nullptr;
 volatile LONG g_objectCount = 0;
 volatile LONG g_serverLocks = 0;
+#if defined(HOSACO_DIAGNOSTIC_VERIFY_STAGE)
+volatile LONG g_verifyFailureStage = 0;
+volatile LONG g_verifyFailureHresult = S_OK;
+#endif
 
 // Temporary diagnostic trace for proving whether Unidrv actually loads and calls
 // this OEM UI plug-in. The log is written only when a UI interface method runs;
@@ -3163,27 +3167,48 @@ extern "C" HRESULT WINAPI HosacoDllCanUnloadNow() {
 }
 
 extern "C" __declspec(dllexport) HRESULT WINAPI HosacoVerifyPlugin() {
+#if defined(HOSACO_DIAGNOSTIC_VERIFY_STAGE)
+    InterlockedExchange(&g_verifyFailureStage, 0);
+    InterlockedExchange(&g_verifyFailureHresult, S_OK);
+#endif
+    DWORD verifyFailureStage = 0;
+    auto capture = [&](DWORD stage, HRESULT result) noexcept {
+        if (FAILED(result) && verifyFailureStage == 0) verifyFailureStage = stage;
+    };
+    auto finish = [&](DWORD fallbackStage, HRESULT result) noexcept -> HRESULT {
+        if (FAILED(result) && verifyFailureStage == 0) verifyFailureStage = fallbackStage;
+#if defined(HOSACO_DIAGNOSTIC_VERIFY_STAGE)
+        InterlockedExchange(&g_verifyFailureStage, static_cast<LONG>(verifyFailureStage));
+        InterlockedExchange(&g_verifyFailureHresult, static_cast<LONG>(result));
+#endif
+        return result;
+    };
     if (!g_instance ||
         !FindResourceW(g_instance, MAKEINTRESOURCEW(IDD_HOSACO_PAPER), RT_DIALOG) ||
         !FindResourceW(g_instance, MAKEINTRESOURCEW(IDD_HOSACO_LAYOUT), RT_DIALOG) ||
         !FindResourceW(g_instance, MAKEINTRESOURCEW(IDD_HOSACO_ADVANCED), RT_DIALOG) ||
         !FindResourceW(g_instance, MAKEINTRESOURCEW(IDD_HOSACO_CUSTOM_SIZE), RT_DIALOG) ||
         !FindResourceW(g_instance, MAKEINTRESOURCEW(IDD_HOSACO_DEVICE), RT_DIALOG))
-        return HRESULT_FROM_WIN32(ERROR_RESOURCE_DATA_NOT_FOUND);
+        return finish(1, HRESULT_FROM_WIN32(ERROR_RESOURCE_DATA_NOT_FOUND));
     if (!VerifyMediaPresetStorage())
-        return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
+        return finish(2, HRESULT_FROM_WIN32(ERROR_INVALID_DATA));
 
     HRESULT init = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     const bool uninitialize = SUCCEEDED(init);
-    if (FAILED(init) && init != RPC_E_CHANGED_MODE) return init;
+    if (FAILED(init) && init != RPC_E_CHANGED_MODE) return finish(3, init);
     IClassFactory* factory = nullptr;
     HRESULT hr = HosacoDllGetClassObject(CLSID_OEMUI, IID_IClassFactory, reinterpret_cast<void**>(&factory));
     if (FAILED(hr) || !factory) {
         if (uninitialize) CoUninitialize();
-        return FAILED(hr) ? hr : E_FAIL;
+        return finish(4, FAILED(hr) ? hr : E_FAIL);
     }
     IPrintOemUI* ui = nullptr;
     hr = factory->CreateInstance(nullptr, IID_IPrintOemUI, reinterpret_cast<void**>(&ui));
+    if (FAILED(hr) || !ui) {
+        if (uninitialize) CoUninitialize();
+        factory->Release();
+        return finish(5, FAILED(hr) ? hr : E_FAIL);
+    }
     if (SUCCEEDED(hr) && ui) {
         // Exercise the exact GetInfo size-query contract used by Unidrv before
         // trusting only the class factory/resource checks.
@@ -3193,12 +3218,14 @@ extern "C" __declspec(dllexport) HRESULT WINAPI HosacoVerifyPlugin() {
         DWORD signature = 0;
         if (SUCCEEDED(hr)) hr = ui->GetInfo(OEMGI_GETSIGNATURE, &signature, sizeof(signature), &required);
         if (SUCCEEDED(hr) && (required != sizeof(DWORD) || signature != kSignature)) hr = E_FAIL;
+        capture(6, hr);
         required = 0;
         DWORD version = 0;
         if (SUCCEEDED(hr)) hr = ui->GetInfo(OEMGI_GETVERSION, nullptr, 0, &required);
         if (SUCCEEDED(hr) && required != sizeof(DWORD)) hr = E_FAIL;
         if (SUCCEEDED(hr)) hr = ui->GetInfo(OEMGI_GETVERSION, &version, sizeof(version), &required);
         if (SUCCEEDED(hr) && (required != sizeof(DWORD) || version != kVersion)) hr = E_FAIL;
+        capture(7, hr);
 
         // Validate the helper-interface request that Unidrv uses before
         // publishing IPrintCoreHelperPS / IPrintCoreHelperUni to the plug-in.
@@ -3210,6 +3237,7 @@ extern "C" __declspec(dllexport) HRESULT WINAPI HosacoVerifyPlugin() {
                                             &helperInterfaces, sizeof(helperInterfaces), &required);
         if (SUCCEEDED(hr) && (required != sizeof(DWORD) ||
                               helperInterfaces != OEMPUBLISH_IPRINTCOREHELPER)) hr = E_FAIL;
+        capture(8, hr);
 
         OEMDMPARAM param{};
         HOSACO_PRIVATE_DEVMODE settings{};
@@ -3219,6 +3247,7 @@ extern "C" __declspec(dllexport) HRESULT WINAPI HosacoVerifyPlugin() {
         if (SUCCEEDED(hr) && (settings.mediaWidthMm != 630 || settings.mediaLengthMm != 1000 ||
                               settings.mirrorWidth != 0 || settings.marginMm != 0))
             hr = E_FAIL;
+        capture(9, hr);
 
         // DeviceCapabilities must preserve Unidrv's value for capabilities
         // that this plug-in does not customize. E_NOTIMPL is not valid here.
@@ -3232,6 +3261,7 @@ extern "C" __declspec(dllexport) HRESULT WINAPI HosacoVerifyPlugin() {
         if (SUCCEEDED(hr) && ui->DeviceCapabilities(nullptr, nullptr, nullptr, 0,
                 nullptr, nullptr, nullptr, kDeviceCapabilitiesSentinel, nullptr) != E_POINTER)
             hr = E_FAIL;
+        capture(10, hr);
 #if defined(HOSACO_DISABLE_PRINTTICKET_PROVIDER) || defined(HOSACO_DISABLE_PRINTTICKET_INTERFACE_ONLY)
         // Both diagnostic flavours keep IPrintOemUI and DEVMODE. The broad
         // flavour blocks the provider CLSID; the narrower flavour keeps the
@@ -3242,6 +3272,7 @@ extern "C" __declspec(dllexport) HRESULT WINAPI HosacoVerifyPlugin() {
                 IID_IPrintOemPrintTicketProvider, reinterpret_cast<void**>(&provider));
             if (queryResult != E_NOINTERFACE || provider) hr = E_FAIL;
         }
+        capture(11, hr);
 #if defined(HOSACO_DISABLE_PRINTTICKET_PROVIDER)
         if (SUCCEEDED(hr)) {
             IClassFactory* providerFactory = nullptr;
@@ -3265,11 +3296,13 @@ extern "C" __declspec(dllexport) HRESULT WINAPI HosacoVerifyPlugin() {
             }
         }
 #endif
+        capture(12, hr);
         if (SUCCEEDED(hr)) {
             OEMDMPARAM sizeParam{};
             hr = ui->DevMode(OEMDM_SIZE, &sizeParam);
             if (SUCCEEDED(hr) && sizeParam.cbBufSize != sizeof(HOSACO_PRIVATE_DEVMODE)) hr = E_FAIL;
         }
+        capture(13, hr);
         if (SUCCEEDED(hr)) {
             HOSACO_PRIVATE_DEVMODE source{};
             HOSACO_PRIVATE_DEVMODE converted{};
@@ -3287,6 +3320,7 @@ extern "C" __declspec(dllexport) HRESULT WINAPI HosacoVerifyPlugin() {
             if (SUCCEEDED(hr) && (converted.mediaWidthMm != 520 ||
                 converted.mediaLengthMm != 1234 || converted.offsetXmm != -17 ||
                 converted.mirrorWidth != 1)) hr = E_FAIL;
+            capture(14, hr);
 
             HOSACO_PRIVATE_DEVMODE merged{};
             OEMDMPARAM mergeParam{};
@@ -3297,6 +3331,7 @@ extern "C" __declspec(dllexport) HRESULT WINAPI HosacoVerifyPlugin() {
             if (SUCCEEDED(hr) && (merged.mediaWidthMm != 520 ||
                 merged.mediaLengthMm != 1234 || merged.offsetXmm != -17 ||
                 merged.mirrorWidth != 1)) hr = E_FAIL;
+            capture(15, hr);
         }
 #else
         IPrintOemPrintTicketProvider* provider = nullptr;
@@ -3386,11 +3421,21 @@ extern "C" __declspec(dllexport) HRESULT WINAPI HosacoVerifyPlugin() {
             if (defaultPrivateNamespace) SysFreeString(defaultPrivateNamespace);
             provider->Release();
         }
-        ui->Release();
 #endif
+        if (ui) ui->Release();
     }
     factory->Release();
     if (uninitialize) CoUninitialize();
-    return hr;
+    return finish(99, hr);
 }
+
+#if defined(HOSACO_DIAGNOSTIC_VERIFY_STAGE)
+extern "C" __declspec(dllexport) DWORD WINAPI HosacoGetVerifyFailureStage() noexcept {
+    return static_cast<DWORD>(InterlockedCompareExchange(&g_verifyFailureStage, 0, 0));
+}
+
+extern "C" __declspec(dllexport) HRESULT WINAPI HosacoGetVerifyFailureHresult() noexcept {
+    return static_cast<HRESULT>(InterlockedCompareExchange(&g_verifyFailureHresult, 0, 0));
+}
+#endif
 
