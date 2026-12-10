@@ -368,6 +368,33 @@ int main() {
         require(fitPdl == "\r\n;PR;PU;PU0,0;PD600,0;PU;!PG;",
                 "Fit-to-sheet scales the artwork to the requested media");
 
+        // Regression: asymmetric HC-630 roll dimensions stay width-X / feed-Y.
+        // The 20 x 10 mm source page is centered on each requested media size.
+        const auto asymmetricMediaProbe = hosaco::xps::parsePathData(
+            "M0,0 L37.7952755906,0"); // 10 mm horizontal stroke
+        const double sourcePageWidthDip = 20.0 * 96.0 / 25.4;
+        const double sourcePageLengthDip = 10.0 * 96.0 / 25.4;
+
+        hosaco::xps::PageOptions media63x100Options;
+        media63x100Options.mediaWidthMm = 63.0;
+        media63x100Options.mediaLengthMm = 100.0;
+        media63x100Options.placementMode = 1;
+        const auto media63x100Pdl = hosaco::xps::buildPageJob(
+            asymmetricMediaProbe, sourcePageWidthDip, sourcePageLengthDip, media63x100Options);
+        require(media63x100Pdl ==
+            "\\r\\n;PR;PU;PU860,1800;PD400,0;PU;!PG;",
+            "63 x 100 mm media keeps width on X and feed length on Y");
+
+        hosaco::xps::PageOptions media123x4567Options;
+        media123x4567Options.mediaWidthMm = 123.0;
+        media123x4567Options.mediaLengthMm = 4567.0;
+        media123x4567Options.placementMode = 1;
+        const auto media123x4567Pdl = hosaco::xps::buildPageJob(
+            asymmetricMediaProbe, sourcePageWidthDip, sourcePageLengthDip, media123x4567Options);
+        require(media123x4567Pdl ==
+            "\\r\\n;PR;PU;PU2060,91140;PD400,0;PU;!PG;",
+            "123 x 4567 mm media keeps the long feed axis on Y without swapping dimensions");
+
         // A 90-degree artwork rotation swaps source axes but preserves physical media axes.
         const auto rotationProbe = hosaco::xps::parsePathData("M0,0 L75.5905511811,0");
         hosaco::xps::PageOptions rotationOptions;
