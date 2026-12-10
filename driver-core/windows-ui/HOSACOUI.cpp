@@ -2804,9 +2804,6 @@ public:
         IUnknown* ticketHelper = static_cast<IUnknown*>(InterlockedExchangePointer(
             reinterpret_cast<PVOID volatile*>(&printTicketHelper_), nullptr));
         if (ticketHelper) ticketHelper->Release();
-        IUnknown* uiHelper = static_cast<IUnknown*>(InterlockedExchangePointer(
-            reinterpret_cast<PVOID volatile*>(&uiDriverHelper_), nullptr));
-        if (uiHelper) uiHelper->Release();
         InterlockedDecrement(&g_objectCount);
     }
 
@@ -2921,13 +2918,11 @@ public:
             TraceOemUi(L"IPrintOemUI::PublishDriverInterface received null");
             return E_POINTER;
         }
-        // Per the Unidrv publishing contract, retain one published helper
-        // reference before returning S_OK. Do not use the borrowed pointer later.
-        const HRESULT hr = RetainPublishedHelper(driverInterface, &uiDriverHelper_);
-        TraceOemUi(SUCCEEDED(hr)
-            ? L"IPrintOemUI::PublishDriverInterface retained IPrintCoreHelperUni."
-            : L"IPrintOemUI::PublishDriverInterface could not retain the helper.");
-        return hr;
+        // This UI plug-in does not call IPrintCoreHelperUni. Do not retain an
+        // unused published helper: Unidrv can publish a different helper object
+        // to the same UI instance during property-sheet initialization.
+        TraceOemUi(L"IPrintOemUI::PublishDriverInterface received unused IPrintCoreHelperUni.");
+        return S_OK;
     }
     HRESULT STDMETHODCALLTYPE CommonUIProp(DWORD, POEMCUIPPARAM) override { return E_NOTIMPL; }
 
@@ -3282,7 +3277,6 @@ public:
 private:
     volatile LONG references_{1};
     IUnknown* volatile printTicketHelper_{nullptr};
-    IUnknown* volatile uiDriverHelper_{nullptr};
 };
 
 class HosacoClassFactory final : public IClassFactory {
