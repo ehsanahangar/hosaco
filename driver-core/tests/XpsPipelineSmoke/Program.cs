@@ -717,6 +717,21 @@ static bool AppendPrintCapabilitiesInventory(StringBuilder report, byte[] capabi
     report.AppendLine("PageMediaSize capability XML:");
     report.AppendLine(pageMediaSizeFeature?.ToString(SaveOptions.DisableFormatting) ?? "(feature missing)");
 
+    var privateSettingsFeature = document.Descendants().FirstOrDefault(element =>
+        element.Name.LocalName == "Feature" &&
+        ((string?)element.Attribute("name") ?? "").EndsWith(":" + scopePrefix + "HC630Settings", StringComparison.Ordinal));
+    var privateSettingsOption = privateSettingsFeature?.Elements().FirstOrDefault(element =>
+        element.Name.LocalName == "Option");
+    var privateOptionConstraint = (string?)privateSettingsOption?.Attribute("constrained");
+    var privateOptionConstraintValid = string.Equals(privateOptionConstraint, "psk:None", StringComparison.Ordinal);
+    report.AppendLine("Private HC-630 Feature option constrained attribute: " +
+        (privateOptionConstraint ?? "(missing)") + " (" + (privateOptionConstraintValid ? "PASS" : "FAIL") + ")");
+    if (privateSettingsFeature == null || privateSettingsOption == null)
+        report.AppendLine("Private HC-630 capability Feature/Option: FAIL (missing)");
+    else
+        report.AppendLine("Private HC-630 capability Feature/Option XML: " +
+            privateSettingsFeature.ToString(SaveOptions.DisableFormatting));
+
     var expected = new[]
     {
         scopePrefix + "HC630MediaWidthMm", scopePrefix + "HC630MediaLengthMm", scopePrefix + "HC630MarginMm",
@@ -729,8 +744,13 @@ static bool AppendPrintCapabilitiesInventory(StringBuilder report, byte[] capabi
         actual.EndsWith(":" + name, StringComparison.Ordinal) || actual == name));
     report.AppendLine("Expected private ParameterDef names present: " + expectedPresent + " / " + expected.Length);
     report.AppendLine("Expected private ParameterDef count (unrelated schema definitions excluded): " + expectedPrivateDefinitionCount);
-    var valid = expectedPresent == expected.Length && expectedPrivateDefinitionCount == expected.Length;
-    report.AppendLine("Exactly nine expected private ParameterDefs with the requested root scope: " + (valid ? "PASS" : "FAIL"));
+    var valid = expectedPresent == expected.Length &&
+        expectedPrivateDefinitionCount == expected.Length &&
+        privateOptionConstraintValid &&
+        privateSettingsFeature != null &&
+        privateSettingsOption != null;
+    report.AppendLine("Exactly nine expected private ParameterDefs and a constrained private Option: " +
+        (valid ? "PASS" : "FAIL"));
     return valid;
 }
 
