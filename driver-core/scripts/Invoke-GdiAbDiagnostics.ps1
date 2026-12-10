@@ -357,6 +357,30 @@ function Invoke-AbVariant {
                 Remove-Item -Force -ErrorAction SilentlyContinue
         }
 
+        if ($Variant.Tag -in @('PT-IID-ON', 'PT-IID-OFF')) {
+            # Run the same provider-independent API matrix against both isolated
+            # queues. The OFF clone still keeps the OEM UI/class factory but
+            # deliberately withholds IID_IPrintOemPrintTicketProvider.
+            $coreApiEvidence = Join-Path $EvidenceDirectory ($Variant.Tag + '-Core-API')
+            New-Item -ItemType Directory -Force -Path $coreApiEvidence | Out-Null
+            $coreApiOutput = @(& $SmokePath '--printticket-core-api-smoke' $queueName $coreApiEvidence 2>&1)
+            $coreApiExit = $LASTEXITCODE
+            foreach ($line in $coreApiOutput) { Add-Report ("  Core PrintTicket API: " + [string]$line) }
+            $coreApiReport = Join-Path $coreApiEvidence 'PrintTicket-Core-API-Smoke.txt'
+            if (Test-Path -LiteralPath $coreApiReport) {
+                Add-Report ("  Core API report saved: " + $coreApiReport)
+                foreach ($line in Get-Content -LiteralPath $coreApiReport) {
+                    Add-Report ("    " + [string]$line)
+                }
+            }
+            Add-Report ("  Provider-independent core API smoke exit code=" + $coreApiExit)
+            if ($coreApiExit -ne 0) {
+                Add-Report ("  " + $Variant.Tag + " CORE API SMOKE: FAIL (inspect the nested report).")
+            } else {
+                Add-Report ("  " + $Variant.Tag + " CORE API SMOKE: COMPLETED (check each HRESULT above).")
+            }
+        }
+
         if ($Variant.Tag -in @('PT-MUT-PAGE-SCOPE', 'PT-MUT-NO-PRIVATE-PAGE-SCOPE', 'PT-MUT-SNAPSHOT')) {
             $printTicketEvidence = Join-Path $EvidenceDirectory ($Variant.Tag + '-API')
             New-Item -ItemType Directory -Force -Path $printTicketEvidence | Out-Null
