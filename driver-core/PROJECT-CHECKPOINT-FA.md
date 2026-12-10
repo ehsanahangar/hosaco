@@ -5175,7 +5175,7 @@ Artifact V1.3 با شناسهٔ 15831570140 و Run #18 همچنان مدرک bui
 - CI evidence artifact ID: `16417715700`; digest `9697bf03cec98e2a748e1afd2da334c1a1ccea16df4182ddc8cef9e444e8ec6b`.
 
 ### بستهٔ واقعی مشتری و هش‌ها
-- Customer ZIP: `HOSACO-HC630-V1.6.0-Windows-x64.zip`؛ بستهٔ 9 فایل دارد و تست `unzip -t` با موفقیت انجام شد.
+- Customer ZIP: `HOSACO-HC630-V1.6.0-Windows-x64.zip`؛ بستهٔ 10 فایل دارد و تست `unzip -t` با موفقیت انجام شد.
 - SHA-256 Customer ZIP: `641d9fbb93a3f3a2973bb13fc0e370e34f605a22df9581bac8c190e75d8c2e4b`.
 - Setup: `HOSACO-HC630-V1.6.0-Setup.exe`؛ فایل PE32+ / x64؛ اندازه 163,006,246 bytes؛ SHA-256 `37ba4077da1d9651cab198cdf5bfffa2294e44dbc58eaa0257bbae8cb2ce59d3`.
 - INF: `DriverVer=12/08/2026,1.3.1.7`.
