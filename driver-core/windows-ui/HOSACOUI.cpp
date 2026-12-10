@@ -3171,7 +3171,12 @@ public:
         UNREFERENCED_PARAMETER(ticket);
         // A private Feature/Option in a PrintTicket is not supported unless the
         // matching Feature, Option and parameter definitions are exposed here.
+#if defined(HOSACO_DIAG_PT_NO_PRIVATE_CAPABILITY)
+        TraceOemUi(L"CompletePrintCapabilities skipped private HOSACO capability schema (diagnostic).");
+        const HRESULT hr = S_OK;
+#else
         const HRESULT hr = EnsurePrivateSettingsCapability(capabilities);
+#endif
         wchar_t trace[192]{};
         StringCchPrintfW(trace, ARRAYSIZE(trace),
             L"CompletePrintCapabilities EnsurePrivateSettingsCapability HRESULT=0x%08lX",
