@@ -493,16 +493,17 @@ bool VerifyConfiguredDefaultMediaRoundTrip() noexcept {
         return false;
 
     constexpr char testSettings[] =
-        "[Media]\\r\\n"
-        "WidthMm=123\\r\\n"
-        "LengthMm=4567\\r\\n";
+        "[Media]\r\n"
+        "WidthMm=123\r\n"
+        "LengthMm=4567\r\n";
     HANDLE file = CreateFileW(settingsPath.c_str(), GENERIC_WRITE, 0, nullptr,
         CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
     bool wrote = false;
     if (file != INVALID_HANDLE_VALUE) {
         DWORD written = 0;
-        wrote = WriteFile(file, testSettings, sizeof(testSettings) - 1, &written, nullptr) &&
-            written == sizeof(testSettings) - 1 && FlushFileBuffers(file);
+        const DWORD testSettingsBytes = static_cast<DWORD>(sizeof(testSettings) - 1);
+        wrote = WriteFile(file, testSettings, testSettingsBytes, &written, nullptr) &&
+            written == testSettingsBytes && FlushFileBuffers(file);
         CloseHandle(file);
     }
 
