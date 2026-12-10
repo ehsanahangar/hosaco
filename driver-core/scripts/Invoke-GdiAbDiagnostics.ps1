@@ -596,6 +596,13 @@ try {
                 CustomOemUiDll = $PrintTicketNoMutationDll
             },
             [PSCustomObject]@{
+                Tag = 'PT-MUT-NO-PUBLIC-DEVMODE'; ModelName = 'HOSACO HC-630 PT No Public DEVMODE Mutation Diagnostic'
+                HardwareId = 'ROOT\HOSACO_HC630_PT_MUT_NO_PUBLIC_DEVMODE'
+                DisableOemUi = $false; DisablePrintTicketProvider = $false
+                DisablePrintTicketProviderInterfaceOnly = $false; UseLegacyGeometry = $false
+                CustomOemUiDll = $PrintTicketNoPublicMediaDevmodeDll
+            },
+            [PSCustomObject]@{
                 Tag = 'PT-MUT-NO-CAPABILITY'; ModelName = 'HOSACO HC-630 PT No Private Capability Diagnostic'
                 HardwareId = 'ROOT\HOSACO_HC630_PT_MUT_NO_CAP'
                 DisableOemUi = $false; DisablePrintTicketProvider = $false
@@ -630,13 +637,6 @@ try {
                 DisablePrintTicketProviderInterfaceOnly = $false; UseLegacyGeometry = $false
                 CustomOemUiDll = $PrintTicketPageScopeDll
             },
-            [PSCustomObject]@{
-                Tag = 'PT-MUT-NO-PUBLIC-DEVMODE'; ModelName = 'HOSACO HC-630 PT No Public DEVMODE Mutation Diagnostic'
-                HardwareId = 'ROOT\HOSACO_HC630_PT_MUT_NO_PUBLIC_DEVMODE'
-                DisableOemUi = $false; DisablePrintTicketProvider = $false
-                DisablePrintTicketProviderInterfaceOnly = $false; UseLegacyGeometry = $false
-                CustomOemUiDll = $PrintTicketNoPublicMediaDevmodeDll
-            }
         )
     } elseif ($OnlyPrintTicketInterfaceVariant) {
         if (-not $PrintTicketProviderInterfaceDisabledDll -or
