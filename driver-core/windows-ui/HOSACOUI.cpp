@@ -3120,6 +3120,15 @@ public:
 #endif
     }
     HRESULT STDMETHODCALLTYPE PublishPrintTicketHelperInterface(IUnknown* helper) override {
+#if defined(HOSACO_DIAG_PT_NO_HELPER_RETENTION)
+        // Diagnostic: this provider never consumes the UI helper interface.
+        // Accept publication without holding an unused COM reference so the
+        // print-ticket manager remains the sole owner of its helper lifetime.
+        TraceOemUi(helper
+            ? L"IPrintOemPrintTicketProvider::PublishPrintTicketHelperInterface accepted without retaining unused helper."
+            : L"IPrintOemPrintTicketProvider::PublishPrintTicketHelperInterface received null helper.");
+        return helper ? S_OK : E_POINTER;
+#else
         const HRESULT hr = RetainPublishedHelper(helper, &printTicketHelper_);
         wchar_t trace[224]{};
         StringCchPrintfW(trace, ARRAYSIZE(trace),
@@ -3127,6 +3136,7 @@ public:
             SUCCEEDED(hr) ? 1u : 0u, static_cast<unsigned long>(hr));
         TraceOemUi(trace);
         return hr;
+#endif
     }
     HRESULT STDMETHODCALLTYPE QueryDeviceDefaultNamespace(BSTR* namespaceUri) override {
         TraceOemUi(L"IPrintOemPrintTicketProvider::QueryDeviceDefaultNamespace entered");
