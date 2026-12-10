@@ -2345,8 +2345,8 @@ internal sealed class MainForm : Form
             WriteSettingsFile(mirrorOutput.Checked, material, width, length, "");
             UpdateDashboardSummaries();
             SetStatus(fa
-                ? "پروفایل پایه ذخیره شد. ابعاد هر سند را جداگانه در HOSACO Paper/Quality تعیین کنید."
-                : "Control Center defaults saved. Set each document's dimensions separately in HOSACO Paper/Quality.");
+                ? "پروفایل پایه ذخیره شد؛ از این پس عرض X و طول تغذیه Y در HOSACO Paper/Quality به‌عنوان اندازهٔ اولیه بارگذاری می‌شوند و برای هر کار چاپ قابل تغییرند."
+                : "Control Center defaults saved. HOSACO Paper/Quality will load Width X and Feed Length Y as the starting size; you can override them for each print job.");
         }
         catch (Exception ex) { ShowError(ex); }
         return Task.CompletedTask;
