@@ -3112,21 +3112,47 @@ public:
     HRESULT STDMETHODCALLTYPE FontInstallerDlgProc(HWND, UINT, WPARAM, LPARAM) override { return E_NOTIMPL; }
     HRESULT STDMETHODCALLTYPE UpdateExternalFonts(HANDLE, HANDLE, PWSTR) override { return E_NOTIMPL; }
 
-    HRESULT STDMETHODCALLTYPE GetSupportedVersions(HANDLE, INT** versions, INT* count) override {
+    HRESULT STDMETHODCALLTYPE GetSupportedVersions(HANDLE printer, INT** versions, INT* count) override {
         TraceOemUi(L"IPrintOemPrintTicketProvider::GetSupportedVersions entered");
         if (!versions || !count) return E_POINTER;
-        *versions = static_cast<INT*>(CoTaskMemAlloc(sizeof(INT)));
-        if (!*versions) return E_OUTOFMEMORY;
-        (*versions)[0] = 1;
+        *versions = nullptr;
+        *count = 0;
+        auto* result = static_cast<INT*>(CoTaskMemAlloc(sizeof(INT)));
+        if (!result) return E_OUTOFMEMORY;
+        result[0] = 1;
+        *versions = result;
         *count = 1;
+#if defined(HOSACO_DIAG_PT_BIND_TRACE)
+        wchar_t trace[256]{};
+        StringCchPrintfW(trace, ARRAYSIZE(trace),
+            L"GetSupportedVersions outputs hPrinter=%p versions=%p count=%d version0=%d HRESULT=0x%08lX",
+            printer, *versions, *count, (*versions)[0], static_cast<unsigned long>(S_OK));
+        TraceOemUi(trace);
+#endif
         return S_OK;
     }
-    HRESULT STDMETHODCALLTYPE BindPrinter(HANDLE, INT version, POEMPTOPTS options, INT* namespaceCount, BSTR** namespaces) override {
+    HRESULT STDMETHODCALLTYPE BindPrinter(HANDLE printer, INT version, POEMPTOPTS options, INT* namespaceCount, BSTR** namespaces) override {
         TraceOemUi(L"IPrintOemPrintTicketProvider::BindPrinter entered");
+#if defined(HOSACO_DIAG_PT_BIND_TRACE)
+        wchar_t trace[320]{};
+        StringCchPrintfW(trace, ARRAYSIZE(trace),
+            L"BindPrinter inputs hPrinter=%p version=%d options=%p namespaceCount=%p namespaces=%p",
+            printer, version, options, namespaceCount, namespaces);
+        TraceOemUi(trace);
+#endif
         if (!options || !namespaceCount || !namespaces) return E_POINTER;
+        *options = OEMPT_NOSNAPSHOT;
         *namespaceCount = 0;
         *namespaces = nullptr;
-        if (version != 1) return E_VERSION_NOT_SUPPORTED;
+        if (version != 1) {
+#if defined(HOSACO_DIAG_PT_BIND_TRACE)
+            StringCchPrintfW(trace, ARRAYSIZE(trace),
+                L"BindPrinter outputs unsupported version=%d HRESULT=0x%08lX",
+                version, static_cast<unsigned long>(E_VERSION_NOT_SUPPORTED));
+            TraceOemUi(trace);
+#endif
+            return E_VERSION_NOT_SUPPORTED;
+        }
 #if defined(HOSACO_DIAG_PT_MINIMAL_PROVIDER_DEFAULT_SNAPSHOT)
         *options = OEMPT_DEFAULT;
         TraceOemUi(L"BindPrinter minimal-provider diagnostic: OEMPT_DEFAULT; no private namespace.");
@@ -3152,6 +3178,13 @@ public:
         if (!array[0]) { CoTaskMemFree(array); return E_OUTOFMEMORY; }
         *namespaces = array;
         *namespaceCount = 1;
+#if defined(HOSACO_DIAG_PT_BIND_TRACE)
+        StringCchPrintfW(trace, ARRAYSIZE(trace),
+            L"BindPrinter outputs options=%d namespaceCount=%d namespaces=%p namespace0=%s HRESULT=0x%08lX",
+            static_cast<int>(*options), *namespaceCount, *namespaces,
+            array[0] ? array[0] : L"(null)", static_cast<unsigned long>(S_OK));
+        TraceOemUi(trace);
+#endif
         return S_OK;
 #endif
     }
@@ -3177,6 +3210,7 @@ public:
     HRESULT STDMETHODCALLTYPE QueryDeviceDefaultNamespace(BSTR* namespaceUri) override {
         TraceOemUi(L"IPrintOemPrintTicketProvider::QueryDeviceDefaultNamespace entered");
         if (!namespaceUri) return E_POINTER;
+        *namespaceUri = nullptr;
 #if defined(HOSACO_DIAG_PT_MINIMAL_PROVIDER_DEFAULT_SNAPSHOT) || defined(HOSACO_DIAG_PT_MINIMAL_PROVIDER_NO_SNAPSHOT)
         *namespaceUri = nullptr;
         TraceOemUi(L"QueryDeviceDefaultNamespace minimal-provider diagnostic: E_NOTIMPL.");
@@ -3187,6 +3221,14 @@ public:
         return E_NOTIMPL;
 #else
         *namespaceUri = SysAllocString(kPrivateNamespace);
+#if defined(HOSACO_DIAG_PT_BIND_TRACE)
+        wchar_t trace[256]{};
+        StringCchPrintfW(trace, ARRAYSIZE(trace),
+            L"QueryDeviceDefaultNamespace output namespace=%s bstr=%p HRESULT=0x%08lX",
+            *namespaceUri ? *namespaceUri : L"(null)", *namespaceUri,
+            static_cast<unsigned long>(*namespaceUri ? S_OK : E_OUTOFMEMORY));
+        TraceOemUi(trace);
+#endif
         return *namespaceUri ? S_OK : E_OUTOFMEMORY;
 #endif
     }
