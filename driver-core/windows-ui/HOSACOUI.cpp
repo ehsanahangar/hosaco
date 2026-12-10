@@ -1169,6 +1169,13 @@ HRESULT EnsurePrivateSettingsCapability(IXMLDOMDocument2* capabilities) {
     const std::wstring optionName = prefix + L":Default";
     if (SUCCEEDED(hr))
         hr = CreateElement(capabilities, L"psf:Option", L"name", optionName.c_str(), nullptr, &option);
+    // constrained is a PrintCapabilities Option attribute. A PrintTicket
+    // Option intentionally omits it, but a capability Option must advertise
+    // the availability state. Leaving it out makes the provider's capability
+    // document incomplete and can cause PTMergeAndValidatePrintTicket to fail
+    // even for a generic ticket with a null delta.
+    if (SUCCEEDED(hr))
+        hr = SetElementAttribute(capabilities, option, L"constrained", L"psk:None");
     if (SUCCEEDED(hr)) hr = AppendCapabilityProperty(capabilities, option,
         L"psk:DisplayName", L"xsd:string", L"Default");
     auto appendReference = [&](const wchar_t* propertyLocal, const wchar_t* parameterSuffix) -> HRESULT {
