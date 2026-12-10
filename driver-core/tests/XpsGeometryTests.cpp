@@ -381,7 +381,7 @@ int main() {
         media63x100Options.placementMode = 1;
         const auto media63x100Pdl = hosaco::xps::buildPageJob(
             asymmetricMediaProbe, sourcePageWidthDip, sourcePageLengthDip, media63x100Options);
-        if (media63x100Pdl != "\\r\\n;PR;PU;PU860,1800;PD400,0;PU;!PG;")
+        if (media63x100Pdl != "\r\n;PR;PU;PU860,1800;PD400,0;PU;!PG;")
             throw std::runtime_error("63 x 100 mm media PDL mismatch; actual: " + media63x100Pdl);
 
         hosaco::xps::PageOptions media123x4567Options;
@@ -390,7 +390,7 @@ int main() {
         media123x4567Options.placementMode = 1;
         const auto media123x4567Pdl = hosaco::xps::buildPageJob(
             asymmetricMediaProbe, sourcePageWidthDip, sourcePageLengthDip, media123x4567Options);
-        if (media123x4567Pdl != "\\r\\n;PR;PU;PU2060,91140;PD400,0;PU;!PG;")
+        if (media123x4567Pdl != "\r\n;PR;PU;PU2060,91140;PD400,0;PU;!PG;")
             throw std::runtime_error("123 x 4567 mm media PDL mismatch; actual: " + media123x4567Pdl);
 
         // A 90-degree artwork rotation swaps source axes but preserves physical media axes.
