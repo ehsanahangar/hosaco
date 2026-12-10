@@ -454,79 +454,81 @@ static void RunPrintTicketApiDiagnostics(string printerName, string outputDirect
             report.AppendLine("Base PrintTicket bytes: " + defaultTicketBytes.Length +
                 (ticketScope == 0 ? " (generic empty page-scope base)" : " (queue default job-scope base)"));
 
-            var baseStream = CreatePrintTicketComStream(defaultTicketBytes);
-            try
+            File.WriteAllBytes(System.IO.Path.Combine(outputDirectory, "Generic-Base-PrintTicket.xml"), emptyTicketBytes);
+            File.WriteAllBytes(System.IO.Path.Combine(outputDirectory, "Queue-Default-PrintTicket.xml"), queueDefaultTicketBytes);
+            report.AppendLine();
+            report.AppendLine("PTMergeAndValidatePrintTicket isolated A/B matrix (fresh IStreams per case):");
+
+            var genericJobNoDeltaHr = RunPrintTicketMergeProbe(
+                provider, "Generic-Job-Base-NullDelta", emptyTicketBytes, null, 2, outputDirectory, report,
+                "Generic-Job-Base-NullDelta-Merged.xml", out _);
+            var genericPageNoDeltaHr = RunPrintTicketMergeProbe(
+                provider, "Generic-Page-Base-NullDelta", emptyTicketBytes, null, 0, outputDirectory, report,
+                "Generic-Page-Base-NullDelta-Merged.xml", out _);
+            var queueJobNoDeltaHr = RunPrintTicketMergeProbe(
+                provider, "Queue-Default-Job-Base-NullDelta", queueDefaultTicketBytes, null, 2, outputDirectory, report,
+                "Queue-Default-Job-Base-NullDelta-Merged.xml", out _);
+
+            var parameterOnlyBytes = Encoding.UTF8.GetBytes(BuildHc630PrivateDeltaTicketXml(
+                scopePrefix, includeParameterInits: true, includeFeature: false, includePageMediaSize: false));
+            var featureOnlyBytes = Encoding.UTF8.GetBytes(BuildHc630PrivateDeltaTicketXml(
+                scopePrefix, includeParameterInits: false, includeFeature: true, includePageMediaSize: false));
+            var pageMediaOnlyBytes = Encoding.UTF8.GetBytes(BuildHc630PrivateDeltaTicketXml(
+                scopePrefix, includeParameterInits: false, includeFeature: false, includePageMediaSize: true));
+            var privateDeltaBytes = Encoding.UTF8.GetBytes(BuildHc630PrivateDeltaTicketXml(
+                scopePrefix, includeParameterInits: true, includeFeature: true, includePageMediaSize: true));
+
+            File.WriteAllBytes(System.IO.Path.Combine(outputDirectory, "Private-ParameterInit-Only-Delta.xml"), parameterOnlyBytes);
+            File.WriteAllBytes(System.IO.Path.Combine(outputDirectory, "Private-Feature-Only-Delta.xml"), featureOnlyBytes);
+            File.WriteAllBytes(System.IO.Path.Combine(outputDirectory, "PageMediaSize-Only-Delta.xml"), pageMediaOnlyBytes);
+            File.WriteAllBytes(System.IO.Path.Combine(outputDirectory, "Private-Feature-Delta-PrintTicket.xml"), privateDeltaBytes);
+
+            var parameterOnlyHr = RunPrintTicketMergeProbe(
+                provider, "Generic-Job-ParameterInit-Only-Delta", emptyTicketBytes, parameterOnlyBytes, 2, outputDirectory, report,
+                "Generic-Job-ParameterInit-Only-Merged.xml", out _);
+            var featureOnlyHr = RunPrintTicketMergeProbe(
+                provider, "Generic-Job-Feature-Only-Delta", emptyTicketBytes, featureOnlyBytes, 2, outputDirectory, report,
+                "Generic-Job-Feature-Only-Merged.xml", out _);
+            var pageMediaOnlyHr = RunPrintTicketMergeProbe(
+                provider, "Generic-Page-PageMediaSize-Only-Delta", emptyTicketBytes, pageMediaOnlyBytes, 0, outputDirectory, report,
+                "Generic-Page-PageMediaSize-Only-Merged.xml", out _);
+            var genericPrivateHr = RunPrintTicketMergeProbe(
+                provider, "Generic-Job-Full-Private-Delta", emptyTicketBytes, privateDeltaBytes, 2, outputDirectory, report,
+                "Private-Feature-Merged-PrintTicket.xml", out var mergedPrivateBytes);
+            var queuePrivateHr = RunPrintTicketMergeProbe(
+                provider, "Queue-Default-Job-Full-Private-Delta", queueDefaultTicketBytes, privateDeltaBytes, 2, outputDirectory, report,
+                "Queue-Default-Job-Full-Private-Delta-Merged.xml", out _);
+
+            if (genericJobNoDeltaHr < 0 || queueJobNoDeltaHr < 0 ||
+                genericPrivateHr < 0 || queuePrivateHr < 0)
+                apiFailure = true;
+
+            if (mergedPrivateBytes.Length > 0)
             {
-                var defaultMergeStream = CreatePrintTicketComStream(Array.Empty<byte>());
-                try
-                {
-                    baseStream.Seek(0, 0, IntPtr.Zero);
-                    IntPtr defaultMergeError = IntPtr.Zero;
-                    var defaultMergeHr = NativePrintTicket.PTMergeAndValidatePrintTicket(
-                        provider, baseStream, null, ticketScope, defaultMergeStream, out defaultMergeError);
-                    var defaultMergeErrorText = ConsumePrintTicketBstr(defaultMergeError);
-                    report.AppendLine();
-                    report.AppendLine("PTMergeAndValidatePrintTicket (base ticket, null delta) HRESULT: " + FormatHresult(defaultMergeHr));
-                    report.AppendLine("Base-ticket validation error: " + (defaultMergeErrorText ?? "(null)"));
-                    if (defaultMergeHr < 0)
-                        apiFailure = true;
-                    var mergedBytes = ReadPrintTicketComStream(defaultMergeStream);
-                    if (mergedBytes.Length > 0)
-                    {
-                        File.WriteAllBytes(System.IO.Path.Combine(outputDirectory, "Default-PrintTicket-Merged.xml"), mergedBytes);
-                        report.AppendLine("Merged base PrintTicket bytes: " + mergedBytes.Length);
-                    }
-                }
-                finally
-                {
-                    ReleasePrintTicketComStream(defaultMergeStream);
-                }
+                var mergedPrivateTicket = XDocument.Load(new MemoryStream(mergedPrivateBytes, writable: false));
+                var mergedWidth = ReadPrintTicketParameter(mergedPrivateTicket, "PageMediaSizeMediaSizeWidth");
+                var mergedHeight = ReadPrintTicketParameter(mergedPrivateTicket, "PageMediaSizeMediaSizeHeight");
+                var customMediaRoundTrip = mergedWidth == "300000" && mergedHeight == "400000";
+                report.AppendLine("Custom PageMediaSize round-trip (300 x 400 mm): " +
+                    (customMediaRoundTrip ? "PASS" : "FAIL") +
+                    " (widthMicrons=" + (mergedWidth ?? "missing") +
+                    ", heightMicrons=" + (mergedHeight ?? "missing") + ")");
+                if (!customMediaRoundTrip) apiFailure = true;
             }
-            finally
+            else
             {
-                ReleasePrintTicketComStream(baseStream);
+                report.AppendLine("Custom PageMediaSize round-trip (300 x 400 mm): NOT RUN; merged PrintTicket output is empty.");
+                apiFailure = true;
             }
 
-            File.WriteAllBytes(System.IO.Path.Combine(outputDirectory, "Generic-Base-PrintTicket.xml"), emptyTicketBytes);
-            var privateDeltaBytes = Encoding.UTF8.GetBytes(BuildHc630PrivateDeltaTicketXml(scopePrefix));
-            File.WriteAllBytes(System.IO.Path.Combine(outputDirectory, "Private-Feature-Delta-PrintTicket.xml"), privateDeltaBytes);
-            var genericBaseStream = CreatePrintTicketComStream(emptyTicketBytes);
-            var privateDeltaStream = CreatePrintTicketComStream(privateDeltaBytes);
-            var privateResultStream = CreatePrintTicketComStream(Array.Empty<byte>());
-            try
-            {
-                IntPtr privateMergeError = IntPtr.Zero;
-                var privateMergeHr = NativePrintTicket.PTMergeAndValidatePrintTicket(
-                    provider, genericBaseStream, privateDeltaStream, ticketScope, privateResultStream, out privateMergeError);
-                var privateMergeErrorText = ConsumePrintTicketBstr(privateMergeError);
-                report.AppendLine();
-                report.AppendLine("PTMergeAndValidatePrintTicket (private-feature delta) HRESULT: " + FormatHresult(privateMergeHr));
-                report.AppendLine("Private-feature validation error: " + (privateMergeErrorText ?? "(null)"));
-                if (privateMergeHr < 0)
-                    apiFailure = true;
-                var mergedPrivateBytes = ReadPrintTicketComStream(privateResultStream);
-                if (mergedPrivateBytes.Length > 0)
-                {
-                    File.WriteAllBytes(System.IO.Path.Combine(outputDirectory, "Private-Feature-Merged-PrintTicket.xml"), mergedPrivateBytes);
-                    report.AppendLine("Private merged PrintTicket bytes: " + mergedPrivateBytes.Length);
-                    var mergedPrivateTicket = XDocument.Load(new MemoryStream(mergedPrivateBytes, writable: false));
-                    var mergedWidth = ReadPrintTicketParameter(mergedPrivateTicket, "PageMediaSizeMediaSizeWidth");
-                    var mergedHeight = ReadPrintTicketParameter(mergedPrivateTicket, "PageMediaSizeMediaSizeHeight");
-                    var customMediaRoundTrip = mergedWidth == "300000" && mergedHeight == "400000";
-                    report.AppendLine("Custom PageMediaSize round-trip (300 x 400 mm): " +
-                        (customMediaRoundTrip ? "PASS" : "FAIL") +
-                        " (widthMicrons=" + (mergedWidth ?? "missing") +
-                        ", heightMicrons=" + (mergedHeight ?? "missing") + ")");
-                    if (!customMediaRoundTrip)
-                        apiFailure = true;
-                }
-            }
-            finally
-            {
-                ReleasePrintTicketComStream(genericBaseStream);
-                ReleasePrintTicketComStream(privateDeltaStream);
-                ReleasePrintTicketComStream(privateResultStream);
-            }
+            report.AppendLine("A/B summary: generic-job-null-delta=" + FormatHresult(genericJobNoDeltaHr) +
+                "; generic-page-null-delta=" + FormatHresult(genericPageNoDeltaHr) +
+                "; queue-job-null-delta=" + FormatHresult(queueJobNoDeltaHr) +
+                "; parameter-init-only=" + FormatHresult(parameterOnlyHr) +
+                "; feature-only=" + FormatHresult(featureOnlyHr) +
+                "; page-media-only=" + FormatHresult(pageMediaOnlyHr) +
+                "; generic-full-private-delta=" + FormatHresult(genericPrivateHr) +
+                "; queue-full-private-delta=" + FormatHresult(queuePrivateHr));
         }
         finally
         {
@@ -679,7 +681,11 @@ static bool AppendPrintCapabilitiesInventory(StringBuilder report, byte[] capabi
     return valid;
 }
 
-static string BuildHc630PrivateDeltaTicketXml(string scopePrefix)
+static string BuildHc630PrivateDeltaTicketXml(
+    string scopePrefix,
+    bool includeParameterInits = true,
+    bool includeFeature = true,
+    bool includePageMediaSize = true)
 {
     const string psf = "http://schemas.microsoft.com/windows/2003/08/printing/printschemaframework";
     const string psk = "http://schemas.microsoft.com/windows/2003/08/printing/printschemakeywords";
@@ -701,13 +707,27 @@ static string BuildHc630PrivateDeltaTicketXml(string scopePrefix)
     xml.AppendLine("<?xml version=\"1.0\" encoding=\"utf-8\"?>");
     xml.AppendLine("<psf:PrintTicket version=\"1\" xmlns:psf=\"" + psf + "\" xmlns:psk=\"" + psk +
         "\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xmlns:xsd=\"http://www.w3.org/2001/XMLSchema\" xmlns:hc630=\"" + privateNs + "\">");
-    foreach (var parameter in parameters)
+    if (includeParameterInits)
     {
-        xml.AppendLine("  <psf:ParameterInit name=\"hc630:" + scopePrefix + "HC630" + parameter.Property + "\">");
-        xml.AppendLine("    <psf:Value xsi:type=\"xsd:integer\">" + parameter.Value + "</psf:Value>");
+        foreach (var parameter in parameters)
+        {
+            xml.AppendLine("  <psf:ParameterInit name=\"hc630:" + scopePrefix + "HC630" + parameter.Property + "\">");
+            xml.AppendLine("    <psf:Value xsi:type=\"xsd:integer\">" + parameter.Value + "</psf:Value>");
+            xml.AppendLine("  </psf:ParameterInit>");
+        }
+    }
+    if (includePageMediaSize)
+    {
+        xml.AppendLine("  <psf:ParameterInit name=\"psk:PageMediaSizeMediaSizeWidth\">");
+        xml.AppendLine("    <psf:Value xsi:type=\"xsd:integer\">300000</psf:Value>");
+        xml.AppendLine("  </psf:ParameterInit>");
+        xml.AppendLine("  <psf:ParameterInit name=\"psk:PageMediaSizeMediaSizeHeight\">");
+        xml.AppendLine("    <psf:Value xsi:type=\"xsd:integer\">400000</psf:Value>");
         xml.AppendLine("  </psf:ParameterInit>");
     }
-    xml.AppendLine("  <psf:Feature name=\"hc630:" + scopePrefix + "HC630Settings\">");
+    if (includeFeature)
+    {
+        xml.AppendLine("  <psf:Feature name=\"hc630:" + scopePrefix + "HC630Settings\">");
     xml.AppendLine("    <psf:Option name=\"hc630:Default\">");
     foreach (var parameter in parameters)
     {
@@ -715,10 +735,70 @@ static string BuildHc630PrivateDeltaTicketXml(string scopePrefix)
         xml.AppendLine("        <psf:ParameterRef name=\"hc630:" + scopePrefix + "HC630" + parameter.Property + "\"/>");
         xml.AppendLine("      </psf:ScoredProperty>");
     }
-    xml.AppendLine("    </psf:Option>");
-    xml.AppendLine("  </psf:Feature>");
+        xml.AppendLine("    </psf:Option>");
+        xml.AppendLine("  </psf:Feature>");
+    }
+    if (includePageMediaSize)
+    {
+        xml.AppendLine("  <psf:Feature name=\"psk:PageMediaSize\">");
+        xml.AppendLine("    <psf:Option name=\"psk:CustomMediaSize\">");
+        xml.AppendLine("      <psf:ScoredProperty name=\"psk:MediaSizeWidth\">");
+        xml.AppendLine("        <psf:ParameterRef name=\"psk:PageMediaSizeMediaSizeWidth\"/>");
+        xml.AppendLine("      </psf:ScoredProperty>");
+        xml.AppendLine("      <psf:ScoredProperty name=\"psk:MediaSizeHeight\">");
+        xml.AppendLine("        <psf:ParameterRef name=\"psk:PageMediaSizeMediaSizeHeight\"/>");
+        xml.AppendLine("      </psf:ScoredProperty>");
+        xml.AppendLine("    </psf:Option>");
+        xml.AppendLine("  </psf:Feature>");
+    }
     xml.AppendLine("</psf:PrintTicket>");
     return xml.ToString();
+}
+
+static int RunPrintTicketMergeProbe(
+    IntPtr provider,
+    string caseName,
+    byte[] baseTicketBytes,
+    byte[]? deltaTicketBytes,
+    uint scope,
+    string outputDirectory,
+    StringBuilder report,
+    string outputFileName,
+    out byte[] mergedBytes)
+{
+    var baseStream = CreatePrintTicketComStream(baseTicketBytes);
+    var deltaStream = deltaTicketBytes == null ? null : CreatePrintTicketComStream(deltaTicketBytes);
+    var resultStream = CreatePrintTicketComStream(Array.Empty<byte>());
+    mergedBytes = Array.Empty<byte>();
+    try
+    {
+        baseStream.Seek(0, 0, IntPtr.Zero);
+        if (deltaStream != null) deltaStream.Seek(0, 0, IntPtr.Zero);
+        resultStream.Seek(0, 0, IntPtr.Zero);
+        IntPtr errorPointer = IntPtr.Zero;
+        var hr = NativePrintTicket.PTMergeAndValidatePrintTicket(
+            provider, baseStream, deltaStream, scope, resultStream, out errorPointer);
+        var errorText = ConsumePrintTicketBstr(errorPointer);
+        mergedBytes = ReadPrintTicketComStream(resultStream);
+        report.AppendLine();
+        report.AppendLine("PTMergeAndValidatePrintTicket [" + caseName + "] scope=" + scope +
+            " deltaBytes=" + (deltaTicketBytes?.Length ?? 0) + " HRESULT: " + FormatHresult(hr));
+        report.AppendLine("  Error: " + (errorText ?? "(null)"));
+        report.AppendLine("  Result bytes: " + mergedBytes.Length);
+        if (mergedBytes.Length > 0)
+        {
+            var outputPath = System.IO.Path.Combine(outputDirectory, outputFileName);
+            File.WriteAllBytes(outputPath, mergedBytes);
+            report.AppendLine("  Result file: " + outputPath);
+        }
+        return hr;
+    }
+    finally
+    {
+        ReleasePrintTicketComStream(baseStream);
+        ReleasePrintTicketComStream(deltaStream);
+        ReleasePrintTicketComStream(resultStream);
+    }
 }
 
 static void RunSta(Action action)

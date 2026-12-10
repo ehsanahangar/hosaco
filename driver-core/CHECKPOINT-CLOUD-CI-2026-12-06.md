@@ -727,3 +727,23 @@ Run جدید با diagnostic patch بررسی شود؛ ExitCode فرایند و 
 - ابتدا run جدید را بررسی کن و stage ثبت‌شده برای هر دو flavor را از Artifact بخوان.
 - پس از روشن‌شدن مرحلهٔ دقیق شکست، فقط همان assertion/قرارداد را اصلاح کن و دوباره هر دو variant را بسنج.
 - PrintTicket A/B، MergeAndValidate و ماتریس متغیرهای RTL باید پس از عبور upstream V3/WPF اجرا شوند؛ تا آن زمان دربارهٔ آنها نتیجهٔ تازه صادر نکن.
+
+## تکمیل diagnostics و اصلاح نام DLL/preview — 2026-12-10
+
+### شواهد مبنای این تغییر
+- Windows driver CI [run 48552098516](https://github.com/ehsanahangar/hosaco/actions/runs/48552098516) روی commit `359445b0b15613f0fdadbeea6f76af3c39093723` با نتیجه کلی SUCCESS تمام شد. هر دو Probe ایزولهٔ OEM UI/DEVMODE بدون PrintTicket provider و با CLSID بدون Interface موفق شدند.
+- PrintCapabilities با HRESULT صفر و XML معتبر تولید شد: ۱۳ ParameterDef در کل؛ دقیقاً ۹ مورد خصوصی Job-prefixed مربوط به HC630، به‌علاوهٔ ۴ تعریف استاندارد.
+- هر دو Merge قبلی با `0x80004005` شکست خوردند: Base با delta تهی و Private Feature delta. Artifactها نشان دادند delta قبلی HC630 فاقد PageMediaSize استاندارد و ParameterInitهای عرض/ارتفاع ۳۰۰×۴۰۰ میلی‌متر بود؛ بنابراین آزمون round-trip قبلی ورودی استاندارد کامل را فراهم نمی‌کرد.
+- BMP/LTR و Persian `fa-IR` RTL هر دو در Artifact Glyphs موفق شدند: ۱۷۸۷ و ۱۸۱۱ بایت PDL. Standalone installer/file-capture smoke نیز PASS شد؛ تمام این نتایج از Local Port/runner هستند، نه از سخت‌افزار واقعی.
+- GDI A/B به دلیل فرض نام ثابت `HOSACOUI.dll` پیش از تست برداری شکست خورد؛ INF واقعی به DLL محتوایی مانند `HOSACOUI-V131-<hash>.dll` اشاره می‌کند. آزمون Control Center هم به‌اشتباه عنوان‌های `LIVE DECODED PREVIEW` و `LIVE MEDIA BOUNDS` را مطالبه می‌کرد، درحالی‌که UI عنوان‌های واقعی `SCHEMATIC MEDIA PREVIEW` و `MEDIA BOUNDS` را نشان می‌دهد.
+
+### تغییرات diagnostic-only
+- GDI A/B اکنون basename واقعی UI DLL را از INF/DependentFiles استخراج می‌کند و حالت OEM-On/OEM-Off، فایل‌ها و سه reference INF و `OEMConfigFile1` در INI را بر اساس همان نام تنظیم می‌کند؛ بنابراین فایل‌های content-versioned هم پشتیبانی می‌شوند.
+- Control Center validator اکنون عنوان‌های واقعی schematic preview و media bounds را بررسی می‌کند. Artifact proof تصریح می‌کند canvas مرز رسانه‌ای را از PDL مصنوعی decode می‌کند، نه artwork یک job؛ بدین‌ترتیب وضعیت را بیش از واقعیت معرفی نمی‌کند.
+- PrintTicket API اکنون برای هر Merge از IStreamهای جدا و تازه استفاده می‌کند و A/Bهای زیر را ثبت می‌کند: Generic Job/Null Delta، Generic Page/Null Delta، Queue Default/Null Delta، فقط ParameterInit، فقط Feature/ParameterRef، فقط PageMediaSize، Full Private Delta روی Base خالی و روی Queue Default. برای هر case HRESULT، BSTR error، بایت خروجی و XML احتمالی ثبت می‌شود.
+- Delta کامل تشخیصی علاوه بر ۹ HC630 ParameterInit و Feature/ParameterRef، PageMediaSize استاندارد را با ParameterInitهای width=300000 و height=400000 می‌سازد. این امر فقط fixture آزمون را کامل می‌کند؛ هیچ schema یا مقدار تولیدی تغییر نمی‌کند.
+
+### Gateها و حدود آزمون
+- GDI A/B همچنان فقط با V3 package معتبر اجرا می‌شود؛ release gates مربوط به GDI/V3/V4 دست‌نخورده هستند.
+- موفقیت مرحلهٔ اسکریپت یا XML به معنی موفقیت `MergeAndValidate` نیست؛ هر case باید از گزارش Artifact ارزیابی شود.
+- هیچ تست فیزیکی HC-630 یا COM انجام نشده/ادعا نمی‌شود؛ خروجی‌های چاپ فعلی فقط Local Port capture هستند.

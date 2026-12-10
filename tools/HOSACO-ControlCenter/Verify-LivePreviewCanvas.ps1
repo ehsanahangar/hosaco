@@ -88,7 +88,7 @@ function Select-Tab($window,[string]$name) {
 }
 function Assert-Canvas($window,[string]$page,[string]$expectedTitle) {
   $title = Find-Exact $window $expectedTitle
-  if (-not $title) { throw "[$page] expected preview title '$expectedTitle' is absent; stale or wrong OEM UI DLL is loaded." }
+  if (-not $title) { throw "[$page] expected schematic-preview section label '$expectedTitle' is absent." }
   $classes = @(Get-ChildClasses $window)
   if (-not ($classes -contains 'HOSACO.HC630.PdlPreviewCanvas.v1')) {
     throw "[$page] native PDL preview canvas class was not instantiated. Loaded child classes: $($classes -join ', ')"
@@ -149,17 +149,19 @@ try {
     throw ('Installed Printing Preferences with all HOSACO document tabs did not open. Observed windows: ' + ($observed -join '; '))
   }
   Select-Tab $window 'HOSACO Paper/Quality'
-  Assert-Canvas $window 'Paper/Quality' 'LIVE DECODED PREVIEW'
-  Save-Shot $window 'Installed-Paper-Quality-Live-Preview.png'
+  Assert-Canvas $window 'Paper/Quality' 'SCHEMATIC MEDIA PREVIEW'
+  Save-Shot $window 'Installed-Paper-Quality-Schematic-Media.png'
   Select-Tab $window 'HOSACO Layout'
-  Assert-Canvas $window 'Layout' 'LIVE MEDIA BOUNDS'
-  Save-Shot $window 'Installed-Layout-Live-Preview.png'
+  Assert-Canvas $window 'Layout' 'MEDIA BOUNDS'
+  Save-Shot $window 'Installed-Layout-Media-Bounds.png'
   @(
     'PASS: installed content-versioned OEM UI loaded.'
-    'PASS: LIVE DECODED PREVIEW title is visible on Paper/Quality.'
+    'PASS: SCHEMATIC MEDIA PREVIEW section label is visible on Paper/Quality.'
     'PASS: HOSACO.HC630.PdlPreviewCanvas.v1 native child window exists on Paper/Quality.'
-    'PASS: LIVE MEDIA BOUNDS title is visible on Layout.'
+    'PASS: MEDIA BOUNDS section label is visible on Layout.'
     'PASS: HOSACO.HC630.PdlPreviewCanvas.v1 native child window exists on Layout.'
+    'SCOPE: this canvas decodes generated media-boundary PDL; it is not an artwork preview of a submitted application job.'
+    'SCOPE: actual artwork remains visible in the source CAD application; this OEM UI canvas confirms media geometry only.'
   ) | Set-Content $proofPath -Encoding UTF8
 } catch {
   Write-FailureDiagnostics -message $_.Exception.Message -window $window

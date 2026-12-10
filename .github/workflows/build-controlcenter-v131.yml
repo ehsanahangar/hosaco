@@ -78,7 +78,7 @@ jobs:
           & '.\tools\HOSACO-ControlCenter\Build-V131-CI.ps1'
           if ($LASTEXITCODE -ne 0) { throw "Control Center 1.6.0 Windows build/runtime pipeline failed: $LASTEXITCODE" }
 
-      - name: Require live decoded preview in installed Printer Properties
+      - name: Verify schematic media preview in installed Printer Properties
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
