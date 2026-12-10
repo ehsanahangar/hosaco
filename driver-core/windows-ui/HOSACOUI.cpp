@@ -3055,9 +3055,18 @@ public:
     HRESULT STDMETHODCALLTYPE ValidatePrintTicket(IXMLDOMDocument2* ticket) override {
         TraceOemUi(L"IPrintOemPrintTicketProvider::ValidatePrintTicket entered");
         if (!ticket) return E_POINTER;
-        std::wstring featureName;
-        HRESULT hr = BuildQualifiedName(ticket, kPrivateNamespace, kPrivateFeatureLocalName, featureName);
+        std::wstring prefix;
+        HRESULT hr = FindNamespacePrefix(ticket, kPrivateNamespace, prefix);
+        if (hr == HRESULT_FROM_WIN32(ERROR_NOT_FOUND)) {
+            // A generic Windows PrintTicket is allowed to omit all HOSACO
+            // private settings. Validate only private data that is actually
+            // present; do not make unrelated applications fail merely
+            // because the HOSACO namespace has not been introduced yet.
+            TraceOemUi(L"ValidatePrintTicket accepted a ticket without the HOSACO private namespace.");
+            return S_OK;
+        }
         if (FAILED(hr)) return hr;
+        const std::wstring featureName = prefix + L":" + kPrivateFeatureLocalName;
         IXMLDOMElement* feature = FindFeature(ticket, featureName.c_str());
         if (!feature) return S_OK;
         feature->Release();
