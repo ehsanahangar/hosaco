@@ -11,6 +11,7 @@ param(
     [string]$PrintTicketNoPageMediaSizeDll,
     [string]$PrintTicketNoMutationDll,
     [string]$PrintTicketNoCapabilityNoMutationDll,
+    [string]$PrintTicketNoPrivateNamespaceDll,
     [string]$PrintTicketDefaultSnapshotDll,
     [string]$PrintTicketPageScopeDll,
     [string]$PrintTicketNoPrivatePageScopeDll,
@@ -358,7 +359,7 @@ function Invoke-AbVariant {
                 Remove-Item -Force -ErrorAction SilentlyContinue
         }
 
-        if ($Variant.Tag -in @('PT-IID-ON', 'PT-IID-OFF', 'PT-MUT-FULL', 'PT-MUT-NO-PRIVATE', 'PT-MUT-NO-MEDIA', 'PT-MUT-NO-MUTATION', 'PT-MUT-NO-CAPABILITY', 'PT-MUT-PAGE-SCOPE', 'PT-MUT-NO-PRIVATE-PAGE-SCOPE', 'PT-MUT-SNAPSHOT')) {
+        if ($Variant.Tag -in @('PT-IID-ON', 'PT-IID-OFF', 'PT-MUT-FULL', 'PT-MUT-NO-PRIVATE', 'PT-MUT-NO-MEDIA', 'PT-MUT-NO-MUTATION', 'PT-MUT-NO-CAPABILITY', 'PT-MUT-NO-PRIVATE-NAMESPACE', 'PT-MUT-PAGE-SCOPE', 'PT-MUT-NO-PRIVATE-PAGE-SCOPE', 'PT-MUT-SNAPSHOT')) {
             # Run the same provider-independent API matrix against both isolated
             # queues. The OFF clone still keeps the OEM UI/class factory but
             # deliberately withholds IID_IPrintOemPrintTicketProvider.
@@ -553,6 +554,7 @@ try {
             @{ Name = 'PrintTicketNoPageMediaSizeDll'; Path = $PrintTicketNoPageMediaSizeDll },
             @{ Name = 'PrintTicketNoMutationDll'; Path = $PrintTicketNoMutationDll },
             @{ Name = 'PrintTicketNoCapabilityNoMutationDll'; Path = $PrintTicketNoCapabilityNoMutationDll },
+            @{ Name = 'PrintTicketNoPrivateNamespaceDll'; Path = $PrintTicketNoPrivateNamespaceDll },
             @{ Name = 'PrintTicketDefaultSnapshotDll'; Path = $PrintTicketDefaultSnapshotDll },
             @{ Name = 'PrintTicketPageScopeDll'; Path = $PrintTicketPageScopeDll },
             @{ Name = 'PrintTicketNoPrivatePageScopeDll'; Path = $PrintTicketNoPrivatePageScopeDll }
@@ -597,6 +599,13 @@ try {
                 DisableOemUi = $false; DisablePrintTicketProvider = $false
                 DisablePrintTicketProviderInterfaceOnly = $false; UseLegacyGeometry = $false
                 CustomOemUiDll = $PrintTicketNoCapabilityNoMutationDll
+            },
+            [PSCustomObject]@{
+                Tag = 'PT-MUT-NO-PRIVATE-NAMESPACE'; ModelName = 'HOSACO HC-630 PT No Private Namespace Diagnostic'
+                HardwareId = 'ROOT\HOSACO_HC630_PT_MUT_NO_NAMESPACE'
+                DisableOemUi = $false; DisablePrintTicketProvider = $false
+                DisablePrintTicketProviderInterfaceOnly = $false; UseLegacyGeometry = $false
+                CustomOemUiDll = $PrintTicketNoPrivateNamespaceDll
             },
             [PSCustomObject]@{
                 Tag = 'PT-MUT-SNAPSHOT'; ModelName = 'HOSACO HC-630 PT Default Snapshot Diagnostic'
