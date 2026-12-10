@@ -446,6 +446,32 @@ bool ValidateSettings(const HOSACO_PRIVATE_DEVMODE& s) {
            s.mirrorWidth <= 1;
 }
 
+// DEVMODEW stores these public dimensions as signed SHORT values in tenths
+// of a millimetre. Keep each representable axis independently: a long roll
+// feed length must not erase a valid width. The full X/Y dimensions remain in
+// HOSACO_PRIVATE_DEVMODE and the PrintTicket for the XPS pipeline.
+constexpr DWORD kMaximumPublicDevmodeDimensionMm = 3276;
+
+void ApplyMediaSizeToPublicDevmode(DEVMODEW* publicMode,
+                                   const HOSACO_PRIVATE_DEVMODE& settings) {
+    if (!publicMode) return;
+    publicMode->dmPaperSize = DMPAPER_USER;
+
+    if (settings.mediaWidthMm <= kMaximumPublicDevmodeDimensionMm) {
+        publicMode->dmFields |= DM_PAPERWIDTH;
+        publicMode->dmPaperWidth = static_cast<SHORT>(settings.mediaWidthMm * 10);
+    } else {
+        publicMode->dmFields &= ~DM_PAPERWIDTH;
+    }
+
+    if (settings.mediaLengthMm <= kMaximumPublicDevmodeDimensionMm) {
+        publicMode->dmFields |= DM_PAPERLENGTH;
+        publicMode->dmPaperLength = static_cast<SHORT>(settings.mediaLengthMm * 10);
+    } else {
+        publicMode->dmFields &= ~DM_PAPERLENGTH;
+    }
+}
+
 void CopySettings(HOSACO_PRIVATE_DEVMODE* destination, const HOSACO_PRIVATE_DEVMODE* source) {
     if (!destination) return;
     if (source && source->header.dwSignature == kSignature && ValidateSettings(*source)) {
@@ -2374,16 +2400,8 @@ INT_PTR CALLBACK HOSACOPageProc(HWND dialog, UINT message, WPARAM wParam, LPARAM
                     static_cast<unsigned long>(candidate.mediaLengthMm));
                 TraceOemUi(applyTrace);
             }
-            if (context->kind == HOSACO_PAGE_KIND::Paper && context->publicSettings) {
-                if (candidate.mediaWidthMm <= 3276 && candidate.mediaLengthMm <= 3276) {
-                    context->publicSettings->dmFields |= DM_PAPERWIDTH | DM_PAPERLENGTH;
-                    context->publicSettings->dmPaperSize = DMPAPER_USER;
-                    context->publicSettings->dmPaperWidth = static_cast<SHORT>(candidate.mediaWidthMm * 10);
-                    context->publicSettings->dmPaperLength = static_cast<SHORT>(candidate.mediaLengthMm * 10);
-                } else {
-                    context->publicSettings->dmFields &= ~(DM_PAPERWIDTH | DM_PAPERLENGTH);
-                }
-            }
+            if (context->kind == HOSACO_PAGE_KIND::Paper && context->publicSettings)
+                ApplyMediaSizeToPublicDevmode(context->publicSettings, candidate);
             if (context->kind == HOSACO_PAGE_KIND::Layout && context->publicSettings) {
                 context->publicSettings->dmFields |= DM_ORIENTATION;
                 context->publicSettings->dmOrientation = context->pendingOrientation;
@@ -2987,14 +3005,7 @@ public:
             TraceOemUi(conversionTrace);
         }
         if (!ValidateSettings(*settings)) SetDefaults(*settings);
-        if (settings->mediaWidthMm <= 3276 && settings->mediaLengthMm <= 3276) {
-            publicMode->dmFields |= DM_PAPERWIDTH | DM_PAPERLENGTH;
-            publicMode->dmPaperSize = DMPAPER_USER;
-            publicMode->dmPaperWidth = static_cast<SHORT>(settings->mediaWidthMm * 10);
-            publicMode->dmPaperLength = static_cast<SHORT>(settings->mediaLengthMm * 10);
-        } else {
-            publicMode->dmFields &= ~(DM_PAPERWIDTH | DM_PAPERLENGTH);
-        }
+        ApplyMediaSizeToPublicDevmode(publicMode, *settings);
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE ConvertDevModeToPrintTicket(ULONG cbDevmode, PDEVMODE publicMode,
@@ -3417,32 +3428,70 @@ extern "C" __declspec(dllexport) HRESULT WINAPI HosacoVerifyPlugin() {
                     SysFreeString(markup);
                     if (SUCCEEDED(hr) && loaded != VARIANT_TRUE) hr = E_FAIL;
                 }
+                auto verifyMediaRoundTrip = [&](DWORD widthMm, DWORD lengthMm,
+                                                     bool expectPublicLength) -> HRESULT {
+                    HOSACO_PRIVATE_DEVMODE source{};
+                    SetDefaults(source);
+                    source.mediaWidthMm = widthMm;
+                    source.mediaLengthMm = lengthMm;
+                    source.marginMm = 12;
+                    source.offsetXmm = -7;
+                    source.offsetYmm = 31;
+                    source.rotationDegrees = 90;
+                    source.placementMode = 2;
+                    source.materialProfile = 3;
+                    source.mirrorWidth = 0;
+
+                    DEVMODEW publicInput{};
+                    publicInput.dmSize = sizeof(publicInput);
+                    HRESULT result = provider->ConvertDevModeToPrintTicket(
+                        sizeof(publicInput), &publicInput, sizeof(source), &source, ticket);
+                    if (FAILED(result)) return result;
+
+                    HOSACO_PRIVATE_DEVMODE converted{};
+                    SetDefaults(converted);
+                    DEVMODEW publicOutput{};
+                    publicOutput.dmSize = sizeof(publicOutput);
+                    result = provider->ConvertPrintTicketToDevMode(
+                        ticket, sizeof(publicOutput), &publicOutput, sizeof(converted), &converted);
+                    if (FAILED(result)) return result;
+
+                    if (converted.mediaWidthMm != widthMm || converted.mediaLengthMm != lengthMm ||
+                        converted.marginMm != 12 || converted.offsetXmm != -7 ||
+                        converted.offsetYmm != 31 || converted.rotationDegrees != 90 ||
+                        converted.placementMode != 2 || converted.materialProfile != 3 ||
+                        converted.mirrorWidth != 0)
+                        return E_FAIL;
+
+                    if ((publicOutput.dmFields & DM_PAPERWIDTH) == 0 ||
+                        publicOutput.dmPaperSize != DMPAPER_USER ||
+                        publicOutput.dmPaperWidth != static_cast<SHORT>(widthMm * 10))
+                        return E_FAIL;
+
+                    const bool publicLengthPresent =
+                        (publicOutput.dmFields & DM_PAPERLENGTH) != 0;
+                    if (expectPublicLength) {
+                        if (!publicLengthPresent ||
+                            publicOutput.dmPaperLength != static_cast<SHORT>(lengthMm * 10))
+                            return E_FAIL;
+                    } else if (publicLengthPresent) {
+                        // Do not truncate or wrap an over-range DEVMODE length.
+                        return E_FAIL;
+                    }
+                    return S_OK;
+                };
+
+                // Both normal media and long-roll media must preserve X and Y.
+                hr = verifyMediaRoundTrip(63, 100, true);
+                capture(16, hr);
                 if (SUCCEEDED(hr)) {
-                    settings.mediaWidthMm = 630;
-                    settings.mediaLengthMm = 4980;
-                    settings.marginMm = 12;
-                    settings.offsetXmm = -7;
-                    settings.offsetYmm = 31;
-                    settings.rotationDegrees = 90;
-                    settings.placementMode = 2;
-                    settings.materialProfile = 3;
-                    settings.mirrorWidth = 0;
-                    DEVMODEW publicMode{};
-                    publicMode.dmSize = sizeof(publicMode);
-                    hr = provider->ConvertDevModeToPrintTicket(sizeof(publicMode), &publicMode,
-                        sizeof(settings), &settings, ticket);
+                    hr = verifyMediaRoundTrip(123, 4567, false);
+                    capture(17, hr);
                 }
                 if (SUCCEEDED(hr)) {
-                    SetDefaults(settings);
-                    DEVMODEW publicMode{};
-                    publicMode.dmSize = sizeof(publicMode);
-                    hr = provider->ConvertPrintTicketToDevMode(ticket, sizeof(publicMode), &publicMode,
-                        sizeof(settings), &settings);
+                    hr = verifyMediaRoundTrip(630, 4980, false);
+                    capture(18, hr);
                 }
-                if (SUCCEEDED(hr) && (settings.mediaWidthMm != 630 || settings.mediaLengthMm != 4980 ||
-                    settings.marginMm != 12 || settings.offsetXmm != -7 || settings.offsetYmm != 31 ||
-                    settings.rotationDegrees != 90 || settings.placementMode != 2 ||
-                    settings.materialProfile != 3 || settings.mirrorWidth != 0)) hr = E_FAIL;
                 if (ticket) ticket->Release();
             }
             if (defaultPrivateNamespace) SysFreeString(defaultPrivateNamespace);
