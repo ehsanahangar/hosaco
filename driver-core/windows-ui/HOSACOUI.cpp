@@ -3099,7 +3099,15 @@ public:
         *namespaceCount = 0;
         *namespaces = nullptr;
         if (version != 1) return E_VERSION_NOT_SUPPORTED;
-#if defined(HOSACO_DIAG_PT_NO_PRIVATE_NAMESPACE)
+#if defined(HOSACO_DIAG_PT_MINIMAL_PROVIDER_DEFAULT_SNAPSHOT)
+        *options = OEMPT_DEFAULT;
+        TraceOemUi(L"BindPrinter minimal-provider diagnostic: OEMPT_DEFAULT; no private namespace.");
+        return S_OK;
+#elif defined(HOSACO_DIAG_PT_MINIMAL_PROVIDER_NO_SNAPSHOT)
+        *options = OEMPT_NOSNAPSHOT;
+        TraceOemUi(L"BindPrinter minimal-provider diagnostic: OEMPT_NOSNAPSHOT; no private namespace.");
+        return S_OK;
+#elif defined(HOSACO_DIAG_PT_NO_PRIVATE_NAMESPACE)
         TraceOemUi(L"BindPrinter diagnostic: no private namespace; OEMPT_NOSNAPSHOT.");
         *options = OEMPT_NOSNAPSHOT;
         return S_OK;
@@ -3141,7 +3149,11 @@ public:
     HRESULT STDMETHODCALLTYPE QueryDeviceDefaultNamespace(BSTR* namespaceUri) override {
         TraceOemUi(L"IPrintOemPrintTicketProvider::QueryDeviceDefaultNamespace entered");
         if (!namespaceUri) return E_POINTER;
-#if defined(HOSACO_DIAG_PT_NO_PRIVATE_NAMESPACE)
+#if defined(HOSACO_DIAG_PT_MINIMAL_PROVIDER_DEFAULT_SNAPSHOT) || defined(HOSACO_DIAG_PT_MINIMAL_PROVIDER_NO_SNAPSHOT)
+        *namespaceUri = nullptr;
+        TraceOemUi(L"QueryDeviceDefaultNamespace minimal-provider diagnostic: E_NOTIMPL.");
+        return E_NOTIMPL;
+#elif defined(HOSACO_DIAG_PT_NO_PRIVATE_NAMESPACE)
         *namespaceUri = nullptr;
         TraceOemUi(L"QueryDeviceDefaultNamespace diagnostic: E_NOTIMPL; core default namespace retained.");
         return E_NOTIMPL;
@@ -3155,6 +3167,10 @@ public:
         TraceOemUi(L"IPrintOemPrintTicketProvider::ConvertPrintTicketToDevMode entered");
         if (!ticket || !publicMode || !privateMode || privateSize < sizeof(HOSACO_PRIVATE_DEVMODE) ||
             cbDevmode < sizeof(DEVMODEW)) return E_INVALIDARG;
+#if defined(HOSACO_DIAG_PT_MINIMAL_PROVIDER_DEFAULT_SNAPSHOT) || defined(HOSACO_DIAG_PT_MINIMAL_PROVIDER_NO_SNAPSHOT)
+        TraceOemUi(L"ConvertPrintTicketToDevMode minimal-provider diagnostic: S_OK without inspecting or mutating Ticket/DEVMODE.");
+        return S_OK;
+#endif
         auto* settings = reinterpret_cast<HOSACO_PRIVATE_DEVMODE*>(privateMode);
         if (settings->header.dwSignature != kSignature) SetDefaults(*settings);
         const bool privateFeatureRead = ReadPrivateTicketFeature(ticket, *settings);
@@ -3185,6 +3201,10 @@ public:
         TraceOemUi(L"IPrintOemPrintTicketProvider::ConvertDevModeToPrintTicket entered");
         if (!publicMode || !privateMode || !ticket || privateSize < sizeof(HOSACO_PRIVATE_DEVMODE) ||
             cbDevmode < sizeof(DEVMODEW)) return E_INVALIDARG;
+#if defined(HOSACO_DIAG_PT_MINIMAL_PROVIDER_DEFAULT_SNAPSHOT) || defined(HOSACO_DIAG_PT_MINIMAL_PROVIDER_NO_SNAPSHOT)
+        TraceOemUi(L"ConvertDevModeToPrintTicket minimal-provider diagnostic: S_OK without inspecting or mutating Ticket/DEVMODE.");
+        return S_OK;
+#endif
         auto* settings = reinterpret_cast<HOSACO_PRIVATE_DEVMODE*>(privateMode);
         if (settings->header.dwSignature != kSignature) SetDefaults(*settings);
         if ((publicMode->dmFields & DM_PAPERWIDTH) && publicMode->dmPaperWidth > 0)
@@ -3220,6 +3240,11 @@ public:
     HRESULT STDMETHODCALLTYPE CompletePrintCapabilities(IXMLDOMDocument2* ticket, IXMLDOMDocument2* capabilities) override {
         TraceOemUi(L"IPrintOemPrintTicketProvider::CompletePrintCapabilities entered");
         UNREFERENCED_PARAMETER(ticket);
+#if defined(HOSACO_DIAG_PT_MINIMAL_PROVIDER_DEFAULT_SNAPSHOT) || defined(HOSACO_DIAG_PT_MINIMAL_PROVIDER_NO_SNAPSHOT)
+        TraceOemUi(L"CompletePrintCapabilities minimal-provider diagnostic: S_OK without modifying Capabilities.");
+        UNREFERENCED_PARAMETER(capabilities);
+        return S_OK;
+#endif
         // A private Feature/Option in a PrintTicket is not supported unless the
         // matching Feature, Option and parameter definitions are exposed here.
 #if defined(HOSACO_DIAG_PT_NO_PRIVATE_CAPABILITY)
@@ -3242,6 +3267,9 @@ public:
     }
     HRESULT STDMETHODCALLTYPE ValidatePrintTicket(IXMLDOMDocument2* ticket) override {
         TraceOemUi(L"IPrintOemPrintTicketProvider::ValidatePrintTicket entered");
+#if defined(HOSACO_DIAG_PT_MINIMAL_PROVIDER_DEFAULT_SNAPSHOT) || defined(HOSACO_DIAG_PT_MINIMAL_PROVIDER_NO_SNAPSHOT)
+        return ticket ? S_OK : E_POINTER;
+#endif
         if (!ticket) {
             TraceOemUi(L"ValidatePrintTicket returning E_POINTER because the ticket document is null.");
             return E_POINTER;

@@ -17,11 +17,14 @@ param(
     [string]$PrintTicketNoPrivatePageScopeDll,
     [string]$PrintTicketNoHelperRetentionDll,
     [string]$PrintTicketNoPublicMediaDevmodeDll,
+    [string]$PrintTicketMinimalProviderDefaultSnapshotDll,
+    [string]$PrintTicketMinimalProviderNoSnapshotDll,
     [switch]$OnlyPrintTicketProviderVariant,
     [switch]$OnlyPrintTicketInterfaceVariant,
     [switch]$OnlyPrintTicketMutationMatrix,
     [switch]$OnlyPrintTicketHelperRetentionVariant,
-    [switch]$OnlyPrintTicketPublicDevmodeVariant
+    [switch]$OnlyPrintTicketPublicDevmodeVariant,
+    [switch]$OnlyPrintTicketMinimalProviderVariant
 )
 
 $ErrorActionPreference = 'Stop'
@@ -363,7 +366,7 @@ function Invoke-AbVariant {
                 Remove-Item -Force -ErrorAction SilentlyContinue
         }
 
-        if ($Variant.Tag -in @('PT-IID-ON', 'PT-IID-OFF', 'PT-MUT-FULL', 'PT-MUT-NO-PRIVATE', 'PT-MUT-NO-MEDIA', 'PT-MUT-NO-MUTATION', 'PT-MUT-NO-CAPABILITY', 'PT-MUT-NO-PRIVATE-NAMESPACE', 'PT-MUT-PAGE-SCOPE', 'PT-MUT-NO-PRIVATE-PAGE-SCOPE', 'PT-MUT-SNAPSHOT', 'PT-HELPER-ON', 'PT-HELPER-OFF', 'PT-PUBLIC-ON', 'PT-PUBLIC-OFF')) {
+        if ($Variant.Tag -in @('PT-IID-ON', 'PT-IID-OFF', 'PT-MUT-FULL', 'PT-MUT-NO-PRIVATE', 'PT-MUT-NO-MEDIA', 'PT-MUT-NO-MUTATION', 'PT-MUT-NO-CAPABILITY', 'PT-MUT-NO-PRIVATE-NAMESPACE', 'PT-MUT-PAGE-SCOPE', 'PT-MUT-NO-PRIVATE-PAGE-SCOPE', 'PT-MUT-SNAPSHOT', 'PT-HELPER-ON', 'PT-HELPER-OFF', 'PT-PUBLIC-ON', 'PT-PUBLIC-OFF', 'PT-MINIMAL-DEFAULT-SNAPSHOT', 'PT-MINIMAL-NO-SNAPSHOT')) {
             # Run the same provider-independent API matrix against both isolated
             # queues. The OFF clone still keeps the OEM UI/class factory but
             # deliberately withholds IID_IPrintOemPrintTicketProvider.
@@ -407,7 +410,7 @@ function Invoke-AbVariant {
         }
 
 
-        if ($Variant.Tag -in @('PT-HELPER-ON', 'PT-HELPER-OFF', 'PT-PUBLIC-ON', 'PT-PUBLIC-OFF')) {
+        if ($Variant.Tag -in @('PT-HELPER-ON', 'PT-HELPER-OFF', 'PT-PUBLIC-ON', 'PT-PUBLIC-OFF', 'PT-MINIMAL-DEFAULT-SNAPSHOT', 'PT-MINIMAL-NO-SNAPSHOT')) {
             $helperApiEvidence = Join-Path $EvidenceDirectory ($Variant.Tag + '-Full-API')
             New-Item -ItemType Directory -Force -Path $helperApiEvidence | Out-Null
             $helperApiOutput = @(& $SmokePath '--printticket-api-diagnostics' $queueName $helperApiEvidence 'Job' 2>&1)
@@ -573,7 +576,32 @@ try {
     # Run a matched provider-interface A/B pair. PT-IID-ON uses the production
     # OEM UI DLL unchanged; PT-IID-OFF retains OEM UI/DEVMODE but returns
     # E_NOINTERFACE only for IID_IPrintOemPrintTicketProvider.
-    if ($OnlyPrintTicketPublicDevmodeVariant) {
+    if ($OnlyPrintTicketMinimalProviderVariant) {
+        foreach ($entry in @(
+            @{ Name = 'PrintTicketMinimalProviderDefaultSnapshotDll'; Path = $PrintTicketMinimalProviderDefaultSnapshotDll },
+            @{ Name = 'PrintTicketMinimalProviderNoSnapshotDll'; Path = $PrintTicketMinimalProviderNoSnapshotDll }
+        )) {
+            if (-not $entry.Path -or -not (Test-Path -LiteralPath $entry.Path -PathType Leaf)) {
+                throw ("OnlyPrintTicketMinimalProviderVariant requires " + $entry.Name + ".")
+            }
+        }
+        $variants = @(
+            [PSCustomObject]@{
+                Tag = 'PT-MINIMAL-DEFAULT-SNAPSHOT'; ModelName = 'HOSACO HC-630 Minimal PrintTicket Provider OEMPT_DEFAULT Diagnostic'
+                HardwareId = 'ROOT\HOSACO_HC630_PT_MINIMAL_DEFAULT'
+                DisableOemUi = $false; DisablePrintTicketProvider = $false
+                DisablePrintTicketProviderInterfaceOnly = $false; UseLegacyGeometry = $false
+                CustomOemUiDll = $PrintTicketMinimalProviderDefaultSnapshotDll
+            },
+            [PSCustomObject]@{
+                Tag = 'PT-MINIMAL-NO-SNAPSHOT'; ModelName = 'HOSACO HC-630 Minimal PrintTicket Provider OEMPT_NOSNAPSHOT Diagnostic'
+                HardwareId = 'ROOT\HOSACO_HC630_PT_MINIMAL_NOSNAPSHOT'
+                DisableOemUi = $false; DisablePrintTicketProvider = $false
+                DisablePrintTicketProviderInterfaceOnly = $false; UseLegacyGeometry = $false
+                CustomOemUiDll = $PrintTicketMinimalProviderNoSnapshotDll
+            }
+        )
+    } elseif ($OnlyPrintTicketPublicDevmodeVariant) {
         if (-not $PrintTicketNoPublicMediaDevmodeDll -or
             -not (Test-Path -LiteralPath $PrintTicketNoPublicMediaDevmodeDll -PathType Leaf)) {
             throw 'OnlyPrintTicketPublicDevmodeVariant requires the no-public-DEVMODE OEM UI DLL.'
