@@ -3076,6 +3076,11 @@ public:
         *namespaceCount = 0;
         *namespaces = nullptr;
         if (version != 1) return E_VERSION_NOT_SUPPORTED;
+#if defined(HOSACO_DIAG_PT_NO_PRIVATE_NAMESPACE)
+        TraceOemUi(L"BindPrinter diagnostic: no private namespace; OEMPT_NOSNAPSHOT.");
+        *options = OEMPT_NOSNAPSHOT;
+        return S_OK;
+#else
 #if defined(HOSACO_DIAG_PT_USE_DEFAULT_SNAPSHOT)
         *options = OEMPT_DEFAULT;
         TraceOemUi(L"IPrintOemPrintTicketProvider::BindPrinter selected OEMPT_DEFAULT (diagnostic).");
@@ -3089,6 +3094,7 @@ public:
         *namespaces = array;
         *namespaceCount = 1;
         return S_OK;
+#endif
     }
     HRESULT STDMETHODCALLTYPE PublishPrintTicketHelperInterface(IUnknown* helper) override {
         wchar_t trace[192]{};
@@ -3100,8 +3106,14 @@ public:
     HRESULT STDMETHODCALLTYPE QueryDeviceDefaultNamespace(BSTR* namespaceUri) override {
         TraceOemUi(L"IPrintOemPrintTicketProvider::QueryDeviceDefaultNamespace entered");
         if (!namespaceUri) return E_POINTER;
+#if defined(HOSACO_DIAG_PT_NO_PRIVATE_NAMESPACE)
+        *namespaceUri = nullptr;
+        TraceOemUi(L"QueryDeviceDefaultNamespace diagnostic: E_NOTIMPL; core default namespace retained.");
+        return E_NOTIMPL;
+#else
         *namespaceUri = SysAllocString(kPrivateNamespace);
         return *namespaceUri ? S_OK : E_OUTOFMEMORY;
+#endif
     }
     HRESULT STDMETHODCALLTYPE ConvertPrintTicketToDevMode(IXMLDOMDocument2* ticket, ULONG cbDevmode,
         PDEVMODE publicMode, ULONG privateSize, PVOID privateMode) override {
