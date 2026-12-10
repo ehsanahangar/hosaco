@@ -478,6 +478,52 @@ static void RunPrintTicketApiDiagnostics(string printerName, string outputDirect
             var privateDeltaBytes = Encoding.UTF8.GetBytes(BuildHc630PrivateDeltaTicketXml(
                 scopePrefix, includeParameterInits: true, includeFeature: true, includePageMediaSize: true));
 
+            report.AppendLine();
+            report.AppendLine("Managed PrintQueue.MergeAndValidatePrintTicket differential probes:");
+            var managedDefaultValidationPassed = false;
+            var managedCustomValidationPassed = false;
+            try
+            {
+                var managedBaseTicket = new PrintTicket(new MemoryStream(queueDefaultTicketBytes, writable: false));
+                var managedDefaultResult = queue.MergeAndValidatePrintTicket(
+                    managedBaseTicket, null, PrintTicketScope.JobScope);
+                var managedDefaultBytes = SerializePrintTicket(managedDefaultResult.ValidatedPrintTicket);
+                File.WriteAllBytes(System.IO.Path.Combine(outputDirectory, "Managed-Validated-Queue-Default-PrintTicket.xml"), managedDefaultBytes);
+                report.AppendLine("Managed queue-default / null-delta: PASS; conflict=" + managedDefaultResult.ConflictStatus +
+                    "; outputBytes=" + managedDefaultBytes.Length);
+                managedDefaultValidationPassed = managedDefaultBytes.Length > 0;
+
+                var managedCustomBase = new PrintTicket(new MemoryStream(queueDefaultTicketBytes, writable: false));
+                var managedCustomDelta = new PrintTicket(new MemoryStream(privateDeltaBytes, writable: false));
+                var managedCustomResult = queue.MergeAndValidatePrintTicket(
+                    managedCustomBase, managedCustomDelta, PrintTicketScope.JobScope);
+                var managedCustomBytes = SerializePrintTicket(managedCustomResult.ValidatedPrintTicket);
+                File.WriteAllBytes(System.IO.Path.Combine(outputDirectory, "Managed-Validated-Custom-PrintTicket.xml"), managedCustomBytes);
+                var managedCustomXml = XDocument.Load(new MemoryStream(managedCustomBytes, writable: false));
+                var managedMediaWidth = ReadPrintTicketParameter(managedCustomXml, "PageMediaSizeMediaSizeWidth");
+                var managedMediaHeight = ReadPrintTicketParameter(managedCustomXml, "PageMediaSizeMediaSizeHeight");
+                var managedPrivateWidth = ReadPrintTicketParameter(managedCustomXml, scopePrefix + "HC630MediaWidthMm");
+                var managedPrivateLength = ReadPrintTicketParameter(managedCustomXml, scopePrefix + "HC630MediaLengthMm");
+                managedCustomValidationPassed =
+                    managedMediaWidth == "300000" && managedMediaHeight == "400000" &&
+                    managedPrivateWidth == "300" && managedPrivateLength == "400";
+                report.AppendLine("Managed custom 300 x 400 mm merge: " + (managedCustomValidationPassed ? "PASS" : "FAIL") +
+                    "; conflict=" + managedCustomResult.ConflictStatus +
+                    "; pageWidthMicrons=" + (managedMediaWidth ?? "missing") +
+                    "; pageLengthMicrons=" + (managedMediaHeight ?? "missing") +
+                    "; privateWidthMm=" + (managedPrivateWidth ?? "missing") +
+                    "; privateLengthMm=" + (managedPrivateLength ?? "missing") +
+                    "; outputBytes=" + managedCustomBytes.Length);
+            }
+            catch (Exception managedException)
+            {
+                report.AppendLine("Managed PrintQueue merge: FAIL");
+                report.AppendLine(managedException.ToString());
+            }
+
+            if (!managedDefaultValidationPassed || !managedCustomValidationPassed)
+                apiFailure = true;
+
             File.WriteAllBytes(System.IO.Path.Combine(outputDirectory, "Private-ParameterInit-Only-Delta.xml"), parameterOnlyBytes);
             File.WriteAllBytes(System.IO.Path.Combine(outputDirectory, "Private-Feature-Only-Delta.xml"), featureOnlyBytes);
             File.WriteAllBytes(System.IO.Path.Combine(outputDirectory, "PageMediaSize-Only-Delta.xml"), pageMediaOnlyBytes);
@@ -558,6 +604,13 @@ static void RunPrintTicketApiDiagnostics(string printerName, string outputDirect
 }
 
 static string FormatHresult(int hresult) => "0x" + unchecked((uint)hresult).ToString("X8");
+
+static byte[] SerializePrintTicket(PrintTicket ticket)
+{
+    if (ticket == null) throw new ArgumentNullException(nameof(ticket));
+    using var stream = ticket.GetXmlStream();
+    return stream.ToArray();
+}
 
 static string? ReadPrintTicketParameter(XDocument ticket, string localName)
 {
