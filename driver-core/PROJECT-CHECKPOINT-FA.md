@@ -1,6 +1,6 @@
-# چک‌پوینت تکمیلی — تفکیک خطای GDI از OEM UI — 2026-12-05
+# چک‌پوینت تکمیلی — اصلاح ثبت کلاس پیش‌نمایش بومی در OEM UI — 2026-12-10
 
-**HEAD فعلی هنگام ثبت:** `4f4ed88ae6d61b5790ee41648d873a9b4aa55b31`  
+**HEAD فعلی هنگام ثبت:** `10b6caae083525e9cd7bd119b2b1924dbc8ba447`  
 **شاخه:** `hc630-standalone-driver-v1`
 
 ## نتیجهٔ قطعی آزمون ۲×۲ در Run #402
@@ -5126,3 +5126,21 @@ Artifact V1.3 با شناسهٔ 15831570140 و Run #18 همچنان مدرک bui
 ### محدودیت‌های باقی‌مانده
 - گواهی driver self-signed است و WHQL/Microsoft-trusted commercial signing نیست.
 - Runner پلاتر فیزیکی HC-630 نداشت؛ هیچ COM باز یا نوشته نشد و فرمان حرکتی به دستگاه ارسال نشد. نصب واقعی و چاپ فیزیکی روی PC کاربر و پذیرش نهایی FreeHand/HyCAD هنوز از طریق این CI تأیید نمی‌شوند.
+
+## اصلاح ثبت کلاس Live Preview — 2026-12-10
+
+### علت شکست Workflow نسخهٔ 1.6.0
+- Workflow Control Center run `48556528784` روی commit `10b6caae083525e9cd7bd119b2b1924dbc8ba447` مرحلهٔ Build package / Windows runtime / assembly release را با موفقیت انجام داد؛ اما مرحلهٔ `Verify schematic media preview in installed Printer Properties` شکست خورد و در نتیجه artifact مشتری upload نشد.
+- OEM UI trace خطای Win32 `1410 (ERROR_CLASS_ALREADY_EXISTS)` را هنگام ثبت `HOSACO.HC630.PdlPreviewCanvas.v1` ثبت کرد. در سورس قبلی، کلاس با `CS_GLOBALCLASS` ثبت می‌شد و lookup خطای تکرار با `GetClassInfoExW(nullptr,...)` و مقایسهٔ `existing.hInstance` انجام می‌شد.
+- کلاس preview فقط متعلق به DLL فعلی است؛ global registration در محیط Spooler و درایورهای versioned می‌تواند ثبت نسخهٔ جاری را با ثبت قبلی هم‌نام در همان process namespace مخلوط کند. طبق قرارداد Win32، کلاس‌های application-local باید با HINSTANCE همان module ثبت/بازیابی شوند؛ خروجی GetClassInfoEx نیز hInstance را برای تأیید مالکیت بازنمی‌گرداند.
+
+### اصلاح سورس در این commit
+- `PdlPreviewCanvas.cpp`: حذف `CS_GLOBALCLASS` و ثبت کلاس به‌صورت application-local.
+- مسیر `ERROR_CLASS_ALREADY_EXISTS` اکنون کلاس را با `GetClassInfoExW(instance,...)` از همان module می‌خواند و callback برابر `CanvasProc` را بررسی می‌کند؛ دیگر به فیلد hInstance برگشتی اتکا نمی‌کند.
+- منطق PrintTicket، GDI، COM selector، صف چاپ و فرمان‌های حرکتی تغییر نکرده‌اند.
+- بررسی ایستای سورس: دقیقاً یک نقطهٔ ثبت کلاس اصلاح شد؛ هیچ ارجاعی به `CS_GLOBALCLASS` باقی نماند و lookup با HINSTANCE همان DLL انجام می‌شود.
+
+### وضعیت اعتبارسنجی
+- این اصلاح هنوز **PENDING CI** است. فقط پس از موفقیت Workflow ویندوز، ثبت کلاس و ایجاد child window در صفحه‌های Paper/Quality و Layout تأیید می‌شوند.
+- هیچ COM باز یا نوشته نمی‌شود و هیچ دستور حرکتی/چاپ فیزیکی اجرا نشده است.
+- تا تکمیل CI و بررسی ZIP نهایی، نسخهٔ Control Center 1.6.0 برای تحویل نهایی اعلام نمی‌شود.

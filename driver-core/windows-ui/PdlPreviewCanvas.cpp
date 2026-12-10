@@ -183,7 +183,10 @@ bool RegisterPdlPreviewCanvas(HINSTANCE instance) noexcept {
     }
 
     WNDCLASSEXW windowClass{sizeof(windowClass)};
-    windowClass.style = CS_HREDRAW | CS_VREDRAW | CS_DBLCLKS | CS_GLOBALCLASS;
+    // Keep this class local to the OEM UI module. During driver upgrades Windows can
+    // load content-versioned OEM UI DLLs side-by-side; a global class name can let
+    // an older module's registration block the current module's window procedure.
+    windowClass.style = CS_HREDRAW | CS_VREDRAW | CS_DBLCLKS;
     windowClass.lpfnWndProc = CanvasProc;
     windowClass.hInstance = instance;
     windowClass.hCursor = LoadCursorW(nullptr, IDC_ARROW);
@@ -196,9 +199,11 @@ bool RegisterPdlPreviewCanvas(HINSTANCE instance) noexcept {
     const DWORD error = GetLastError();
     if (error != ERROR_CLASS_ALREADY_EXISTS) return false;
 
+    // Query the application-local class using this DLL's instance. GetClassInfoEx
+    // does not populate WNDCLASSEX::hInstance, so the callback is the ownership check.
     WNDCLASSEXW existing{sizeof(existing)};
-    if (!GetClassInfoExW(nullptr, kPdlPreviewCanvasClass, &existing)) return false;
-    const bool ownedByThisModule = existing.hInstance == instance && existing.lpfnWndProc == CanvasProc;
+    if (!GetClassInfoExW(instance, kPdlPreviewCanvasClass, &existing)) return false;
+    const bool ownedByThisModule = existing.lpfnWndProc == CanvasProc;
     if (!ownedByThisModule) SetLastError(ERROR_CLASS_ALREADY_EXISTS);
     return ownedByThisModule;
 }
