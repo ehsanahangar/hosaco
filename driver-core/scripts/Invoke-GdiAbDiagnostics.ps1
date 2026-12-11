@@ -273,7 +273,7 @@ function Invoke-AbIsolatedVectorProbe {
             throw "Isolated vector probe queue configuration was not preserved: $probeQueue"
         }
 
-        $arguments = @('--gdi-pdl-smoke', $probeQueue, $probePort)
+        $arguments = @('--gdi-native-pdl-smoke', $probeQueue, $probePort)
         if ($WidthHundredthsInch -gt 0 -and $HeightHundredthsInch -gt 0) {
             $arguments += @([string]$WidthHundredthsInch, [string]$HeightHundredthsInch)
         }
