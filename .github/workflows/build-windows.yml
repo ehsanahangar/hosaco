@@ -1730,6 +1730,10 @@ jobs:
           $v3XpsCaptureQueueName = 'HOSACO-CI-V3-XPSDRV-CAPTURE'
           $v3XpsCaptureFile = Join-Path $env:RUNNER_TEMP 'HOSACO-V3-XPSDrv-PDL-Capture.pdl'
           $v3XpsCapturePortCreated = $false
+          $v3GdiCaptureQueueName = 'HOSACO-CI-V3-GDI-PDL-CAPTURE'
+          $v3GdiCaptureFile = Join-Path $env:RUNNER_TEMP 'HOSACO-V3-GDI-PDL-Capture.pdl'
+          $v3GdiCapturePortCreated = $false
+          $v3GdiCaptureQueueCreated = $false
           $gdiControlPrinterName = 'HOSACO-CI-V3-GDI-CONTROL'
           $gdiControlCaptureFile = Join-Path $env:RUNNER_TEMP 'HOSACO-GDI-Control.pdl'
           $gdiControlCapturePortCreated = $false
@@ -3706,14 +3710,29 @@ jobs:
                 Add-PrinterPort -Name $v3XpsCaptureFile -ErrorAction Stop
                 $v3XpsCapturePortCreated = $true
 
-                Add-Printer -Name $v3XpsCaptureQueueName -DriverName $v3DriverName -PortName $v3XpsCaptureFile -PrintProcessor 'WinPrint' -Datatype 'NT EMF 1.008' -ErrorAction Stop
+                # XPS/WPF jobs are submitted as XPS spool documents; keep this
+                # capture queue RAW so PrintQueue.AddJob can pass them through XPSDrv.
+                Add-Printer -Name $v3XpsCaptureQueueName -DriverName $v3DriverName -PortName $v3XpsCaptureFile -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop
                 $v3XpsCaptureQueue = Get-Printer -Name $v3XpsCaptureQueueName -ErrorAction Stop
                 if ($v3XpsCaptureQueue.DriverName -ne $v3DriverName -or $v3XpsCaptureQueue.PortName -ne $v3XpsCaptureFile) {
-                  throw "V3 XPSDrv capture queue verification mismatch: driver='$($v3XpsCaptureQueue.DriverName)', port='$($v3XpsCaptureQueue.PortName)'."
+                  throw "V3 XPSDrv RAW capture queue verification mismatch: driver='$($v3XpsCaptureQueue.DriverName)', port='$($v3XpsCaptureQueue.PortName)'."
                 }
-                if ($v3XpsCaptureQueue.PrintProcessor -ne 'WinPrint' -or $v3XpsCaptureQueue.Datatype -ne 'NT EMF 1.008') {
-                  throw "V3 XPSDrv capture queue processor mismatch: processor='$($v3XpsCaptureQueue.PrintProcessor)', datatype='$($v3XpsCaptureQueue.Datatype)'."
+                if ($v3XpsCaptureQueue.PrintProcessor -ne 'WinPrint' -or $v3XpsCaptureQueue.Datatype -ne 'RAW') {
+                  throw "V3 XPSDrv RAW capture queue processor mismatch: processor='$($v3XpsCaptureQueue.PrintProcessor)', datatype='$($v3XpsCaptureQueue.Datatype)'."
                 }
+
+                # Native Win32 GDI jobs use their own EMF queue; never submit a
+                # GDI job to the RAW XPS queue or an XPS job to the EMF queue.
+                Add-PrinterPort -Name $v3GdiCaptureFile -ErrorAction Stop
+                $v3GdiCapturePortCreated = $true
+                Add-Printer -Name $v3GdiCaptureQueueName -DriverName $v3DriverName -PortName $v3GdiCaptureFile -PrintProcessor 'WinPrint' -Datatype 'NT EMF 1.008' -ErrorAction Stop
+                $v3GdiCaptureQueue = Get-Printer -Name $v3GdiCaptureQueueName -ErrorAction Stop
+                if ($v3GdiCaptureQueue.DriverName -ne $v3DriverName -or
+                    [System.IO.Path]::GetFullPath([string]$v3GdiCaptureQueue.PortName) -ine [System.IO.Path]::GetFullPath($v3GdiCaptureFile) -or
+                    $v3GdiCaptureQueue.PrintProcessor -ne 'WinPrint' -or $v3GdiCaptureQueue.Datatype -ne 'NT EMF 1.008') {
+                  throw "V3 GDI EMF capture queue has unexpected settings: $($v3GdiCaptureQueue | Format-List * | Out-String)"
+                }
+                $v3GdiCaptureQueueCreated = $true
 
                 # Run a plain Win32 StartDoc control through the inbox Generic / Text Only
                 # V3 driver. Its own temporary File Port keeps this test independent of
@@ -3774,36 +3793,46 @@ jobs:
                   $gdiCustomControlStatus = 'SKIPPED: HC-630 CUSTOMSIZE Unidrv comparison queue was not available.'
                 }
 
-                $v3ProbeOutput = @(& $v3XpsProbe $v3XpsCaptureQueueName $v3XpsCaptureFile @gdiControlArgs 2>&1)
-                $v3XpsProbeExit = $LASTEXITCODE
-                $v3ProbeOutput | ForEach-Object { Write-Host $_ }
-                $v3ProbeText = $v3ProbeOutput -join [Environment]::NewLine
-                $gdiControlResult = [regex]::Match($v3ProbeText, 'Win32 GDI control \(Generic / Text Only\):\s*(PASS|FAIL)')
-                $gdiCustomControlResult = [regex]::Match($v3ProbeText, 'Win32 GDI control \(HC-630 CUSTOMSIZE / Unidrv\):\s*(PASS|FAIL)')
-                $gdiResult = [regex]::Match($v3ProbeText, 'Win32 GDI:\s*(PASS|FAIL)')
-                $wpfResult = [regex]::Match($v3ProbeText, 'WPF/XPS:\s*(PASS|FAIL)')
-                if ($gdiControlResult.Success) {
-                  $gdiControlStatus = $gdiControlResult.Groups[1].Value.ToUpperInvariant()
-                } elseif ($gdiControlStatus -notlike 'SETUP FAIL:*' -and $gdiControlStatus -notlike 'SKIPPED:*') {
-                  $gdiControlStatus = 'NOT REPORTED'
-                }
-                if ($gdiCustomControlResult.Success) {
-                  $gdiCustomControlStatus = $gdiCustomControlResult.Groups[1].Value.ToUpperInvariant()
-                } elseif ($gdiCustomControlStatus -notlike 'SETUP FAIL:*' -and $gdiCustomControlStatus -notlike 'SKIPPED:*') {
-                  $gdiCustomControlStatus = 'NOT REPORTED'
-                }
-                $v3GdiPipelineStatus = if ($gdiResult.Success) { $gdiResult.Groups[1].Value.ToUpperInvariant() } else { 'NOT REPORTED' }
-                $v3WpfPipelineStatus = if ($wpfResult.Success) { $wpfResult.Groups[1].Value.ToUpperInvariant() } else { 'NOT REPORTED' }
-
                 $v3CaptureEvidenceDir = Join-Path (Join-Path $PWD 'artifacts') 'HOSACO-V3-XPSDrv-PDL-Capture'
                 New-Item -ItemType Directory -Force -Path $v3CaptureEvidenceDir | Out-Null
-                $v3GdiEvidence = $v3XpsCaptureFile + '.gdi.pdl'
-                $v3WpfEvidence = $v3XpsCaptureFile + '.wpf.pdl'
-                if (Test-Path -LiteralPath $v3GdiEvidence) {
-                  Copy-Item -LiteralPath $v3GdiEvidence -Destination (Join-Path $v3CaptureEvidenceDir 'Win32-GDI.pdl') -Force
+
+                # Native Win32 GDI is exercised on the dedicated EMF queue with
+                # the queue-default media and with an explicit 300x400 hundredths-inch DEVMODE.
+                $gdiDefaultOutput = @(& $v3XpsProbe '--gdi-native-pdl-smoke' $v3GdiCaptureQueueName $v3GdiCaptureFile 2>&1)
+                $gdiDefaultExit = $LASTEXITCODE
+                $gdiDefaultOutput | ForEach-Object { Write-Host $_ }
+                if ($gdiDefaultExit -ne 0) { throw "Native Win32 GDI default-media PDL probe failed: $gdiDefaultExit" }
+                Copy-Item -LiteralPath $v3GdiCaptureFile -Destination (Join-Path $v3CaptureEvidenceDir 'Win32-GDI-Default.pdl') -Force
+
+                $gdiCustomOutput = @(& $v3XpsProbe '--gdi-native-pdl-smoke' $v3GdiCaptureQueueName $v3GdiCaptureFile 300 400 2>&1)
+                $gdiCustomExit = $LASTEXITCODE
+                $gdiCustomOutput | ForEach-Object { Write-Host $_ }
+                if ($gdiCustomExit -ne 0) { throw "Native Win32 GDI 300x400 CUSTOMSIZE PDL probe failed: $gdiCustomExit" }
+                Copy-Item -LiteralPath $v3GdiCaptureFile -Destination (Join-Path $v3CaptureEvidenceDir 'Win32-GDI-Custom300x400.pdl') -Force
+                $v3GdiPipelineStatus = 'PASS'
+
+                # WPF/XPS is tested on its dedicated RAW queue.
+                $wpfOutput = @(& $v3XpsProbe '--wpf-xps-only-smoke' $v3XpsCaptureQueueName $v3XpsCaptureFile 2>&1)
+                $wpfExit = $LASTEXITCODE
+                $wpfOutput | ForEach-Object { Write-Host $_ }
+                if ($wpfExit -ne 0) { throw "WPF/XPS vector PDL probe failed: $wpfExit" }
+                Copy-Item -LiteralPath $v3XpsCaptureFile -Destination (Join-Path $v3CaptureEvidenceDir 'WPF-XPS.pdl') -Force
+                $v3WpfPipelineStatus = 'PASS'
+
+                # These existing inbox controls are separate Unidrv compatibility
+                # diagnostics; keep their outcomes visible but do not conflate them
+                # with the production V1.6.2 GDI EMF and XPS RAW pipelines.
+                if ($gdiControlQueueCreated) {
+                  $controlOutput = @(& $v3XpsProbe '--gdi-control-only' $gdiControlPrinterName 2>&1)
+                  $controlExit = $LASTEXITCODE
+                  $controlOutput | ForEach-Object { Write-Host $_ }
+                  $gdiControlStatus = if ($controlExit -eq 0) { 'PASS' } else { 'FAIL' }
                 }
-                if (Test-Path -LiteralPath $v3WpfEvidence) {
-                  Copy-Item -LiteralPath $v3WpfEvidence -Destination (Join-Path $v3CaptureEvidenceDir 'WPF-XPS.pdl') -Force
+                if ($gdiCustomControlQueueCreated) {
+                  $customControlOutput = @(& $v3XpsProbe '--gdi-control-only' $gdiCustomControlPrinterName 2>&1)
+                  $customControlExit = $LASTEXITCODE
+                  $customControlOutput | ForEach-Object { Write-Host $_ }
+                  $gdiCustomControlStatus = if ($customControlExit -eq 0) { 'PASS' } else { 'FAIL' }
                 }
 
                 # Submit two independent XPS Path elements containing the exact same
@@ -3824,24 +3853,22 @@ jobs:
                   throw "XPS duplicate-line regression failed: $v3DuplicateText"
                 }
 
-                if ($v3XpsProbeExit -ne 0) { throw "V3 XPSDrv WPF/XPS or Win32 GDI pipeline probe failed: $v3XpsProbeExit" }
-                foreach ($evidenceFile in @('Win32-GDI.pdl','WPF-XPS.pdl','XPS-Duplicate-Lines.pdl')) {
+                foreach ($evidenceFile in @('Win32-GDI-Default.pdl','Win32-GDI-Custom300x400.pdl','WPF-XPS.pdl','XPS-Duplicate-Lines.pdl')) {
                   $evidencePath = Join-Path $v3CaptureEvidenceDir $evidenceFile
                   if (-not (Test-Path -LiteralPath $evidencePath) -or (Get-Item -LiteralPath $evidencePath).Length -le 0) {
                     throw "V3 XPSDrv PDL evidence is missing or empty: $evidencePath"
                   }
                 }
 
-                if ($v3XpsProbeExit -ne 0 -or
-                    $v3GdiPipelineStatus -ne 'PASS' -or
+                if ($v3GdiPipelineStatus -ne 'PASS' -or
                     $v3WpfPipelineStatus -ne 'PASS' -or
                     $v3DuplicateLinesStatus -ne 'PASS' -or
                     $v3MainGdiDefaultStatus -ne 'PASS' -or
                     $v3MainGdiCustomStatus -ne 'PASS') {
-                  throw "V3 XPSDrv results: capture Win32 GDI=$v3GdiPipelineStatus; WPF/XPS=$v3WpfPipelineStatus; main-queue GDI default=$v3MainGdiDefaultStatus; main-queue GDI CUSTOMSIZE 300x400=$v3MainGdiCustomStatus; probe exit=$v3XpsProbeExit"
+                  throw "V3 XPSDrv results: native Win32 GDI default/custom=$v3GdiPipelineStatus; WPF/XPS RAW=$v3WpfPipelineStatus; duplicate XPS path=$v3DuplicateLinesStatus; main-queue GDI default=$v3MainGdiDefaultStatus; main-queue GDI CUSTOMSIZE 300x400=$v3MainGdiCustomStatus"
                 }
                 $v3XpsPipelinePassed = $true
-                $v3XpsPipelineStatus = 'PASS: capture-queue Win32 GDI, WPF/XPS, duplicate-XPS-line suppression and main-queue default/CUSTOMSIZE GDI passed through the V3 XPSDrv driver. Local File Port only; no COM opened and no plotter motion.'
+                $v3XpsPipelineStatus = 'PASS: native Win32 GDI default/custom media on a separate EMF queue, WPF/XPS and duplicate-XPS-line suppression on a separate RAW queue, plus main-queue GDI controls. Local File Ports only; no COM opened and no plotter motion.'
                 Write-Host $v3XpsPipelineStatus -ForegroundColor Green
               } catch {
                 if ($v3GdiPipelineStatus -eq 'NOT RUN') { $v3GdiPipelineStatus = 'NOT REPORTED' }
@@ -3853,6 +3880,13 @@ jobs:
                 Write-Host $v3XpsPipelineStatus -ForegroundColor Red
               } finally {
                 try { Remove-Printer -Name $v3XpsCaptureQueueName -ErrorAction SilentlyContinue } catch {}
+                if ($v3GdiCaptureQueueCreated) {
+                  try { Remove-Printer -Name $v3GdiCaptureQueueName -ErrorAction SilentlyContinue } catch {}
+                }
+                if ($v3GdiCapturePortCreated) {
+                  try { Remove-PrinterPort -Name $v3GdiCaptureFile -ErrorAction SilentlyContinue } catch {}
+                }
+                try { Remove-Item -LiteralPath $v3GdiCaptureFile -Force -ErrorAction SilentlyContinue } catch {}
                 if ($gdiControlQueueCreated) {
                   try { Remove-Printer -Name $gdiControlPrinterName -ErrorAction SilentlyContinue } catch {}
                 }
