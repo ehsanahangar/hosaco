@@ -1550,8 +1550,8 @@ jobs:
           Developer: Ehsan Ahangar
           Website: https://ashkghalam.ir
           Interface: English (Latin) by default; Persian language toggle available
-          Release status: user-accepted hardware release; locally issued self-signed driver certificate, not WHQL or commercially signed
-          Hardware acceptance: the owner confirms a real HC-630 print with correct head movement and drawing for the tested setup and jobs.
+          Release status: automated Windows software validation only; not yet accepted as a production hardware release. CI uses a locally issued ephemeral self-signed test certificate, not WHQL or commercially trusted publisher signing.
+          Physical hardware acceptance is pending. Before production use, test on the HC-630: 63 x 100 mm and 123 x 4567 mm jobs; pen origin; X/Y direction; absence of repeated lines; serial/COM reconnection and selected-port behaviour.
           CI-validated OS: Windows 10/11 x64. Windows 8/8.1 are not validated.
           Driver identity: HOSACO HC-630 Independent V1.6.2
           Primary queue: HOSACO HC-630 (Independent V1.6.2). The Control Center reuses an existing matching queue without changing its settings or port.
@@ -1564,7 +1564,7 @@ jobs:
           Embedded-font XPS Glyphs: PASS for a simple BMP/LTR HOSACO run with embedded Arial OpenType font (2648-byte PDL in Run #340). Complex shaping, cluster mappings and surrogate-pair/non-BMP text are not validated and fail closed.
           Raster image and brush/resource rendering are not validated. Resource-based Path.Data is not validated.
           The driver package uses a locally trusted self-signed certificate; it is not Microsoft WHQL or a commercially trusted publisher signature.
-          CI validates software print pipelines only. Physical hardware acceptance above is based on the owner's successful real-device test. COM9 remains blocked.
+          CI validates software print pipelines only using temporary Local File Ports; it does not open a physical plotter or send serial commands. COM1-COM256 naming is accepted by the Control Center (including COM9); Auto-detect separately enumerates present ports. A real-device test is still required.
           '@
           $deliveryInfo | Set-Content -LiteralPath '.\artifacts\HOSACO-HC630-Standalone-Installer\INSTALL-INFO.txt' -Encoding UTF8
           Get-FileHash $exe -Algorithm SHA256 | Format-List | Out-String | Write-Host
