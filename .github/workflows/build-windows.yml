@@ -4136,7 +4136,6 @@ jobs:
 
       - name: Run isolated V3 GDI A/B probes for OEM UI and legacy CUSTOMSIZE
         if: always() && steps.queue-smoke.outputs.v3_xps_pipeline_passed == 'true'
-        continue-on-error: true
         shell: pwsh
         env:
           CERT_THUMBPRINT: ${{ steps.testcert.outputs.thumbprint }}
@@ -4145,8 +4144,10 @@ jobs:
           $script = '.\driver-core\scripts\Invoke-GdiAbDiagnostics.ps1'
           if (-not (Test-Path -LiteralPath $script)) { throw "GDI A/B diagnostic script missing: $script" }
           & $script -SourcePackage '.\artifacts\HOSACO-V3-XPSDrv-Serial' -SmokePath '.\artifacts\HOSACO-XpsPipelineSmoke\HOSACO-XpsPipelineSmoke.exe' -EvidenceDirectory '.\artifacts\HOSACO-GDI-Vector-Diagnostics' -PrintTicketProviderInterfaceDisabledDll '.\artifacts\HOSACO-PrintStudio-NoPTInterface\HOSACOUI-PT-IID-OFF.dll' -OnlyPrintTicketInterfaceVariant
+          if ($LASTEXITCODE -ne 0) { throw "PrintTicket IID on/off GDI A/B diagnostics failed with exit code $LASTEXITCODE." }
 
           & $script -SourcePackage '.\artifacts\HOSACO-V3-XPSDrv-Serial' -SmokePath '.\artifacts\HOSACO-XpsPipelineSmoke\HOSACO-XpsPipelineSmoke.exe' -EvidenceDirectory '.\artifacts\HOSACO-GDI-Vector-Diagnostics' -PrintTicketNoPrivateFeatureDll '.\artifacts\HOSACO-PrintStudio-DiagNoPrivateFeature\HOSACOUI-PT-NO-PRIVATE-FEATURE.dll' -PrintTicketNoPageMediaSizeDll '.\artifacts\HOSACO-PrintStudio-DiagNoPageMediaSize\HOSACOUI-PT-NO-PAGEMEDIASIZE.dll' -PrintTicketNoMutationDll '.\artifacts\HOSACO-PrintStudio-DiagNoMutation\HOSACOUI-PT-NO-MUTATION.dll' -PrintTicketNoCapabilityNoMutationDll '.\artifacts\HOSACO-PrintStudio-DiagNoCapabilityNoMutation\HOSACOUI-PT-NO-CAPABILITY-NO-MUTATION.dll' -PrintTicketNoPrivateNamespaceDll '.\artifacts\HOSACO-PrintStudio-DiagNoPrivateNamespace\HOSACOUI-PT-NO-PRIVATE-NAMESPACE.dll' -PrintTicketDefaultSnapshotDll '.\artifacts\HOSACO-PrintStudio-DiagDefaultSnapshot\HOSACOUI-PT-DEFAULT-SNAPSHOT.dll' -PrintTicketPageScopeDll '.\artifacts\HOSACO-PrintStudio-DiagPageScope\HOSACOUI-PT-PAGE-SCOPE.dll' -PrintTicketNoPrivatePageScopeDll '.\artifacts\HOSACO-PrintStudio-DiagNoPrivatePageScope\HOSACOUI-PT-NO-PRIVATE-PAGE-SCOPE.dll' -OnlyPrintTicketMutationMatrix
+          if ($LASTEXITCODE -ne 0) { throw "PrintTicket mutation-matrix GDI A/B diagnostics failed with exit code $LASTEXITCODE." }
 
       - name: Record skipped GDI A/B diagnostics when the V3 package is unavailable
         if: always() && steps.queue-smoke.outputs.v3_xps_pipeline_passed != 'true'
