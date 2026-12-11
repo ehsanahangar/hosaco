@@ -2490,9 +2490,11 @@ static void PrintGdiVector(string printerName, int? widthHundredthsInch = null, 
         // A visible vector is intentionally drawn. For inbox TTY diagnostic queues,
         // output bytes prove only that GDI reached the Local File Port; they are not
         // interpreted as HC-630 HP-GL PDL.
+        var graphics = e.Graphics ?? throw new InvalidOperationException(
+            "GDI PrintPage was invoked without a graphics surface.");
         using var pen = new DrawingPen(DrawingColor.Black, 1.5f);
-        e.Graphics.DrawRectangle(pen, 96, 96, 96, 96);
-        e.Graphics.DrawLine(pen, 96, 96, 192, 192);
+        graphics.DrawRectangle(pen, 96, 96, 96, 96);
+        graphics.DrawLine(pen, 96, 96, 192, 192);
         pageEventReached = true;
         e.HasMorePages = false;
     };
