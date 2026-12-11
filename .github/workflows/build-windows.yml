@@ -4061,11 +4061,18 @@ jobs:
             $failure
           ) -join [Environment]::NewLine
           $summary | Add-Content -LiteralPath $report -Encoding UTF8
+          # GitHub Actions environment files require every NAME=VALUE record
+          # to remain on one physical line. Preserve full exception details in
+          # queue-smoke-test.txt, but flatten status text before exporting outputs.
+          $v3GdiOutput = ([string]$v3GdiPipelineStatus -replace '[\r\n]+', ' | ').Trim()
+          $v3WpfOutput = ([string]$v3WpfPipelineStatus -replace '[\r\n]+', ' | ').Trim()
+          $v3DuplicateOutputStatus = ([string]$v3DuplicateLinesStatus -replace '[\r\n]+', ' | ').Trim()
+          $v3DuplicateOutputStatus = $v3DuplicateOutputStatus -replace '\s{2,}', ' '
           "passed=$($passed.ToString().ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           "v3_xps_pipeline_passed=$($v3XpsPipelinePassed.ToString().ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-          "v3_gdi_pipeline_status=$v3GdiPipelineStatus" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-          "v3_wpf_pipeline_status=$v3WpfPipelineStatus" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-          "v3_duplicate_lines_status=$v3DuplicateLinesStatus" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "v3_gdi_pipeline_status=$v3GdiOutput" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "v3_wpf_pipeline_status=$v3WpfOutput" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "v3_duplicate_lines_status=$v3DuplicateOutputStatus" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           Get-Content -LiteralPath $report | Write-Host
 
       - name: Run independent PrintTicket API diagnostics
