@@ -156,11 +156,11 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $scripts = @(
-            '.\\driver-core\\scripts\\Invoke-GdiAbDiagnostics.ps1',
-            '.\\driver-core\\scripts\\Invoke-SpoolerHealthDiagnostics.ps1',
-            '.\\tools\\HOSACO-ControlCenter\\Build-V131-CI.ps1',
-            '.\\tools\\HOSACO-ControlCenter\\Verify-PrinterProperties.ps1',
-            '.\\tools\\HOSACO-ControlCenter\\Verify-LivePreviewCanvas.ps1'
+            '.\driver-core\scripts\Invoke-GdiAbDiagnostics.ps1',
+            '.\driver-core\scripts\Invoke-SpoolerHealthDiagnostics.ps1',
+            '.\tools\HOSACO-ControlCenter\Build-V131-CI.ps1',
+            '.\tools\HOSACO-ControlCenter\Verify-PrinterProperties.ps1',
+            '.\tools\HOSACO-ControlCenter\Verify-LivePreviewCanvas.ps1'
           )
           foreach ($script in $scripts) {
             if (-not (Test-Path -LiteralPath $script -PathType Leaf)) {
@@ -184,10 +184,10 @@ jobs:
           # baseline. Its model-row regex must accept both unindented and
           # YAML-indented INF model declarations, while still matching only one.
           $sourceModelName = 'HOSACO HC-630 Independent V1.2'
-          $modelPattern = '(?im)^\\s*"' + [regex]::Escape($sourceModelName) + '"\\s*=\\s*HOSACO_V3_INSTALL\\s*,[^\\r\\n]*'
+          $modelPattern = '(?im)^\s*"' + [regex]::Escape($sourceModelName) + '"\s*=\s*HOSACO_V3_INSTALL\s*,[^\r\n]*'
           $fixtures = @(
-            '"HOSACO HC-630 Independent V1.2"=HOSACO_V3_INSTALL,ROOT\\HOSACO_HC630_INDEPENDENT_V1_2',
-            '    "HOSACO HC-630 Independent V1.2" = HOSACO_V3_INSTALL, ROOT\\HOSACO_HC630_INDEPENDENT_V1_2'
+            '"HOSACO HC-630 Independent V1.2"=HOSACO_V3_INSTALL,ROOT\HOSACO_HC630_INDEPENDENT_V1_2',
+            '    "HOSACO HC-630 Independent V1.2" = HOSACO_V3_INSTALL, ROOT\HOSACO_HC630_INDEPENDENT_V1_2'
           )
           foreach ($fixture in $fixtures) {
             $matches = [regex]::Matches($fixture, $modelPattern)
