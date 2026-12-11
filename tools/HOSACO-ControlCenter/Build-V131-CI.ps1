@@ -262,23 +262,15 @@ Add-Printer -Name $legacyQueue -DriverName 'HOSACO HC-630 Independent V1.2' -Por
 $upgradeDriver = 'HOSACO HC-630 Independent V1.6.2'
 
 # Register the NEW V1.6.2 INF under its own model identity. The previous INF
-# above is intentionally retained only for the legacy V1.2 queue regression.
+# is retained only for the legacy V1.2 queue regression. Resolve the current
+# package by exact content hash so the old package can never be registered as
+# the new model identity.
 & pnputil.exe /add-driver $inf
 if ($LASTEXITCODE -ne 0) { throw "Could not stage current V1.6.2 driver package: $LASTEXITCODE" }
 $currentInfHash = (Get-FileHash $inf -Algorithm SHA256).Hash
-$currentPublishedInf = Get-ChildItem (Join-Path $env:windir 'INF') -Filter 'oem*.inf' -File |
-  Where-Object { (Get-FileHash $_.FullName).Hash -eq $currentInfHash } | Select-Object -First 1
-if (-not $currentPublishedInf) { throw 'Could not resolve the current V1.6.2 published INF by SHA-256.' }
-$published = $currentPublishedInf
-# Stage the newly built V1.6.2 INF separately. The variable $published above
-# intentionally points to the historical V1.3.1.1 INF used only to validate the
-# stale legacy DLL, and must NEVER be registered under the new model identity.
-& pnputil.exe /add-driver $inf
-if ($LASTEXITCODE -ne 0) { throw 'Could not stage the current V1.6.2 driver package.' }
-$currentInfHash = (Get-FileHash $inf).Hash
 $currentPublished = Get-ChildItem (Join-Path $env:windir 'INF') -Filter 'oem*.inf' -File |
   Where-Object { (Get-FileHash $_.FullName).Hash -eq $currentInfHash } | Select-Object -First 1
-if (-not $currentPublished) { throw 'Could not resolve the published V1.6.2 OEM INF by exact SHA-256.' }
+if (-not $currentPublished) { throw 'Could not resolve the current V1.6.2 published OEM INF by SHA-256.' }
 Add-PrinterDriver -Name $upgradeDriver -InfPath $currentPublished.FullName -PrinterEnvironment 'Windows x64' -ErrorAction Stop
 $queue = 'HOSACO HC-630 (File Output Test V1.6.2)'
 if (Get-Printer -Name $queue -ErrorAction SilentlyContinue) { throw 'V1.6.2 test queue unexpectedly exists.' }
