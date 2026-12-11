@@ -3809,6 +3809,23 @@ jobs:
                 $gdiCustomOutput | ForEach-Object { Write-Host $_ }
                 if ($gdiCustomExit -ne 0) { throw "Native Win32 GDI 300x400 CUSTOMSIZE PDL probe failed: $gdiCustomExit" }
                 Copy-Item -LiteralPath $v3GdiCaptureFile -Destination (Join-Path $v3CaptureEvidenceDir 'Win32-GDI-Custom300x400.pdl') -Force
+
+                # Release-size regression: 63x100 mm and the long-roll 123x4567 mm.
+                # The native helper verifies exact private DEVMODE X/Y after the
+                # driver's DocumentProperties round-trip, including omission of
+                # public dmPaperLength for the 4567-mm roll.
+                foreach ($media in @(
+                  [pscustomobject]@{ Width=63; Length=100; Name='63x100' },
+                  [pscustomobject]@{ Width=123; Length=4567; Name='123x4567' }
+                )) {
+                  $mediaOutput = @(& $v3XpsProbe '--gdi-native-pdl-mm' $v3GdiCaptureQueueName $v3GdiCaptureFile $media.Width $media.Length 2>&1)
+                  $mediaExit = $LASTEXITCODE
+                  $mediaOutput | ForEach-Object { Write-Host $_ }
+                  if ($mediaExit -ne 0) {
+                    throw ("Native Win32 GDI " + $media.Name + " mm PDL/DEVMODE regression failed: " + $mediaExit)
+                  }
+                  Copy-Item -LiteralPath $v3GdiCaptureFile -Destination (Join-Path $v3CaptureEvidenceDir ("Win32-GDI-" + $media.Name + ".pdl")) -Force
+                }
                 $v3GdiPipelineStatus = 'PASS'
 
                 # WPF/XPS is tested on its dedicated RAW queue.
@@ -3853,7 +3870,7 @@ jobs:
                   throw "XPS duplicate-line regression failed: $v3DuplicateText"
                 }
 
-                foreach ($evidenceFile in @('Win32-GDI-Default.pdl','Win32-GDI-Custom300x400.pdl','WPF-XPS.pdl','XPS-Duplicate-Lines.pdl')) {
+                foreach ($evidenceFile in @('Win32-GDI-Default.pdl','Win32-GDI-Custom300x400.pdl','Win32-GDI-63x100.pdl','Win32-GDI-123x4567.pdl','WPF-XPS.pdl','XPS-Duplicate-Lines.pdl')) {
                   $evidencePath = Join-Path $v3CaptureEvidenceDir $evidenceFile
                   if (-not (Test-Path -LiteralPath $evidencePath) -or (Get-Item -LiteralPath $evidencePath).Length -le 0) {
                     throw "V3 XPSDrv PDL evidence is missing or empty: $evidencePath"
