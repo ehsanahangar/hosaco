@@ -151,6 +151,52 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v4
 
+      - name: Parse-check printer scripts and INF model identity regex
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $scripts = @(
+            '.\\driver-core\\scripts\\Invoke-GdiAbDiagnostics.ps1',
+            '.\\driver-core\\scripts\\Invoke-SpoolerHealthDiagnostics.ps1',
+            '.\\tools\\HOSACO-ControlCenter\\Build-V131-CI.ps1',
+            '.\\tools\\HOSACO-ControlCenter\\Verify-PrinterProperties.ps1',
+            '.\\tools\\HOSACO-ControlCenter\\Verify-LivePreviewCanvas.ps1'
+          )
+          foreach ($script in $scripts) {
+            if (-not (Test-Path -LiteralPath $script -PathType Leaf)) {
+              throw "Required PowerShell script is missing: $script"
+            }
+            $tokens = $null
+            $parseErrors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile(
+              (Resolve-Path -LiteralPath $script).Path,
+              [ref]$tokens,
+              [ref]$parseErrors
+            ) | Out-Null
+            if ($parseErrors.Count -gt 0) {
+              $details = $parseErrors | ForEach-Object { $_.ToString() }
+              throw ("PowerShell syntax errors in " + $script + [Environment]::NewLine + ($details -join [Environment]::NewLine))
+            }
+            Write-Host "PASS: PowerShell parser $script"
+          }
+
+          # GDI A/B creates two disposable INF packages from the generated V3
+          # baseline. Its model-row regex must accept both unindented and
+          # YAML-indented INF model declarations, while still matching only one.
+          $sourceModelName = 'HOSACO HC-630 Independent V1.2'
+          $modelPattern = '(?im)^\\s*"' + [regex]::Escape($sourceModelName) + '"\\s*=\\s*HOSACO_V3_INSTALL\\s*,[^\\r\\n]*'
+          $fixtures = @(
+            '"HOSACO HC-630 Independent V1.2"=HOSACO_V3_INSTALL,ROOT\\HOSACO_HC630_INDEPENDENT_V1_2',
+            '    "HOSACO HC-630 Independent V1.2" = HOSACO_V3_INSTALL, ROOT\\HOSACO_HC630_INDEPENDENT_V1_2'
+          )
+          foreach ($fixture in $fixtures) {
+            $matches = [regex]::Matches($fixture, $modelPattern)
+            if ($matches.Count -ne 1) {
+              throw "INF model-row parser regression: expected one match; found $($matches.Count) in [$fixture]"
+            }
+          }
+          Write-Host 'PASS: INF model-row parser handles indented and unindented model rows.'
+
       - name: Restore official WDK and Windows SDK NuGet packages
         shell: pwsh
         run: |
