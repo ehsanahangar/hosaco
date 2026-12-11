@@ -270,7 +270,16 @@ $currentPublishedInf = Get-ChildItem (Join-Path $env:windir 'INF') -Filter 'oem*
   Where-Object { (Get-FileHash $_.FullName).Hash -eq $currentInfHash } | Select-Object -First 1
 if (-not $currentPublishedInf) { throw 'Could not resolve the current V1.6.1 published INF by SHA-256.' }
 $published = $currentPublishedInf
-Add-PrinterDriver -Name $upgradeDriver -InfPath $published.FullName -PrinterEnvironment 'Windows x64' -ErrorAction Stop
+# Stage the newly built V1.6.1 INF separately. The variable $published above
+# intentionally points to the historical V1.3.1.1 INF used only to validate the
+# stale legacy DLL, and must NEVER be registered under the new model identity.
+& pnputil.exe /add-driver $inf
+if ($LASTEXITCODE -ne 0) { throw 'Could not stage the current V1.6.1 driver package.' }
+$currentInfHash = (Get-FileHash $inf).Hash
+$currentPublished = Get-ChildItem (Join-Path $env:windir 'INF') -Filter 'oem*.inf' -File |
+  Where-Object { (Get-FileHash $_.FullName).Hash -eq $currentInfHash } | Select-Object -First 1
+if (-not $currentPublished) { throw 'Could not resolve the published V1.6.1 OEM INF by exact SHA-256.' }
+Add-PrinterDriver -Name $upgradeDriver -InfPath $currentPublished.FullName -PrinterEnvironment 'Windows x64' -ErrorAction Stop
 $queue = 'HOSACO HC-630 (File Output Test V1.6.1)'
 if (Get-Printer -Name $queue -ErrorAction SilentlyContinue) { throw 'V1.6.1 test queue unexpectedly exists.' }
 Add-Printer -Name $queue -DriverName $upgradeDriver -PortName $port -PrintProcessor WinPrint -Datatype RAW -ErrorAction Stop
@@ -282,7 +291,7 @@ Remove-Printer -Name $queue -Confirm:$false -ErrorAction Stop
 Restart-Service Spooler -Force
 (Get-Service Spooler).WaitForStatus('Running',[TimeSpan]::FromSeconds(30))
 Remove-PrinterDriver -Name $upgradeDriver -PrinterEnvironment 'Windows x64' -ErrorAction Stop
-Add-PrinterDriver -Name $upgradeDriver -InfPath $published.FullName -PrinterEnvironment 'Windows x64' -ErrorAction Stop
+Add-PrinterDriver -Name $upgradeDriver -InfPath $currentPublished.FullName -PrinterEnvironment 'Windows x64' -ErrorAction Stop
 Add-Printer -Name $queue -DriverName $upgradeDriver -PortName $port -PrintProcessor WinPrint -Datatype RAW -ErrorAction Stop
 if (Test-Path $capture) { Remove-Item $capture -Force }
 $forced = Start-Process $exe -ArgumentList @('--ci-file-install-test','--ci-force-package-fallback','--capture-file',$capture) -Wait -PassThru
@@ -344,7 +353,7 @@ Write-Host "PASS: selected COM $selectedCiCom was applied to the HOSACO queue, v
 
 $runtime = '.\artifacts\PrinterPropertiesRuntime'
 New-Item -ItemType Directory -Force -Path $runtime | Out-Null
-& '.\tools\HOSACO-ControlCenter\Verify-PrinterProperties.ps1' -QueueName $queue -OutputDirectory $runtime
+& '.\tools\HOSACO-ControlCenter\Verify-PrinterProperties.ps1' -QueueName $queue -DriverName $upgradeDriver -OutputDirectory $runtime
 if ($LASTEXITCODE -ne 0) { throw 'Real Windows Printer Properties/Printing Preferences verification failed.' }
 
 dotnet publish '.\driver-core\tests\XpsPipelineSmoke\XpsPipelineSmoke.csproj' -c Release -r win-x64 --self-contained true -o '.\artifacts\HOSACO-XpsPipelineSmoke'
