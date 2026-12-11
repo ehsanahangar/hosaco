@@ -1021,7 +1021,7 @@ function Test-PropertySheet {
                         $headerSize -eq 48 -and $privateWidth -eq $testWidthMm -and
                         $privateLength -eq $testFeedLengthMm)
                     PublicWidthMatch = (($fields -band 0x00000008) -ne 0 -and
-                        $paperSize -eq -2 -and $paperWidth -eq ($testWidthMm * 10))
+                        $paperSize -eq 256 -and $paperWidth -eq ($testWidthMm * 10))
                     PublicLengthMatch = if ($testFeedLengthMm -le 3276) {
                         (($fields -band 0x00000004) -ne 0 -and $paperLength -eq ($testFeedLengthMm * 10))
                     } else {
@@ -1034,7 +1034,7 @@ function Test-PropertySheet {
             foreach ($level in @(9, 8)) {
                 try {
                     $modeBytes = [HOSACO.PrinterDevModeReadback]::GetPrinterDevMode($QueueName, [uint32]$level)
-                    if ($modeBytes.Length -gt 0) {
+                    if ($null -ne $modeBytes -and $modeBytes.Length -gt 0) {
                         $sourceName = if ($level -eq 9) { 'GetPrinter PRINTER_INFO_9 (current user)' } else { 'GetPrinter PRINTER_INFO_8 (machine default)' }
                         $devModeReadbacks.Add((Read-HosacoDevMode -Bytes $modeBytes -Source $sourceName))
                     }
@@ -1043,7 +1043,7 @@ function Test-PropertySheet {
                 }
             }
             $effectiveBytes = [HOSACO.PrinterDevModeReadback]::GetDocumentPropertiesDevMode($QueueName)
-            if ($effectiveBytes.Length -gt 0) {
+            if ($null -ne $effectiveBytes -and $effectiveBytes.Length -gt 0) {
                 $devModeReadbacks.Add((Read-HosacoDevMode -Bytes $effectiveBytes -Source 'DocumentPropertiesW(DM_OUT_BUFFER)'))
             }
             if ($devModeReadbacks.Count -eq 0) {
