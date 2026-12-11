@@ -67,6 +67,10 @@ internal sealed class MainForm : Form
     private readonly Button navOverview = new(), navMaterial = new(), navPreview = new(), navDevice = new(), navAbout = new();
     private readonly Button quickMaterialAction = new(), quickPreviewAction = new(), quickDeviceAction = new();
     private readonly Button previewPreferencesAction = new(), previewGuideAction = new();
+    private readonly Button loadPlotPreview = new();
+    private readonly Label plotPreviewStatus = new();
+    private readonly List<PlotPreviewSegment> plotPreviewSegments = new();
+    private string plotPreviewFileName = "", plotPreviewWarning = "";
     private readonly Label appTitle = new(), appSubtitle = new(), designBadge = new();
     private readonly Label sidebarDeviceTitle = new(), sidebarDeviceStatus = new();
     private Panel dashboardSideStack = new(), dashboardSidebarDivider = new();
@@ -87,6 +91,15 @@ internal sealed class MainForm : Form
     private int wizardPageIndex;
     private string packageText = "", completionMessage = "";
     private bool packageReady;
+    private readonly record struct PlotPreviewSegment(double X1, double Y1, double X2, double Y2, bool PenDown);
+    private sealed class PlotPreviewDocument
+    {
+        public List<PlotPreviewSegment> Segments { get; } = new();
+        public HashSet<string> UnsupportedCommands { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public int InvalidCommands { get; set; }
+        public bool Completed { get; set; }
+    }
+
     private const decimal MinimumMediaMm = 30m;
     private const decimal MaximumMediaWidthMm = 630m;
     private const decimal MaximumMediaLengthMm = 4980m;
@@ -1370,6 +1383,21 @@ internal sealed class MainForm : Form
         AddJobValue("MIRROR OUTPUT", "خروجی آینه‌ای", previewMirrorValue);
         AddJobValue("PAGE BOUNDS", "محدودهٔ صفحه", previewBoundsValue);
         previewBoundsValue.MaximumSize = new Size(300, 0);
+        loadPlotPreview.AutoSize = false;
+        loadPlotPreview.Height = 36;
+        loadPlotPreview.Width = 300;
+        loadPlotPreview.FlatStyle = FlatStyle.Flat;
+        loadPlotPreview.FlatAppearance.BorderColor = Color.FromArgb(220, 228, 238);
+        loadPlotPreview.BackColor = Color.FromArgb(238, 245, 253);
+        loadPlotPreview.ForeColor = Color.FromArgb(31, 54, 80);
+        loadPlotPreview.Font = new Font("Segoe UI", 8.5F, FontStyle.Bold);
+        loadPlotPreview.Click += (_, _) => LoadPlotPreviewFile();
+        jobStack.Controls.Add(loadPlotPreview);
+        plotPreviewStatus.AutoSize = true;
+        plotPreviewStatus.MaximumSize = new Size(300, 0);
+        plotPreviewStatus.ForeColor = Color.FromArgb(92, 105, 121);
+        plotPreviewStatus.Font = new Font("Segoe UI", 8F);
+        jobStack.Controls.Add(plotPreviewStatus);
         foreach (var action in new[] { previewPreferencesAction, previewGuideAction })
         {
             action.AutoSize = false;
@@ -1554,6 +1582,154 @@ internal sealed class MainForm : Form
         return panel;
     }
 
+    private void LoadPlotPreviewFile()
+    {
+        using var picker = new OpenFileDialog
+        {
+            Title = fa ? "انتخاب فایل مسیر چاپ HOSACO" : "Open HOSACO plot-data file",
+            Filter = "HOSACO plot data (*.prn;*.plt;*.hpgl;*.hgl;*.txt)|*.prn;*.plt;*.hpgl;*.hgl;*.txt|All files (*.*)|*.*",
+            CheckFileExists = true,
+            Multiselect = false
+        };
+        if (picker.ShowDialog(this) != DialogResult.OK) return;
+
+        try
+        {
+            var info = new FileInfo(picker.FileName);
+            if (info.Length == 0 || info.Length > 64L * 1024 * 1024)
+                throw new InvalidDataException("Plot-data file must be between 1 byte and 64 MB.");
+            var source = File.ReadAllText(picker.FileName).TrimStart('\uFEFF');
+            var document = DecodePlotPreview(source);
+            if (document.Segments.Count == 0)
+                throw new InvalidDataException("No supported HOSACO plot segments were found. The file may use a different command set.");
+
+            plotPreviewSegments.Clear();
+            plotPreviewSegments.AddRange(document.Segments);
+            plotPreviewFileName = Path.GetFileName(picker.FileName);
+            var warnings = new List<string>();
+            if (!document.Completed) warnings.Add(fa ? "پایان !PG یافت نشد" : "missing !PG terminator");
+            if (document.InvalidCommands > 0) warnings.Add((fa ? "فرمان نامعتبر: " : "invalid commands: ") + document.InvalidCommands);
+            if (document.UnsupportedCommands.Count > 0)
+                warnings.Add((fa ? "فرمان‌های پشتیبانی‌نشده: " : "unsupported: ") +
+                    string.Join(", ", document.UnsupportedCommands.OrderBy(x => x).Take(8)));
+            plotPreviewWarning = warnings.Count == 0
+                ? (fa ? "پیش‌نمایش کامل فرمان‌های شناخته‌شده." : "All parsed plot commands are supported.")
+                : (fa ? "پیش‌نمایش ناقص — " : "Partial preview — ") + string.Join("; ", warnings);
+            UpdateDashboardSummaries();
+            previewSurface.Invalidate();
+            SetWizardPage(2);
+            SetStatus(fa
+                ? $"فایل {plotPreviewFileName} بارگذاری شد؛ {plotPreviewSegments.Count:N0} قطعهٔ مسیر رسم شد."
+                : $"Loaded {plotPreviewFileName}; rendered {plotPreviewSegments.Count:N0} plot segments.");
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message,
+                fa ? "پیش‌نمایش فایل رسم" : "Plot-file preview",
+                MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+    }
+
+    private static PlotPreviewDocument DecodePlotPreview(string source)
+    {
+        const double UnitsPerMm = 40.0;
+        const int MaximumSegments = 250_000;
+        var result = new PlotPreviewDocument();
+        double currentX = 0, currentY = 0;
+        bool relative = false, penDown = false;
+
+        foreach (var raw in source.Split(';'))
+        {
+            var command = raw.Trim();
+            if (command.Length == 0) continue;
+            if (command.Equals("!PG", StringComparison.OrdinalIgnoreCase))
+            {
+                result.Completed = true;
+                continue;
+            }
+            if (command.Length < 2)
+            {
+                result.InvalidCommands++;
+                continue;
+            }
+
+            var opcode = command[..2].ToUpperInvariant();
+            var arguments = command[2..].Trim();
+            switch (opcode)
+            {
+                case "IN":
+                    currentX = currentY = 0;
+                    relative = false;
+                    penDown = false;
+                    continue;
+                case "PA":
+                    relative = false;
+                    break;
+                case "PR":
+                    relative = true;
+                    break;
+                case "PU":
+                    penDown = false;
+                    break;
+                case "PD":
+                    penDown = true;
+                    break;
+                case "SP":
+                case "VS":
+                case "FS":
+                case "LT":
+                case "WU":
+                case "PW":
+                case "CO":
+                    continue; // Non-geometric state commands do not alter preview geometry.
+                default:
+                    result.UnsupportedCommands.Add(opcode);
+                    continue;
+            }
+
+            if (arguments.Length == 0) continue;
+            var values = arguments.Split(',');
+            if ((values.Length & 1) != 0)
+            {
+                result.InvalidCommands++;
+                continue;
+            }
+            var parsed = new int[values.Length];
+            var valid = true;
+            for (var i = 0; i < values.Length; i++)
+            {
+                if (!int.TryParse(values[i].Trim(), NumberStyles.Integer,
+                    CultureInfo.InvariantCulture, out parsed[i]))
+                {
+                    valid = false;
+                    break;
+                }
+            }
+            if (!valid)
+            {
+                result.InvalidCommands++;
+                continue;
+            }
+
+            for (var i = 0; i < parsed.Length; i += 2)
+            {
+                var nextX = parsed[i] / UnitsPerMm;
+                var nextY = parsed[i + 1] / UnitsPerMm;
+                if (relative)
+                {
+                    nextX += currentX;
+                    nextY += currentY;
+                }
+                result.Segments.Add(new PlotPreviewSegment(currentX, currentY, nextX, nextY, penDown));
+                if (result.Segments.Count > MaximumSegments)
+                    throw new InvalidDataException("Plot-data file exceeds the 250,000-segment preview safety limit.");
+                currentX = nextX;
+                currentY = nextY;
+            }
+        }
+        return result;
+    }
+
     private void PreviewSurfacePaint(object? sender, PaintEventArgs e)
     {
         DrawPagePreview(e.Graphics, previewSurface.ClientRectangle);
@@ -1603,25 +1779,53 @@ internal sealed class MainForm : Form
             graphics.TranslateTransform(centerX * 2f, 0);
             graphics.ScaleTransform(-1f, 1f);
         }
-        using (var bluePen = new Pen(Color.FromArgb(42, 103, 216), Math.Max(2.2F, unit * 0.018F)))
-        using (var tealPen = new Pen(Color.FromArgb(20, 145, 151), Math.Max(2.0F, unit * 0.014F)))
-        using (var violetBrush = new SolidBrush(Color.FromArgb(126, 87, 194)))
-        using (var orangeBrush = new SolidBrush(Color.FromArgb(194, 110, 30)))
-        using (var blueBrush = new SolidBrush(Color.FromArgb(42, 103, 216)))
+        if (plotPreviewSegments.Count > 0)
         {
-            var circle = new RectangleF(centerX - unit * 0.31F, centerY - unit * 0.32F, unit * 0.40F, unit * 0.40F);
-            graphics.DrawArc(bluePen, circle, 28, 292);
-            var smallCircle = new RectangleF(centerX + unit * 0.08F, centerY - unit * 0.23F, unit * 0.25F, unit * 0.25F);
-            graphics.DrawArc(tealPen, smallCircle, 35, 285);
-            graphics.FillRectangle(violetBrush, centerX - unit * 0.28F, centerY + unit * 0.19F, unit * 0.24F, unit * 0.22F);
-            graphics.FillEllipse(orangeBrush, centerX + unit * 0.20F, centerY + unit * 0.13F, unit * 0.07F, unit * 0.07F);
-            graphics.FillEllipse(blueBrush, centerX + unit * 0.25F, centerY + unit * 0.26F, unit * 0.04F, unit * 0.04F);
+            using var drawPen = new Pen(Color.FromArgb(28, 78, 132), Math.Max(1.3F, unit * 0.012F));
+            using var travelPen = new Pen(Color.FromArgb(145, 157, 172), Math.Max(1.0F, unit * 0.008F))
+            {
+                DashStyle = System.Drawing.Drawing2D.DashStyle.Dash
+            };
+            using var warningPen = new Pen(Color.FromArgb(190, 45, 35), Math.Max(1.5F, unit * 0.012F));
+            graphics.SetClip(sheet);
+            foreach (var segment in plotPreviewSegments)
+            {
+                var outside = segment.X1 < 0 || segment.Y1 < 0 ||
+                              segment.X2 < 0 || segment.Y2 < 0 ||
+                              segment.X1 > (double)width || segment.X2 > (double)width ||
+                              segment.Y1 > (double)length || segment.Y2 > (double)length;
+                var pen = outside ? warningPen : segment.PenDown ? drawPen : travelPen;
+                var x1 = sheet.Left + (float)(segment.X1 / (double)width * sheet.Width);
+                var y1 = sheet.Top + (float)(segment.Y1 / (double)length * sheet.Height);
+                var x2 = sheet.Left + (float)(segment.X2 / (double)width * sheet.Width);
+                var y2 = sheet.Top + (float)(segment.Y2 / (double)length * sheet.Height);
+                graphics.DrawLine(pen, x1, y1, x2, y2);
+            }
+        }
+        else
+        {
+            using (var bluePen = new Pen(Color.FromArgb(42, 103, 216), Math.Max(2.2F, unit * 0.018F)))
+            using (var tealPen = new Pen(Color.FromArgb(20, 145, 151), Math.Max(2.0F, unit * 0.014F)))
+            using (var violetBrush = new SolidBrush(Color.FromArgb(126, 87, 194)))
+            using (var orangeBrush = new SolidBrush(Color.FromArgb(194, 110, 30)))
+            using (var blueBrush = new SolidBrush(Color.FromArgb(42, 103, 216)))
+            {
+                var circle = new RectangleF(centerX - unit * 0.31F, centerY - unit * 0.32F, unit * 0.40F, unit * 0.40F);
+                graphics.DrawArc(bluePen, circle, 28, 292);
+                var smallCircle = new RectangleF(centerX + unit * 0.08F, centerY - unit * 0.23F, unit * 0.25F, unit * 0.25F);
+                graphics.DrawArc(tealPen, smallCircle, 35, 285);
+                graphics.FillRectangle(violetBrush, centerX - unit * 0.28F, centerY + unit * 0.19F, unit * 0.24F, unit * 0.22F);
+                graphics.FillEllipse(orangeBrush, centerX + unit * 0.20F, centerY + unit * 0.13F, unit * 0.07F, unit * 0.07F);
+                graphics.FillEllipse(blueBrush, centerX + unit * 0.25F, centerY + unit * 0.26F, unit * 0.04F, unit * 0.04F);
+            }
         }
         graphics.Restore(state);
 
         using var labelFont = new Font("Segoe UI", Math.Max(7F, Math.Min(9F, unit * 0.025F)), FontStyle.Bold);
         using var labelBrush = new SolidBrush(Color.FromArgb(92, 112, 137));
-        var label = fa ? "نمونهٔ برداری • سند فعال FreeHand نیست" : "SAMPLE VECTOR • NOT THE ACTIVE FREEHAND DOCUMENT";
+        var label = plotPreviewSegments.Count > 0
+            ? (fa ? $"فایل واقعی: {plotPreviewFileName} • {plotPreviewSegments.Count:N0} قطعه" : $"PLOT FILE: {plotPreviewFileName} • {plotPreviewSegments.Count:N0} segments")
+            : (fa ? "نمونهٔ شماتیک • فایل یا سند فعال بارگذاری نشده" : "SCHEMATIC ONLY • NO PLOT FILE LOADED");
         var size = graphics.MeasureString(label, labelFont);
         graphics.DrawString(label, labelFont, labelBrush,
             bounds.Left + Math.Max(8, (bounds.Width - size.Width) / 2f),
@@ -2130,6 +2334,7 @@ internal sealed class MainForm : Form
         openPreferences.Text = fa ? "تنظیمات پیشرفتهٔ چاپ HOSACO" : "Advanced HOSACO Preferences";
         previewPreferencesAction.Text = fa ? "باز کردن تنظیمات چاپگر" : "Open Printer Preferences";
         previewGuideAction.Text = fa ? "راهنمای پیش‌نمایش FreeHand" : "FreeHand Preview Guide";
+        loadPlotPreview.Text = fa ? "بارگذاری فایل رسم PLT / HPGL / PRN" : "Load plot file (PLT / HPGL / PRN)";
         quickMaterialAction.Text = fa ? "  متریال و اندازهٔ صفحه     ←" : "  Material & Size                 OPEN";
         quickPreviewAction.Text = fa ? "  پیش‌نمایش چاپ               ←" : "  Print Preview                    OPEN";
         quickDeviceAction.Text = fa ? "  دستگاه و پورت               ←" : "  Device & Port                    OPEN";
@@ -2215,9 +2420,15 @@ internal sealed class MainForm : Form
             ? "چیدمان ویندوز"
             : "Windows Layout";
         previewMirrorValue.Text = dashboardMirrorValue.Text;
-        previewBoundsValue.Text = fa
-            ? "شماتیک؛ طرح واقعی را در FreeHand ببینید."
-            : "Schematic; view actual artwork in FreeHand.";
+        previewBoundsValue.Text = plotPreviewSegments.Count > 0
+            ? (fa
+                ? $"فایل: {plotPreviewFileName}؛ قطعات: {plotPreviewSegments.Count:N0}"
+                : $"File: {plotPreviewFileName}; segments: {plotPreviewSegments.Count:N0}")
+            : (fa ? "شماتیک؛ فایل PLT/HPGL را برای پیش‌نمایش واقعی بارگذاری کنید."
+                  : "Schematic only; load a PLT/HPGL/PRN file for a real plot preview.");
+        plotPreviewStatus.Text = plotPreviewSegments.Count == 0
+            ? (fa ? "فایلی بارگذاری نشده است." : "No plot file loaded.")
+            : (fa ? plotPreviewWarning : plotPreviewWarning);
         overviewQueueStatus.Text = queueInfo.Text;
         overviewQueueStatus.ForeColor = queueInfo.ForeColor;
         sidebarDeviceStatus.Text = string.IsNullOrWhiteSpace(selectedPort)
