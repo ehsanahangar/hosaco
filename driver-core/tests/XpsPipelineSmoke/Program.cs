@@ -2369,15 +2369,63 @@ static IntPtr CreatePrinterDeviceContext(
 
             const int dmPaperLength = 0x00000004;
             const int dmPaperWidth = 0x00000008;
+            const int dmPaperSize = 0x00000002;
+            const int dmFormName = 0x00010000;
             const short dmPaperUser = 256;
-            var fields = Marshal.ReadInt32(devMode, 72) | dmPaperWidth;
-            if (heightMm <= 3276) fields |= dmPaperLength;
-            else fields &= ~dmPaperLength;
-            Marshal.WriteInt32(devMode, 72, fields);
-            Marshal.WriteInt16(devMode, 78, dmPaperUser);
-            Marshal.WriteInt16(devMode, 82, checked((short)(widthMm * 10)));
-            if (heightMm <= 3276)
+            var fields = Marshal.ReadInt32(devMode, 72);
+            string? customFormName = null;
+            if (heightMm > 3276)
+            {
+                // A long roll cannot be expressed by DEVMODEW's SHORT axes.
+                // Register a per-user Windows form in thousandths of a mm and
+                // select it by DM_FORMNAME so GDI obtains the real page size.
+                customFormName = $"HC630_{widthMm}x{heightMm}_V162";
+                var form = new NativeGdi.FORM_INFO_1W
+                {
+                    Flags = 0x00000001, // FORM_USER
+                    Name = customFormName,
+                    Size = new NativeGdi.SIZEL
+                    {
+                        cx = checked(widthMm * 1000),
+                        cy = checked(heightMm * 1000)
+                    },
+                    ImageableArea = new NativeGdi.RECTL
+                    {
+                        left = 0,
+                        top = 0,
+                        right = checked(widthMm * 1000),
+                        bottom = checked(heightMm * 1000)
+                    }
+                };
+                if (!NativeGdi.AddFormW(printer, 1, ref form))
+                {
+                    var addFormError = Marshal.GetLastWin32Error();
+                    if (addFormError != 80 && addFormError != 183)
+                        throw new System.ComponentModel.Win32Exception(addFormError,
+                            "AddFormW failed for the HC-630 long-roll form " + customFormName + ".");
+                }
+                fields &= ~(dmPaperSize | dmPaperWidth | dmPaperLength);
+                fields |= dmFormName;
+                Marshal.WriteInt32(devMode, 72, fields);
+                Marshal.WriteInt16(devMode, 78, 0);
+                Marshal.WriteInt16(devMode, 80, 0);
+                Marshal.WriteInt16(devMode, 82, 0);
+                var formNameBytes = Encoding.Unicode.GetBytes(customFormName + "\0");
+                if (formNameBytes.Length > 64)
+                    throw new InvalidDataException("HC-630 custom form name exceeds DEVMODEW.dmFormName.");
+                Marshal.Copy(formNameBytes, 0, IntPtr.Add(devMode, 102), formNameBytes.Length);
+                Console.WriteLine("AddFormW registered/selected long-roll form: " + customFormName +
+                    " (" + widthMm + "x" + heightMm + " mm).");
+            }
+            else
+            {
+                fields &= ~dmFormName;
+                fields |= dmPaperWidth | dmPaperLength;
+                Marshal.WriteInt32(devMode, 72, fields);
+                Marshal.WriteInt16(devMode, 78, dmPaperUser);
+                Marshal.WriteInt16(devMode, 82, checked((short)(widthMm * 10)));
                 Marshal.WriteInt16(devMode, 80, checked((short)(heightMm * 10)));
+            }
 
             // Unidrv stores its own private DEVMODE first, followed by the
             // OEM_DMEXTRA blocks supplied by UI plug-ins. The HOSACO OEM header
@@ -2449,17 +2497,22 @@ static IntPtr CreatePrinterDeviceContext(
             var validatedPrivateLength = unchecked((uint)Marshal.ReadInt32(devMode, privateOffset + 16));
             var publicWidthSpecified = (validatedFields & dmPaperWidth) != 0;
             var publicLengthSpecified = (validatedFields & dmPaperLength) != 0;
+            var namedFormSpecified = (validatedFields & dmFormName) != 0;
+            var formNameMatches = customFormName == null
+                ? !namedFormSpecified
+                : namedFormSpecified &&
+                  string.Equals(Marshal.PtrToStringUni(IntPtr.Add(devMode, 102), 32)?.TrimEnd('\0'),
+                      customFormName, StringComparison.OrdinalIgnoreCase);
             var publicWidthValid = heightMm <= 3276
                 ? publicWidthSpecified && validatedWidth == widthMm * 10
-                // Unidrv drops both public axis flags when either USER dimension
-                // cannot fit DEVMODEW's signed SHORT. For a long roll, the OEM
-                // private DEVMODE + PrintTicket carry the exact X/Y dimensions.
-                // If Unidrv does retain public X, it must still match exactly.
-                : (!publicWidthSpecified || validatedWidth == widthMm * 10);
+                : !publicWidthSpecified;
             var publicLengthValid = heightMm <= 3276
                 ? (publicLengthSpecified && validatedHeight == heightMm * 10)
                 : !publicLengthSpecified;
-            if (validatedPaperSize != dmPaperUser ||
+            var paperSizeValid = heightMm <= 3276
+                ? validatedPaperSize == dmPaperUser
+                : validatedPaperSize == 0;
+            if (!paperSizeValid || !formNameMatches ||
                 !publicWidthValid || !publicLengthValid ||
                 validatedPrivateHeaderSize != 48 || validatedSignature != 0x41434F48 ||
                 validatedVersion != 1 || validatedPrivateWidth != widthMm ||
@@ -2468,10 +2521,12 @@ static IntPtr CreatePrinterDeviceContext(
                     widthMm + "x" + heightMm + " mm; actual private " + validatedPrivateWidth + "x" +
                     validatedPrivateLength + " mm; public fields=0x" + validatedFields.ToString("X8") +
                     ", paperSize=" + validatedPaperSize + ", width/length=" + validatedWidth + "/" + validatedHeight +
-                    "; public width flag=" + publicWidthSpecified + "; public length flag=" + publicLengthSpecified + ".");
+                    "; formName=" + (customFormName ?? "(not required)") +
+                    "; dmFormName=" + (Marshal.PtrToStringUni(IntPtr.Add(devMode, 102), 32)?.TrimEnd('\0') ?? "(null)") + ".");
 
             Console.WriteLine("Native GDI custom DEVMODE validated: exact private X/Y=" + widthMm + "x" + heightMm +
-                " mm; public X=" + (publicWidthSpecified ? validatedWidth + " tenths-mm" : "omitted by Unidrv") +
+                " mm; form=" + (customFormName ?? "(public USER size)") +
+                "; public X=" + (publicWidthSpecified ? validatedWidth + " tenths-mm" : "omitted by Unidrv") +
                 "; public Y=" + (publicLengthSpecified ? validatedHeight + " tenths-mm" : "omitted (over SHORT range)") + ".");
 
             // Verify the value that Windows actually serializes into the job
@@ -3045,6 +3100,31 @@ static class NativeGdi
     internal const int DM_IN_BUFFER = 0x00000008;
     internal const int IDOK = 1;
 
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct SIZEL
+    {
+        public int cx;
+        public int cy;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct RECTL
+    {
+        public int left;
+        public int top;
+        public int right;
+        public int bottom;
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    internal struct FORM_INFO_1W
+    {
+        public uint Flags;
+        [MarshalAs(UnmanagedType.LPWStr)] public string Name;
+        public SIZEL Size;
+        public RECTL ImageableArea;
+    }
+
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     internal struct DOCINFOW
     {
@@ -3062,6 +3142,10 @@ static class NativeGdi
     [DllImport("winspool.drv", EntryPoint = "ClosePrinter", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static extern bool ClosePrinter(IntPtr printerHandle);
+
+    [DllImport("winspool.drv", EntryPoint = "AddFormW", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool AddFormW(IntPtr printerHandle, uint level, ref FORM_INFO_1W form);
 
     [DllImport("winspool.drv", EntryPoint = "DocumentPropertiesW", CharSet = CharSet.Unicode, SetLastError = true)]
     internal static extern int DocumentPropertiesW(IntPtr hwnd, IntPtr printerHandle, string printerName,
