@@ -63,6 +63,16 @@ if ((Get-FileHash (Join-Path $pkg $uiFileName) -Algorithm SHA256).Hash -ne $uiHa
 }
 $inf = Join-Path $pkg 'HOSACO-HC630-V3.inf'
 $infText = Get-Content $inf -Raw
+$legacyDriverName = 'HOSACO HC-630 Independent V1.2'
+$currentDriverName = 'HOSACO HC-630 Independent V1.6.1'
+if (-not $infText.Contains('"' + $legacyDriverName + '"=HOSACO_V3_INSTALL')) {
+  throw "Baseline INF does not declare the expected previous model identity: $legacyDriverName"
+}
+$infText = $infText.Replace($legacyDriverName,$currentDriverName)
+if (-not $infText.Contains('"' + $currentDriverName + '"=HOSACO_V3_INSTALL') -or
+    $infText.Contains('"' + $legacyDriverName + '"=HOSACO_V3_INSTALL')) {
+  throw "INF model identity was not migrated to $currentDriverName."
+}
 if (-not $infText.Contains('HOSACOUI.dll')) { throw 'Baseline INF does not declare HOSACOUI.dll.' }
 $infText = $infText.Replace('HOSACOUI.dll',$uiFileName)
 if (-not $infText.Contains($uiFileName) -or $infText.Contains('HOSACOUI.dll')) {
@@ -91,6 +101,14 @@ if (-not (Get-Content -LiteralPath $ini -Raw).Contains('OEMConfigFile1=' + $uiFi
 
 $gpd = Join-Path $pkg 'HOSACO-HC630-V3.gpd'
 $gpdText = Get-Content $gpd -Raw
+if (-not $gpdText.Contains('*ModelName: "' + $legacyDriverName + '"')) {
+  throw "Baseline GPD does not declare the expected previous model identity: $legacyDriverName"
+}
+$gpdText = $gpdText.Replace($legacyDriverName,$currentDriverName)
+if (-not $gpdText.Contains('*ModelName: "' + $currentDriverName + '"') -or
+    $gpdText.Contains('*ModelName: "' + $legacyDriverName + '"')) {
+  throw "GPD model identity was not migrated to $currentDriverName."
+}
 $pattern = '(?im)^\s*\*Include:\s*"MSxpsinc\.gpd"\s*(?:\r?\n|$)'
 $count = [regex]::Matches($gpdText,$pattern).Count
 if ($count -ne 1) { throw "Expected one MSxpsinc.gpd include, found $count." }
