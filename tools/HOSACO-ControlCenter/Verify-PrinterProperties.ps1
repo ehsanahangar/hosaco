@@ -7,6 +7,110 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+if (-not ('HOSACO.PrinterDevModeReadback' -as [type])) {
+    Add-Type -TypeDefinition @'
+using System;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+
+namespace HOSACO
+{
+    public static class PrinterDevModeReadback
+    {
+        private const int DM_OUT_BUFFER = 2;
+        private const int IDOK = 1;
+
+        [DllImport("winspool.drv", EntryPoint = "OpenPrinterW", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern bool OpenPrinter(string printerName, out IntPtr printer, IntPtr defaults);
+
+        [DllImport("winspool.drv", EntryPoint = "ClosePrinter", SetLastError = true)]
+        private static extern bool ClosePrinter(IntPtr printer);
+
+        [DllImport("winspool.drv", EntryPoint = "GetPrinterW", SetLastError = true)]
+        private static extern bool GetPrinter(IntPtr printer, uint level, IntPtr buffer, uint bufferSize, out uint needed);
+
+        [DllImport("winspool.drv", EntryPoint = "DocumentPropertiesW", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern int DocumentProperties(IntPtr hwnd, IntPtr printer, string deviceName,
+            IntPtr outputMode, IntPtr inputMode, int mode);
+
+        private static IntPtr Open(string name)
+        {
+            if (!OpenPrinter(name, out var printer, IntPtr.Zero))
+                throw new Win32Exception(Marshal.GetLastWin32Error(), "OpenPrinterW failed for " + name);
+            return printer;
+        }
+
+        private static byte[] CopyMode(IntPtr mode)
+        {
+            if (mode == IntPtr.Zero) return Array.Empty<byte>();
+            var publicSize = unchecked((ushort)Marshal.ReadInt16(mode, 68));
+            var privateSize = unchecked((ushort)Marshal.ReadInt16(mode, 70));
+            var total = (int)publicSize + privateSize;
+            if (publicSize < 72 || total < publicSize || total > 1024 * 1024)
+                throw new InvalidOperationException("Windows returned an invalid DEVMODE size: dmSize=" +
+                    publicSize + ", dmDriverExtra=" + privateSize + ".");
+            var bytes = new byte[total];
+            Marshal.Copy(mode, bytes, 0, total);
+            return bytes;
+        }
+
+        // PRINTER_INFO_8 and PRINTER_INFO_9 each begin with a DEVMODE pointer.
+        // Level 9 is the current user's per-printer default; level 8 is the
+        // machine-wide default. Both are read without changing the queue.
+        public static byte[] GetPrinterDevMode(string printerName, uint level)
+        {
+            if (level != 8 && level != 9)
+                throw new ArgumentOutOfRangeException(nameof(level), "Only PRINTER_INFO_8/9 are supported.");
+            var printer = Open(printerName);
+            try
+            {
+                GetPrinter(printer, level, IntPtr.Zero, 0, out var needed);
+                if (needed == 0) {
+                    var error = Marshal.GetLastWin32Error();
+                    if (error == 0) return Array.Empty<byte>();
+                    throw new Win32Exception(error, "GetPrinterW size query failed for level " + level);
+                }
+                var buffer = Marshal.AllocHGlobal(checked((int)needed));
+                try
+                {
+                    if (!GetPrinter(printer, level, buffer, needed, out var returned))
+                        throw new Win32Exception(Marshal.GetLastWin32Error(), "GetPrinterW failed for level " + level);
+                    var mode = Marshal.ReadIntPtr(buffer);
+                    return CopyMode(mode);
+                }
+                finally { Marshal.FreeHGlobal(buffer); }
+            }
+            finally { ClosePrinter(printer); }
+        }
+
+        // DocumentProperties(DM_OUT_BUFFER) asks the driver/spooler for the
+        // effective current queue DEVMODE after the property sheet has applied.
+        public static byte[] GetDocumentPropertiesDevMode(string printerName)
+        {
+            var printer = Open(printerName);
+            try
+            {
+                var required = DocumentProperties(IntPtr.Zero, printer, printerName,
+                    IntPtr.Zero, IntPtr.Zero, 0);
+                if (required <= 0 || required > 1024 * 1024)
+                    throw new InvalidOperationException("DocumentPropertiesW size query returned " + required + ".");
+                var buffer = Marshal.AllocHGlobal(required);
+                try
+                {
+                    var result = DocumentProperties(IntPtr.Zero, printer, printerName,
+                        buffer, IntPtr.Zero, DM_OUT_BUFFER);
+                    if (result != IDOK)
+                        throw new InvalidOperationException("DocumentPropertiesW(DM_OUT_BUFFER) returned " + result + ".");
+                    return CopyMode(buffer);
+                }
+                finally { Marshal.FreeHGlobal(buffer); }
+            }
+            finally { ClosePrinter(printer); }
+        }
+    }
+}
+'@
+}
 New-Item -ItemType Directory -Force -Path $OutputDirectory | Out-Null
 $reportPath = Join-Path $OutputDirectory 'printer-properties-runtime-test.txt'
 $script:captured = New-Object System.Collections.Generic.List[string]
@@ -874,7 +978,110 @@ function Test-PropertySheet {
             if (-not $dirtyTraceSeen -or -not $applyTraceSeen) {
                 throw 'The selected X/Y dimensions did not reach the native property page PSN_APPLY handler; inspect the attached OEMUI-runtime.log.'
             }
-            Add-Content -LiteralPath $reportPath -Value ('[Custom media Apply] PASS: ' + $testWidthMm + ' x ' + $testFeedLengthMm + ' mm reached the Windows property-page apply handler.')
+
+            # Read back the dimensions from the Windows spooler AFTER the parent
+            # Printer Properties Apply. Check the current-user (level 9), machine
+            # default (level 8), and effective DocumentProperties DEVMODE. HOSACO
+            # stores the full roll length in its private DEVMODE extension; the
+            # public SHORT dmPaperLength must deliberately be absent above 3276 mm.
+            function Read-HosacoDevMode {
+                param([byte[]]$Bytes, [string]$Source)
+                if ($null -eq $Bytes -or $Bytes.Length -lt 72) { return $null }
+                $publicSize = [BitConverter]::ToUInt16($Bytes, 68)
+                $privateSize = [BitConverter]::ToUInt16($Bytes, 70)
+                if ($publicSize -lt 72 -or ($publicSize + $privateSize) -gt $Bytes.Length) {
+                    throw ($Source + ' returned truncated public/private DEVMODE data.')
+                }
+                $fields = [BitConverter]::ToUInt32($Bytes, 72)
+                $paperSize = [BitConverter]::ToInt16($Bytes, 78)
+                $paperLength = [BitConverter]::ToInt16($Bytes, 80)
+                $paperWidth = [BitConverter]::ToInt16($Bytes, 82)
+                if ($privateSize -lt 48) {
+                    throw ($Source + ' has only ' + $privateSize + ' private DEVMODE bytes; HOSACO requires at least 48.')
+                }
+                $signature = [BitConverter]::ToUInt32($Bytes, $publicSize + 4)
+                $version = [BitConverter]::ToUInt32($Bytes, $publicSize + 8)
+                $headerSize = [BitConverter]::ToUInt32($Bytes, $publicSize)
+                $privateWidth = [BitConverter]::ToUInt32($Bytes, $publicSize + 12)
+                $privateLength = [BitConverter]::ToUInt32($Bytes, $publicSize + 16)
+                [pscustomobject]@{
+                    Source = $Source
+                    PublicSize = $publicSize
+                    PrivateSize = $privateSize
+                    Fields = $fields
+                    PaperSize = $paperSize
+                    PaperWidthTenthMm = $paperWidth
+                    PaperLengthTenthMm = $paperLength
+                    HOSACOHeaderSize = $headerSize
+                    HOSACOSignature = ('0x{0:X8}' -f $signature)
+                    HOSACOVersion = $version
+                    HOSACOWidthMm = $privateWidth
+                    HOSACOLengthMm = $privateLength
+                    ExactPrivateMatch = ($signature -eq 0x41434F48 -and $version -eq 1 -and
+                        $headerSize -eq 48 -and $privateWidth -eq $testWidthMm -and
+                        $privateLength -eq $testFeedLengthMm)
+                    PublicWidthMatch = (($fields -band 0x00000008) -ne 0 -and
+                        $paperSize -eq -2 -and $paperWidth -eq ($testWidthMm * 10))
+                    PublicLengthMatch = if ($testFeedLengthMm -le 3276) {
+                        (($fields -band 0x00000004) -ne 0 -and $paperLength -eq ($testFeedLengthMm * 10))
+                    } else {
+                        (($fields -band 0x00000004) -eq 0)
+                    }
+                }
+            }
+
+            $devModeReadbacks = New-Object System.Collections.Generic.List[object]
+            foreach ($level in @(9, 8)) {
+                try {
+                    $modeBytes = [HOSACO.PrinterDevModeReadback]::GetPrinterDevMode($QueueName, [uint32]$level)
+                    if ($modeBytes.Length -gt 0) {
+                        $sourceName = if ($level -eq 9) { 'GetPrinter PRINTER_INFO_9 (current user)' } else { 'GetPrinter PRINTER_INFO_8 (machine default)' }
+                        $devModeReadbacks.Add((Read-HosacoDevMode -Bytes $modeBytes -Source $sourceName))
+                    }
+                } catch {
+                    Add-Content -LiteralPath $reportPath -Value ('[Custom media readback] PRINTER_INFO_' + $level + ' unavailable: ' + $_.Exception.Message)
+                }
+            }
+            $effectiveBytes = [HOSACO.PrinterDevModeReadback]::GetDocumentPropertiesDevMode($QueueName)
+            if ($effectiveBytes.Length -gt 0) {
+                $devModeReadbacks.Add((Read-HosacoDevMode -Bytes $effectiveBytes -Source 'DocumentPropertiesW(DM_OUT_BUFFER)'))
+            }
+            if ($devModeReadbacks.Count -eq 0) {
+                throw 'Windows returned no readable default DEVMODE after Apply; dimensions cannot be independently verified.'
+            }
+
+            $devModeReadbacks | ForEach-Object {
+                Add-Content -LiteralPath $reportPath -Value (
+                    '[Custom media readback] ' + $_.Source +
+                    ': private=' + $_.HOSACOWidthMm + 'x' + $_.HOSACOLengthMm +
+                    ' mm; publicFlags=0x' + $_.Fields.ToString('X8') +
+                    '; public=' + $_.PaperWidthTenthMm + 'x' + $_.PaperLengthTenthMm +
+                    ' tenths-mm; signature=' + $_.HOSACOSignature +
+                    '; version=' + $_.HOSACOVersion +
+                    '; privateMatch=' + $_.ExactPrivateMatch +
+                    '; publicWidthMatch=' + $_.PublicWidthMatch +
+                    '; publicLengthMatch=' + $_.PublicLengthMatch)
+            }
+            $userMode = $devModeReadbacks | Where-Object { $_.Source -like 'GetPrinter PRINTER_INFO_9*' } | Select-Object -First 1
+            $documentMode = $devModeReadbacks | Where-Object { $_.Source -like 'DocumentPropertiesW*' } | Select-Object -First 1
+            $effectiveMode = if ($null -ne $userMode) { $userMode } else { $documentMode }
+            if ($null -eq $effectiveMode) {
+                throw 'Neither the current-user PRINTER_INFO_9 nor DocumentProperties returned the effective HOSACO DEVMODE.'
+            }
+            if (-not $effectiveMode.ExactPrivateMatch -or
+                -not $effectiveMode.PublicWidthMatch -or
+                -not $effectiveMode.PublicLengthMatch) {
+                throw ('Windows DEVMODE readback does not match the applied media ' +
+                    $testWidthMm + 'x' + $testFeedLengthMm + ' mm. Effective source=' +
+                    $effectiveMode.Source + '; private=' + $effectiveMode.HOSACOWidthMm + 'x' +
+                    $effectiveMode.HOSACOLengthMm + '; public flags=0x' + $effectiveMode.Fields.ToString('X8') +
+                    '; public width/length=' + $effectiveMode.PaperWidthTenthMm + '/' + $effectiveMode.PaperLengthTenthMm)
+            }
+            Add-Content -LiteralPath $reportPath -Value ('[Custom media readback] PASS: Windows persisted and returned the exact HOSACO private X/Y dimensions ' +
+                $testWidthMm + 'x' + $testFeedLengthMm + ' mm from ' + $effectiveMode.Source +
+                '; public DEVMODE safely ' + $(if ($testFeedLengthMm -gt 3276) { 'omits over-range Y' } else { 'contains both X and Y' }) + '.')
+
+            Add-Content -LiteralPath $reportPath -Value ('[Custom media Apply] PASS: ' + $testWidthMm + ' x ' + $testFeedLengthMm + ' mm reached PSN_APPLY and was read back from the Windows spooler DEVMODE.')
 
             if (-not (Close-PropertyDialog -Window $customSizeWindow)) {
                 throw 'Custom Media Size modal did not close after Cancel; refusing to continue with a stale modal window.'
