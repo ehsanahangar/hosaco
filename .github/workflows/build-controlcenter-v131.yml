@@ -1,5 +1,5 @@
 name: HOSACO HC-630 Control Center 1.6.1 isolated queue and Windows validation
-# Canonical Windows x64 validation for the isolated V1.6.1 queue, pre-queue media defaults and versioned HOSACOUI-V161 package.
+# Canonical Windows x64 validation for isolated V1.6.1 queues, elevated media-profile handoff, pre-queue defaults and versioned HOSACOUI-V161 package.
 
 on:
   workflow_dispatch:
