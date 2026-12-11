@@ -4723,6 +4723,22 @@ jobs:
         with:
           ref: ${{ github.sha }}
 
+      - name: Parse the Control Center build script before execution
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $scriptPath = '.\tools\HOSACO-ControlCenter\Build-V131-CI.ps1'
+          $tokens = $null
+          $parseErrors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            $scriptPath, [ref]$tokens, [ref]$parseErrors
+          ) | Out-Null
+          if ($parseErrors.Count -gt 0) {
+            $details = $parseErrors | ForEach-Object { $_.ToString() }
+            throw ("Build-V131-CI.ps1 syntax validation failed: " + ($details -join [Environment]::NewLine))
+          }
+          Write-Host 'PASS: Build-V131-CI.ps1 PowerShell syntax validation.'
+
       - name: Set up .NET 8
         uses: actions/setup-dotnet@v4
         with:
