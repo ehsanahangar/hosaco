@@ -2472,6 +2472,12 @@ static IntPtr CreatePrinterDeviceContext(
             Console.WriteLine("Native GDI custom DEVMODE validated: exact private X/Y=" + widthMm + "x" + heightMm +
                 " mm; public X=" + (publicWidthSpecified ? validatedWidth + " tenths-mm" : "omitted by Unidrv") +
                 "; public Y=" + (publicLengthSpecified ? validatedHeight + " tenths-mm" : "omitted (over SHORT range)") + ".");
+
+            // Verify the value that Windows actually serializes into the job
+            // PrintTicket. This is essential for roll lengths > 3276 mm, where
+            // Unidrv drops the public DEVMODE axis flags but the OEM private
+            // extension must still produce the exact PageMediaSize dimensions.
+            VerifyNativeGdiPrintTicketMedia(printerName, requiredBytes, devMode, widthMm, heightMm);
         }
 
         // Microsoft recommends NULL for pwszDriver because
@@ -2509,6 +2515,61 @@ static IntPtr CreatePrinterDeviceContext(
     {
         if (devMode != IntPtr.Zero) Marshal.FreeHGlobal(devMode);
         if (printer != IntPtr.Zero) NativeGdi.ClosePrinter(printer);
+    }
+}
+
+static void VerifyNativeGdiPrintTicketMedia(string printerName, int devModeBytes,
+    IntPtr devMode, int expectedWidthMm, int expectedLengthMm)
+{
+    IntPtr provider = IntPtr.Zero;
+    System.Runtime.InteropServices.ComTypes.IStream? ticketStream = null;
+    try
+    {
+        var openHr = NativePrintTicket.PTOpenProvider(printerName, 1, out provider);
+        if (openHr < 0 || provider == IntPtr.Zero)
+            throw new COMException("PTOpenProvider failed before DEVMODE-to-PrintTicket verification.", openHr);
+
+        ticketStream = CreatePrintTicketComStream(Array.Empty<byte>());
+        // EPrintTicketScope: kPTPageScope=0, kPTDocumentScope=1, kPTJobScope=2.
+        var convertHr = NativePrintTicket.PTConvertDevModeToPrintTicket(
+            provider, checked((uint)devModeBytes), devMode, 2, ticketStream);
+        if (convertHr < 0)
+            throw new COMException(
+                "PTConvertDevModeToPrintTicket rejected the validated HOSACO DEVMODE.",
+                convertHr);
+
+        var xmlBytes = ReadPrintTicketComStream(ticketStream);
+        if (xmlBytes.Length == 0)
+            throw new InvalidDataException("PTConvertDevModeToPrintTicket returned an empty PrintTicket.");
+        using var xmlStream = new MemoryStream(xmlBytes, writable: false);
+        var ticket = XDocument.Load(xmlStream, LoadOptions.None);
+        var widthText = ReadPrintTicketParameter(ticket, "PageMediaSizeMediaSizeWidth");
+        var lengthText = ReadPrintTicketParameter(ticket, "PageMediaSizeMediaSizeHeight");
+        if (!ulong.TryParse(widthText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var widthMicrons) ||
+            !ulong.TryParse(lengthText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var lengthMicrons))
+        {
+            throw new InvalidDataException(
+                "Converted PrintTicket does not contain numeric PageMediaSize parameters. Width=" +
+                (widthText ?? "(missing)") + "; Length=" + (lengthText ?? "(missing)") + ".");
+        }
+
+        var expectedWidthMicrons = checked((ulong)expectedWidthMm * 1000UL);
+        var expectedLengthMicrons = checked((ulong)expectedLengthMm * 1000UL);
+        if (widthMicrons != expectedWidthMicrons || lengthMicrons != expectedLengthMicrons)
+        {
+            throw new InvalidOperationException(
+                "PTConvertDevModeToPrintTicket lost the requested roll dimensions. Expected=" +
+                expectedWidthMicrons + "x" + expectedLengthMicrons + " microns; actual=" +
+                widthMicrons + "x" + lengthMicrons + " microns.");
+        }
+        Console.WriteLine("PTConvertDevModeToPrintTicket: exact PageMediaSize=" +
+            expectedWidthMm + "x" + expectedLengthMm + " mm; ticket bytes=" + xmlBytes.Length + ".");
+    }
+    finally
+    {
+        ReleasePrintTicketComStream(ticketStream);
+        if (provider != IntPtr.Zero)
+            NativePrintTicket.PTCloseProvider(provider);
     }
 }
 
@@ -2941,6 +3002,14 @@ static class NativePrintTicket
         [MarshalAs(UnmanagedType.Interface)] System.Runtime.InteropServices.ComTypes.IStream? printTicket,
         [MarshalAs(UnmanagedType.Interface)] System.Runtime.InteropServices.ComTypes.IStream capabilities,
         out IntPtr errorMessage);
+
+    [DllImport("prntvpt.dll", EntryPoint = "PTConvertDevModeToPrintTicket", PreserveSig = true)]
+    internal static extern int PTConvertDevModeToPrintTicket(
+        IntPtr provider,
+        uint devModeBytes,
+        IntPtr devMode,
+        int scope,
+        [MarshalAs(UnmanagedType.Interface)] System.Runtime.InteropServices.ComTypes.IStream printTicket);
 
     [DllImport("prntvpt.dll", EntryPoint = "PTMergeAndValidatePrintTicket", PreserveSig = true)]
     internal static extern int PTMergeAndValidatePrintTicket(
