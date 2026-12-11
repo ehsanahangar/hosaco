@@ -156,6 +156,33 @@ if (args.Length == 3 && args[0].Equals("--wpf-xps-only-smoke", StringComparison.
     }
 }
 
+if (args.Length == 5 && args[0].Equals("--gdi-native-pdl-mm", StringComparison.OrdinalIgnoreCase))
+{
+    if (!int.TryParse(args[3], out var customWidthMm) ||
+        !int.TryParse(args[4], out var customLengthMm) ||
+        customWidthMm < 30 || customWidthMm > 630 ||
+        customLengthMm < 30 || customLengthMm > 4980)
+    {
+        Console.Error.WriteLine("Usage: HOSACO-XpsPipelineSmoke.exe --gdi-native-pdl-mm <queue> <capture> <width-mm> <feed-length-mm>");
+        return 2;
+    }
+    try
+    {
+        RunNativeGdiVectorFilePortSmoke(args[1], args[2], true,
+            customWidthMm: customWidthMm, customLengthMm: customLengthMm);
+        Console.WriteLine("Native Win32 GDI HC-630 custom media: PASS (" +
+            customWidthMm + "x" + customLengthMm + " mm; " +
+            new FileInfo(args[2]).Length + " bytes; private HOSACO DEVMODE X/Y verified; relative HP-GL contract verified).");
+        return 0;
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine("Native Win32 GDI HC-630 custom media: FAIL");
+        Console.Error.WriteLine(ex);
+        return 1;
+    }
+}
+
 if ((args.Length == 3 || args.Length == 5) &&
     args[0].Equals("--gdi-pdl-smoke", StringComparison.OrdinalIgnoreCase))
 {
@@ -2239,7 +2266,9 @@ static void RunNativeGdiVectorFilePortSmoke(
     string capturePath,
     bool requireCurrentHeadOrigin = true,
     int? widthHundredthsInch = null,
-    int? heightHundredthsInch = null)
+    int? heightHundredthsInch = null,
+    int? customWidthMm = null,
+    int? customLengthMm = null)
 {
     var fullCapturePath = System.IO.Path.GetFullPath(capturePath);
     using (var server = new LocalPrintServer())
@@ -2256,14 +2285,16 @@ static void RunNativeGdiVectorFilePortSmoke(
     }
 
     PrepareCapturePath(fullCapturePath);
-    PrintNativeGdiVector(printerName, widthHundredthsInch, heightHundredthsInch);
+    PrintNativeGdiVector(printerName, widthHundredthsInch, heightHundredthsInch, customWidthMm, customLengthMm);
     VerifyPdl(fullCapturePath, "Native Win32 GDI", requireCurrentHeadOrigin);
 }
 
 static IntPtr CreatePrinterDeviceContext(
     string printerName,
     int? widthHundredthsInch = null,
-    int? heightHundredthsInch = null)
+    int? heightHundredthsInch = null,
+    int? customWidthMm = null,
+    int? customLengthMm = null)
 {
     IntPtr printer = IntPtr.Zero;
     IntPtr devMode = IntPtr.Zero;
@@ -2310,42 +2341,56 @@ static IntPtr CreatePrinterDeviceContext(
         Console.WriteLine("Printer DEVMODE: buffer=" + requiredBytes +
             "; dmSize=" + publicSize + "; dmDriverExtra=" + privateSize + ".");
 
-        if (widthHundredthsInch.HasValue || heightHundredthsInch.HasValue)
+        var hasHundredthsInchMedia = widthHundredthsInch.HasValue || heightHundredthsInch.HasValue;
+        var hasMillimetreMedia = customWidthMm.HasValue || customLengthMm.HasValue;
+        if (hasHundredthsInchMedia || hasMillimetreMedia)
         {
-            if (!widthHundredthsInch.HasValue || !heightHundredthsInch.HasValue)
-                throw new ArgumentException("Both custom GDI media axes must be supplied.");
+            if (hasHundredthsInchMedia && (!widthHundredthsInch.HasValue || !heightHundredthsInch.HasValue))
+                throw new ArgumentException("Both custom GDI hundredths-inch axes must be supplied.");
+            if (hasMillimetreMedia && (!customWidthMm.HasValue || !customLengthMm.HasValue))
+                throw new ArgumentException("Both custom GDI millimetre axes must be supplied.");
+            if (hasHundredthsInchMedia && hasMillimetreMedia)
+                throw new ArgumentException("Use either hundredths-inch or millimetre DEVMODE dimensions, not both.");
 
-            // DEVMODEW paper dimensions are tenths of a millimetre. The native
-            // GDI regression accepts the .NET PaperSize unit (1/100 inch).
-            var widthMm = (int)Math.Round(widthHundredthsInch.Value * 0.254,
-                MidpointRounding.AwayFromZero);
-            var heightMm = (int)Math.Round(heightHundredthsInch.Value * 0.254,
-                MidpointRounding.AwayFromZero);
+            // DEVMODEW stores representable public paper axes as signed SHORTs
+            // in tenths of a millimetre. For roll lengths above 3276 mm the
+            // public Y field must be cleared while HOSACO's private DEVMODE
+            // retains the exact full feed length.
+            var widthMm = hasMillimetreMedia
+                ? customWidthMm!.Value
+                : (int)Math.Round(widthHundredthsInch!.Value * 0.254, MidpointRounding.AwayFromZero);
+            var heightMm = hasMillimetreMedia
+                ? customLengthMm!.Value
+                : (int)Math.Round(heightHundredthsInch!.Value * 0.254, MidpointRounding.AwayFromZero);
             if (widthMm < 30 || widthMm > 630 || heightMm < 30 || heightMm > 4980)
-                throw new ArgumentOutOfRangeException(nameof(widthHundredthsInch),
+                throw new ArgumentOutOfRangeException(nameof(customWidthMm),
                     "Custom GDI media is outside the HC-630 X/Y range.");
 
             const int dmPaperLength = 0x00000004;
             const int dmPaperWidth = 0x00000008;
             const short dmPaperUser = 256;
-            var fields = Marshal.ReadInt32(devMode, 72) | dmPaperLength | dmPaperWidth;
+            var fields = Marshal.ReadInt32(devMode, 72) | dmPaperWidth;
+            if (heightMm <= 3276) fields |= dmPaperLength;
+            else fields &= ~dmPaperLength;
             Marshal.WriteInt32(devMode, 72, fields);
             Marshal.WriteInt16(devMode, 78, dmPaperUser);
-            Marshal.WriteInt16(devMode, 80, checked((short)(heightMm * 10)));
             Marshal.WriteInt16(devMode, 82, checked((short)(widthMm * 10)));
+            if (heightMm <= 3276)
+                Marshal.WriteInt16(devMode, 80, checked((short)(heightMm * 10)));
 
-            if (privateSize >= 48)
-            {
-                var privateOffset = publicSize;
-                var signature = unchecked((uint)Marshal.ReadInt32(devMode, privateOffset + 4));
-                var version = unchecked((uint)Marshal.ReadInt32(devMode, privateOffset + 8));
-                if (signature == 0x41434F48 && version == 1)
-                {
-                    Marshal.WriteInt32(devMode, privateOffset + 12, widthMm);
-                    Marshal.WriteInt32(devMode, privateOffset + 16, heightMm);
-                    Console.WriteLine("Native GDI custom private media: X=" + widthMm + " mm; Y=" + heightMm + " mm.");
-                }
-            }
+            if (privateSize < 48)
+                throw new InvalidOperationException("The selected HOSACO queue returned an undersized private DEVMODE extension: " + privateSize + " bytes.");
+            var privateOffset = publicSize;
+            var signature = unchecked((uint)Marshal.ReadInt32(devMode, privateOffset + 4));
+            var version = unchecked((uint)Marshal.ReadInt32(devMode, privateOffset + 8));
+            var privateHeaderSize = unchecked((uint)Marshal.ReadInt32(devMode, privateOffset));
+            if (signature != 0x41434F48 || version != 1 || privateHeaderSize != 48)
+                throw new InvalidOperationException("The selected queue did not return a valid HOSACO private DEVMODE header.");
+            Marshal.WriteInt32(devMode, privateOffset + 12, widthMm);
+            Marshal.WriteInt32(devMode, privateOffset + 16, heightMm);
+
+            Console.WriteLine("Native GDI custom private media before validation: X=" + widthMm + " mm; Y=" + heightMm +
+                " mm; publicY=" + (heightMm <= 3276 ? (heightMm * 10).ToString() : "omitted (over SHORT range)") + ".");
 
             // Ask the driver to validate and canonicalize the modified DEVMODE.
             result = NativeGdi.DocumentPropertiesW(
@@ -2354,13 +2399,31 @@ static IntPtr CreatePrinterDeviceContext(
             if (result != NativeGdi.IDOK)
                 throw new InvalidOperationException("DocumentPropertiesW(DM_IN_BUFFER|DM_OUT_BUFFER) rejected custom GDI media: " + result);
 
+            var validatedFields = Marshal.ReadInt32(devMode, 72);
+            var validatedPaperSize = Marshal.ReadInt16(devMode, 78);
             var validatedWidth = Marshal.ReadInt16(devMode, 82);
             var validatedHeight = Marshal.ReadInt16(devMode, 80);
-            if (validatedWidth != widthMm * 10 || validatedHeight != heightMm * 10)
-                throw new InvalidOperationException("Driver changed custom GDI media after validation. Expected " +
-                    widthMm + "x" + heightMm + " mm; actual public DEVMODE " +
-                    validatedWidth + "/" + validatedHeight + " tenths-mm.");
-            Console.WriteLine("Native GDI custom DEVMODE validated: " + widthMm + "x" + heightMm + " mm.");
+            var validatedPrivateHeaderSize = unchecked((uint)Marshal.ReadInt32(devMode, privateOffset));
+            var validatedSignature = unchecked((uint)Marshal.ReadInt32(devMode, privateOffset + 4));
+            var validatedVersion = unchecked((uint)Marshal.ReadInt32(devMode, privateOffset + 8));
+            var validatedPrivateWidth = unchecked((uint)Marshal.ReadInt32(devMode, privateOffset + 12));
+            var validatedPrivateLength = unchecked((uint)Marshal.ReadInt32(devMode, privateOffset + 16));
+            if (validatedPaperSize != dmPaperUser ||
+                (validatedFields & dmPaperWidth) == 0 || validatedWidth != widthMm * 10 ||
+                (heightMm <= 3276
+                    ? ((validatedFields & dmPaperLength) == 0 || validatedHeight != heightMm * 10)
+                    : ((validatedFields & dmPaperLength) != 0)) ||
+                validatedPrivateHeaderSize != 48 || validatedSignature != 0x41434F48 ||
+                validatedVersion != 1 || validatedPrivateWidth != widthMm ||
+                validatedPrivateLength != heightMm)
+                throw new InvalidOperationException("The driver changed the requested custom GDI DEVMODE. Expected private " +
+                    widthMm + "x" + heightMm + " mm; actual private " + validatedPrivateWidth + "x" +
+                    validatedPrivateLength + " mm; public fields=0x" + validatedFields.ToString("X8") +
+                    ", paperSize=" + validatedPaperSize + ", width/length=" + validatedWidth + "/" + validatedHeight + ".");
+
+            Console.WriteLine("Native GDI custom DEVMODE validated: exact private X/Y=" + widthMm + "x" + heightMm +
+                " mm; public X=" + validatedWidth + " tenths-mm; public Y=" +
+                (heightMm <= 3276 ? validatedHeight.ToString() : "omitted (over SHORT range)") + ".");
         }
 
         // Microsoft recommends NULL for pwszDriver because
@@ -2401,7 +2464,12 @@ static IntPtr CreatePrinterDeviceContext(
     }
 }
 
-static void PrintNativeGdiVector(string printerName, int? widthHundredthsInch = null, int? heightHundredthsInch = null)
+static void PrintNativeGdiVector(
+    string printerName,
+    int? widthHundredthsInch = null,
+    int? heightHundredthsInch = null,
+    int? customWidthMm = null,
+    int? customLengthMm = null)
 {
     IntPtr hdc = IntPtr.Zero;
     IntPtr pen = IntPtr.Zero;
@@ -2414,7 +2482,7 @@ static void PrintNativeGdiVector(string printerName, int? widthHundredthsInch = 
         // Use the documented WINSPOOL GDI device driver directly. This bypasses
         // System.Drawing.Printing.StandardPrintController so Win32 LastError is
         // captured at the exact CreateDC/StartDoc boundary.
-        hdc = CreatePrinterDeviceContext(printerName, widthHundredthsInch, heightHundredthsInch);
+        hdc = CreatePrinterDeviceContext(printerName, widthHundredthsInch, heightHundredthsInch, customWidthMm, customLengthMm);
 
         var width = NativeGdi.GetDeviceCaps(hdc, NativeGdi.HORZRES);
         var height = NativeGdi.GetDeviceCaps(hdc, NativeGdi.VERTRES);
