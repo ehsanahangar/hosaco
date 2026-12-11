@@ -3007,6 +3007,21 @@ internal sealed class MainForm : Form
             WriteLog("Published INF resolved by SHA-256: " + publishedInf);
             WriteLog("Normalized InstallPrinterDriverFromPackage INF path: " + publishedInfPath);
 
+            // The OEM UI reads settings.ini while Windows initializes the new queue's
+            // default DEVMODE. Persist the selected media BEFORE Add-Printer creates
+            // that queue; writing the file after queue creation leaves the saved
+            // DEVMODE at its stale/default dimensions until the user applies a job.
+            installStage = fa
+                ? "ذخیرهٔ ابعاد پیش‌فرض پیش از ایجاد صف چاپگر"
+                : "persisting media defaults before creating the printer queue";
+            await EnsureSettingsAccessAsync();
+            var installMaterial = MaterialKeys[Math.Max(0, materialProfile.SelectedIndex)];
+            WriteSettingsFile(mirrorOutput.Checked, installMaterial,
+                materialWidth.Value, materialLength.Value, "");
+            WriteLog(fa
+                ? "ابعاد X/Y پیش از ساخت صف چاپگر ذخیره شد."
+                : "Selected media X/Y defaults were persisted before printer queue initialization.");
+
             SetStatus(fa ? "در حال ثبت درایور V3 و ایجاد صف مستقل..." : "Registering V3 driver and creating a separate queue...");
             var portName = ciTest && !fileCaptureTest
                 ? (ciSelectedPortTest ? selected.ToUpperInvariant() + ":" : "NUL:")
@@ -3126,10 +3141,7 @@ internal sealed class MainForm : Form
                     : (fa ? "صف موجود HOSACO با نام، پورت و تنظیمات صف حفظ شد؛ بستهٔ درایور به‌روزرسانی شد." : "Existing HOSACO queue reused; its name, port and queue settings were preserved while the driver package was updated.")
                 : (fa ? "صف مستقل HOSACO ایجاد شد." : "Independent HOSACO queue created."));
 
-            installStage = fa ? "ذخیرهٔ تنظیمات پایهٔ Control Center" : "saving Control Center defaults";
-            await EnsureSettingsAccessAsync();
-            if (!File.Exists(SettingsFile))
-                WriteSettingsFile(true, "General", 610m, 1000m, "");
+            installStage = fa ? "بازخوانی تنظیمات پایهٔ Control Center" : "reloading Control Center defaults";
             LoadSettings();
             RefreshPrinterQueueStatus();
             SetStatus(reusedQueue
