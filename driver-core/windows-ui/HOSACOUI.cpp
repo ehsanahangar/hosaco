@@ -3358,7 +3358,8 @@ public:
     HRESULT STDMETHODCALLTYPE ValidatePrintTicket(IXMLDOMDocument2* ticket) override {
         TraceOemUi(L"IPrintOemPrintTicketProvider::ValidatePrintTicket entered");
 #if defined(HOSACO_DIAG_PT_MINIMAL_PROVIDER_DEFAULT_SNAPSHOT) || defined(HOSACO_DIAG_PT_MINIMAL_PROVIDER_NO_SNAPSHOT)
-        return ticket ? S_OK : E_POINTER;
+        // Unidrv requires the PrintTicket validation status code, not plain S_OK.
+        return ticket ? S_NO_CONFLICT : E_POINTER;
 #endif
         if (!ticket) {
             TraceOemUi(L"ValidatePrintTicket returning E_POINTER because the ticket document is null.");
@@ -3372,8 +3373,8 @@ public:
             // private settings. Validate only private data that is actually
             // present; do not make unrelated applications fail merely
             // because the HOSACO namespace has not been introduced yet.
-            TraceOemUi(L"ValidatePrintTicket accepted generic ticket: HOSACO namespace is absent (S_OK).");
-            return S_OK;
+            TraceOemUi(L"ValidatePrintTicket accepted generic ticket: HOSACO namespace is absent (S_NO_CONFLICT).");
+            return S_NO_CONFLICT;
         }
         if (FAILED(hr)) {
             wchar_t trace[192]{};
@@ -3387,8 +3388,8 @@ public:
         const std::wstring featureName = prefix + L":" + kPrivateFeatureLocalName;
         IXMLDOMElement* feature = FindFeature(ticket, featureName.c_str());
         if (!feature) {
-            TraceOemUi(L"ValidatePrintTicket accepted ticket: HOSACO namespace exists but private Feature is absent (S_OK).");
-            return S_OK;
+            TraceOemUi(L"ValidatePrintTicket accepted ticket: HOSACO namespace exists but private Feature is absent (S_NO_CONFLICT).");
+            return S_NO_CONFLICT;
         }
         feature->Release();
 
@@ -3402,8 +3403,8 @@ public:
             TraceOemUi(L"ValidatePrintTicket rejected private Feature: missing, malformed or out-of-range ParameterInit (E_INVALIDARG).");
             return E_INVALIDARG;
         }
-        TraceOemUi(L"ValidatePrintTicket accepted complete HOSACO private Feature (S_OK).");
-        return S_OK;
+        TraceOemUi(L"ValidatePrintTicket accepted complete HOSACO private Feature (S_NO_CONFLICT).");
+        return S_NO_CONFLICT;
     }
 
 private:
