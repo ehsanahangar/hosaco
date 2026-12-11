@@ -15,9 +15,9 @@
     <Description>HOSACO HC-630 independent printer Control Center with custom media, print preview guidance and queue management. Developer: Ehsan Ahangar. Website: https://ashkghalam.ir</Description>
     <PackageProjectUrl>https://ashkghalam.ir</PackageProjectUrl>
     <RootNamespace>Hosaco.ControlCenter</RootNamespace>
-    <Version>1.6.1</Version>
-    <FileVersion>1.6.1.0</FileVersion>
-    <AssemblyVersion>1.6.1.0</AssemblyVersion>
+    <Version>1.6.2</Version>
+    <FileVersion>1.6.2.0</FileVersion>
+    <AssemblyVersion>1.6.2.0</AssemblyVersion>
   </PropertyGroup>
   <PropertyGroup Condition="'$(HosacoPathClipTestBuild)' == 'true'">
     <DefineConstants>$(DefineConstants);HOSACO_PATHCLIP_TEST_BUILD</DefineConstants>
@@ -29,7 +29,7 @@
   <PropertyGroup>
     <HosacoPackageDir Condition="'$(HosacoPathClipTestBuild)' == 'true'">..\..\artifacts\HOSACO-V3-XPSDrv-PathClipTest</HosacoPackageDir>
     <HosacoPackageDir Condition="'$(HosacoPathClipTestBuild)' != 'true'">..\..\artifacts\HOSACO-V3-XPSDrv-Serial</HosacoPackageDir>
-    <HosacoUiPackageFile Condition="'$(HosacoUiPackageFile)' == ''">HOSACOUI-V161.dll</HosacoUiPackageFile>
+    <HosacoUiPackageFile Condition="'$(HosacoUiPackageFile)' == ''">HOSACOUI-V162.dll</HosacoUiPackageFile>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="System.IO.Ports" Version="8.0.0" />
