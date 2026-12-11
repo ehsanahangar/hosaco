@@ -115,17 +115,36 @@ internal sealed class MainForm : Form
         get
         {
             var resources = typeof(MainForm).Assembly.GetManifestResourceNames();
-            var prefix = ResourcePrefix + "HOSACOUI-V162-";
+            // The Control Center is also used by the driver-core CI pipeline,
+            // which can embed the V131 OEM UI while validating the legacy V1.2
+            // queue. Do not hard-code the release UI generation here: identify
+            // the one content-versioned OEM UI resource actually embedded by
+            // the current build. The normal 1.6.2 release still embeds V162.
+            var versionedPrefix = ResourcePrefix + "HOSACOUI-V";
             var matches = resources
-                .Where(name => name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) &&
+                .Where(name => name.StartsWith(versionedPrefix, StringComparison.OrdinalIgnoreCase) &&
                                name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
                 .ToArray();
-            if (matches.Length == 0 &&
-                resources.Contains(ResourcePrefix + "HOSACOUI-V162.dll", StringComparer.OrdinalIgnoreCase))
-                return "HOSACOUI-V162.dll"; // Compatibility for non-release developer builds.
-            if (matches.Length != 1)
-                throw new InvalidDataException("Expected exactly one content-versioned HOSACO OEM UI DLL resource; found " + matches.Length + ".");
-            return matches[0][ResourcePrefix.Length..];
+            if (matches.Length == 1)
+                return matches[0][ResourcePrefix.Length..];
+            if (matches.Length > 1)
+                throw new InvalidDataException("Expected one content-versioned HOSACO OEM UI DLL resource; found " + matches.Length + ".");
+
+            // Compatibility for developer builds that embed a fixed-name DLL.
+            var legacyNames = new[]
+            {
+                ResourcePrefix + "HOSACOUI-V162.dll",
+                ResourcePrefix + "HOSACOUI.dll"
+            };
+            var legacyMatches = resources
+                .Where(name => legacyNames.Contains(name, StringComparer.OrdinalIgnoreCase))
+                .ToArray();
+            if (legacyMatches.Length == 1)
+                return legacyMatches[0][ResourcePrefix.Length..];
+
+            throw new InvalidDataException(
+                "Expected exactly one versioned HOSACO OEM UI DLL resource (or one developer fallback); found " +
+                matches.Length + " versioned and " + legacyMatches.Length + " fallback resources.");
         }
     }
 
