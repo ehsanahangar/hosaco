@@ -719,7 +719,7 @@ finally {
 if ($script:DiagnosticFailed -or $script:DiagnosticFailures.Count -gt 0) { exit 1 }
 exit 0
  -Replacement ('*GPDFileName: "' + $newGpdName + '"') -Description 'GPD identity'
-    $sourceModelMatches = [regex]::Matches($gpdText,'(?im)^\s*\*ModelName\s*:\s*"(?<name>[^"]+)"\s*
+    $sourceModelMatches = [regex]::Matches($gpdText, '(?im)^\s*\*ModelName\s*:\s*"(?<name>[^"]+)"\s*
     Remove-Item -LiteralPath $gpdPath -Force
     [System.IO.File]::WriteAllText((Join-Path $destination $newGpdName), $gpdText, [System.Text.Encoding]::ASCII)
 
@@ -3293,7 +3293,7 @@ finally {
 if ($script:DiagnosticFailed -or $script:DiagnosticFailures.Count -gt 0) { exit 1 }
 exit 0
  -Replacement ('*GPDFileName: "' + $newGpdName + '"') -Description 'GPD identity'
-    $sourceModelMatches = [regex]::Matches($gpdText,'(?im)^\s*\*ModelName\s*:\s*"(?<name>[^"]+)"\s*
+    $sourceModelMatches = [regex]::Matches($gpdText, '(?im)^\s*\*ModelName\s*:\s*"(?<name>[^"]+)"\s*
     Remove-Item -LiteralPath $gpdPath -Force
     [System.IO.File]::WriteAllText((Join-Path $destination $newGpdName), $gpdText, [System.Text.Encoding]::ASCII)
 
