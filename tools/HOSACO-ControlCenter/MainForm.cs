@@ -807,8 +807,24 @@ internal sealed class MainForm : Form
                     Close();
                     return;
                 }
+                // Preserve the exact media profile selected in the non-elevated
+                // Control Center window when the elevated child process performs
+                // driver registration and initializes the fresh printer queue.
+                var elevatedWidth = ParseMediaArgument(args, "--media-width", MinimumMediaMm, MaximumMediaWidthMm);
+                var elevatedLength = ParseMediaArgument(args, "--media-length", MinimumMediaMm, MaximumMediaLengthMm);
+                var elevatedMaterial = ArgumentValue(args, "--material") ?? "General";
+                if (!MaterialKeys.Contains(elevatedMaterial, StringComparer.OrdinalIgnoreCase))
+                    throw new ArgumentException("Unknown material profile passed to the elevated installer.");
+                suppressSettingsEvents = true;
+                materialWidth.Value = elevatedWidth;
+                materialLength.Value = elevatedLength;
+                materialProfile.SelectedIndex = Array.FindIndex(MaterialKeys,
+                    key => string.Equals(key, elevatedMaterial, StringComparison.OrdinalIgnoreCase));
+                mirrorOutput.Checked = string.Equals(ArgumentValue(args, "--mirror"), "1", StringComparison.OrdinalIgnoreCase);
+                suppressSettingsEvents = false;
                 if (ports.Items.Contains(port)) ports.SelectedItem = port; else ports.Text = port;
                 trust.Checked = true;
+                UpdateDashboardSummaries();
                 UpdateReviewSummary();
                 SetWizardPage(3);
                 await RequestInstall(args.Contains("--confirmed-hardware", StringComparer.OrdinalIgnoreCase));
@@ -2907,7 +2923,10 @@ internal sealed class MainForm : Form
         if (!IsAdmin())
         {
             if (LaunchElevated(fileCaptureTest ? "--install-file-test" : "--install",
-                selected!, trustConsentConfirmed: true, captureFile: fileCaptureTest))
+                selected!, trustConsentConfirmed: true, captureFile: fileCaptureTest,
+                widthMm: materialWidth.Value, lengthMm: materialLength.Value,
+                material: MaterialKeys[Math.Max(0, materialProfile.SelectedIndex)],
+                mirror: mirrorOutput.Checked))
                 Close();
             return;
         }
@@ -3520,7 +3539,8 @@ internal sealed class MainForm : Form
             store.Add(cert);
     }
 
-    private bool LaunchElevated(string mode, string port, bool trustConsentConfirmed = false, bool captureFile = false)
+    private bool LaunchElevated(string mode, string port, bool trustConsentConfirmed = false, bool captureFile = false,
+        decimal? widthMm = null, decimal? lengthMm = null, string? material = null, bool? mirror = null)
     {
         try
         {
@@ -3531,6 +3551,17 @@ internal sealed class MainForm : Form
             start.ArgumentList.Add(mode);
             start.ArgumentList.Add(captureFile ? "--capture-file" : "--port");
             start.ArgumentList.Add(port);
+            if (widthMm.HasValue && lengthMm.HasValue && material != null && mirror.HasValue)
+            {
+                start.ArgumentList.Add("--media-width");
+                start.ArgumentList.Add(widthMm.Value.ToString("0", CultureInfo.InvariantCulture));
+                start.ArgumentList.Add("--media-length");
+                start.ArgumentList.Add(lengthMm.Value.ToString("0", CultureInfo.InvariantCulture));
+                start.ArgumentList.Add("--material");
+                start.ArgumentList.Add(material);
+                start.ArgumentList.Add("--mirror");
+                start.ArgumentList.Add(mirror.Value ? "1" : "0");
+            }
             if (trustConsentConfirmed)
             {
                 start.ArgumentList.Add("--trust-test-certificate");
