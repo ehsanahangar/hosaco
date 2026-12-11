@@ -22,6 +22,8 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
+$script:DiagnosticFailed = $false
+$script:DiagnosticFailures = [System.Collections.Generic.List[string]]::new()
 $ReportPath = Join-Path $EvidenceDirectory 'GDI-AB-report.txt'
 New-Item -ItemType Directory -Force -Path $EvidenceDirectory | Out-Null
 Set-Content -LiteralPath $ReportPath -Value "HOSACO V3 XPSDrv GDI A/B diagnostics" -Encoding UTF8
@@ -377,10 +379,9 @@ function Invoke-AbVariant {
             }
             Add-Report ("  Provider-independent core API smoke exit code=" + $coreApiExit)
             if ($coreApiExit -ne 0) {
-                Add-Report ("  " + $Variant.Tag + " CORE API SMOKE: FAIL (inspect the nested report).")
-            } else {
-                Add-Report ("  " + $Variant.Tag + " CORE API SMOKE: COMPLETED (check each HRESULT above).")
+                throw ($Variant.Tag + " provider-independent PrintTicket core API smoke failed with exit code " + $coreApiExit + ".")
             }
+            Add-Report ("  " + $Variant.Tag + " CORE API SMOKE: PASS (all required HRESULT checks completed).")
         }
 
         if ($Variant.Tag -in @('PT-MUT-PAGE-SCOPE', 'PT-MUT-NO-PRIVATE-PAGE-SCOPE', 'PT-MUT-SNAPSHOT')) {
@@ -414,11 +415,20 @@ function Invoke-AbVariant {
             Add-Report ("    " + $result.Probe + "=" + $resultText + " (exit " + $result.ExitCode + ")")
         }
         $vectorResults = @($probeResults | Where-Object { $_.Probe -like 'GDI-Vector-PDL-*' })
-        if ($vectorResults.Count -eq 2 -and @($vectorResults | Where-Object { -not $_.Passed }).Count -eq 0) {
-            Add-Report ("  " + $Variant.Tag + " RESULT: BOTH GDI VECTOR PDL PROBES PASS.")
-        } else {
-            Add-Report ("  " + $Variant.Tag + " RESULT: GDI VECTOR PDL NOT RESTORED.")
+        $failedProbes = @($probeResults | Where-Object { -not $_.Passed })
+        if ($vectorResults.Count -ne 2) {
+            throw ($Variant.Tag + " did not execute both required GDI vector PDL probes.")
         }
+        if ($probeResults.Count -ne 4) {
+            throw ($Variant.Tag + " did not execute all four required GDI default/custom control and vector probes.")
+        }
+        if ($failedProbes.Count -gt 0) {
+            $failureSummary = ($failedProbes | ForEach-Object {
+                $_.Probe + " exit=" + $_.ExitCode
+            }) -join "; "
+            throw ($Variant.Tag + " GDI diagnostic probes failed: " + $failureSummary)
+        }
+        Add-Report ("  " + $Variant.Tag + " RESULT: ALL FOUR GDI DEFAULT/CUSTOM CONTROL AND VECTOR PROBES PASS.")
 
         foreach ($logName in @('Microsoft-Windows-PrintService/Admin','Microsoft-Windows-PrintService/Operational')) {
             try {
@@ -440,7 +450,10 @@ function Invoke-AbVariant {
         Add-Report ("===== END VARIANT " + $Variant.Tag + " =====")
     }
     catch {
-        Add-Report ("VARIANT " + $Variant.Tag + " SETUP/EXECUTION FAIL: " + $_.Exception.ToString())
+        $failureMessage = "VARIANT " + $Variant.Tag + " SETUP/EXECUTION FAIL: " + $_.Exception.ToString()
+        Add-Report $failureMessage
+        $script:DiagnosticFailed = $true
+        $script:DiagnosticFailures.Add($failureMessage) | Out-Null
         if ($Variant.Tag -in @('PT-MUT-PAGE-SCOPE', 'PT-MUT-NO-PRIVATE-PAGE-SCOPE', 'PT-MUT-SNAPSHOT')) { throw }
     }
     finally {
@@ -688,10 +701,22 @@ try {
     foreach ($variant in $variants) { Invoke-AbVariant -Variant $variant }
 }
 catch {
-    Add-Report ("TOP-LEVEL DIAGNOSTIC ERROR: " + $_.Exception.ToString())
+    $failureMessage = "TOP-LEVEL DIAGNOSTIC ERROR: " + $_.Exception.ToString()
+    Add-Report $failureMessage
+    $script:DiagnosticFailed = $true
+    $script:DiagnosticFailures.Add($failureMessage) | Out-Null
 }
 finally {
     Add-Report ("Finished=" + (Get-Date -Format o))
+    if ($script:DiagnosticFailed -or $script:DiagnosticFailures.Count -gt 0) {
+        Add-Report "GDI A/B diagnostic final status: FAIL"
+        foreach ($failure in $script:DiagnosticFailures) {
+            Add-Report ("  Failure: " + $failure)
+        }
+    } else {
+        Add-Report "GDI A/B diagnostic final status: PASS"
+    }
     Get-Content -LiteralPath $ReportPath | Write-Host
 }
+if ($script:DiagnosticFailed -or $script:DiagnosticFailures.Count -gt 0) { exit 1 }
 exit 0
