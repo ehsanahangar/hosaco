@@ -1,5 +1,5 @@
-name: HOSACO HC-630 Control Center 1.6.1 isolated queue and Windows validation
-# Canonical Windows x64 validation for V1.6.1 queue isolation, elevated media handoff, pre-queue defaults, matching INF/GPD identity and current-INF upgrade registration.
+name: HOSACO HC-630 Control Center 1.6.2 isolated queue and Windows validation
+# Canonical Windows x64 validation for V1.6.2 queue isolation, elevated media handoff, pre-queue defaults, matching INF/GPD identity and current-INF upgrade registration.
 
 on:
   workflow_dispatch:
@@ -17,7 +17,7 @@ on:
       - 'driver-core/scripts/Invoke-GdiAbDiagnostics.ps1'
 
 concurrency:
-  group: hosaco-v161-${{ github.ref }}
+  group: hosaco-v162-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -25,7 +25,7 @@ permissions:
   contents: read
 
 jobs:
-  build-v161:
+  build-v162:
     name: Build, upgrade-test and capture Windows native printer UI
     runs-on: windows-2022
     timeout-minutes: 60
@@ -76,7 +76,7 @@ jobs:
         shell: pwsh
         run: |
           & '.\tools\HOSACO-ControlCenter\Build-V131-CI.ps1'
-          if ($LASTEXITCODE -ne 0) { throw "Control Center 1.6.1 Windows build/runtime pipeline failed: $LASTEXITCODE" }
+          if ($LASTEXITCODE -ne 0) { throw "Control Center 1.6.2 Windows build/runtime pipeline failed: $LASTEXITCODE" }
 
       - name: Verify schematic media preview in installed Printer Properties
         shell: pwsh
@@ -156,8 +156,8 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: HOSACO-HC630-ControlCenter-1.6.1-Clean-Installer
-          path: artifacts/HOSACO-HC630-V1.6.1-Windows-x64.zip
+          name: HOSACO-HC630-ControlCenter-1.6.2-Clean-Installer
+          path: artifacts/HOSACO-HC630-V1.6.2-Windows-x64.zip
           if-no-files-found: error
           retention-days: 30
 
@@ -165,7 +165,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: HOSACO-HC630-ControlCenter-1.6.1-CI-Evidence
+          name: HOSACO-HC630-ControlCenter-1.6.2-CI-Evidence
           path: |
             artifacts/HOSACO-ControlCenter-Screenshots.zip
             artifacts/PrinterPropertiesRuntime/
