@@ -1,7 +1,9 @@
 param(
     [Parameter(Mandatory=$true)][string]$QueueName,
     [Parameter(Mandatory=$true)][string]$OutputDirectory,
-    [string]$DriverName = 'HOSACO HC-630 Independent V1.6.2'
+    [string]$DriverName = 'HOSACO HC-630 Independent V1.6.2',
+    [ValidateRange(30,630)][int]$MediaWidthMm = 63,
+    [ValidateRange(30,4980)][int]$FeedLengthMm = 100
 )
 
 $ErrorActionPreference = 'Stop'
@@ -727,8 +729,8 @@ function Test-PropertySheet {
 
             # Verify that a custom size moves beyond the modal editor into the
             # parent property page, and that Windows actually sends PSN_APPLY.
-            $testWidthMm = 521
-            $testFeedLengthMm = 1234
+            $testWidthMm = $MediaWidthMm
+            $testFeedLengthMm = $FeedLengthMm
             $oemTracePath = Join-Path $env:ProgramData 'HOSACO\HC-630\Logs\OEMUI-runtime.log'
             # OEMUI-runtime.log is written as UTF-16LE wchar_t data without a
             # BOM. Decode explicitly as Unicode so PowerShell does not read
@@ -797,7 +799,7 @@ function Test-PropertySheet {
                 [System.Windows.Automation.Condition]::TrueCondition)
             foreach ($parentControl in $parentControlsAfterCustom) {
                 try {
-                    if ([string]$parentControl.Current.Name -eq '521 × 1234 mm') {
+                    if ([string]$parentControl.Current.Name -eq ($testWidthMm.ToString() + ' × ' + $testFeedLengthMm.ToString() + ' mm')) {
                         $parentMediaSummaryFound = $true
                         break
                     }
@@ -806,9 +808,9 @@ function Test-PropertySheet {
             Add-Content -LiteralPath $reportPath -Value ('[Custom media Apply] parent summary names after modal close: ' +
                 (($parentControlsAfterCustom | ForEach-Object {
                     try { [string]$_.Current.Name } catch { '' }
-                } | Where-Object { $_ -match '521|1234|media|Media|mm' } | Select-Object -Unique) -join ' | '))
+                } | Where-Object { $_ -match ($testWidthMm.ToString() + '|' + $testFeedLengthMm.ToString() + '|media|Media|mm') } | Select-Object -Unique) -join ' | '))
             if (-not $parentMediaSummaryFound) {
-                throw 'After closing Custom Media Size, the parent Paper/Quality page did not expose the pending 521 × 1234 mm summary.'
+                throw ('After closing Custom Media Size, the parent Paper/Quality page did not expose the pending ' + $testWidthMm + ' × ' + $testFeedLengthMm + ' mm summary.')
             }
 
             $sheetButtons = $preferencesWindow.FindAll([System.Windows.Automation.TreeScope]::Descendants,
@@ -868,11 +870,11 @@ function Test-PropertySheet {
             Add-Content -LiteralPath $reportPath -Value ('[Custom media Apply] recent OEM events: ' +
                 (($traceAfterApply | Select-Object -Last 36) -join ' | '))
             Add-Content -LiteralPath $reportPath -Value ('[Custom media Apply] parent summary updated=' + $parentMediaSummaryFound +
-                '; PSM_CHANGED=' + $dirtyTraceSeen + '; PSN_APPLY with 521x1234=' + $applyTraceSeen)
+                '; PSM_CHANGED=' + $dirtyTraceSeen + '; PSN_APPLY with ' + $testWidthMm + 'x' + $testFeedLengthMm + '=' + $applyTraceSeen)
             if (-not $dirtyTraceSeen -or -not $applyTraceSeen) {
                 throw 'The selected X/Y dimensions did not reach the native property page PSN_APPLY handler; inspect the attached OEMUI-runtime.log.'
             }
-            Add-Content -LiteralPath $reportPath -Value '[Custom media Apply] PASS: 521 x 1234 mm reached the Windows property-page apply handler.'
+            Add-Content -LiteralPath $reportPath -Value ('[Custom media Apply] PASS: ' + $testWidthMm + ' x ' + $testFeedLengthMm + ' mm reached the Windows property-page apply handler.')
 
             if (-not (Close-PropertyDialog -Window $customSizeWindow)) {
                 throw 'Custom Media Size modal did not close after Cancel; refusing to continue with a stale modal window.'
