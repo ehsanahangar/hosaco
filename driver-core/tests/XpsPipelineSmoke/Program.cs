@@ -2487,6 +2487,30 @@ static void PrintGdiVector(string printerName, int? widthHundredthsInch = null, 
     var pageEventReached = false;
     document.PrintPage += (_, e) =>
     {
+        // PageBounds is expressed in hundredths of an inch. Check the dimensions
+        // Windows actually passes into GDI, not just the requested PaperSize.
+        // This catches jobs where the UI/PrintTicket retains a custom size but
+        // GDI silently reverts to the queue default media.
+        if (widthHundredthsInch.HasValue && heightHundredthsInch.HasValue)
+        {
+            var actualBounds = e.PageBounds;
+            var actualPaper = e.PageSettings.PaperSize;
+            Console.WriteLine(
+                "GDI PrintPage media: requested=" + widthHundredthsInch.Value + "x" + heightHundredthsInch.Value +
+                "; PageBounds=" + actualBounds.Width + "x" + actualBounds.Height +
+                "; PaperSize=" + actualPaper.Width + "x" + actualPaper.Height + " hundredths-inch.");
+            if (Math.Abs(actualBounds.Width - widthHundredthsInch.Value) > 1 ||
+                Math.Abs(actualBounds.Height - heightHundredthsInch.Value) > 1 ||
+                Math.Abs(actualPaper.Width - widthHundredthsInch.Value) > 1 ||
+                Math.Abs(actualPaper.Height - heightHundredthsInch.Value) > 1)
+            {
+                throw new InvalidOperationException(
+                    "GDI media-size mismatch. Requested=" + widthHundredthsInch.Value + "x" + heightHundredthsInch.Value +
+                    "; PageBounds=" + actualBounds.Width + "x" + actualBounds.Height +
+                    "; PaperSize=" + actualPaper.Width + "x" + actualPaper.Height + " hundredths-inch.");
+            }
+        }
+
         // A visible vector is intentionally drawn. For inbox TTY diagnostic queues,
         // output bytes prove only that GDI reached the Local File Port; they are not
         // interpreted as HC-630 HP-GL PDL.
