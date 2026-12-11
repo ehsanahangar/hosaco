@@ -3250,8 +3250,8 @@ public:
             // private settings. Validate only private data that is actually
             // present; do not make unrelated applications fail merely
             // because the HOSACO namespace has not been introduced yet.
-            TraceOemUi(L"ValidatePrintTicket accepted generic ticket: HOSACO namespace is absent (S_OK).");
-            return S_OK;
+            TraceOemUi(L"ValidatePrintTicket accepted generic ticket: HOSACO namespace is absent (S_NO_CONFLICT).");
+            return S_NO_CONFLICT;
         }
         if (FAILED(hr)) {
             wchar_t trace[192]{};
@@ -3265,8 +3265,8 @@ public:
         const std::wstring featureName = prefix + L":" + kPrivateFeatureLocalName;
         IXMLDOMElement* feature = FindFeature(ticket, featureName.c_str());
         if (!feature) {
-            TraceOemUi(L"ValidatePrintTicket accepted ticket: HOSACO namespace exists but private Feature is absent (S_OK).");
-            return S_OK;
+            TraceOemUi(L"ValidatePrintTicket accepted ticket: HOSACO namespace exists but private Feature is absent (S_NO_CONFLICT).");
+            return S_NO_CONFLICT;
         }
         feature->Release();
 
@@ -3280,8 +3280,8 @@ public:
             TraceOemUi(L"ValidatePrintTicket rejected private Feature: missing, malformed or out-of-range ParameterInit (E_INVALIDARG).");
             return E_INVALIDARG;
         }
-        TraceOemUi(L"ValidatePrintTicket accepted complete HOSACO private Feature (S_OK).");
-        return S_OK;
+        TraceOemUi(L"ValidatePrintTicket accepted complete HOSACO private Feature (S_NO_CONFLICT).");
+        return S_NO_CONFLICT;
     }
 
 private:
