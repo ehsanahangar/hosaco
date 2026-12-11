@@ -262,14 +262,14 @@ function Invoke-AbIsolatedVectorProbe {
 
         Add-PrinterPort -Name $probePort -ErrorAction Stop
         $portCreated = $true
-        Add-Printer -Name $probeQueue -DriverName $DriverName -PortName $probePort -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop
+        Add-Printer -Name $probeQueue -DriverName $DriverName -PortName $probePort -PrintProcessor 'WinPrint' -Datatype 'NT EMF 1.008' -ErrorAction Stop
         $printerCreated = $true
 
         $queue = Get-Printer -Name $probeQueue -ErrorAction Stop
         if ($queue.DriverName -ne $DriverName -or
             [System.IO.Path]::GetFullPath([string]$queue.PortName) -ine [System.IO.Path]::GetFullPath($probePort) -or
             $queue.PrintProcessor -ne 'WinPrint' -or
-            $queue.Datatype -ne 'RAW') {
+            $queue.Datatype -ne 'NT EMF 1.008') {
             throw "Isolated vector probe queue configuration was not preserved: $probeQueue"
         }
 
@@ -347,14 +347,14 @@ function Invoke-AbVariant {
         if (Get-PrinterPort -Name $capturePath -ErrorAction SilentlyContinue) { throw "A stale diagnostic File Port already exists: $capturePath" }
         Add-PrinterPort -Name $capturePath -ErrorAction Stop
         $portCreated = $true
-        Add-Printer -Name $queueName -DriverName $packageInfo.ModelName -PortName $capturePath -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop
+        Add-Printer -Name $queueName -DriverName $packageInfo.ModelName -PortName $capturePath -PrintProcessor 'WinPrint' -Datatype 'NT EMF 1.008' -ErrorAction Stop
         $printerCreated = $true
         $queue = Get-Printer -Name $queueName -ErrorAction Stop
         Add-Report '  Registered queue details:'
         Add-Report ($queue | Format-List Name,DriverName,PortName,PrintProcessor,Datatype,Shared,Published | Out-String)
         if ($queue.DriverName -ne $packageInfo.ModelName -or
             [System.IO.Path]::GetFullPath([string]$queue.PortName) -ine [System.IO.Path]::GetFullPath($capturePath) -or
-            $queue.PrintProcessor -ne 'WinPrint' -or $queue.Datatype -ne 'RAW') {
+            $queue.PrintProcessor -ne 'WinPrint' -or $queue.Datatype -ne 'NT EMF 1.008') {
             throw "$($Variant.Tag) queue identity, port, processor or datatype verification failed."
         }
 
