@@ -2414,7 +2414,7 @@ static IntPtr CreatePrinterDeviceContext(
             var privateHeaderSize = unchecked((uint)Marshal.ReadInt32(devMode, privateOffset));
             if (signature != 0x41434F48 || version != 1 || privateHeaderSize != 48)
             {
-                var headerBytes = string.Join(" ", Enumerable.Range(0, Math.Min(48, privateSize))
+                var headerBytes = string.Join(" ", Enumerable.Range(0, Math.Min(48, (int)privateSize))
                     .Select(index => Marshal.ReadByte(devMode, privateOffset + index).ToString("X2")));
                 throw new InvalidOperationException(
                     "The selected queue did not return a valid HOSACO private DEVMODE header. " +
