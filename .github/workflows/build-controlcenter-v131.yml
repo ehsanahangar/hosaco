@@ -30,10 +30,10 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 60
     steps:
-      - name: Checkout current branch HEAD
+      - name: Checkout the exact commit that triggered this validation
         uses: actions/checkout@v4
         with:
-          ref: hc630-standalone-driver-v1
+          ref: ${{ github.sha }}
 
       - name: Set up .NET 8
         uses: actions/setup-dotnet@v4
