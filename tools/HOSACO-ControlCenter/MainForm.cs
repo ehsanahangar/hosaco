@@ -1637,11 +1637,19 @@ internal sealed class MainForm : Form
         var result = new PlotPreviewDocument();
         double currentX = 0, currentY = 0;
         bool relative = false, penDown = false;
+        int commandStart = 0, commandCount = 0;
 
-        foreach (var raw in source.Split(';'))
+        // Scan delimiters without String.Split so a malformed 64-MB input
+        // cannot allocate millions of empty command strings at once.
+        while (commandStart <= source.Length)
         {
-            var command = raw.Trim();
+            var separator = source.IndexOf(';', commandStart);
+            var commandLength = separator < 0 ? source.Length - commandStart : separator - commandStart;
+            var command = source.Substring(commandStart, commandLength).Trim();
+            commandStart = separator < 0 ? source.Length + 1 : separator + 1;
             if (command.Length == 0) continue;
+            if (++commandCount > 500_000)
+                throw new InvalidDataException("Plot-data file exceeds the 500,000-command preview safety limit.");
             if (command.Equals("!PG", StringComparison.OrdinalIgnoreCase))
             {
                 result.Completed = true;
