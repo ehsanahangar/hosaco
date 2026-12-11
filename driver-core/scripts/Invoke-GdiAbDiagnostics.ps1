@@ -100,7 +100,7 @@ function New-AbPackage {
     # INF model declarations inside the generated here-string can retain
     # indentation from the YAML/PowerShell block. Match harmless leading and
     # around-equals whitespace, but still require exactly one source model row.
-    $modelPattern = '(?im)^\s*"' + [regex]::Escape($sourceModelName) + '"\s*=\s*HOSACO_V3_INSTALL\s*,[^\r\n]*
+    $modelPattern = '(?im)^\s*"' + [regex]::Escape($sourceModelName) + '"\s*=\s*HOSACO_V3_INSTALL\s*,[^\r\n]*'
     $gpdReferenceCount = ([regex]::Matches($infText, [regex]::Escape($oldGpdName))).Count
     if ($gpdReferenceCount -ne 3) { throw "INF expected three GPD filename references, found $gpdReferenceCount." }
     $infText = $infText.Replace($oldGpdName, $newGpdName)
