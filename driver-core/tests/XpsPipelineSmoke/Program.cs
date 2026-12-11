@@ -2385,7 +2385,17 @@ static IntPtr CreatePrinterDeviceContext(
             var version = unchecked((uint)Marshal.ReadInt32(devMode, privateOffset + 8));
             var privateHeaderSize = unchecked((uint)Marshal.ReadInt32(devMode, privateOffset));
             if (signature != 0x41434F48 || version != 1 || privateHeaderSize != 48)
-                throw new InvalidOperationException("The selected queue did not return a valid HOSACO private DEVMODE header.");
+            {
+                var headerBytes = string.Join(" ", Enumerable.Range(0, Math.Min(48, privateSize))
+                    .Select(index => Marshal.ReadByte(devMode, privateOffset + index).ToString("X2")));
+                throw new InvalidOperationException(
+                    "The selected queue did not return a valid HOSACO private DEVMODE header. " +
+                    "Expected size=48/signature=0x41434F48/version=1; actual size=0x" +
+                    privateHeaderSize.ToString("X8") + "/signature=0x" + signature.ToString("X8") +
+                    "/version=0x" + version.ToString("X8") + "; dmSize=" + publicSize +
+                    "; dmDriverExtra=" + privateSize + "; privateOffset=" + privateOffset +
+                    "; first private bytes=[" + headerBytes + "].");
+            }
             Marshal.WriteInt32(devMode, privateOffset + 12, widthMm);
             Marshal.WriteInt32(devMode, privateOffset + 16, heightMm);
 
