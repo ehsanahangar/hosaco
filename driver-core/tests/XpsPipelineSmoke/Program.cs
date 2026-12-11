@@ -2378,9 +2378,37 @@ static IntPtr CreatePrinterDeviceContext(
             if (heightMm <= 3276)
                 Marshal.WriteInt16(devMode, 80, checked((short)(heightMm * 10)));
 
-            if (privateSize < 48)
-                throw new InvalidOperationException("The selected HOSACO queue returned an undersized private DEVMODE extension: " + privateSize + " bytes.");
-            var privateOffset = publicSize;
+            // Unidrv stores its own private DEVMODE first, followed by the
+            // OEM_DMEXTRA blocks supplied by UI plug-ins. The HOSACO OEM header
+            // is therefore NOT necessarily at publicSize. Match Microsoft's
+            // GET_UNIDRV_PRIVATE_DEVMODE_SIZE macro: UNIDRV_PRIVATE_DEVMODE has
+            // four reserved WORDs followed by wSize at byte offset 8.
+            const int unidrvPrivateSizeFieldOffset = 8;
+            if (privateSize <= unidrvPrivateSizeFieldOffset + sizeof(ushort))
+                throw new InvalidOperationException(
+                    "The selected Unidrv queue returned no room for its UNIDRV_PRIVATE_DEVMODE size field: dmDriverExtra=" +
+                    privateSize + " bytes.");
+            var unidrvPrivateSize = unchecked((ushort)Marshal.ReadInt16(
+                devMode, publicSize + unidrvPrivateSizeFieldOffset));
+            if (unidrvPrivateSize < unidrvPrivateSizeFieldOffset + sizeof(ushort) ||
+                unidrvPrivateSize > privateSize)
+                throw new InvalidOperationException(
+                    "Unidrv returned an invalid private DEVMODE size: wSize=" + unidrvPrivateSize +
+                    "; dmDriverExtra=" + privateSize + ".");
+            var hosacoPrivateSize = privateSize - unidrvPrivateSize;
+            if (hosacoPrivateSize < 48)
+                throw new InvalidOperationException(
+                    "The Unidrv OEM private area is too small for HOSACO: Unidrv=" +
+                    unidrvPrivateSize + " bytes; remaining OEM area=" + hosacoPrivateSize +
+                    " bytes; expected at least 48.");
+            var privateOffset = publicSize + unidrvPrivateSize;
+            if (privateOffset + 48 > requiredBytes)
+                throw new InvalidOperationException(
+                    "The computed HOSACO OEM DEVMODE offset exceeds the returned buffer: offset=" +
+                    privateOffset + "; buffer=" + requiredBytes + ".");
+            Console.WriteLine("Unidrv DEVMODE layout: Unidrv private=" + unidrvPrivateSize +
+                " bytes; HOSACO OEM private=" + hosacoPrivateSize +
+                " bytes; HOSACO offset=" + privateOffset + ".");
             var signature = unchecked((uint)Marshal.ReadInt32(devMode, privateOffset + 4));
             var version = unchecked((uint)Marshal.ReadInt32(devMode, privateOffset + 8));
             var privateHeaderSize = unchecked((uint)Marshal.ReadInt32(devMode, privateOffset));
