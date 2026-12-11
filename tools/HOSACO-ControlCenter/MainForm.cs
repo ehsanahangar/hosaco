@@ -23,13 +23,13 @@ namespace Hosaco.ControlCenter;
 internal sealed class MainForm : Form
 {
 #if HOSACO_PATHCLIP_TEST_BUILD
-    private const bool IsClipTestBuild = true;
+    private static bool IsClipTestBuild => true;
     private const string PrinterName = "HOSACO HC-630 (Independent V1 PathClip Test Hardware Disabled)";
     private const string FileTestPrinterName = "HOSACO HC-630 (PathClip File Test)";
     private const string DriverName = "HOSACO HC-630 Independent V1 PathClip Test";
     private const string PackageVersionDirectory = "1.0.0-independent-v1-pathcliptest";
 #else
-    private const bool IsClipTestBuild = false;
+    private static bool IsClipTestBuild => false;
     private const string PrinterName = "HOSACO HC-630 (Independent V1.6.2)";
     private const string FileTestPrinterName = "HOSACO HC-630 (File Output Test V1.6.2)";
     private const string DriverName = "HOSACO HC-630 Independent V1.6.2";
