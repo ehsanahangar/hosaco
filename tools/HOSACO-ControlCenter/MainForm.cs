@@ -575,11 +575,13 @@ internal sealed class MainForm : Form
                 SetWizardPage(originalPageIndex);
                 Application.DoEvents();
                 var mediaPresetStorageValid = VerifyMediaPresetStorageRoundTrip();
+                var mediaSettingsStorageValid = VerifyMediaSettingsFileRoundTrip();
 
                 var valid = wizardTabs.TabPages.Count == expectedPages.Length &&
                             compactNavigationValid && compactActionsVisible &&
                             materialScrollStable &&
-                            mediaAxesSideBySideEnglish && mediaAxesSideBySidePersian && mediaPresetStorageValid &&
+                            mediaAxesSideBySideEnglish && mediaAxesSideBySidePersian &&
+                            mediaPresetStorageValid && mediaSettingsStorageValid &&
                             actualPages.SequenceEqual(expectedPages, StringComparer.Ordinal) &&
                             actualHeadings.SequenceEqual(expectedHeadings, StringComparer.Ordinal) &&
                             initialPageValid &&
@@ -621,6 +623,7 @@ internal sealed class MainForm : Form
                     .AppendLine("Width X and Feed Length Y occupy separate side-by-side columns in English and Persian: " +
                         (mediaAxesSideBySideEnglish && mediaAxesSideBySidePersian ? "PASS" : "FAIL"))
                     .AppendLine("Named media preset registry round-trip (123 x 4567 mm, exact axes): " + (mediaPresetStorageValid ? "PASS" : "FAIL"))
+                    .AppendLine("Control Center settings.ini atomic save/read round-trip (123 x 4567 then 321 x 4000 mm): " + (mediaSettingsStorageValid ? "PASS" : "FAIL"))
                     .AppendLine("Dedicated installation progress control: " + (installProgress.Style == ProgressBarStyle.Blocks && progressHeading.AutoSize));
                 try { File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "ci-ui-verification.txt"), report.ToString(), Encoding.UTF8); } catch { }
                 WriteLog(report.ToString());
@@ -2296,6 +2299,60 @@ internal sealed class MainForm : Form
         var temp = SettingsFile + ".tmp";
         File.WriteAllText(temp, data, new UTF8Encoding(false));
         File.Move(temp, SettingsFile, true);
+    }
+
+    private static bool VerifyMediaSettingsFileRoundTrip()
+    {
+        byte[]? original = null;
+        var hadOriginal = File.Exists(SettingsFile);
+        try
+        {
+            if (hadOriginal)
+                original = File.ReadAllBytes(SettingsFile);
+
+            // Exercise the same atomic writer and parser used by the visible
+            // Save Control Center defaults action with both release-test sizes.
+            WriteSettingsFile(true, "Vinyl", 123m, 4567m, "CI-Asymmetric-123x4567");
+            var first = ReadSettingsValues();
+            var firstPassed = first.Mirror &&
+                first.Material == "Vinyl" &&
+                first.Width == 123m &&
+                first.Length == 4567m &&
+                first.FormName == "CI-Asymmetric-123x4567";
+
+            WriteSettingsFile(false, "Paper", 321m, 4000m, "CI-Updated-321x4000");
+            var second = ReadSettingsValues();
+            var secondPassed = !second.Mirror &&
+                second.Material == "Paper" &&
+                second.Width == 321m &&
+                second.Length == 4000m &&
+                second.FormName == "CI-Updated-321x4000";
+
+            return firstPassed && secondPassed;
+        }
+        catch
+        {
+            return false;
+        }
+        finally
+        {
+            try
+            {
+                if (hadOriginal && original != null)
+                {
+                    var restorePath = SettingsFile + ".ci-restore.tmp";
+                    File.WriteAllBytes(restorePath, original);
+                    File.Move(restorePath, SettingsFile, true);
+                }
+                else if (File.Exists(SettingsFile))
+                {
+                    File.Delete(SettingsFile);
+                }
+            }
+            catch { /* Preserve the original test result; cleanup is best effort. */ }
+            try { if (File.Exists(SettingsFile + ".tmp")) File.Delete(SettingsFile + ".tmp"); } catch { }
+            try { if (File.Exists(SettingsFile + ".ci-restore.tmp")) File.Delete(SettingsFile + ".ci-restore.tmp"); } catch { }
+        }
     }
 
     private void SaveMirrorPreference()
