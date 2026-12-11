@@ -1964,15 +1964,15 @@ jobs:
               }
 
               $v3Phase = 'Create primary V1.6.2 XPSDrv queue before diagnostic matrix'
-              Add-Printer -Name $v3PrinterName -DriverName $v3DriverName -PortName $portName -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop
+              Add-Printer -Name $v3PrinterName -DriverName $v3DriverName -PortName $portName -PrintProcessor 'WinPrint' -Datatype 'NT EMF 1.008' -ErrorAction Stop
               $v3Queue = Get-Printer -Name $v3PrinterName -ErrorAction Stop
               if ($v3Queue.DriverName -ne $v3DriverName -or $v3Queue.PortName -ne $portName) {
                 throw "Early V3 queue verification mismatch: driver='$($v3Queue.DriverName)', port='$($v3Queue.PortName)'."
               }
-              if ($v3Queue.PrintProcessor -ne 'WinPrint' -or $v3Queue.Datatype -ne 'RAW') {
+              if ($v3Queue.PrintProcessor -ne 'WinPrint' -or $v3Queue.Datatype -ne 'NT EMF 1.008') {
                 throw "Early V3 queue processor mismatch: processor='$($v3Queue.PrintProcessor)', datatype='$($v3Queue.Datatype)'."
               }
-              $v3QueueStatus = 'PASS: primary V1.6.2 V3 XPSDrv queue created before diagnostic matrix. PrintProcessor=WinPrint; Datatype=RAW'
+              $v3QueueStatus = 'PASS: primary V1.6.2 V3 XPSDrv queue created before diagnostic matrix. PrintProcessor=WinPrint; Datatype=NT EMF 1.008'
               Write-Host $v3QueueStatus -ForegroundColor Green
             } catch {
               $earlyV3Exception = $_.Exception
@@ -2201,11 +2201,11 @@ jobs:
                 if (Test-Path -LiteralPath $capture) { Remove-Item -LiteralPath $capture -Force }
                 Add-PrinterPort -Name $capture -ErrorAction Stop | Out-Null
                 $portCreated = $true
-                Add-Printer -Name $printer -DriverName $DriverName -PortName $capture -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop | Out-Null
+                Add-Printer -Name $printer -DriverName $DriverName -PortName $capture -PrintProcessor 'WinPrint' -Datatype 'NT EMF 1.008' -ErrorAction Stop | Out-Null
                 $queue = Get-Printer -Name $printer -ErrorAction Stop
                 $actualPort = [System.IO.Path]::GetFullPath([string]$queue.PortName)
                 $expectedPort = [System.IO.Path]::GetFullPath($capture)
-                if ($queue.DriverName -ne $DriverName -or $actualPort -ine $expectedPort -or $queue.PrintProcessor -ne 'WinPrint' -or $queue.Datatype -ne 'RAW') {
+                if ($queue.DriverName -ne $DriverName -or $actualPort -ine $expectedPort -or $queue.PrintProcessor -ne 'WinPrint' -or $queue.Datatype -ne 'NT EMF 1.008') {
                   throw "Temporary GDI vector queue has unexpected settings: $($queue | Format-List * | Out-String)"
                 }
                 if ($Mode -eq 'CUSTOM300X400') {
@@ -2223,7 +2223,7 @@ jobs:
                 New-Item -ItemType Directory -Force -Path $evidenceDirectory | Out-Null
                 $evidenceName = "$QueuePrefix-$Mode.prn"
                 Copy-Item -LiteralPath $capture -Destination (Join-Path $evidenceDirectory $evidenceName) -Force
-                return "PASS: $Mode vector GDI job captured $captureBytes bytes using WinPrint/RAW on Local File Port; evidence=$evidenceName; no HP-GL assertion."
+                return "PASS: $Mode vector GDI job captured $captureBytes bytes using WinPrint/NT EMF 1.008 on Local File Port; evidence=$evidenceName; no HP-GL assertion."
               } catch {
                 return "FAIL: $Mode vector GDI job for '$DriverName': $($_.Exception.Message)"
               } finally {
@@ -3631,7 +3631,7 @@ jobs:
                 if ($v3Queue.DriverName -ne $v3DriverName -or $v3Queue.PortName -ne $portName) {
                   throw "Early-created V3 queue verification mismatch: driver='$($v3Queue.DriverName)', port='$($v3Queue.PortName)'."
                 }
-                if ($v3Queue.PrintProcessor -ne 'WinPrint' -or $v3Queue.Datatype -ne 'RAW') {
+                if ($v3Queue.PrintProcessor -ne 'WinPrint' -or $v3Queue.Datatype -ne 'NT EMF 1.008') {
                   throw "Early-created V3 queue processor mismatch: processor='$($v3Queue.PrintProcessor)', datatype='$($v3Queue.Datatype)'."
                 }
                 Write-Host 'PASS: early-created primary V1.6.2 queue remains registered after diagnostic matrix.' -ForegroundColor Green
@@ -3663,17 +3663,17 @@ jobs:
                 throw "Expected a V3 driver (MajorVersion=3), got MajorVersion=$($v3Driver.MajorVersion)."
               }
 
-              $v3Phase = 'Create V3 XPSDrv local-port queue with explicit WinPrint/RAW'
+              $v3Phase = 'Create V3 XPSDrv local-port queue with explicit WinPrint/NT EMF 1.008'
               # Match the successfully created inbox Unidrv control queue exactly.
               # XPS_PASS is intentionally not used because it bypasses XPS filters.
-              Add-Printer -Name $v3PrinterName -DriverName $v3DriverName -PortName $portName -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop
+              Add-Printer -Name $v3PrinterName -DriverName $v3DriverName -PortName $portName -PrintProcessor 'WinPrint' -Datatype 'NT EMF 1.008' -ErrorAction Stop
 
               $v3Phase = 'Verify V3 XPSDrv local-port queue'
               $v3Queue = Get-Printer -Name $v3PrinterName -ErrorAction Stop
               if ($v3Queue.DriverName -ne $v3DriverName -or $v3Queue.PortName -ne $portName) {
                 throw "V3 XPSDrv queue verification mismatch: driver='$($v3Queue.DriverName)', port='$($v3Queue.PortName)'."
               }
-              if ($v3Queue.PrintProcessor -ne 'WinPrint' -or $v3Queue.Datatype -ne 'RAW') {
+              if ($v3Queue.PrintProcessor -ne 'WinPrint' -or $v3Queue.Datatype -ne 'NT EMF 1.008') {
                 throw "V3 XPSDrv queue processor mismatch: processor='$($v3Queue.PrintProcessor)', datatype='$($v3Queue.Datatype)'."
               }
               $v3QueueStatus = 'PASS: V3 XPSDrv queue created with explicit processor settings. PrintProcessor=' + $v3Queue.PrintProcessor + '; Datatype=' + $v3Queue.Datatype
@@ -3706,12 +3706,12 @@ jobs:
                 Add-PrinterPort -Name $v3XpsCaptureFile -ErrorAction Stop
                 $v3XpsCapturePortCreated = $true
 
-                Add-Printer -Name $v3XpsCaptureQueueName -DriverName $v3DriverName -PortName $v3XpsCaptureFile -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop
+                Add-Printer -Name $v3XpsCaptureQueueName -DriverName $v3DriverName -PortName $v3XpsCaptureFile -PrintProcessor 'WinPrint' -Datatype 'NT EMF 1.008' -ErrorAction Stop
                 $v3XpsCaptureQueue = Get-Printer -Name $v3XpsCaptureQueueName -ErrorAction Stop
                 if ($v3XpsCaptureQueue.DriverName -ne $v3DriverName -or $v3XpsCaptureQueue.PortName -ne $v3XpsCaptureFile) {
                   throw "V3 XPSDrv capture queue verification mismatch: driver='$($v3XpsCaptureQueue.DriverName)', port='$($v3XpsCaptureQueue.PortName)'."
                 }
-                if ($v3XpsCaptureQueue.PrintProcessor -ne 'WinPrint' -or $v3XpsCaptureQueue.Datatype -ne 'RAW') {
+                if ($v3XpsCaptureQueue.PrintProcessor -ne 'WinPrint' -or $v3XpsCaptureQueue.Datatype -ne 'NT EMF 1.008') {
                   throw "V3 XPSDrv capture queue processor mismatch: processor='$($v3XpsCaptureQueue.PrintProcessor)', datatype='$($v3XpsCaptureQueue.Datatype)'."
                 }
 
@@ -3726,16 +3726,16 @@ jobs:
                     }
                     Add-PrinterPort -Name $gdiControlCaptureFile -ErrorAction Stop
                     $gdiControlCapturePortCreated = $true
-                    Add-Printer -Name $gdiControlPrinterName -DriverName $inboxUnidrvDriverName -PortName $gdiControlCaptureFile -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop
+                    Add-Printer -Name $gdiControlPrinterName -DriverName $inboxUnidrvDriverName -PortName $gdiControlCaptureFile -PrintProcessor 'WinPrint' -Datatype 'NT EMF 1.008' -ErrorAction Stop
                     $gdiControlQueue = Get-Printer -Name $gdiControlPrinterName -ErrorAction Stop
                     if ($gdiControlQueue.DriverName -ne $inboxUnidrvDriverName -or $gdiControlQueue.PortName -ne $gdiControlCaptureFile) {
                       throw "GDI control queue verification mismatch: driver='$($gdiControlQueue.DriverName)', port='$($gdiControlQueue.PortName)'."
                     }
-                    if ($gdiControlQueue.PrintProcessor -ne 'WinPrint' -or $gdiControlQueue.Datatype -ne 'RAW') {
+                    if ($gdiControlQueue.PrintProcessor -ne 'WinPrint' -or $gdiControlQueue.Datatype -ne 'NT EMF 1.008') {
                       throw "GDI control queue processor mismatch: processor='$($gdiControlQueue.PrintProcessor)', datatype='$($gdiControlQueue.Datatype)'."
                     }
                     $gdiControlQueueCreated = $true
-                    $gdiControlStatus = 'QUEUE READY: inbox Generic / Text Only V3; WinPrint/RAW; isolated File Port.'
+                    $gdiControlStatus = 'QUEUE READY: inbox Generic / Text Only V3; WinPrint/NT EMF 1.008; isolated File Port.'
                     $gdiControlArgs[0] = $gdiControlPrinterName
                   } catch {
                     $gdiControlStatus = 'SETUP FAIL: ' + $_.Exception.ToString()
@@ -3755,16 +3755,16 @@ jobs:
                     }
                     Add-PrinterPort -Name $gdiCustomControlCaptureFile -ErrorAction Stop
                     $gdiCustomControlCapturePortCreated = $true
-                    Add-Printer -Name $gdiCustomControlPrinterName -DriverName $gpdCompareDriverName -PortName $gdiCustomControlCaptureFile -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop
+                    Add-Printer -Name $gdiCustomControlPrinterName -DriverName $gpdCompareDriverName -PortName $gdiCustomControlCaptureFile -PrintProcessor 'WinPrint' -Datatype 'NT EMF 1.008' -ErrorAction Stop
                     $gdiCustomControlQueue = Get-Printer -Name $gdiCustomControlPrinterName -ErrorAction Stop
                     if ($gdiCustomControlQueue.DriverName -ne $gpdCompareDriverName -or $gdiCustomControlQueue.PortName -ne $gdiCustomControlCaptureFile) {
                       throw "HC-630 GDI control queue verification mismatch: driver='$($gdiCustomControlQueue.DriverName)', port='$($gdiCustomControlQueue.PortName)'."
                     }
-                    if ($gdiCustomControlQueue.PrintProcessor -ne 'WinPrint' -or $gdiCustomControlQueue.Datatype -ne 'RAW') {
+                    if ($gdiCustomControlQueue.PrintProcessor -ne 'WinPrint' -or $gdiCustomControlQueue.Datatype -ne 'NT EMF 1.008') {
                       throw "HC-630 GDI control queue processor mismatch: processor='$($gdiCustomControlQueue.PrintProcessor)', datatype='$($gdiCustomControlQueue.Datatype)'."
                     }
                     $gdiCustomControlQueueCreated = $true
-                    $gdiCustomControlStatus = 'QUEUE READY: HC-630 CUSTOMSIZE PaperSize on inbox Unidrv; WinPrint/RAW; isolated File Port.'
+                    $gdiCustomControlStatus = 'QUEUE READY: HC-630 CUSTOMSIZE PaperSize on inbox Unidrv; WinPrint/NT EMF 1.008; isolated File Port.'
                     $gdiControlArgs[1] = $gdiCustomControlPrinterName
                   } catch {
                     $gdiCustomControlStatus = 'SETUP FAIL: ' + $_.Exception.ToString()
