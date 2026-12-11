@@ -465,6 +465,20 @@ static void RunPrintTicketCoreApiSmoke(string printerName, string outputDirector
         report.AppendLine("  Generic job / explicit empty delta: " + FormatHresult(genericExplicitEmptyDelta) + " (" + (genericExplicitEmptyDelta >= 0 ? "PASS" : "FAIL") + ")");
         report.AppendLine("  Queue default job / explicit empty delta: " + FormatHresult(queueExplicitEmptyDelta) + " (" + (queueExplicitEmptyDelta >= 0 ? "PASS" : "FAIL") + ")");
         report.AppendLine("Interpretation: compare PT-IID-ON with PT-IID-OFF on equivalent isolated queues; this smoke does not require HOSACO private capabilities.");
+
+        var failedCoreCases = new List<string>();
+        if (genericJob < 0) failedCoreCases.Add("Generic job / null delta=" + FormatHresult(genericJob));
+        if (queueJob < 0) failedCoreCases.Add("Queue default job / null delta=" + FormatHresult(queueJob));
+        if (queuePage < 0) failedCoreCases.Add("Queue default page / null delta=" + FormatHresult(queuePage));
+        if (genericExplicitEmptyDelta < 0) failedCoreCases.Add("Generic job / explicit empty delta=" + FormatHresult(genericExplicitEmptyDelta));
+        if (queueExplicitEmptyDelta < 0) failedCoreCases.Add("Queue default job / explicit empty delta=" + FormatHresult(queueExplicitEmptyDelta));
+        if (failedCoreCases.Count > 0)
+        {
+            report.AppendLine("CORE A/B RESULT: FAIL (" + string.Join("; ", failedCoreCases) + ")");
+            throw new InvalidOperationException("One or more required provider-independent PTMergeAndValidatePrintTicket cases failed: " +
+                string.Join("; ", failedCoreCases));
+        }
+        report.AppendLine("CORE A/B RESULT: PASS (all five required HRESULTs are non-negative).");
     }
     catch (Exception ex)
     {
