@@ -30,10 +30,10 @@ internal sealed class MainForm : Form
     private const string PackageVersionDirectory = "1.0.0-independent-v1-pathcliptest";
 #else
     private const bool IsClipTestBuild = false;
-    private const string PrinterName = "HOSACO HC-630 (Independent V1.6.1)";
-    private const string FileTestPrinterName = "HOSACO HC-630 (File Output Test V1.6.1)";
-    private const string DriverName = "HOSACO HC-630 Independent V1.6.1";
-    private const string PackageVersionDirectory = "1.6.1-independent-v1.6.1";
+    private const string PrinterName = "HOSACO HC-630 (Independent V1.6.2)";
+    private const string FileTestPrinterName = "HOSACO HC-630 (File Output Test V1.6.2)";
+    private const string DriverName = "HOSACO HC-630 Independent V1.6.2";
+    private const string PackageVersionDirectory = "1.6.2-independent-v1.6.2";
 #endif
     private const string ResourcePrefix = "Hosaco.Package.";
     private static readonly string PackageRoot = Path.Combine(
@@ -102,14 +102,14 @@ internal sealed class MainForm : Form
         get
         {
             var resources = typeof(MainForm).Assembly.GetManifestResourceNames();
-            var prefix = ResourcePrefix + "HOSACOUI-V161-";
+            var prefix = ResourcePrefix + "HOSACOUI-V162-";
             var matches = resources
                 .Where(name => name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) &&
                                name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
                 .ToArray();
             if (matches.Length == 0 &&
-                resources.Contains(ResourcePrefix + "HOSACOUI-V161.dll", StringComparer.OrdinalIgnoreCase))
-                return "HOSACOUI-V161.dll"; // Compatibility for non-release developer builds.
+                resources.Contains(ResourcePrefix + "HOSACOUI-V162.dll", StringComparer.OrdinalIgnoreCase))
+                return "HOSACOUI-V162.dll"; // Compatibility for non-release developer builds.
             if (matches.Length != 1)
                 throw new InvalidDataException("Expected exactly one content-versioned HOSACO OEM UI DLL resource; found " + matches.Length + ".");
             return matches[0][ResourcePrefix.Length..];
@@ -137,7 +137,7 @@ internal sealed class MainForm : Form
 
     public MainForm(string[] args)
     {
-        Text = "HOSACO HC-630 | Plotter Control Center 1.6.1";
+        Text = "HOSACO HC-630 | Plotter Control Center 1.6.2";
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(760, 620);
         Size = new Size(1360, 900);
@@ -165,7 +165,7 @@ internal sealed class MainForm : Form
         });
         header.Controls.Add(new Label
         {
-            Text = "CUSTOM MEDIA WORKSPACE  |  Control Center 1.6.1",
+            Text = "CUSTOM MEDIA WORKSPACE  |  Control Center 1.6.2",
             AutoSize = true, ForeColor = Color.FromArgb(92, 105, 121),
             Margin = new Padding(0, 18, 20, 0)
         });
@@ -1167,8 +1167,8 @@ internal sealed class MainForm : Form
         ResizeQuickActions();
         quickPanel.Controls.Add(quickStack);
         var releasePanel = CreateWhitePanel("Release information", "اطلاعات نسخه");
-        const string releaseTextEn = "HOSACO HC-630 Independent V1.6.1\nWindows 10/11 x64  •  English interface by default\n\nSafety\nExisting printer queues and ports are not modified. Hardware output is enabled only after selecting the device port.";
-        const string releaseTextFa = "HOSACO HC-630 Independent V1.6.1\nWindows 10/11 x64  •  زبان پیش‌فرض رابط انگلیسی است\n\nایمنی\nصف‌های چاپگر و پورت‌های موجود تغییر داده نمی‌شوند. خروجی سخت‌افزاری فقط پس از انتخاب پورت دستگاه فعال می‌شود.";
+        const string releaseTextEn = "HOSACO HC-630 Independent V1.6.2\nWindows 10/11 x64  •  English interface by default\n\nSafety\nExisting printer queues and ports are not modified. Hardware output is enabled only after selecting the device port.";
+        const string releaseTextFa = "HOSACO HC-630 Independent V1.6.2\nWindows 10/11 x64  •  زبان پیش‌فرض رابط انگلیسی است\n\nایمنی\nصف‌های چاپگر و پورت‌های موجود تغییر داده نمی‌شوند. خروجی سخت‌افزاری فقط پس از انتخاب پورت دستگاه فعال می‌شود.";
         var releaseText = new Label
         {
             Dock = DockStyle.Fill, AutoSize = false, Padding = new Padding(14),
@@ -1839,8 +1839,8 @@ internal sealed class MainForm : Form
         var selectedPort = GetSelectedPortName();
         if (string.IsNullOrWhiteSpace(selectedPort)) selectedPort = fa ? "انتخاب نشده" : "Not selected";
         reviewSummary.Text = fa
-            ? $"درایور: HOSACO HC-630 Independent V1.6.1\nصف چاپ: {PrinterName}\nپورت انتخابی: {selectedPort}\n\nوضعیت صف فعلی:\n{queueInfo.Text}\n\nاقدام نصب: ثبت بستهٔ V3 در Driver Store و ایجاد صف مستقل فقط در صورت نبود صف سازگار."
-            : $"Driver: HOSACO HC-630 Independent V1.6.1\nPrinter queue: {PrinterName}\nSelected port: {selectedPort}\n\nCurrent queue status:\n{queueInfo.Text}\n\nInstallation action: stage the V3 package in the Driver Store and create a separate queue only when no matching queue exists.";
+            ? $"درایور: HOSACO HC-630 Independent V1.6.2\nصف چاپ: {PrinterName}\nپورت انتخابی: {selectedPort}\n\nوضعیت صف فعلی:\n{queueInfo.Text}\n\nاقدام نصب: ثبت بستهٔ V3 در Driver Store و ایجاد صف مستقل فقط در صورت نبود صف سازگار."
+            : $"Driver: HOSACO HC-630 Independent V1.6.2\nPrinter queue: {PrinterName}\nSelected port: {selectedPort}\n\nCurrent queue status:\n{queueInfo.Text}\n\nInstallation action: stage the V3 package in the Driver Store and create a separate queue only when no matching queue exists.";
         reviewSafety.Text = fa
             ? "نصب فرمان حرکتی ارسال نمی‌کند؛ چاپ روی پورت COM واقعی می‌تواند هد را حرکت دهد."
             : "Installation sends no motion command. Printing to a real COM port may move the plotter head.";
@@ -2134,8 +2134,8 @@ internal sealed class MainForm : Form
         quickPreviewAction.Text = fa ? "  پیش‌نمایش چاپ               ←" : "  Print Preview                    OPEN";
         quickDeviceAction.Text = fa ? "  دستگاه و پورت               ←" : "  Device & Port                    OPEN";
         aboutInfo.Text = fa
-            ? "HOSACO HC-630 Control Center V1.6.1 — نسخهٔ بازطراحی‌شدهٔ رابط و تنظیمات چاپ\n\nWindows 10/11 x64 • پلاگین تنظیمات چاپ 1.6.1.0\nورودی‌های X/Y در دو ستون مستقل و پنجرهٔ سفارشی قابل تغییر اندازه\n\nزبان پیش‌فرض انگلیسی است و رابط فارسی نیز در دسترس است.\n\nتوسعه‌دهنده: احسان آهنگر\nوب‌سایت: https://ashkghalam.ir\n\nپروفایل‌های این صفحه پیش‌فرض‌های Control Center هستند. برای اعمال ابعاد به سند جاری، در HOSACO Paper/Quality پنجرهٔ Custom Size را باز کنید و پس از Apply در آن پنجره، Apply/OK پنجرهٔ اصلی تنظیمات چاپ را نیز بزنید. پیش‌نمایش واقعی طرح در FreeHand یا HyCAD انجام می‌شود."
-            : "HOSACO HC-630 Control Center V1.6.1 — refreshed interface and print settings\n\nWindows 10/11 x64 • OEM per-document preferences 1.6.1.0\nSide-by-side X/Y media controls and resizable Custom Media dialog\n\nEnglish is the default interface language. Persian is available from the language switch.\n\nDeveloper: Ehsan Ahangar\nWebsite: https://ashkghalam.ir\n\nValues on this page are Control Center defaults. To apply dimensions to the active document, open Custom Size on HOSACO Paper/Quality, click Apply in that dialog, then Apply/OK in the main printer-properties window. Actual artwork preview remains in FreeHand or HyCAD.";
+            ? "HOSACO HC-630 Control Center V1.6.2 — نسخهٔ بازطراحی‌شدهٔ رابط و تنظیمات چاپ\n\nWindows 10/11 x64 • پلاگین تنظیمات چاپ 1.6.2.0\nورودی‌های X/Y در دو ستون مستقل و پنجرهٔ سفارشی قابل تغییر اندازه\n\nزبان پیش‌فرض انگلیسی است و رابط فارسی نیز در دسترس است.\n\nتوسعه‌دهنده: احسان آهنگر\nوب‌سایت: https://ashkghalam.ir\n\nپروفایل‌های این صفحه پیش‌فرض‌های Control Center هستند. برای اعمال ابعاد به سند جاری، در HOSACO Paper/Quality پنجرهٔ Custom Size را باز کنید و پس از Apply در آن پنجره، Apply/OK پنجرهٔ اصلی تنظیمات چاپ را نیز بزنید. پیش‌نمایش واقعی طرح در FreeHand یا HyCAD انجام می‌شود."
+            : "HOSACO HC-630 Control Center V1.6.2 — refreshed interface and print settings\n\nWindows 10/11 x64 • OEM per-document preferences 1.6.2.0\nSide-by-side X/Y media controls and resizable Custom Media dialog\n\nEnglish is the default interface language. Persian is available from the language switch.\n\nDeveloper: Ehsan Ahangar\nWebsite: https://ashkghalam.ir\n\nValues on this page are Control Center defaults. To apply dimensions to the active document, open Custom Size on HOSACO Paper/Quality, click Apply in that dialog, then Apply/OK in the main printer-properties window. Actual artwork preview remains in FreeHand or HyCAD.";
         attribution.Text = fa
             ? "توسعه‌دهنده: احسان آهنگر | وب‌سایت: https://ashkghalam.ir"
             : "Developer: Ehsan Ahangar | Website: https://ashkghalam.ir";
@@ -2611,7 +2611,7 @@ internal sealed class MainForm : Form
             Directory.CreateDirectory(PackageRoot);
             var extracted = 0;
             var expectedUiFile = UiPackageFileName;
-            foreach (var staleUiFile in Directory.EnumerateFiles(PackageRoot, "HOSACOUI-V161-*.dll"))
+            foreach (var staleUiFile in Directory.EnumerateFiles(PackageRoot, "HOSACOUI-V162-*.dll"))
             {
                 if (!string.Equals(Path.GetFileName(staleUiFile), expectedUiFile, StringComparison.OrdinalIgnoreCase))
                     File.Delete(staleUiFile);
@@ -3046,8 +3046,13 @@ internal sealed class MainForm : Form
                 ? (ciSelectedPortTest ? selected.ToUpperInvariant() + ":" : "NUL:")
                 : fileCaptureTest ? Path.GetFullPath(selected) : selected.ToUpperInvariant() + ":";
             var queueName = fileCaptureTest ? FileTestPrinterName : PrinterName;
+            // FreeHand is a GDI application. Use the standard EMF spool datatype
+            // for the real device queue so WinPrint replays GDI records through
+            // the driver renderer. The offline file-capture queue is deliberately
+            // RAW because it captures an already-rendered test payload.
+            var queueDatatype = fileCaptureTest ? "RAW" : "NT EMF 1.008";
             var script =
-                "$ErrorActionPreference='Stop'; $driver='" + PsQuote(DriverName) + "'; $printer='" + PsQuote(queueName) + "'; $port='" + PsQuote(portName) + "'; " +
+                "$ErrorActionPreference='Stop'; $driver='" + PsQuote(DriverName) + "'; $printer='" + PsQuote(queueName) + "'; $port='" + PsQuote(portName) + "'; $datatype='" + PsQuote(queueDatatype) + "'; " +
                 "$sourceInf='" + PsQuote(inf) + "'; $publishedInfPath='" + PsQuote(publishedInfPath) + "'; $forcePackageFallback = " + (ciForcePackageFallback ? "$true" : "$false") + "; " +
                 "if (!(Test-Path -LiteralPath $sourceInf -PathType Leaf)) { throw ('Original package INF missing: ' + $sourceInf) }; " +
                 "if (!(Test-Path -LiteralPath $publishedInfPath -PathType Leaf)) { throw ('Published PnP INF missing: ' + $publishedInfPath) }; " +
@@ -3062,7 +3067,7 @@ internal sealed class MainForm : Form
                 "    if ($existingQueue.PortName -ne $port) { throw ('Windows did not apply the selected port. Current=' + $existingQueue.PortName + '; selected=' + $port) }; " +
                 "    $queuePortChanged = $true; " +
                 "  }; " +
-                "  if ($existingQueue.PrintProcessor -ne 'WinPrint' -or $existingQueue.Datatype -ne 'RAW') { throw 'The existing HOSACO queue has a different print processor or datatype. It was left unchanged.' }; " +
+                "  if ($existingQueue.PrintProcessor -ne 'WinPrint' -or $existingQueue.Datatype -ne $datatype) { throw ('The existing HOSACO queue datatype does not match this mode. Expected=' + $datatype + '; current=' + $existingQueue.Datatype + '. Queue was left unchanged.'); }; " +
                 "}; " +
                 "$existingDriver = Get-PrinterDriver -Name $driver -ErrorAction SilentlyContinue; " +
                 "if (-not ('HOSACOInstallerPackage' -as [type])) { Add-Type -TypeDefinition 'using System; using System.Text; using System.Runtime.InteropServices; public static class HOSACOInstallerPackage { [DllImport(\"spoolss.dll\", EntryPoint=\"UploadPrinterDriverPackageW\", CharSet=CharSet.Unicode, ExactSpelling=true)] public static extern int UploadFromSpoolss(string server, string inf, string environment, uint flags, IntPtr hwnd, StringBuilder destInf, ref uint cchDestInf); [DllImport(\"winspool.drv\", EntryPoint=\"UploadPrinterDriverPackageW\", CharSet=CharSet.Unicode, ExactSpelling=true)] public static extern int UploadFromWinspool(string server, string inf, string environment, uint flags, IntPtr hwnd, StringBuilder destInf, ref uint cchDestInf); [DllImport(\"winspool.drv\", EntryPoint=\"InstallPrinterDriverFromPackageW\", CharSet=CharSet.Unicode, ExactSpelling=true)] public static extern int InstallPrinterDriverFromPackage(string server, string inf, string driver, string environment, uint flags); }' }; " +
@@ -3100,7 +3105,7 @@ internal sealed class MainForm : Form
                 "$sourcePackageDir = Split-Path -Parent $sourceInf; " +
                 "function Get-HosacoSha256([string]$Path) { if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { throw ('Hash input is missing: ' + $Path) }; $bytes = [System.IO.File]::ReadAllBytes($Path); $sha = [System.Security.Cryptography.SHA256]::Create(); try { [System.BitConverter]::ToString($sha.ComputeHash($bytes)).Replace('-', '') } finally { $sha.Dispose() } }; " +
                 "$expectedGpdHash = Get-HosacoSha256 (Join-Path $sourcePackageDir 'HOSACO-HC630-V3.gpd'); " +
-                "$uiPackageFiles = @(Get-ChildItem -LiteralPath $sourcePackageDir -Filter 'HOSACOUI-V161-*.dll' -File); " +
+                "$uiPackageFiles = @(Get-ChildItem -LiteralPath $sourcePackageDir -Filter 'HOSACOUI-V162-*.dll' -File); " +
                 "if ($uiPackageFiles.Count -ne 1) { throw ('Expected exactly one build-unique HOSACO OEM UI DLL; found ' + $uiPackageFiles.Count) }; " +
                 "$uiPackageFile = $uiPackageFiles[0]; " +
                 "$expectedUiHash = Get-HosacoSha256 $uiPackageFile.FullName; " +
@@ -3118,11 +3123,11 @@ internal sealed class MainForm : Form
                 "  if ($queuePortChanged) { Write-Output ('Existing HOSACO queue reused; selected port explicitly applied and verified: ' + $printer + ' [' + $port + ']. Processor and datatype preserved.') } else { Write-Output ('Existing HOSACO queue reused with its name, port, processor and datatype preserved: ' + $printer + ' [' + $port + ']') }; " +
                 "} else { " +
                 "  if (!(Get-PrinterPort -Name $port -ErrorAction SilentlyContinue)) { Add-PrinterPort -Name $port -ErrorAction Stop }; " +
-                "  Add-Printer -Name $printer -DriverName $driver -PortName $port -PrintProcessor 'WinPrint' -Datatype 'RAW' -ErrorAction Stop; " +
+                "  Add-Printer -Name $printer -DriverName $driver -PortName $port -PrintProcessor 'WinPrint' -Datatype $datatype -ErrorAction Stop; " +
                 "  $q=Get-Printer -Name $printer -ErrorAction Stop; " +
                 "  Write-Output ('New independent HOSACO queue created: ' + $printer + ' [' + $port + ']'); " +
                 "}; " +
-                "if ($q.DriverName -ne $driver -or $q.PortName -ne $port -or $q.PrintProcessor -ne 'WinPrint' -or $q.Datatype -ne 'RAW') { throw 'Queue verification failed.' }; " +
+                "if ($q.DriverName -ne $driver -or $q.PortName -ne $port -or $q.PrintProcessor -ne 'WinPrint' -or $q.Datatype -ne $datatype) { throw ('Queue verification failed. Expected datatype=' + $datatype + '; actual=' + $q.Datatype); }; " +
                 "$q | Format-List Name,DriverName,PortName,PrintProcessor,Datatype | Out-String | Write-Output";
             installStage = fa ? "ثبت درایور چاپ و ایجاد یا شناسایی صف HOSACO" : "registering the printer driver and creating or verifying the HOSACO queue";
             var registered = await RunPowerShell(script);
