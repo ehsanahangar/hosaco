@@ -643,23 +643,30 @@ static void RunPrintTicketApiDiagnostics(string printerName, string outputDirect
             File.WriteAllBytes(System.IO.Path.Combine(outputDirectory, "Private-Feature-Delta-PrintTicket.xml"), privateDeltaBytes);
 
             var parameterOnlyHr = RunPrintTicketMergeProbe(
-                provider, "Generic-Job-ParameterInit-Only-Delta", emptyTicketBytes, parameterOnlyBytes, 2, outputDirectory, report,
-                "Generic-Job-ParameterInit-Only-Merged.xml", out _);
+                provider, scopePrefix + "-ParameterInit-Only-Delta", emptyTicketBytes, parameterOnlyBytes, ticketScope, outputDirectory, report,
+                scopePrefix + "-ParameterInit-Only-Merged.xml", out _);
             var featureOnlyHr = RunPrintTicketMergeProbe(
-                provider, "Generic-Job-Feature-Only-Delta", emptyTicketBytes, featureOnlyBytes, 2, outputDirectory, report,
-                "Generic-Job-Feature-Only-Merged.xml", out _);
+                provider, scopePrefix + "-Feature-Only-Delta", emptyTicketBytes, featureOnlyBytes, ticketScope, outputDirectory, report,
+                scopePrefix + "-Feature-Only-Merged.xml", out _);
             var pageMediaOnlyHr = RunPrintTicketMergeProbe(
-                provider, "Generic-Page-PageMediaSize-Only-Delta", emptyTicketBytes, pageMediaOnlyBytes, 0, outputDirectory, report,
-                "Generic-Page-PageMediaSize-Only-Merged.xml", out _);
+                provider, "Page-PageMediaSize-Only-Delta", emptyTicketBytes, pageMediaOnlyBytes, 0, outputDirectory, report,
+                "Page-PageMediaSize-Only-Merged.xml", out _);
             var genericPrivateHr = RunPrintTicketMergeProbe(
-                provider, "Generic-Job-Full-Private-Delta", emptyTicketBytes, privateDeltaBytes, 2, outputDirectory, report,
-                "Private-Feature-Merged-PrintTicket.xml", out var mergedPrivateBytes);
+                provider, scopePrefix + "-Full-Private-Delta", defaultTicketBytes, privateDeltaBytes, ticketScope, outputDirectory, report,
+                scopePrefix + "-Private-Feature-Merged-PrintTicket.xml", out var mergedPrivateBytes);
             var queuePrivateHr = RunPrintTicketMergeProbe(
-                provider, "Queue-Default-Job-Full-Private-Delta", queueDefaultTicketBytes, privateDeltaBytes, 2, outputDirectory, report,
-                "Queue-Default-Job-Full-Private-Delta-Merged.xml", out _);
+                provider, scopePrefix + "-Default-Full-Private-Delta", defaultTicketBytes, privateDeltaBytes, ticketScope, outputDirectory, report,
+                scopePrefix + "-Default-Full-Private-Delta-Merged.xml", out _);
 
+            // A Feature containing ParameterRef nodes but no matching ParameterInit
+            // definitions is intentionally malformed. The provider must reject it.
+            var incompleteFeatureRejected = featureOnlyHr < 0;
+            report.AppendLine("Incomplete private Feature rejected: " +
+                (incompleteFeatureRejected ? "PASS" : "FAIL") +
+                " (HRESULT=" + FormatHresult(featureOnlyHr) + ")");
             if (genericJobNoDeltaHr < 0 || queueJobNoDeltaHr < 0 ||
-                genericPrivateHr < 0 || queuePrivateHr < 0)
+                genericPrivateHr < 0 || queuePrivateHr < 0 ||
+                parameterOnlyHr < 0 || pageMediaOnlyHr < 0 || !incompleteFeatureRejected)
                 apiFailure = true;
 
             if (mergedPrivateBytes.Length > 0)
@@ -678,6 +685,47 @@ static void RunPrintTicketApiDiagnostics(string printerName, string outputDirect
             {
                 report.AppendLine("Custom PageMediaSize round-trip (300 x 400 mm): NOT RUN; merged PrintTicket output is empty.");
                 apiFailure = true;
+            }
+
+            // Exercise the two HC-630 release sizes through the native PrintTicket
+            // provider and the real queue's MergeAndValidate entry point. Width and
+            // long-roll length remain exact in the private schema even where the
+            // public DEVMODE dmPaperLength field cannot represent the full value.
+            foreach (var testSize in new[] { (WidthMm: 63, LengthMm: 100), (WidthMm: 123, LengthMm: 4567) })
+            {
+                var sizeName = testSize.WidthMm + "x" + testSize.LengthMm;
+                var sizeDelta = Encoding.UTF8.GetBytes(BuildHc630PrivateDeltaTicketXml(
+                    scopePrefix, includeParameterInits: true, includeFeature: true, includePageMediaSize: true,
+                    mediaWidthMm: testSize.WidthMm, mediaLengthMm: testSize.LengthMm));
+                var sizeHr = RunPrintTicketMergeProbe(
+                    provider, scopePrefix + "-Release-Size-" + sizeName, defaultTicketBytes, sizeDelta,
+                    ticketScope, outputDirectory, report,
+                    scopePrefix + "-Release-Size-" + sizeName + "-Merged.xml", out var sizeMergedBytes);
+
+                var sizeRoundTripPassed = false;
+                if (sizeHr >= 0 && sizeMergedBytes.Length > 0)
+                {
+                    var mergedSizeTicket = XDocument.Load(new MemoryStream(sizeMergedBytes, writable: false));
+                    var widthMicrons = ReadPrintTicketParameter(mergedSizeTicket, "PageMediaSizeMediaSizeWidth");
+                    var lengthMicrons = ReadPrintTicketParameter(mergedSizeTicket, "PageMediaSizeMediaSizeHeight");
+                    var privateWidth = ReadPrintTicketParameter(mergedSizeTicket, scopePrefix + "HC630MediaWidthMm");
+                    var privateLength = ReadPrintTicketParameter(mergedSizeTicket, scopePrefix + "HC630MediaLengthMm");
+                    sizeRoundTripPassed =
+                        widthMicrons == (testSize.WidthMm * 1000).ToString(System.Globalization.CultureInfo.InvariantCulture) &&
+                        lengthMicrons == (testSize.LengthMm * 1000).ToString(System.Globalization.CultureInfo.InvariantCulture) &&
+                        privateWidth == testSize.WidthMm.ToString(System.Globalization.CultureInfo.InvariantCulture) &&
+                        privateLength == testSize.LengthMm.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    report.AppendLine("HC-630 release-size PrintTicket round-trip " + sizeName + " mm: " +
+                        (sizeRoundTripPassed ? "PASS" : "FAIL") +
+                        " (pageMicrons=" + (widthMicrons ?? "missing") + "x" + (lengthMicrons ?? "missing") +
+                        "; privateMm=" + (privateWidth ?? "missing") + "x" + (privateLength ?? "missing") + ")");
+                }
+                else
+                {
+                    report.AppendLine("HC-630 release-size PrintTicket round-trip " + sizeName +
+                        " mm: FAIL (HRESULT=" + FormatHresult(sizeHr) + "; mergedBytes=" + sizeMergedBytes.Length + ")");
+                }
+                if (!sizeRoundTripPassed) apiFailure = true;
             }
 
             report.AppendLine("A/B summary: generic-job-null-delta=" + FormatHresult(genericJobNoDeltaHr) +
@@ -871,15 +919,22 @@ static string BuildHc630PrivateDeltaTicketXml(
     string scopePrefix,
     bool includeParameterInits = true,
     bool includeFeature = true,
-    bool includePageMediaSize = true)
+    bool includePageMediaSize = true,
+    int mediaWidthMm = 300,
+    int mediaLengthMm = 400)
 {
+    if (mediaWidthMm < 30 || mediaWidthMm > 630)
+        throw new ArgumentOutOfRangeException(nameof(mediaWidthMm));
+    if (mediaLengthMm < 30 || mediaLengthMm > 4980)
+        throw new ArgumentOutOfRangeException(nameof(mediaLengthMm));
+
     const string psf = "http://schemas.microsoft.com/windows/2003/08/printing/printschemaframework";
     const string psk = "http://schemas.microsoft.com/windows/2003/08/printing/printschemakeywords";
     const string privateNs = "https://ashkghalam.ir/printschema/hc630/1";
     var parameters = new (string Property, long Value)[]
     {
-        ("MediaWidthMm", 300),
-        ("MediaLengthMm", 400),
+        ("MediaWidthMm", mediaWidthMm),
+        ("MediaLengthMm", mediaLengthMm),
         ("MarginMm", 0),
         ("OffsetXmm", 0),
         ("OffsetYmm", 0),
@@ -905,10 +960,10 @@ static string BuildHc630PrivateDeltaTicketXml(
     if (includePageMediaSize)
     {
         xml.AppendLine("  <psf:ParameterInit name=\"psk:PageMediaSizeMediaSizeWidth\">");
-        xml.AppendLine("    <psf:Value xsi:type=\"xsd:integer\">300000</psf:Value>");
+        xml.AppendLine("    <psf:Value xsi:type=\"xsd:integer\">" + (mediaWidthMm * 1000L) + "</psf:Value>");
         xml.AppendLine("  </psf:ParameterInit>");
         xml.AppendLine("  <psf:ParameterInit name=\"psk:PageMediaSizeMediaSizeHeight\">");
-        xml.AppendLine("    <psf:Value xsi:type=\"xsd:integer\">400000</psf:Value>");
+        xml.AppendLine("    <psf:Value xsi:type=\"xsd:integer\">" + (mediaLengthMm * 1000L) + "</psf:Value>");
         xml.AppendLine("  </psf:ParameterInit>");
     }
     if (includeFeature)
