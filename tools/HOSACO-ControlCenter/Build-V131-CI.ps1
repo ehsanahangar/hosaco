@@ -359,19 +359,41 @@ if ($LASTEXITCODE -ne 0) { throw 'GDI/XPS smoke utility publish failed.' }
 $smoke = (Resolve-Path '.\artifacts\HOSACO-XpsPipelineSmoke\HOSACO-XpsPipelineSmoke.exe').Path
 $gdiQueue = 'HOSACO HC-630 (GDI File Output Test V1.6.2)'
 Add-Printer -Name $gdiQueue -DriverName $queueInfo.DriverName -PortName $port -PrintProcessor WinPrint -Datatype 'NT EMF 1.008' -ErrorAction Stop
-# This upgrade fixture intentionally reuses the previous signed V3 filter package;
-# only HOSACOUI.dll is upgraded here, so assert the old absolute PDL contract.
-# The production driver-package workflow separately requires relative current-head PDL.
-& $smoke --gdi-native-pdl-smoke-legacy $gdiQueue $capture
-if ($LASTEXITCODE -ne 0) { throw 'Native GDI/HP-GL smoke failed.' }
+# The installer was built from the same-commit signed V1.6.2 V3 package,
+# including the current XPS filter and GPD. Require the current relative-origin
+# PDL contract; do not downgrade this upgrade test to the legacy absolute mode.
+& $smoke --gdi-native-pdl-smoke $gdiQueue $capture
+if ($LASTEXITCODE -ne 0) { throw 'Current V1.6.2 native GDI/HP-GL smoke failed.' }
 Copy-Item $capture (Join-Path $runtime 'Production-GDI-HPGL.prn') -Force
+
+# Test the two release custom-media dimensions through GDI/EMF itself. Values
+# are converted to the nearest hundredth-inch because that is the GDI PaperSize
+# unit; the smoke utility verifies actual PageBounds and PaperSize in PrintPage,
+# then requires non-empty graphics data from the Local File Port.
+$releaseGdiSizes = @(
+  @{ Name = '63x100'; WidthHundredthsInch = 248; LengthHundredthsInch = 394 },
+  @{ Name = '123x4567'; WidthHundredthsInch = 484; LengthHundredthsInch = 17980 }
+)
+foreach ($releaseSize in $releaseGdiSizes) {
+  if (Test-Path $capture) { Remove-Item $capture -Force }
+  & $smoke --gdi-pdl-smoke $gdiQueue $capture $releaseSize.WidthHundredthsInch $releaseSize.LengthHundredthsInch
+  if ($LASTEXITCODE -ne 0) {
+    throw ('GDI custom-media size ' + $releaseSize.Name + ' mm failed PageBounds/PDL validation.')
+  }
+  $releaseCapture = Join-Path $runtime ("Production-GDI-ReleaseSize-" + $releaseSize.Name + ".prn")
+  if (-not (Test-Path -LiteralPath $capture -PathType Leaf) -or (Get-Item -LiteralPath $capture).Length -le 0) {
+    throw "GDI release-size capture is missing or empty for $($releaseSize.Name) mm."
+  }
+  Copy-Item -LiteralPath $capture -Destination $releaseCapture -Force
+  Write-Host "PASS: GDI/EMF release-size $($releaseSize.Name) mm verified; actual hundredth-inch PageBounds=$($releaseSize.WidthHundredthsInch)x$($releaseSize.LengthHundredthsInch)."
+}
+
 Remove-Printer -Name $gdiQueue -ErrorAction SilentlyContinue
 if (Test-Path $capture) { Remove-Item $capture -Force }
-# This UI-only upgrade test still uses the previous filter DLL, so it must
-# validate that legacy filter contract. The current driver workflow separately
-# requires relative-origin output from the new filter.
-& $smoke --pathgeometry-property-smoke-legacy $queue $capture
-if ($LASTEXITCODE -ne 0) { throw 'Production XPS PathGeometry smoke failed.' }
+# The direct Path.Data/PathGeometry fixture must pass through the same current
+# V1.6.2 filter and its current-head relative-origin HP-GL contract.
+& $smoke --pathgeometry-property-smoke $queue $capture
+if ($LASTEXITCODE -ne 0) { throw 'Current V1.6.2 XPS PathGeometry smoke failed.' }
 Copy-Item $capture (Join-Path $runtime 'Production-XPS-PathGeometry.prn') -Force
 
 @(
