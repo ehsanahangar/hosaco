@@ -351,8 +351,17 @@ Write-Host "PASS: selected COM $selectedCiCom was applied to the HOSACO queue, v
 
 $runtime = '.\artifacts\PrinterPropertiesRuntime'
 New-Item -ItemType Directory -Force -Path $runtime | Out-Null
-& '.\tools\HOSACO-ControlCenter\Verify-PrinterProperties.ps1' -QueueName $queue -DriverName $upgradeDriver -OutputDirectory $runtime
-if ($LASTEXITCODE -ne 0) { throw 'Real Windows Printer Properties/Printing Preferences verification failed.' }
+$releaseUiSizes = @(
+  @{ Name = '63x100'; WidthMm = 63; FeedLengthMm = 100 },
+  @{ Name = '123x4567'; WidthMm = 123; FeedLengthMm = 4567 }
+)
+foreach ($releaseUiSize in $releaseUiSizes) {
+  $uiOutput = Join-Path $runtime $releaseUiSize.Name
+  New-Item -ItemType Directory -Force -Path $uiOutput | Out-Null
+  Write-Host ("--- Live Windows Custom Media UI Apply test: " + $releaseUiSize.Name + " mm ---")
+  & '.\tools\HOSACO-ControlCenter\Verify-PrinterProperties.ps1' -QueueName $queue -DriverName $upgradeDriver -OutputDirectory $uiOutput -MediaWidthMm $releaseUiSize.WidthMm -FeedLengthMm $releaseUiSize.FeedLengthMm
+  if ($LASTEXITCODE -ne 0) { throw ("Real Windows Printer Properties custom-media verification failed for " + $releaseUiSize.Name + " mm.") }
+}
 
 dotnet publish '.\driver-core\tests\XpsPipelineSmoke\XpsPipelineSmoke.csproj' -c Release -r win-x64 --self-contained true -o '.\artifacts\HOSACO-XpsPipelineSmoke'
 if ($LASTEXITCODE -ne 0) { throw 'GDI/XPS smoke utility publish failed.' }
