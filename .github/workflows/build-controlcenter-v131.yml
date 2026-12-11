@@ -1,5 +1,5 @@
 name: HOSACO HC-630 Control Center 1.6.1 isolated queue and Windows validation
-# Canonical Windows x64 validation for V1.6.1 queue isolation, elevated media handoff, pre-queue defaults, and matching INF/GPD model identity.
+# Canonical Windows x64 validation for V1.6.1 queue isolation, elevated media handoff, pre-queue defaults, matching INF/GPD identity and current-INF upgrade registration.
 
 on:
   workflow_dispatch:
