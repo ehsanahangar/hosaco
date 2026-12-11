@@ -4764,7 +4764,8 @@ jobs:
         with:
           name: HOSACO-HC630-PostInstall-Printer-Properties-Screenshots
           path: |
-            artifacts/PrinterPropertiesRuntime/*.png
+            artifacts/PrinterPropertiesRuntime/**/*.png
+            artifacts/PrinterPropertiesRuntime/**/printer-properties-runtime-test.txt
             artifacts/LivePreviewRuntime/*.png
             artifacts/LivePreviewRuntime/live-preview-runtime-proof.txt
           if-no-files-found: error
