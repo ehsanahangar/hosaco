@@ -99,22 +99,34 @@ if ((args.Length == 3 || args.Length == 5) &&
     }
 }
 
-if (args.Length == 3 &&
+if ((args.Length == 3 || args.Length == 5) &&
     (args[0].Equals("--gdi-native-pdl-smoke", StringComparison.OrdinalIgnoreCase) ||
      args[0].Equals("--gdi-native-pdl-smoke-legacy", StringComparison.OrdinalIgnoreCase)))
 {
-    // The legacy switch is used only by the V1.3.1.x UI-upgrade regression:
-    // that test deliberately starts from the old signed V3 filter package and
-    // replaces only its OEM UI DLL. All current driver-package tests must use
-    // --gdi-native-pdl-smoke and therefore require the relative current-head
-    // PDL contract.
+    // The legacy switch is used only by the V1.3.1.x UI-upgrade regression.
+    // Current driver-package tests require the relative current-head PDL contract.
     var requireCurrentHeadOrigin =
         !args[0].Equals("--gdi-native-pdl-smoke-legacy", StringComparison.OrdinalIgnoreCase);
+    int? customWidth = null;
+    int? customHeight = null;
+    if (args.Length == 5)
+    {
+        if (!int.TryParse(args[3], out var width) ||
+            !int.TryParse(args[4], out var height) ||
+            width <= 0 || height <= 0)
+        {
+            Console.Error.WriteLine("Usage: HOSACO-XpsPipelineSmoke.exe --gdi-native-pdl-smoke <queue> <capture> [width-hundredths-inch height-hundredths-inch]");
+            return 2;
+        }
+        customWidth = width;
+        customHeight = height;
+    }
     try
     {
-        RunNativeGdiVectorFilePortSmoke(args[1], args[2], requireCurrentHeadOrigin);
+        RunNativeGdiVectorFilePortSmoke(args[1], args[2], requireCurrentHeadOrigin, customWidth, customHeight);
         Console.WriteLine("Native Win32 GDI HC-630 PDL: PASS (" +
             new FileInfo(args[2]).Length + " bytes; " +
+            (customWidth.HasValue ? customWidth.Value + " x " + customHeight!.Value + " hundredths-inch; " : "") +
             (requireCurrentHeadOrigin ? "current-head relative" : "legacy absolute") +
             " HP-GL contract verified).");
         return 0;
@@ -122,6 +134,23 @@ if (args.Length == 3 &&
     catch (Exception ex)
     {
         Console.Error.WriteLine("Native Win32 GDI HC-630 PDL: FAIL");
+        Console.Error.WriteLine(ex);
+        return 1;
+    }
+}
+
+if (args.Length == 3 && args[0].Equals("--wpf-xps-only-smoke", StringComparison.OrdinalIgnoreCase))
+{
+    try
+    {
+        RunSta(() => PrintWpfVector(args[1], args[2]));
+        VerifyPdl(args[2], "WPF/XPS");
+        Console.WriteLine("WPF/XPS vector HC-630 PDL: PASS (" + new FileInfo(args[2]).Length + " bytes; XPS-only RAW queue).");
+        return 0;
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine("WPF/XPS vector HC-630 PDL: FAIL");
         Console.Error.WriteLine(ex);
         return 1;
     }
@@ -2205,7 +2234,12 @@ static void PrintGdiCustomSizeControl(string printerName, int widthHundredthsInc
         throw new InvalidOperationException("GDI CUSTOMSIZE control returned without reaching PrintPage.");
 }
 
-static void RunNativeGdiVectorFilePortSmoke(string printerName, string capturePath, bool requireCurrentHeadOrigin = true)
+static void RunNativeGdiVectorFilePortSmoke(
+    string printerName,
+    string capturePath,
+    bool requireCurrentHeadOrigin = true,
+    int? widthHundredthsInch = null,
+    int? heightHundredthsInch = null)
 {
     var fullCapturePath = System.IO.Path.GetFullPath(capturePath);
     using (var server = new LocalPrintServer())
@@ -2222,11 +2256,14 @@ static void RunNativeGdiVectorFilePortSmoke(string printerName, string capturePa
     }
 
     PrepareCapturePath(fullCapturePath);
-    PrintNativeGdiVector(printerName);
+    PrintNativeGdiVector(printerName, widthHundredthsInch, heightHundredthsInch);
     VerifyPdl(fullCapturePath, "Native Win32 GDI", requireCurrentHeadOrigin);
 }
 
-static IntPtr CreatePrinterDeviceContext(string printerName)
+static IntPtr CreatePrinterDeviceContext(
+    string printerName,
+    int? widthHundredthsInch = null,
+    int? heightHundredthsInch = null)
 {
     IntPtr printer = IntPtr.Zero;
     IntPtr devMode = IntPtr.Zero;
@@ -2273,7 +2310,60 @@ static IntPtr CreatePrinterDeviceContext(string printerName)
         Console.WriteLine("Printer DEVMODE: buffer=" + requiredBytes +
             "; dmSize=" + publicSize + "; dmDriverExtra=" + privateSize + ".");
 
-        // Microsoft recommends NULL for pwszDriver on printer DCs because
+        if (widthHundredthsInch.HasValue || heightHundredthsInch.HasValue)
+        {
+            if (!widthHundredthsInch.HasValue || !heightHundredthsInch.HasValue)
+                throw new ArgumentException("Both custom GDI media axes must be supplied.");
+
+            // DEVMODEW paper dimensions are tenths of a millimetre. The native
+            // GDI regression accepts the .NET PaperSize unit (1/100 inch).
+            var widthMm = (int)Math.Round(widthHundredthsInch.Value * 0.254,
+                MidpointRounding.AwayFromZero);
+            var heightMm = (int)Math.Round(heightHundredthsInch.Value * 0.254,
+                MidpointRounding.AwayFromZero);
+            if (widthMm < 30 || widthMm > 630 || heightMm < 30 || heightMm > 4980)
+                throw new ArgumentOutOfRangeException(nameof(widthHundredthsInch),
+                    "Custom GDI media is outside the HC-630 X/Y range.");
+
+            const int dmPaperLength = 0x00000004;
+            const int dmPaperWidth = 0x00000008;
+            const short dmPaperUser = 256;
+            var fields = Marshal.ReadInt32(devMode, 72) | dmPaperLength | dmPaperWidth;
+            Marshal.WriteInt32(devMode, 72, fields);
+            Marshal.WriteInt16(devMode, 78, dmPaperUser);
+            Marshal.WriteInt16(devMode, 80, checked((short)(heightMm * 10)));
+            Marshal.WriteInt16(devMode, 82, checked((short)(widthMm * 10)));
+
+            if (privateSize >= 48)
+            {
+                var privateOffset = publicSize;
+                var signature = unchecked((uint)Marshal.ReadInt32(devMode, privateOffset + 4));
+                var version = unchecked((uint)Marshal.ReadInt32(devMode, privateOffset + 8));
+                if (signature == 0x41434F48 && version == 1)
+                {
+                    Marshal.WriteInt32(devMode, privateOffset + 12, widthMm);
+                    Marshal.WriteInt32(devMode, privateOffset + 16, heightMm);
+                    Console.WriteLine("Native GDI custom private media: X=" + widthMm + " mm; Y=" + heightMm + " mm.");
+                }
+            }
+
+            // Ask the driver to validate and canonicalize the modified DEVMODE.
+            result = NativeGdi.DocumentPropertiesW(
+                IntPtr.Zero, printer, printerName, devMode, devMode,
+                NativeGdi.DM_IN_BUFFER | NativeGdi.DM_OUT_BUFFER);
+            if (result != NativeGdi.IDOK)
+                throw new InvalidOperationException("DocumentPropertiesW(DM_IN_BUFFER|DM_OUT_BUFFER) rejected custom GDI media: " + result);
+
+            var validatedWidth = Marshal.ReadInt16(devMode, 82);
+            var validatedHeight = Marshal.ReadInt16(devMode, 80);
+            if (validatedWidth != widthMm * 10 || validatedHeight != heightMm * 10)
+                throw new InvalidOperationException("Driver changed custom GDI media after validation. Expected " +
+                    widthMm + "x" + heightMm + " mm; actual public DEVMODE " +
+                    validatedWidth + "/" + validatedHeight + " tenths-mm.");
+            Console.WriteLine("Native GDI custom DEVMODE validated: " + widthMm + "x" + heightMm + " mm.");
+        }
+
+        // Microsoft recommends NULL for pwszDriver because
         // GDI ignores that parameter for printer devices. Retain the documented
         // WINSPOOL form as a fallback and clear last-error before each call so
         // a previous DocumentPropertiesW status cannot masquerade as error 122.
@@ -2311,7 +2401,7 @@ static IntPtr CreatePrinterDeviceContext(string printerName)
     }
 }
 
-static void PrintNativeGdiVector(string printerName)
+static void PrintNativeGdiVector(string printerName, int? widthHundredthsInch = null, int? heightHundredthsInch = null)
 {
     IntPtr hdc = IntPtr.Zero;
     IntPtr pen = IntPtr.Zero;
@@ -2324,7 +2414,7 @@ static void PrintNativeGdiVector(string printerName)
         // Use the documented WINSPOOL GDI device driver directly. This bypasses
         // System.Drawing.Printing.StandardPrintController so Win32 LastError is
         // captured at the exact CreateDC/StartDoc boundary.
-        hdc = CreatePrinterDeviceContext(printerName);
+        hdc = CreatePrinterDeviceContext(printerName, widthHundredthsInch, heightHundredthsInch);
 
         var width = NativeGdi.GetDeviceCaps(hdc, NativeGdi.HORZRES);
         var height = NativeGdi.GetDeviceCaps(hdc, NativeGdi.VERTRES);
@@ -2766,6 +2856,7 @@ static class NativeGdi
     internal const int LOGPIXELSY = 90;
     internal const int PS_SOLID = 0;
     internal const int DM_OUT_BUFFER = 0x00000002;
+    internal const int DM_IN_BUFFER = 0x00000008;
     internal const int IDOK = 1;
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
