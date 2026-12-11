@@ -256,6 +256,7 @@ struct PAGE_CONTEXT {
     DWORD queueStatusFlags = 0;
     bool queueMetadataRead = false;
     bool initializing = true;
+    HANDLE printerHandle = nullptr;
 };
 
 struct MEDIA_PRESET {
@@ -560,30 +561,116 @@ bool ValidateSettings(const HOSACO_PRIVATE_DEVMODE& s) {
            s.mirrorWidth <= 1;
 }
 
-// DEVMODEW stores these public dimensions as signed SHORT values in tenths
-// of a millimetre. Keep each representable axis independently: a long roll
-// feed length must not erase a valid width. The full X/Y dimensions remain in
-// HOSACO_PRIVATE_DEVMODE and the PrintTicket for the XPS pipeline.
+// DEVMODEW stores custom paper axes as signed SHORT values in tenths
+// of a millimetre (maximum 3276 mm). Long HC-630 rolls use a named Windows
+// printer form instead; FORM_INFO_1 stores the exact SIZEL in thousandths-mm.
 constexpr DWORD kMaximumPublicDevmodeDimensionMm = 3276;
+constexpr wchar_t kLongRollFormVersion[] = L"V162";
 
-void ApplyMediaSizeToPublicDevmode(DEVMODEW* publicMode,
-                                   const HOSACO_PRIVATE_DEVMODE& settings) {
-    if (!publicMode) return;
+std::wstring BuildLongRollFormName(DWORD widthMm, DWORD lengthMm) {
+    return L"HC630_" + std::to_wstring(widthMm) + L"x" +
+        std::to_wstring(lengthMm) + L"_" + kLongRollFormVersion;
+}
+
+bool EnsureLongRollUserForm(HANDLE printer, DWORD widthMm, DWORD lengthMm,
+                            const std::wstring& formName) noexcept {
+    if (!printer || formName.empty() || formName.size() >= CCHFORMNAME)
+        return false;
+
+    const LONG width = static_cast<LONG>(widthMm * 1000u);
+    const LONG length = static_cast<LONG>(lengthMm * 1000u);
+    FORM_INFO_1W requested{};
+    requested.Flags = FORM_USER;
+    requested.pName = const_cast<LPWSTR>(formName.c_str());
+    requested.Size.cx = width;
+    requested.Size.cy = length;
+    requested.ImageableArea.left = 0;
+    requested.ImageableArea.top = 0;
+    requested.ImageableArea.right = width;
+    requested.ImageableArea.bottom = length;
+
+    if (AddFormW(printer, 1, reinterpret_cast<LPBYTE>(&requested)))
+        return true;
+
+    const DWORD addError = GetLastError();
+    if (addError != ERROR_FILE_EXISTS && addError != ERROR_ALREADY_EXISTS) {
+        wchar_t message[256]{};
+        StringCchPrintfW(message, ARRAYSIZE(message),
+            L"AddForm failed for %s (%lu x %lu mm): error %lu",
+            formName.c_str(), static_cast<unsigned long>(widthMm),
+            static_cast<unsigned long>(lengthMm), addError);
+        TraceOemUi(message);
+        return false;
+    }
+
+    // A matching named form may already exist for this user. Verify its exact
+    // physical size before trusting it; never reuse a same-name stale form.
+    DWORD needed = 0;
+    SetLastError(ERROR_SUCCESS);
+    GetFormW(printer, const_cast<LPWSTR>(formName.c_str()), 1, nullptr, 0, &needed);
+    if (GetLastError() != ERROR_INSUFFICIENT_BUFFER ||
+        needed < sizeof(FORM_INFO_1W) || needed > 1024 * 1024) {
+        TraceOemUi(L"GetForm size query failed for an existing HOSACO long-roll form.");
+        return false;
+    }
+    std::vector<BYTE> buffer(needed);
+    if (!GetFormW(printer, const_cast<LPWSTR>(formName.c_str()), 1,
+                  buffer.data(), needed, &needed)) {
+        TraceOemUi(L"GetForm failed while verifying an existing HOSACO long-roll form.");
+        return false;
+    }
+    const auto* existing = reinterpret_cast<const FORM_INFO_1W*>(buffer.data());
+    const bool matches = existing->pName &&
+        _wcsicmp(existing->pName, formName.c_str()) == 0 &&
+        existing->Size.cx == width && existing->Size.cy == length &&
+        existing->ImageableArea.left == 0 && existing->ImageableArea.top == 0 &&
+        existing->ImageableArea.right == width && existing->ImageableArea.bottom == length;
+    if (!matches) TraceOemUi(L"Existing HOSACO long-roll form has mismatched dimensions; refusing to reuse it.");
+    return matches;
+}
+
+bool ApplyMediaSizeToPublicDevmode(DEVMODEW* publicMode,
+                                   const HOSACO_PRIVATE_DEVMODE& settings,
+                                   HANDLE printer = nullptr) {
+    if (!publicMode) return false;
+
+    if (settings.mediaLengthMm > kMaximumPublicDevmodeDimensionMm) {
+        const std::wstring formName = BuildLongRollFormName(
+            settings.mediaWidthMm, settings.mediaLengthMm);
+        if (printer && !EnsureLongRollUserForm(
+                printer, settings.mediaWidthMm, settings.mediaLengthMm, formName))
+            return false;
+
+        publicMode->dmFields &= ~(DM_PAPERSIZE | DM_PAPERWIDTH | DM_PAPERLENGTH);
+        publicMode->dmFields |= DM_FORMNAME;
+        publicMode->dmPaperSize = 0;
+        publicMode->dmPaperWidth = 0;
+        publicMode->dmPaperLength = 0;
+        if (FAILED(StringCchCopyW(publicMode->dmFormName,
+                ARRAYSIZE(publicMode->dmFormName), formName.c_str())))
+            return false;
+
+        wchar_t message[224]{};
+        StringCchPrintfW(message, ARRAYSIZE(message),
+            L"Long-roll DEVMODE uses named form %s (%lu x %lu mm)",
+            formName.c_str(), static_cast<unsigned long>(settings.mediaWidthMm),
+            static_cast<unsigned long>(settings.mediaLengthMm));
+        TraceOemUi(message);
+        return true;
+    }
+
+    publicMode->dmFields &= ~DM_FORMNAME;
+    publicMode->dmFormName[0] = L'\0';
     publicMode->dmPaperSize = DMPAPER_USER;
-
     if (settings.mediaWidthMm <= kMaximumPublicDevmodeDimensionMm) {
         publicMode->dmFields |= DM_PAPERWIDTH;
         publicMode->dmPaperWidth = static_cast<SHORT>(settings.mediaWidthMm * 10);
     } else {
         publicMode->dmFields &= ~DM_PAPERWIDTH;
     }
-
-    if (settings.mediaLengthMm <= kMaximumPublicDevmodeDimensionMm) {
-        publicMode->dmFields |= DM_PAPERLENGTH;
-        publicMode->dmPaperLength = static_cast<SHORT>(settings.mediaLengthMm * 10);
-    } else {
-        publicMode->dmFields &= ~DM_PAPERLENGTH;
-    }
+    publicMode->dmFields |= DM_PAPERLENGTH;
+    publicMode->dmPaperLength = static_cast<SHORT>(settings.mediaLengthMm * 10);
+    return true;
 }
 
 void CopySettings(HOSACO_PRIVATE_DEVMODE* destination, const HOSACO_PRIVATE_DEVMODE* source) {
@@ -2521,8 +2608,15 @@ INT_PTR CALLBACK HOSACOPageProc(HWND dialog, UINT message, WPARAM wParam, LPARAM
                     static_cast<unsigned long>(candidate.mediaLengthMm));
                 TraceOemUi(applyTrace);
             }
-            if (context->kind == HOSACO_PAGE_KIND::Paper && context->publicSettings)
-                ApplyMediaSizeToPublicDevmode(context->publicSettings, candidate);
+            if (context->kind == HOSACO_PAGE_KIND::Paper && context->publicSettings &&
+                !ApplyMediaSizeToPublicDevmode(
+                    context->publicSettings, candidate, context->printerHandle)) {
+                MessageBoxW(dialog,
+                    L"Windows could not register or verify the named form for this long roll. Open Printer Properties with permission to manage this printer, then apply the size again.",
+                    L"HOSACO Long-roll Form", MB_OK | MB_ICONERROR);
+                SetWindowLongPtrW(dialog, DWLP_MSGRESULT, PSNRET_INVALID_NOCHANGEPAGE);
+                return TRUE;
+            }
             if (context->kind == HOSACO_PAGE_KIND::Layout && context->publicSettings) {
                 context->publicSettings->dmFields |= DM_ORIENTATION;
                 context->publicSettings->dmOrientation = context->pendingOrientation;
@@ -2961,6 +3055,8 @@ public:
                 auto* context = new (std::nothrow) PAGE_CONTEXT{
                     settings, params->pPublicDM, false, definition.kind};
                 if (!context) return E_OUTOFMEMORY;
+                context->printerHandle = params->hPrinter;
+                if (params->pPrinterName) context->printerName = params->pPrinterName;
 
                 PROPSHEETPAGEW page{};
                 page.dwSize = sizeof(page);
@@ -3173,7 +3269,8 @@ public:
             TraceOemUi(conversionTrace);
         }
         if (!ValidateSettings(*settings)) SetDefaults(*settings);
-        ApplyMediaSizeToPublicDevmode(publicMode, *settings);
+        if (!ApplyMediaSizeToPublicDevmode(publicMode, *settings))
+            return E_INVALIDARG;
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE ConvertDevModeToPrintTicket(ULONG cbDevmode, PDEVMODE publicMode,
