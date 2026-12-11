@@ -678,7 +678,7 @@ static void RunPrintTicketApiDiagnostics(string printerName, string outputDirect
             report.AppendLine("Incomplete private Feature rejected: " +
                 (incompleteFeatureRejected ? "PASS" : "FAIL") +
                 " (HRESULT=" + FormatHresult(featureOnlyHr) + ")");
-            if (genericJobNoDeltaHr < 0 || queueJobNoDeltaHr < 0 ||
+            if (genericJobNoDeltaHr < 0 || genericPageNoDeltaHr < 0 || queueJobNoDeltaHr < 0 ||
                 genericPrivateHr < 0 || queuePrivateHr < 0 ||
                 parameterOnlyHr < 0 || pageMediaOnlyHr < 0 || !incompleteFeatureRejected)
                 apiFailure = true;
