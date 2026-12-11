@@ -401,9 +401,13 @@ Copy-Item $capture (Join-Path $runtime 'Production-XPS-PathGeometry.prn') -Force
  'PASS: ERROR_INVALID_NAME fallback updated existing HOSACO driver.'
  "PASS: installed HOSACOUI-V162-*.dll SHA256=$actual"
  'PASS: all four native HOSACO Printer Properties pages were opened and captured.'
+ 'PASS: GDI/EMF PageBounds and PaperSize matched 63 x 100 mm and 123 x 4567 mm requests (rounded to hundredth-inch).'
+ 'PASS: GDI release-size output captures for both media sizes were produced through the V1.6.2 production EMF queue.'
+ 'PASS: current V1.6.2 XPS filter generated current-head relative-origin HP-GL through the Local Port.'
  'PASS: isolated Local Port file capture only; no COM opened; no serial data sent; no physical plotter used.'
- 'GDI: native GDI/HP-GL payload captured in CI; this does not assert resolution of prior FreeHand-specific Form Feed-only behaviour.'
- 'XPS: PathGeometry payload captured through the production XPS pipeline.'
+ 'Physical HC-630 acceptance remains pending: pen origin, X/Y direction, repeated-line check and real material feed are not verified by CI.'
+
+
 ) | Set-Content '.\artifacts\installer-api-smoke.txt' -Encoding UTF8
 
 $shots = Join-Path $PWD 'artifacts\HOSACO-ControlCenter-Screenshots'
