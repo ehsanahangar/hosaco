@@ -33,7 +33,7 @@ $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer
 $vs = & $vswhere -latest -products '*' -requires Microsoft.Component.MSBuild -property installationPath
 if (-not $vs) { throw 'Visual Studio/MSBuild not found.' }
 $msbuild = Join-Path $vs.Trim() 'MSBuild\Current\Bin\MSBuild.exe'
-$cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=HOSACO HC-630 V1.6.1 CI Test Signing' -CertStoreLocation 'Cert:\CurrentUser\My' -HashAlgorithm SHA256 -NotAfter (Get-Date).AddYears(1)
+$cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=HOSACO HC-630 V1.6.2 CI Test Signing' -CertStoreLocation 'Cert:\CurrentUser\My' -HashAlgorithm SHA256 -NotAfter (Get-Date).AddYears(1)
 $certPath = Join-Path $pkg 'HOSACO-HC630-TestSigning.cer'
 Export-Certificate -Cert $cert -FilePath $certPath -Force | Out-Null
 $env:CERT_THUMBPRINT = $cert.Thumbprint
@@ -56,7 +56,7 @@ if ([HOSACOUIProbe]::HosacoVerifyPlugin() -ne 0) { throw 'Native UI resource/DEV
 # may retain an older DLL with the same basename in x64\3 during upgrades.
 # A changed binary therefore always receives a new dependency filename.
 $uiHash = (Get-FileHash $ui -Algorithm SHA256).Hash.ToUpperInvariant()
-$uiFileName = "HOSACOUI-V161-$($uiHash.Substring(0,16)).dll"
+$uiFileName = "HOSACOUI-V162-$($uiHash.Substring(0,16)).dll"
 Copy-Item $ui (Join-Path $pkg $uiFileName) -Force
 if ((Get-FileHash (Join-Path $pkg $uiFileName) -Algorithm SHA256).Hash -ne $uiHash) {
   throw "Copied content-versioned OEM UI DLL hash mismatch: $uiFileName"
@@ -64,7 +64,7 @@ if ((Get-FileHash (Join-Path $pkg $uiFileName) -Algorithm SHA256).Hash -ne $uiHa
 $inf = Join-Path $pkg 'HOSACO-HC630-V3.inf'
 $infText = Get-Content $inf -Raw
 $legacyDriverName = 'HOSACO HC-630 Independent V1.2'
-$currentDriverName = 'HOSACO HC-630 Independent V1.6.1'
+$currentDriverName = 'HOSACO HC-630 Independent V1.6.2'
 if (-not $infText.Contains('"' + $legacyDriverName + '"=HOSACO_V3_INSTALL')) {
   throw "Baseline INF does not declare the expected previous model identity: $legacyDriverName"
 }
@@ -153,7 +153,7 @@ $newSection = "[HOSACO_V3_INSTALL]`r`n" + $body
 $infText = $infText.Substring(0,$sect.Index) + $newSection + $infText.Substring($sect.Index+$sect.Length)
 $dv = [regex]::Matches($infText,'(?im)^DriverVer=[^\r\n]*')
 if ($dv.Count -ne 1) { throw "Expected one DriverVer, found $($dv.Count)." }
-$infText = [regex]::Replace($infText,'(?im)^DriverVer=[^\r\n]*','DriverVer=12/11/2026,1.6.1.0')
+$infText = [regex]::Replace($infText,'(?im)^DriverVer=[^\r\n]*','DriverVer=12/11/2026,1.6.2.0')
 [IO.File]::WriteAllText($inf,$infText,[Text.Encoding]::ASCII)
 Get-ChildItem $pkg -Filter '*.cat' -File | Remove-Item -Force
 $inf2cat = Get-ChildItem '.\packages' -Filter 'Inf2Cat.exe' -File -Recurse | Sort-Object FullName -Descending | Select-Object -First 1
@@ -247,41 +247,41 @@ if ($legacyStaleUiHash -ne $reportedOldUiHash) {
   throw "Spooler did not load the exact old OEM UI bytes. Expected=$reportedOldUiHash Actual=$legacyStaleUiHash Path=$legacyStaleUiPath"
 }
 Write-Host "Previous V1.3.1.1 package installed with exact user-reported stale DLL: $legacyStaleUiPath SHA256=$legacyStaleUiHash"
-$capture = Join-Path $env:RUNNER_TEMP 'HOSACO-V161-LocalPort.prn'
+$capture = Join-Path $env:RUNNER_TEMP 'HOSACO-V162-LocalPort.prn'
 $port = [IO.Path]::GetFullPath($capture)
 Add-PrinterPort -Name $port -ErrorAction Stop
 
-# Keep a simulated V1.2 installation beside the new version. The V1.6.1
+# Keep a simulated V1.2 installation beside the new version. The V1.6.2
 # installer must not repoint or overwrite this legacy queue.
 $legacyQueue = 'HOSACO HC-630 (Independent V1.2)'
 if (Get-Printer -Name $legacyQueue -ErrorAction SilentlyContinue) { throw 'Legacy isolation-test queue unexpectedly exists.' }
 Add-Printer -Name $legacyQueue -DriverName 'HOSACO HC-630 Independent V1.2' -PortName $port -PrintProcessor WinPrint -Datatype RAW -ErrorAction Stop
 
 # The current product queue is created with the prior package under the NEW
-# driver identity so CI can prove in-place refresh of V1.6.1 without reusing V1.2.
-$upgradeDriver = 'HOSACO HC-630 Independent V1.6.1'
+# driver identity so CI can prove in-place refresh of V1.6.2 without reusing V1.2.
+$upgradeDriver = 'HOSACO HC-630 Independent V1.6.2'
 
-# Register the NEW V1.6.1 INF under its own model identity. The previous INF
+# Register the NEW V1.6.2 INF under its own model identity. The previous INF
 # above is intentionally retained only for the legacy V1.2 queue regression.
 & pnputil.exe /add-driver $inf
-if ($LASTEXITCODE -ne 0) { throw "Could not stage current V1.6.1 driver package: $LASTEXITCODE" }
+if ($LASTEXITCODE -ne 0) { throw "Could not stage current V1.6.2 driver package: $LASTEXITCODE" }
 $currentInfHash = (Get-FileHash $inf -Algorithm SHA256).Hash
 $currentPublishedInf = Get-ChildItem (Join-Path $env:windir 'INF') -Filter 'oem*.inf' -File |
   Where-Object { (Get-FileHash $_.FullName).Hash -eq $currentInfHash } | Select-Object -First 1
-if (-not $currentPublishedInf) { throw 'Could not resolve the current V1.6.1 published INF by SHA-256.' }
+if (-not $currentPublishedInf) { throw 'Could not resolve the current V1.6.2 published INF by SHA-256.' }
 $published = $currentPublishedInf
-# Stage the newly built V1.6.1 INF separately. The variable $published above
+# Stage the newly built V1.6.2 INF separately. The variable $published above
 # intentionally points to the historical V1.3.1.1 INF used only to validate the
 # stale legacy DLL, and must NEVER be registered under the new model identity.
 & pnputil.exe /add-driver $inf
-if ($LASTEXITCODE -ne 0) { throw 'Could not stage the current V1.6.1 driver package.' }
+if ($LASTEXITCODE -ne 0) { throw 'Could not stage the current V1.6.2 driver package.' }
 $currentInfHash = (Get-FileHash $inf).Hash
 $currentPublished = Get-ChildItem (Join-Path $env:windir 'INF') -Filter 'oem*.inf' -File |
   Where-Object { (Get-FileHash $_.FullName).Hash -eq $currentInfHash } | Select-Object -First 1
-if (-not $currentPublished) { throw 'Could not resolve the published V1.6.1 OEM INF by exact SHA-256.' }
+if (-not $currentPublished) { throw 'Could not resolve the published V1.6.2 OEM INF by exact SHA-256.' }
 Add-PrinterDriver -Name $upgradeDriver -InfPath $currentPublished.FullName -PrinterEnvironment 'Windows x64' -ErrorAction Stop
-$queue = 'HOSACO HC-630 (File Output Test V1.6.1)'
-if (Get-Printer -Name $queue -ErrorAction SilentlyContinue) { throw 'V1.6.1 test queue unexpectedly exists.' }
+$queue = 'HOSACO HC-630 (File Output Test V1.6.2)'
+if (Get-Printer -Name $queue -ErrorAction SilentlyContinue) { throw 'V1.6.2 test queue unexpectedly exists.' }
 Add-Printer -Name $queue -DriverName $upgradeDriver -PortName $port -PrintProcessor WinPrint -Datatype RAW -ErrorAction Stop
 $ciLog = Join-Path (Split-Path $exe) 'ci-install-test.log'
 $normal = Start-Process $exe -ArgumentList @('--ci-file-install-test','--capture-file',$capture) -Wait -PassThru
@@ -300,7 +300,7 @@ Copy-Item $ciLog '.\artifacts\ci-install-test-forced-fallback.log' -Force
 $log = Get-Content $ciLog -Raw
 foreach ($s in @('Add-PrinterDriver fallback mode: UPDATE_EXISTING','Add-PrinterDriver fallback registered and verified')) { if (-not $log.Contains($s)) { throw "Fallback log missing proof: $s" } }
 $drv = Get-PrinterDriver -Name $upgradeDriver -PrinterEnvironment 'Windows x64'
-$uiPackageFiles = @(Get-ChildItem -LiteralPath $pkg -Filter 'HOSACOUI-V161-*.dll' -File)
+$uiPackageFiles = @(Get-ChildItem -LiteralPath $pkg -Filter 'HOSACOUI-V162-*.dll' -File)
 if ($uiPackageFiles.Count -ne 1) { throw "Expected one content-versioned OEM UI DLL in package; found $($uiPackageFiles.Count)." }
 $uiPackageFile = $uiPackageFiles[0]
 $uiPath = @($drv.DependentFiles | Where-Object { [IO.Path]::GetFileName([string]$_) -ieq $uiPackageFile.Name })
@@ -315,19 +315,19 @@ if ($legacyStaleAfterHash -ne $legacyStaleUiHash) {
 $queueInfo = Get-Printer -Name $queue
 $legacyQueueInfo = Get-Printer -Name $legacyQueue -ErrorAction Stop
 if ($legacyQueueInfo.DriverName -ne 'HOSACO HC-630 Independent V1.2' -or $legacyQueueInfo.PortName -ne $port) {
-  throw 'Installing V1.6.1 changed the simulated V1.2 legacy queue.'
+  throw 'Installing V1.6.2 changed the simulated V1.2 legacy queue.'
 }
 if ($queueInfo.DriverName -ne $upgradeDriver -or $queueInfo.PortName -ne $port -or $queueInfo.PrintProcessor -ne 'WinPrint' -or $queueInfo.Datatype -ne 'RAW') { throw 'Existing RAW queue was not preserved.' }
 Write-Host "PASS: existing queue updated and installed $($uiPackageFile.Name) hash verified: $actual"
 
 # Exercise the exact selected-COM queue update path with a real Windows queue.
 # No job is submitted to the COM port; the queue is returned to the file port.
-$productionQueue = 'HOSACO HC-630 (Independent V1.6.1)'
+$productionQueue = 'HOSACO HC-630 (Independent V1.6.2)'
 if (Get-Printer -Name $productionQueue -ErrorAction SilentlyContinue) { throw "Selected-port test queue unexpectedly exists: $productionQueue" }
 $ciComPorts = @([System.IO.Ports.SerialPort]::GetPortNames() | ForEach-Object { $_.Trim().ToUpperInvariant() } | Where-Object { $_ -match '^COM[1-9][0-9]*$' } | Sort-Object)
 if ($ciComPorts.Count -eq 0) { throw 'Windows CI runner exposes no COM port for the selected-port queue test.' }
 $selectedCiCom = $ciComPorts[0]
-Add-Printer -Name $productionQueue -DriverName $upgradeDriver -PortName $port -PrintProcessor WinPrint -Datatype RAW -ErrorAction Stop
+Add-Printer -Name $productionQueue -DriverName $upgradeDriver -PortName $port -PrintProcessor WinPrint -Datatype 'NT EMF 1.008' -ErrorAction Stop
 $selectedPortTest = Start-Process $exe -ArgumentList @('--ci-selected-port-test','--port',$selectedCiCom) -Wait -PassThru
 $ciComLog = Join-Path (Split-Path $exe) 'ci-install-test.log'
 Copy-Item -LiteralPath $ciComLog -Destination '.\artifacts\ci-com-port-update.log' -Force
@@ -336,7 +336,7 @@ $queueAfterComUpdate = Get-Printer -Name $productionQueue -ErrorAction Stop
 $expectedComPort = $selectedCiCom + ':'
 if ($queueAfterComUpdate.PortName -ine $expectedComPort -or
     $queueAfterComUpdate.PrintProcessor -ne 'WinPrint' -or
-    $queueAfterComUpdate.Datatype -ne 'RAW') {
+    $queueAfterComUpdate.Datatype -ne 'NT EMF 1.008') {
   throw "Selected COM was not applied while preserving queue settings. Expected=$expectedComPort Actual=$($queueAfterComUpdate.PortName)."
 }
 $comLogText = Get-Content -LiteralPath $ciComLog -Raw
@@ -345,7 +345,7 @@ if (-not $comLogText.Contains('explicitly selected port was applied and verified
 }
 Set-Printer -Name $productionQueue -PortName $port -ErrorAction Stop
 $queueAfterRestore = Get-Printer -Name $productionQueue -ErrorAction Stop
-if ($queueAfterRestore.PortName -ine $port -or $queueAfterRestore.PrintProcessor -ne 'WinPrint' -or $queueAfterRestore.Datatype -ne 'RAW') {
+if ($queueAfterRestore.PortName -ine $port -or $queueAfterRestore.PrintProcessor -ne 'WinPrint' -or $queueAfterRestore.Datatype -ne 'NT EMF 1.008') {
   throw 'Selected-port test did not restore the queue to its local file port.'
 }
 Remove-Printer -Name $productionQueue -Confirm:$false -ErrorAction Stop
@@ -359,7 +359,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Real Windows Printer Properties/Printing Prefe
 dotnet publish '.\driver-core\tests\XpsPipelineSmoke\XpsPipelineSmoke.csproj' -c Release -r win-x64 --self-contained true -o '.\artifacts\HOSACO-XpsPipelineSmoke'
 if ($LASTEXITCODE -ne 0) { throw 'GDI/XPS smoke utility publish failed.' }
 $smoke = (Resolve-Path '.\artifacts\HOSACO-XpsPipelineSmoke\HOSACO-XpsPipelineSmoke.exe').Path
-$gdiQueue = 'HOSACO HC-630 (GDI File Output Test V1.6.1)'
+$gdiQueue = 'HOSACO HC-630 (GDI File Output Test V1.6.2)'
 Add-Printer -Name $gdiQueue -DriverName $queueInfo.DriverName -PortName $port -PrintProcessor WinPrint -Datatype 'NT EMF 1.008' -ErrorAction Stop
 # This upgrade fixture intentionally reuses the previous signed V3 filter package;
 # only HOSACOUI.dll is upgraded here, so assert the old absolute PDL contract.
@@ -379,7 +379,7 @@ Copy-Item $capture (Join-Path $runtime 'Production-XPS-PathGeometry.prn') -Force
 @(
  'PASS: signed package was registered and existing Local Port RAW queue preserved.'
  'PASS: ERROR_INVALID_NAME fallback updated existing HOSACO driver.'
- "PASS: installed HOSACOUI-V161-*.dll SHA256=$actual"
+ "PASS: installed HOSACOUI-V162-*.dll SHA256=$actual"
  'PASS: all four native HOSACO Printer Properties pages were opened and captured.'
  'PASS: isolated Local Port file capture only; no COM opened; no serial data sent; no physical plotter used.'
  'GDI: native GDI/HP-GL payload captured in CI; this does not assert resolution of prior FreeHand-specific Form Feed-only behaviour.'
@@ -394,14 +394,14 @@ $images = @(Get-ChildItem $shots -Filter '*.png' -File)
 if ($images.Count -ne 16 -or ($images | Where-Object Length -lt 10000)) { throw "Expected 16 valid English/Persian and compact UI images; found $($images.Count)." }
 Compress-Archive -Path (Join-Path $shots '*') -DestinationPath '.\artifacts\HOSACO-ControlCenter-Screenshots.zip' -Force
 
-$dist = '.\artifacts\HOSACO-HC630-V1.6.1-Windows-x64'
+$dist = '.\artifacts\HOSACO-HC630-V1.6.2-Windows-x64'
 if (Test-Path -LiteralPath $dist) { Remove-Item -LiteralPath $dist -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $dist | Out-Null
-Copy-Item $exe (Join-Path $dist 'HOSACO-HC630-V1.6.1-Setup.exe') -Force
+Copy-Item $exe (Join-Path $dist 'HOSACO-HC630-V1.6.2-Setup.exe') -Force
 
 @(
-  'HOSACO HC-630 Control Center 1.6.1 — Windows x64'
-  'OEM printer preferences package: 1.6.1.0'
+  'HOSACO HC-630 Control Center 1.6.2 — Windows x64'
+  'OEM printer preferences package: 1.6.2.0'
   ''
   'VISIBLE CHANGES'
   '- Material & Size now presents media width X and feed length Y in a dedicated two-column workspace.'
@@ -459,8 +459,8 @@ if ($releaseCertHash -ne $embeddedCertHash) {
   throw "Release certificate mismatch: external=$releaseCertHash embedded=$embeddedCertHash"
 }
 
-Compress-Archive -Path (Join-Path $dist '*') -DestinationPath '.\artifacts\HOSACO-HC630-V1.6.1-Windows-x64.zip' -Force
-Get-FileHash '.\artifacts\HOSACO-HC630-V1.6.1-Windows-x64.zip' -Algorithm SHA256
+Compress-Archive -Path (Join-Path $dist '*') -DestinationPath '.\artifacts\HOSACO-HC630-V1.6.2-Windows-x64.zip' -Force
+Get-FileHash '.\artifacts\HOSACO-HC630-V1.6.2-Windows-x64.zip' -Algorithm SHA256
 Remove-Printer -Name $queue -ErrorAction SilentlyContinue
 Remove-Printer -Name $legacyQueue -ErrorAction SilentlyContinue
 Remove-PrinterPort -Name $port -ErrorAction SilentlyContinue
