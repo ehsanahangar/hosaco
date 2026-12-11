@@ -4040,7 +4040,6 @@ jobs:
 
       - name: Run independent PrintTicket API diagnostics
         if: always() && steps.queue-smoke.outputs.v3_wpf_pipeline_status == 'PASS'
-        continue-on-error: true
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
