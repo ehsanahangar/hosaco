@@ -589,12 +589,14 @@ internal sealed class MainForm : Form
                 Application.DoEvents();
                 var mediaPresetStorageValid = VerifyMediaPresetStorageRoundTrip();
                 var mediaSettingsStorageValid = VerifyMediaSettingsFileRoundTrip();
+                var plotPreviewDecoderValid = VerifyPlotPreviewDecoder();
 
                 var valid = wizardTabs.TabPages.Count == expectedPages.Length &&
                             compactNavigationValid && compactActionsVisible &&
                             materialScrollStable &&
                             mediaAxesSideBySideEnglish && mediaAxesSideBySidePersian &&
                             mediaPresetStorageValid && mediaSettingsStorageValid &&
+                            plotPreviewDecoderValid &&
                             actualPages.SequenceEqual(expectedPages, StringComparer.Ordinal) &&
                             actualHeadings.SequenceEqual(expectedHeadings, StringComparer.Ordinal) &&
                             initialPageValid &&
@@ -637,6 +639,7 @@ internal sealed class MainForm : Form
                         (mediaAxesSideBySideEnglish && mediaAxesSideBySidePersian ? "PASS" : "FAIL"))
                     .AppendLine("Named media preset registry round-trip (123 x 4567 mm, exact axes): " + (mediaPresetStorageValid ? "PASS" : "FAIL"))
                     .AppendLine("Control Center settings.ini atomic save/read round-trip (123 x 4567 then 321 x 4000 mm): " + (mediaSettingsStorageValid ? "PASS" : "FAIL"))
+                    .AppendLine("PLT preview decoder (absolute/relative coordinates, pen up/down, !PG terminator): " + (plotPreviewDecoderValid ? "PASS" : "FAIL"))
                     .AppendLine("Dedicated installation progress control: " + (installProgress.Style == ProgressBarStyle.Blocks && progressHeading.AutoSize));
                 try { File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "ci-ui-verification.txt"), report.ToString(), Encoding.UTF8); } catch { }
                 WriteLog(report.ToString());
@@ -1628,6 +1631,25 @@ internal sealed class MainForm : Form
                 fa ? "پیش‌نمایش فایل رسم" : "Plot-file preview",
                 MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
+    }
+
+    private static bool VerifyPlotPreviewDecoder()
+    {
+        const string validSample = "IN;PA;PU0,0;PD400,0,4000,4000;PR;PU40,40;!PG;";
+        var parsed = DecodePlotPreview(validSample);
+        if (!parsed.Completed || parsed.InvalidCommands != 0 ||
+            parsed.UnsupportedCommands.Count != 0 || parsed.Segments.Count != 4)
+            return false;
+
+        var firstDraw = parsed.Segments[1];
+        var secondDraw = parsed.Segments[2];
+        var finalTravel = parsed.Segments[3];
+        return firstDraw.PenDown && secondDraw.PenDown && !finalTravel.PenDown &&
+            Math.Abs(firstDraw.X2 - 10.0) < 0.0001 &&
+            Math.Abs(secondDraw.X2 - 100.0) < 0.0001 &&
+            Math.Abs(secondDraw.Y2 - 100.0) < 0.0001 &&
+            Math.Abs(finalTravel.X2 - 101.0) < 0.0001 &&
+            Math.Abs(finalTravel.Y2 - 101.0) < 0.0001;
     }
 
     private static PlotPreviewDocument DecodePlotPreview(string source)
