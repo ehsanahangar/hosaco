@@ -1,7 +1,7 @@
 param(
     [Parameter(Mandatory=$true)][string]$QueueName,
     [Parameter(Mandatory=$true)][string]$OutputDirectory,
-    [string]$DriverName = 'HOSACO HC-630 Independent V1.2'
+    [string]$DriverName = 'HOSACO HC-630 Independent V1.6.2'
 )
 
 $ErrorActionPreference = 'Stop'
