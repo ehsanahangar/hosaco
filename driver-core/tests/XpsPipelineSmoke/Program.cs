@@ -2446,22 +2446,32 @@ static IntPtr CreatePrinterDeviceContext(
             var validatedVersion = unchecked((uint)Marshal.ReadInt32(devMode, privateOffset + 8));
             var validatedPrivateWidth = unchecked((uint)Marshal.ReadInt32(devMode, privateOffset + 12));
             var validatedPrivateLength = unchecked((uint)Marshal.ReadInt32(devMode, privateOffset + 16));
+            var publicWidthSpecified = (validatedFields & dmPaperWidth) != 0;
+            var publicLengthSpecified = (validatedFields & dmPaperLength) != 0;
+            var publicWidthValid = heightMm <= 3276
+                ? publicWidthSpecified && validatedWidth == widthMm * 10
+                // Unidrv drops both public axis flags when either USER dimension
+                // cannot fit DEVMODEW's signed SHORT. For a long roll, the OEM
+                // private DEVMODE + PrintTicket carry the exact X/Y dimensions.
+                // If Unidrv does retain public X, it must still match exactly.
+                : (!publicWidthSpecified || validatedWidth == widthMm * 10);
+            var publicLengthValid = heightMm <= 3276
+                ? (publicLengthSpecified && validatedHeight == heightMm * 10)
+                : !publicLengthSpecified;
             if (validatedPaperSize != dmPaperUser ||
-                (validatedFields & dmPaperWidth) == 0 || validatedWidth != widthMm * 10 ||
-                (heightMm <= 3276
-                    ? ((validatedFields & dmPaperLength) == 0 || validatedHeight != heightMm * 10)
-                    : ((validatedFields & dmPaperLength) != 0)) ||
+                !publicWidthValid || !publicLengthValid ||
                 validatedPrivateHeaderSize != 48 || validatedSignature != 0x41434F48 ||
                 validatedVersion != 1 || validatedPrivateWidth != widthMm ||
                 validatedPrivateLength != heightMm)
                 throw new InvalidOperationException("The driver changed the requested custom GDI DEVMODE. Expected private " +
                     widthMm + "x" + heightMm + " mm; actual private " + validatedPrivateWidth + "x" +
                     validatedPrivateLength + " mm; public fields=0x" + validatedFields.ToString("X8") +
-                    ", paperSize=" + validatedPaperSize + ", width/length=" + validatedWidth + "/" + validatedHeight + ".");
+                    ", paperSize=" + validatedPaperSize + ", width/length=" + validatedWidth + "/" + validatedHeight +
+                    "; public width flag=" + publicWidthSpecified + "; public length flag=" + publicLengthSpecified + ".");
 
             Console.WriteLine("Native GDI custom DEVMODE validated: exact private X/Y=" + widthMm + "x" + heightMm +
-                " mm; public X=" + validatedWidth + " tenths-mm; public Y=" +
-                (heightMm <= 3276 ? validatedHeight.ToString() : "omitted (over SHORT range)") + ".");
+                " mm; public X=" + (publicWidthSpecified ? validatedWidth + " tenths-mm" : "omitted by Unidrv") +
+                "; public Y=" + (publicLengthSpecified ? validatedHeight + " tenths-mm" : "omitted (over SHORT range)") + ".");
         }
 
         // Microsoft recommends NULL for pwszDriver because
