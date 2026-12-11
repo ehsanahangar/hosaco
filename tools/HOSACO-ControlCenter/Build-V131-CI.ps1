@@ -260,6 +260,16 @@ Add-Printer -Name $legacyQueue -DriverName 'HOSACO HC-630 Independent V1.2' -Por
 # The current product queue is created with the prior package under the NEW
 # driver identity so CI can prove in-place refresh of V1.6.1 without reusing V1.2.
 $upgradeDriver = 'HOSACO HC-630 Independent V1.6.1'
+
+# Register the NEW V1.6.1 INF under its own model identity. The previous INF
+# above is intentionally retained only for the legacy V1.2 queue regression.
+& pnputil.exe /add-driver $inf
+if ($LASTEXITCODE -ne 0) { throw "Could not stage current V1.6.1 driver package: $LASTEXITCODE" }
+$currentInfHash = (Get-FileHash $inf -Algorithm SHA256).Hash
+$currentPublishedInf = Get-ChildItem (Join-Path $env:windir 'INF') -Filter 'oem*.inf' -File |
+  Where-Object { (Get-FileHash $_.FullName).Hash -eq $currentInfHash } | Select-Object -First 1
+if (-not $currentPublishedInf) { throw 'Could not resolve the current V1.6.1 published INF by SHA-256.' }
+$published = $currentPublishedInf
 Add-PrinterDriver -Name $upgradeDriver -InfPath $published.FullName -PrinterEnvironment 'Windows x64' -ErrorAction Stop
 $queue = 'HOSACO HC-630 (File Output Test V1.6.1)'
 if (Get-Printer -Name $queue -ErrorAction SilentlyContinue) { throw 'V1.6.1 test queue unexpectedly exists.' }
