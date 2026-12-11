@@ -360,7 +360,15 @@ foreach ($releaseUiSize in $releaseUiSizes) {
   New-Item -ItemType Directory -Force -Path $uiOutput | Out-Null
   Write-Host ("--- Live Windows Custom Media UI Apply test: " + $releaseUiSize.Name + " mm ---")
   & '.\tools\HOSACO-ControlCenter\Verify-PrinterProperties.ps1' -QueueName $queue -DriverName $upgradeDriver -OutputDirectory $uiOutput -MediaWidthMm $releaseUiSize.WidthMm -FeedLengthMm $releaseUiSize.FeedLengthMm
-  if ($LASTEXITCODE -ne 0) { throw ("Real Windows Printer Properties custom-media verification failed for " + $releaseUiSize.Name + " mm.") }
+  $uiReportPath = Join-Path $uiOutput 'printer-properties-runtime-test.txt'
+  if (-not (Test-Path -LiteralPath $uiReportPath -PathType Leaf)) {
+    throw ("Windows Printer Properties verification did not create its report for " + $releaseUiSize.Name + " mm.")
+  }
+  $uiReportText = Get-Content -LiteralPath $uiReportPath -Raw
+  if (-not $uiReportText.Contains('RESULT: PASS')) {
+    throw ("Windows Printer Properties report did not contain RESULT: PASS for " + $releaseUiSize.Name + " mm.")
+  }
+  Write-Host ("PASS: live Windows Printer Properties and PSN_APPLY report verified for " + $releaseUiSize.Name + " mm.")
 }
 
 dotnet publish '.\driver-core\tests\XpsPipelineSmoke\XpsPipelineSmoke.csproj' -c Release -r win-x64 --self-contained true -o '.\artifacts\HOSACO-XpsPipelineSmoke'
