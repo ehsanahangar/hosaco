@@ -1,6 +1,6 @@
 param(
-    [string]$QueueName = 'HOSACO HC-630 (Preview Evidence V1.6.1)',
-    [string]$DriverName = 'HOSACO HC-630 Independent V1.6.1',
+    [string]$QueueName = 'HOSACO HC-630 (Preview Evidence V1.6.2)',
+    [string]$DriverName = 'HOSACO HC-630 Independent V1.6.2',
     [Parameter(Mandatory=$true)][string]$OutputDirectory
 )
 
