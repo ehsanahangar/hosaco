@@ -17,7 +17,7 @@ on:
       - 'driver-core/scripts/Invoke-GdiAbDiagnostics.ps1'
 
 concurrency:
-  group: hosaco-v162-${{ github.ref }}
+  group: hosaco-v162-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: true
 
 permissions:
