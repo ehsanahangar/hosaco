@@ -638,7 +638,7 @@ function Test-PropertySheet {
             $preferencesButton = $null
             foreach ($button in $buttons) {
                 try {
-                    if ([string]$button.Current.Name -match '(?i)^Preferences(?:\\.\\.\\.|…)?$') {
+                    if ([string]$button.Current.Name -match '(?i)^Preferences(?:\.\.\.|…)?$') {
                         $preferencesButton = $button
                         break
                     }
