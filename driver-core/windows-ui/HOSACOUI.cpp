@@ -670,6 +670,16 @@ bool ApplyMediaSizeToPublicDevmode(DEVMODEW* publicMode,
     }
     publicMode->dmFields |= DM_PAPERLENGTH;
     publicMode->dmPaperLength = static_cast<SHORT>(settings.mediaLengthMm * 10);
+
+    wchar_t trace[320]{};
+    StringCchPrintfW(trace, ARRAYSIZE(trace),
+        L"ApplyMediaSizeToPublicDevmode regular: settings=%lu x %lu mm; dmSize=%u; dmDriverExtra=%u; dmFields=0x%08lX; paperSize=%d; paperWidth=%d; paperLength=%d",
+        static_cast<unsigned long>(settings.mediaWidthMm),
+        static_cast<unsigned long>(settings.mediaLengthMm),
+        publicMode->dmSize, publicMode->dmDriverExtra,
+        static_cast<unsigned long>(publicMode->dmFields),
+        publicMode->dmPaperSize, publicMode->dmPaperWidth, publicMode->dmPaperLength);
+    TraceOemUi(trace);
     return true;
 }
 
@@ -2608,14 +2618,34 @@ INT_PTR CALLBACK HOSACOPageProc(HWND dialog, UINT message, WPARAM wParam, LPARAM
                     static_cast<unsigned long>(candidate.mediaLengthMm));
                 TraceOemUi(applyTrace);
             }
-            if (context->kind == HOSACO_PAGE_KIND::Paper && context->publicSettings &&
-                !ApplyMediaSizeToPublicDevmode(
-                    context->publicSettings, candidate, context->printerHandle)) {
-                MessageBoxW(dialog,
-                    L"Windows could not register or verify the named form for this long roll. Open Printer Properties with permission to manage this printer, then apply the size again.",
-                    L"HOSACO Long-roll Form", MB_OK | MB_ICONERROR);
-                SetWindowLongPtrW(dialog, DWLP_MSGRESULT, PSNRET_INVALID_NOCHANGEPAGE);
-                return TRUE;
+            if (context->kind == HOSACO_PAGE_KIND::Paper) {
+                if (!context->publicSettings) {
+                    TraceOemUi(L"PSN_APPLY paper media: public DEVMODE pointer is NULL; only the private OEM DEVMODE was updated.");
+                } else {
+                    auto* publicMode = reinterpret_cast<DEVMODEW*>(context->publicSettings);
+                    wchar_t beforeTrace[320]{};
+                    StringCchPrintfW(beforeTrace, ARRAYSIZE(beforeTrace),
+                        L"PSN_APPLY public DEVMODE before media update: pointer=%p; dmSize=%u; dmDriverExtra=%u; dmFields=0x%08lX; paperSize=%d; paperWidth=%d; paperLength=%d",
+                        publicMode, publicMode->dmSize, publicMode->dmDriverExtra,
+                        static_cast<unsigned long>(publicMode->dmFields),
+                        publicMode->dmPaperSize, publicMode->dmPaperWidth, publicMode->dmPaperLength);
+                    TraceOemUi(beforeTrace);
+                    if (!ApplyMediaSizeToPublicDevmode(
+                            publicMode, candidate, context->printerHandle)) {
+                        MessageBoxW(dialog,
+                            L"Windows could not register or verify the named form for this long roll. Open Printer Properties with permission to manage this printer, then apply the size again.",
+                            L"HOSACO Long-roll Form", MB_OK | MB_ICONERROR);
+                        SetWindowLongPtrW(dialog, DWLP_MSGRESULT, PSNRET_INVALID_NOCHANGEPAGE);
+                        return TRUE;
+                    }
+                    wchar_t afterTrace[320]{};
+                    StringCchPrintfW(afterTrace, ARRAYSIZE(afterTrace),
+                        L"PSN_APPLY public DEVMODE after media update: pointer=%p; dmSize=%u; dmDriverExtra=%u; dmFields=0x%08lX; paperSize=%d; paperWidth=%d; paperLength=%d",
+                        publicMode, publicMode->dmSize, publicMode->dmDriverExtra,
+                        static_cast<unsigned long>(publicMode->dmFields),
+                        publicMode->dmPaperSize, publicMode->dmPaperWidth, publicMode->dmPaperLength);
+                    TraceOemUi(afterTrace);
+                }
             }
             if (context->kind == HOSACO_PAGE_KIND::Layout && context->publicSettings) {
                 context->publicSettings->dmFields |= DM_ORIENTATION;
@@ -3036,6 +3066,11 @@ public:
             auto* params = reinterpret_cast<POEMUIPSPARAM>(info->lParamInit);
             if (!params || !params->pOEMDM || !info->pfnComPropSheet) return E_POINTER;
             auto* settings = reinterpret_cast<HOSACO_PRIVATE_DEVMODE*>(params->pOEMDM);
+            wchar_t devmodeTrace[256]{};
+            StringCchPrintfW(devmodeTrace, ARRAYSIZE(devmodeTrace),
+                L"DocumentPropertySheets INIT DEVMODE pointers: pOEMDM=%p; pPublicDM=%p; hPrinter=%p",
+                params->pOEMDM, params->pPublicDM, params->hPrinter);
+            TraceOemUi(devmodeTrace);
             if (settings->header.dwSignature != kSignature) SetDefaults(*settings);
 
             struct PAGE_DEFINITION {
