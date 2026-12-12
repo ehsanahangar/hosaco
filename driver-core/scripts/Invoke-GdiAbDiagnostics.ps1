@@ -101,6 +101,8 @@ function New-AbPackage {
     # indentation from the YAML/PowerShell block. Match harmless leading and
     # around-equals whitespace, but still require exactly one source model row.
     $modelPattern = '(?im)^\s*"' + [regex]::Escape($sourceModelName) + '"\s*=\s*HOSACO_V3_INSTALL\s*,[^\r\n]*'
+    $gpdReferenceCount = ([regex]::Matches($infText, [regex]::Escape($oldGpdName))).Count
+    if ($gpdReferenceCount -ne 3) { throw "INF expected three GPD filename references, found $gpdReferenceCount." }
     if ($ModelName -match '["\r\n]' -or $HardwareId -match '[\r\n]') {
         throw 'Diagnostic model name or hardware ID contains an invalid INF line character.'
     }
@@ -110,8 +112,13 @@ function New-AbPackage {
     # production model name and failed with "driver does not exist in the driver store".
     $newModelRow = '"' + $ModelName + '"=HOSACO_V3_INSTALL,' + $HardwareId
     $infText = Replace-OneMatch -Text $infText -Pattern $modelPattern -Replacement $newModelRow -Description 'INF model name and hardware ID'
-    $expectedModelPattern = '(?im)^\s*"' + [regex]::Escape($ModelName) + '"\s*=\s*HOSACO_V3_INSTALL\s*,\s*' + [regex]::Escape($HardwareId) + '\s*
-    if ($gpdReferenceCount -ne 3) { throw "INF expected three GPD filename references, found $gpdReferenceCount." }
+    $expectedModelPattern = '(?im)^\s*"' + [regex]::Escape($ModelName) + '"\s*=\s*HOSACO_V3_INSTALL\s*,\s*' + [regex]::Escape($HardwareId) + '\s*$'
+    if ([regex]::Matches($infText, $expectedModelPattern).Count -ne 1) {
+        throw "Generated INF does not contain exactly one matching model row for '$ModelName' / '$HardwareId'."
+    }
+    if ([regex]::Matches($infText, $modelPattern).Count -ne 0) {
+        throw "Generated INF still contains the source model row '$sourceModelName'."
+    }
     $infText = $infText.Replace($oldGpdName, $newGpdName)
     $infText = Replace-OneMatch -Text $infText -Pattern '(?im)^DriverVer\s*=[^\r\n]*(?=\r?\n|$)' -Replacement 'DriverVer=12/11/2026,1.6.2.0' -Description 'INF DriverVer'
 
