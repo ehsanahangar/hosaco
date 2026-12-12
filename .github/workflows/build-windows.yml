@@ -4432,6 +4432,28 @@ jobs:
             Copy-Item -LiteralPath $installerLog -Destination '.\artifacts\standalone-installer-ci.log' -Force
             Write-Host 'Repeated installer pass against the existing HOSACO queue: PASS' -ForegroundColor Green
 
+            # Exercise the actual Windows Printer Properties / Printing Preferences UI
+            # on the very queue created by the standalone installer above. The test
+            # applies 63 x 100 mm, accepts the property sheet with OK, and then reads
+            # the saved current-user/queue DEVMODE back from the Windows spooler.
+            $printerPropertiesEvidence = '.\artifacts\HOSACO-PrinterProperties-Runtime'
+            New-Item -ItemType Directory -Force -Path $printerPropertiesEvidence | Out-Null
+            $printerPropertiesScript = '.\tools\HOSACO-ControlCenter\Verify-PrinterProperties.ps1'
+            if (-not (Test-Path -LiteralPath $printerPropertiesScript -PathType Leaf)) {
+              throw "Windows Printer Properties runtime verifier is missing: $printerPropertiesScript"
+            }
+            & $printerPropertiesScript -QueueName $printer -DriverName $driver -OutputDirectory $printerPropertiesEvidence -MediaWidthMm 63 -FeedLengthMm 100
+            $printerPropertiesReport = Join-Path $printerPropertiesEvidence 'printer-properties-runtime-test.txt'
+            if (-not (Test-Path -LiteralPath $printerPropertiesReport -PathType Leaf)) {
+              throw 'Printer Properties runtime verifier did not produce its report.'
+            }
+            $printerPropertiesReportText = Get-Content -LiteralPath $printerPropertiesReport -Raw
+            if ($printerPropertiesReportText -notmatch '\[Custom media Apply\] PASS: 63 x 100 mm reached PSN_APPLY and was read back from the Windows spooler DEVMODE\.' -or
+                $printerPropertiesReportText -notmatch 'RESULT: PASS') {
+              throw 'The Windows Printer Properties runtime test did not prove that the saved 63 x 100 mm DEVMODE was read back. Inspect HOSACO-PrinterProperties-Runtime.'
+            }
+            Write-Host 'Windows Printer Properties 63 x 100 mm apply + persisted DEVMODE readback: PASS' -ForegroundColor Green
+
             # Send GDI and WPF/XPS vectors through the queue created by the Setup itself.
             # Its Local Port is a file path under RUNNER_TEMP, never a COM port.
             & $smoke $printer $captureFile
@@ -4795,6 +4817,7 @@ jobs:
             artifacts\HOSACO-V3-XPSDrv-PDL-Capture
             artifacts\HOSACO-XpsPipelineSmoke
             artifacts\HOSACO-Installer-FilePort-PrintCapture
+            artifacts\HOSACO-PrinterProperties-Runtime
             artifacts\Inbox-Generic-TextOnly-Reference
             artifacts\HOSACO-Inbox-TTY-GPD-Mirror
             artifacts\HOSACO-TTY-Root-Variants
