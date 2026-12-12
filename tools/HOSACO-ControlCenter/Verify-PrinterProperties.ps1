@@ -1054,7 +1054,49 @@ function Test-PropertySheet {
             }
             $preferencesWindow = $null
             Start-Sleep -Milliseconds 900
-            Add-Content -LiteralPath $reportPath -Value '[Custom media Apply] Printing Preferences accepted with OK; spooler readback begins after the property sheet closed.'
+            Add-Content -LiteralPath $reportPath -Value '[Custom media Apply] Printing Preferences accepted with OK; the outer Printer Properties dialog must also be accepted before spooler readback.'
+
+            # PrinterProperties() supplied the outer General/Sharing/Ports property
+            # sheet. The Preferences... button opens a nested DocumentProperties
+            # sheet. Accepting only the nested sheet is not sufficient if the host
+            # still owns the returned DEVMODE until the outer property sheet closes.
+            # Commit the parent with OK (never WM_CLOSE/Cancel) before querying
+            # PRINTER_INFO_9 / PRINTER_INFO_2.
+            $outerPropertyHandle = [IntPtr]::new([long]$window.Current.NativeWindowHandle)
+            $outerButtons = $window.FindAll(
+                [System.Windows.Automation.TreeScope]::Descendants,
+                [System.Windows.Automation.PropertyCondition]::new(
+                    [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+                    [System.Windows.Automation.ControlType]::Button))
+            $outerOkButton = $null
+            foreach ($candidateButton in $outerButtons) {
+                try {
+                    if ([string]::Equals([string]$candidateButton.Current.Name, 'OK', [StringComparison]::OrdinalIgnoreCase) -and
+                        $candidateButton.Current.IsEnabled) {
+                        $outerOkButton = $candidateButton
+                        break
+                    }
+                } catch {}
+            }
+            if ($null -eq $outerOkButton) {
+                throw 'The outer Printer Properties window did not expose an enabled OK button after accepting Printing Preferences.'
+            }
+            $outerOkHandle = [IntPtr]::new([long]$outerOkButton.Current.NativeWindowHandle)
+            if ($outerOkHandle -eq [IntPtr]::Zero -or
+                -not [HOSACO.NativeClick]::PostMessage($outerOkHandle, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero)) {
+                throw 'Could not accept the outer Printer Properties window with OK after accepting Printing Preferences.'
+            }
+            $outerCloseDeadline = (Get-Date).AddSeconds(10)
+            while ([HOSACO.NativeClick]::IsWindow($outerPropertyHandle) -and
+                (Get-Date) -lt $outerCloseDeadline) {
+                Start-Sleep -Milliseconds 100
+            }
+            if ([HOSACO.NativeClick]::IsWindow($outerPropertyHandle)) {
+                throw 'The outer Printer Properties window did not close after OK; persisted DEVMODE readback is unsafe to attempt.'
+            }
+            $window = $null
+            Start-Sleep -Milliseconds 900
+            Add-Content -LiteralPath $reportPath -Value '[Custom media Apply] Outer Printer Properties accepted with OK; both nested and parent property sheets are closed before spooler readback.'
 
             # Read back the dimensions from the Windows spooler AFTER PSN_APPLY
             # and after the Printing Preferences sheet has committed and closed.
