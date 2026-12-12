@@ -1370,6 +1370,7 @@ public:
     }
 
     HRESULT STDMETHODCALLTYPE StartOperation() override {
+        Trace("StartOperation entered: XPS filter received a print-pipeline job.");
         HRESULT hr = (provider_ && writer_) ? S_OK : E_POINTER;
         std::string wholeJob;
         ULONG pages = 0;
@@ -1387,10 +1388,14 @@ public:
                 hr = FilterStageFailure(hr, 3, "StartOperation.GetXpsPart");
                 break;
             }
-            if (!part) break;
+            if (!part) {
+                Trace("GetXpsPart returned no further document parts.");
+                break;
+            }
 
             ComPtr<IFixedDocumentSequence> fixedSequence;
             if (SUCCEEDED(part.As(&fixedSequence))) {
+                Trace("XPS part: FixedDocumentSequence.");
                 sequenceSettings = defaultJobSettings;
                 ComPtr<IPartPrintTicket> ticket;
                 if (SUCCEEDED(fixedSequence->GetPrintTicket(ticket.GetAddressOf())) && ticket)
@@ -1401,6 +1406,7 @@ public:
 
             ComPtr<IFixedDocument> fixedDocument;
             if (SUCCEEDED(part.As(&fixedDocument))) {
+                Trace("XPS part: FixedDocument.");
                 documentSettings = sequenceSettings;
                 ComPtr<IPartPrintTicket> ticket;
                 if (SUCCEEDED(fixedDocument->GetPrintTicket(ticket.GetAddressOf())) && ticket)
@@ -1410,6 +1416,7 @@ public:
 
             ComPtr<IFixedPage> fixedPage;
             if (SUCCEEDED(part.As(&fixedPage))) {
+                Trace("XPS part: FixedPage; beginning page stream read and render.");
                 hosaco::xps::PageOptions pageSettings = documentSettings;
                 ComPtr<IPartPrintTicket> ticket;
                 if (SUCCEEDED(fixedPage->GetPrintTicket(ticket.GetAddressOf())) && ticket)
@@ -1439,6 +1446,11 @@ public:
                 }
                 wholeJob += pdl;
                 ++pages;
+                char pageDiagnostic[192]{};
+                sprintf_s(pageDiagnostic, sizeof(pageDiagnostic),
+                    "FixedPage rendered successfully: page=%lu, PDL bytes=%zu.",
+                    static_cast<unsigned long>(pages), pdl.size());
+                Trace(pageDiagnostic);
             }
         }
 
@@ -1453,7 +1465,13 @@ public:
                 // home, or page-advance command to the physical plotter.
                 Trace("Blank FixedPage completed as a no-op; no plotter commands were emitted.");
             } else {
+                char jobDiagnostic[160]{};
+                sprintf_s(jobDiagnostic, sizeof(jobDiagnostic),
+                    "Writing completed XPS job to downstream print stream: pages=%lu, PDL bytes=%zu.",
+                    static_cast<unsigned long>(pages), wholeJob.size());
+                Trace(jobDiagnostic);
                 hr = WriteAll(writer_.Get(), wholeJob);
+                if (SUCCEEDED(hr)) Trace("Downstream print stream accepted the complete PDL payload.");
                 if (FAILED(hr))
                     hr = FilterStageFailure(hr, 8, "StartOperation.WriteAll");
             }
