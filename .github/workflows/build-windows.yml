@@ -4534,6 +4534,16 @@ jobs:
             $global:LASTEXITCODE = 0
           }
 
+      - name: Upload Windows Printer Properties runtime evidence (including failures)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: HOSACO-PrinterProperties-Runtime-Evidence
+          path: artifacts/HOSACO-PrinterProperties-Runtime/**
+          if-no-files-found: warn
+          retention-days: 30
+          compression-level: 6
+
       - name: Exercise independent XPS Glyphs diagnostics
         if: always() && steps.queue-smoke.outputs.v3_wpf_pipeline_status == 'PASS'
         shell: pwsh
