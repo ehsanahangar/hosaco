@@ -72,49 +72,70 @@ $inf = Join-Path $pkg 'HOSACO-HC630-V3.inf'
 $infText = Get-Content $inf -Raw
 $legacyDriverName = 'HOSACO HC-630 Independent V1.2'
 $currentDriverName = 'HOSACO HC-630 Independent V1.6.2'
-if (-not $infText.Contains('"' + $legacyDriverName + '"=HOSACO_V3_INSTALL')) {
-  throw "Baseline INF does not declare the expected previous model identity: $legacyDriverName"
+
+# The driver artifact downloaded by this same workflow may already carry the
+# V1.6.2 model identity. Accept exactly one known identity and normalize it;
+# keep $legacyDriverName unchanged below because the upgrade regression still
+# installs the separate historical V1.2 package under that old identity.
+$legacyInfModelRow = '"' + $legacyDriverName + '"=HOSACO_V3_INSTALL'
+$currentInfModelRow = '"' + $currentDriverName + '"=HOSACO_V3_INSTALL'
+$hasLegacyInfModel = $infText.Contains($legacyInfModelRow)
+$hasCurrentInfModel = $infText.Contains($currentInfModelRow)
+if ($hasLegacyInfModel -eq $hasCurrentInfModel) {
+  throw 'Baseline INF must declare exactly one supported V1.2 or V1.6.2 model identity.'
 }
-$infText = $infText.Replace($legacyDriverName,$currentDriverName)
-if (-not $infText.Contains('"' + $currentDriverName + '"=HOSACO_V3_INSTALL') -or
-    $infText.Contains('"' + $legacyDriverName + '"=HOSACO_V3_INSTALL')) {
-  throw "INF model identity was not migrated to $currentDriverName."
+if ($hasLegacyInfModel) { $infText = $infText.Replace($legacyDriverName,$currentDriverName) }
+if (-not $infText.Contains($currentInfModelRow) -or $infText.Contains($legacyInfModelRow)) {
+  throw "INF model identity was not normalized to $currentDriverName."
 }
-if (-not $infText.Contains('HOSACOUI.dll')) { throw 'Baseline INF does not declare HOSACOUI.dll.' }
-$infText = $infText.Replace('HOSACOUI.dll',$uiFileName)
-if (-not $infText.Contains($uiFileName) -or $infText.Contains('HOSACOUI.dll')) {
+
+# Replace the OEM UI dependency regardless of whether the source package used
+# the old fixed basename or the current content-versioned filename.
+if (-not $infText.Contains($baselineUiFileName)) {
+  throw "Baseline INF does not reference its detected OEM UI file: $baselineUiFileName"
+}
+$infText = $infText.Replace($baselineUiFileName,$uiFileName)
+if (-not $infText.Contains($uiFileName) -or
+    ($baselineUiFileName -ne $uiFileName -and $infText.Contains($baselineUiFileName))) {
   throw "INF does not consistently reference the build-unique OEM UI file: $uiFileName"
 }
 [IO.File]::WriteAllText($inf,$infText,[Text.Encoding]::ASCII)
-Remove-Item (Join-Path $pkg 'HOSACOUI.dll') -Force
-if ((Get-Content $inf -Raw).Contains('HOSACOUI.dll')) { throw 'Legacy HOSACOUI.dll reference remains in INF.' }
+if ($baselineUiFileName -ne $uiFileName) {
+  Remove-Item (Join-Path $pkg $baselineUiFileName) -Force
+}
+
 
 # Unidrv discovers the OEM UI plug-in by the filename in this .ini file.
 # Renaming only the INF dependency leaves the OEMConfigFile1 entry stale and
 # prevents the DevicePropertySheets callback from being loaded.
 $ini = Join-Path $pkg 'HOSACO-HC630-V3.ini'
 $iniText = Get-Content -LiteralPath $ini -Raw
-if (-not $iniText.Contains('OEMConfigFile1=HOSACOUI.dll')) {
-  throw 'Baseline OEM INI does not declare OEMConfigFile1=HOSACOUI.dll.'
+$baselineUiIniReference = 'OEMConfigFile1=' + $baselineUiFileName
+if (-not $iniText.Contains($baselineUiIniReference)) {
+  throw "Baseline OEM INI does not reference its detected OEM UI file: $baselineUiFileName"
 }
-$iniText = $iniText.Replace('OEMConfigFile1=HOSACOUI.dll','OEMConfigFile1=' + $uiFileName)
+$iniText = $iniText.Replace($baselineUiIniReference,'OEMConfigFile1=' + $uiFileName)
 [IO.File]::WriteAllText($ini,$iniText,[Text.Encoding]::ASCII)
-if ((Get-Content -LiteralPath $ini -Raw).Contains('OEMConfigFile1=HOSACOUI.dll')) {
-  throw 'Legacy OEMConfigFile1 reference remains in HOSACO-HC630-V3.ini.'
-}
 if (-not (Get-Content -LiteralPath $ini -Raw).Contains('OEMConfigFile1=' + $uiFileName)) {
   throw "Build-unique OEMConfigFile1 reference is missing from HOSACO-HC630-V3.ini: $uiFileName"
+}
+if ($baselineUiFileName -ne $uiFileName -and
+    (Get-Content -LiteralPath $ini -Raw).Contains($baselineUiIniReference)) {
+  throw 'Legacy OEMConfigFile1 reference remains in HOSACO-HC630-V3.ini.'
 }
 
 $gpd = Join-Path $pkg 'HOSACO-HC630-V3.gpd'
 $gpdText = Get-Content $gpd -Raw
-if (-not $gpdText.Contains('*ModelName: "' + $legacyDriverName + '"')) {
-  throw "Baseline GPD does not declare the expected previous model identity: $legacyDriverName"
+$legacyGpdModel = '*ModelName: "' + $legacyDriverName + '"'
+$currentGpdModel = '*ModelName: "' + $currentDriverName + '"'
+$hasLegacyGpdModel = $gpdText.Contains($legacyGpdModel)
+$hasCurrentGpdModel = $gpdText.Contains($currentGpdModel)
+if ($hasLegacyGpdModel -eq $hasCurrentGpdModel) {
+  throw 'Baseline GPD must declare exactly one supported V1.2 or V1.6.2 model identity.'
 }
-$gpdText = $gpdText.Replace($legacyDriverName,$currentDriverName)
-if (-not $gpdText.Contains('*ModelName: "' + $currentDriverName + '"') -or
-    $gpdText.Contains('*ModelName: "' + $legacyDriverName + '"')) {
-  throw "GPD model identity was not migrated to $currentDriverName."
+if ($hasLegacyGpdModel) { $gpdText = $gpdText.Replace($legacyDriverName,$currentDriverName) }
+if (-not $gpdText.Contains($currentGpdModel) -or $gpdText.Contains($legacyGpdModel)) {
+  throw "GPD model identity was not normalized to $currentDriverName."
 }
 $pattern = '(?im)^\s*\*Include:\s*"MSxpsinc\.gpd"\s*(?:\r?\n|$)'
 $count = [regex]::Matches($gpdText,$pattern).Count
