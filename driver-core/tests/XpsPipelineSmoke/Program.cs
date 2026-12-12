@@ -2876,6 +2876,52 @@ static void PrintNativeGdiVector(
                 "PolyBezierTo/StrokePath failed for the GDI Bezier circle in job " + jobId + ".");
         }
 
+        // Also exercise PolyDraw, another Win32 path API used by legacy vector
+        // applications. Its PT_BEZIERTO triplets encode a separate four-cubic
+        // circle; the final endpoint closes the contour.
+        var polyDrawCenterX = width * 38 / 100;
+        var polyDrawCenterY = height * 72 / 100;
+        var polyDrawRadius = Math.Max(24, Math.Min(width, height) * 6 / 100);
+        var polyDrawControl = (int)Math.Round(polyDrawRadius * circleControlScale);
+        var polyDrawStartX = polyDrawCenterX + polyDrawRadius;
+        var polyDrawStartY = polyDrawCenterY;
+        var polyDrawPoints = new[]
+        {
+            new NativeGdi.POINT { X = polyDrawStartX, Y = polyDrawStartY },
+            new NativeGdi.POINT { X = polyDrawCenterX + polyDrawRadius, Y = polyDrawCenterY + polyDrawControl },
+            new NativeGdi.POINT { X = polyDrawCenterX + polyDrawControl, Y = polyDrawCenterY + polyDrawRadius },
+            new NativeGdi.POINT { X = polyDrawCenterX, Y = polyDrawCenterY + polyDrawRadius },
+            new NativeGdi.POINT { X = polyDrawCenterX - polyDrawControl, Y = polyDrawCenterY + polyDrawRadius },
+            new NativeGdi.POINT { X = polyDrawCenterX - polyDrawRadius, Y = polyDrawCenterY + polyDrawControl },
+            new NativeGdi.POINT { X = polyDrawCenterX - polyDrawRadius, Y = polyDrawCenterY },
+            new NativeGdi.POINT { X = polyDrawCenterX - polyDrawRadius, Y = polyDrawCenterY - polyDrawControl },
+            new NativeGdi.POINT { X = polyDrawCenterX - polyDrawControl, Y = polyDrawCenterY - polyDrawRadius },
+            new NativeGdi.POINT { X = polyDrawCenterX, Y = polyDrawCenterY - polyDrawRadius },
+            new NativeGdi.POINT { X = polyDrawCenterX + polyDrawControl, Y = polyDrawCenterY - polyDrawRadius },
+            new NativeGdi.POINT { X = polyDrawCenterX + polyDrawRadius, Y = polyDrawCenterY - polyDrawControl },
+            new NativeGdi.POINT { X = polyDrawStartX, Y = polyDrawStartY }
+        };
+        var polyDrawTypes = new byte[]
+        {
+            0x06, // PT_MOVETO
+            0x04, 0x04, 0x04, // first cubic
+            0x04, 0x04, 0x04, // second cubic
+            0x04, 0x04, 0x04, // third cubic
+            0x04, 0x04, 0x05  // fourth cubic + PT_CLOSEFIGURE
+        };
+        if (!NativeGdi.BeginPath(hdc))
+            throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(),
+                "BeginPath failed for the GDI PolyDraw circle in job " + jobId + ".");
+        if (!NativeGdi.PolyDraw(hdc, polyDrawPoints, polyDrawTypes, polyDrawPoints.Length) ||
+            !NativeGdi.EndPath(hdc) ||
+            !NativeGdi.StrokePath(hdc))
+        {
+            var error = Marshal.GetLastWin32Error();
+            NativeGdi.AbortPath(hdc);
+            throw new System.ComponentModel.Win32Exception(error,
+                "PolyDraw/StrokePath failed for the GDI PolyDraw circle in job " + jobId + ".");
+        }
+
         // Retrace the square's top edge as two shorter GDI segments. This mimics
         // exporters that encode one physical line once as A->D and again as
         // A->B->D; the driver must not make the plotter draw that edge twice.
@@ -3260,17 +3306,15 @@ static void VerifyNativeGdiShapeCoverage(string path)
             curvedPenDownRuns++;
     }
 
-    // Requiring two long pen-down runs proves both GDI Ellipse and the separate
-    // four-cubic-Bezier circle survived conversion, rather than only a line fixture.
-    // Requiring substantially more pairs proves that the GDI Ellipse was
-    // flattened into a plotted contour rather than silently dropped.
-    if (penDownPairs < 32 || curvedPenDownRuns < 2)
+    // Requiring three long pen-down runs proves GDI Ellipse, PolyBezierTo and
+    // PolyDraw circles all survived conversion, rather than only a line fixture.
+    if (penDownPairs < 48 || curvedPenDownRuns < 3)
         throw new InvalidDataException(
             "Native GDI square/ellipse/Bezier fixture emitted " + penDownPairs +
             " pen-down segments and only " + curvedPenDownRuns +
-            " long contour runs; an ellipse or Bezier circle may have been lost.");
+            " long contour runs; an ellipse, PolyBezierTo circle or PolyDraw circle may have been lost.");
 
-    Console.WriteLine("PASS: native GDI square + Ellipse + four-cubic-Bezier circle + split duplicate-edge fixture produced " +
+    Console.WriteLine("PASS: native GDI square + Ellipse + PolyBezierTo circle + PolyDraw circle + split duplicate-edge fixture produced " +
         penDownPairs + " pen-down segments and " + curvedPenDownRuns +
         " curved contour runs; all " + uniqueSegments.Count +
         " physical segments were unique (no repeated strokes).");
@@ -3541,6 +3585,10 @@ static class NativeGdi
     [DllImport("gdi32.dll", EntryPoint = "PolyBezierTo", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static extern bool PolyBezierTo(IntPtr hdc, [In] POINT[] points, uint count);
+
+    [DllImport("gdi32.dll", EntryPoint = "PolyDraw", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool PolyDraw(IntPtr hdc, [In] POINT[] points, [In] byte[] types, int count);
 
     [StructLayout(LayoutKind.Sequential)]
     internal struct POINT
