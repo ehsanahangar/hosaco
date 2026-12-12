@@ -731,6 +731,10 @@ HRESULT RenderFixedPage(IFixedPage* fixedPage, const std::string& markup, std::s
     std::vector<CanvasState> canvasStack(1);
     std::vector<hosaco::xps::Figure> allFigures;
     size_t pagePointCount = 0;
+    size_t parsedPathCount = 0;
+    size_t parsedGlyphCount = 0;
+    size_t parsedFigureCount = 0;
+    size_t parsedFlattenedPointCount = 0;
     constexpr std::size_t kMaxPageEmbeddedFontBytes = 64u * 1024u * 1024u;
     std::size_t pageEmbeddedFontBytes = 0;
     struct PageFont {
@@ -768,6 +772,9 @@ HRESULT RenderFixedPage(IFixedPage* fixedPage, const std::string& markup, std::s
         }
 
         auto figures = hosaco::xps::parsePathData(pendingPath.data, 0.25);
+        const size_t sourceFigureCount = figures.size();
+        size_t sourcePointCount = 0;
+        for (const auto& figure : figures) sourcePointCount += figure.points.size();
         if (figures.size() > kMaxPageFigures - allFigures.size()) {
             Trace("XPS FixedPage exceeds the supported vector-figure limit.");
             return HRESULT_FROM_WIN32(ERROR_FILE_TOO_LARGE);
@@ -795,6 +802,17 @@ HRESULT RenderFixedPage(IFixedPage* fixedPage, const std::string& markup, std::s
             figures = hosaco::xps::clipFigures(
                 figures, clip.xmin, clip.ymin, clip.xmax, clip.ymax);
         }
+        size_t retainedPointCount = 0;
+        for (const auto& figure : figures) retainedPointCount += figure.points.size();
+        ++parsedPathCount;
+        parsedFigureCount += figures.size();
+        parsedFlattenedPointCount += retainedPointCount;
+        char pathDiagnostic[256]{};
+        sprintf_s(pathDiagnostic, sizeof(pathDiagnostic),
+            "XPS Path #%zu parsed: source figures=%zu, source points=%zu, retained figures=%zu, retained points=%zu, clipped=%u.",
+            parsedPathCount, sourceFigureCount, sourcePointCount,
+            figures.size(), retainedPointCount, pendingPath.hasClip ? 1u : 0u);
+        Trace(pathDiagnostic);
         allFigures.insert(allFigures.end(), figures.begin(), figures.end());
         pendingPath = PendingPath{};
         return S_OK;
@@ -841,6 +859,8 @@ HRESULT RenderFixedPage(IFixedPage* fixedPage, const std::string& markup, std::s
                     Trace("Unsupported XPS property element: geometry data, clipping, opacity, and transforms must use supported explicit attributes.");
                     return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
                 } else if (name == L"Glyphs") {
+                    ++parsedGlyphCount;
+                    Trace("XPS FixedPage contains a Glyphs visual element; entering glyph renderer.");
                     if (!empty) {
                         return GlyphDiagnosticFailure(1, "Glyphs diagnostic stage 0x6301: child content/property element.");
                     }
@@ -1301,12 +1321,22 @@ HRESULT RenderFixedPage(IFixedPage* fixedPage, const std::string& markup, std::s
     }
 
     if (pageWidthDip <= 0.0 || pageHeightDip <= 0.0) return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
+    char pageDiagnostic[256]{};
+    sprintf_s(pageDiagnostic, sizeof(pageDiagnostic),
+        "XPS FixedPage geometry summary: Paths=%zu, Glyphs=%zu, Figures=%zu, flattenedPoints=%zu.",
+        parsedPathCount, parsedGlyphCount, parsedFigureCount, parsedFlattenedPointCount);
+    Trace(pageDiagnostic);
     try {
         hosaco::xps::PageOptions options = requestedOptions;
         options.unitsPerMm = 40.0; // 40 controller units per millimetre, hardware-confirmed.
         options.maxDeviceWidthMm = 630.0;
         options.maxPageLengthMm = 5000.0;
         pdl = hosaco::xps::buildPageJob(allFigures, pageWidthDip, pageHeightDip, options);
+        char outputDiagnostic[160]{};
+        sprintf_s(outputDiagnostic, sizeof(outputDiagnostic),
+            "XPS FixedPage conversion succeeded: rendered figures=%zu, output PDL bytes=%zu.",
+            allFigures.size(), pdl.size());
+        Trace(outputDiagnostic);
         return S_OK;
     } catch (const std::out_of_range&) {
         return HRESULT_FROM_WIN32(ERROR_INSUFFICIENT_BUFFER);
