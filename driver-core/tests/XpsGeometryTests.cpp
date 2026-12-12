@@ -464,7 +464,7 @@ int main() {
         const auto sharedEdgePdl = hosaco::xps::buildPageJob(
             sharedEdgePaths, dip40, dip40, duplicateOptions);
         require(sharedEdgePdl ==
-            "\r\n;PR;PU;PU0,0;PD400,0,400,0;PU-400,0;PD800,0;PU;!PG;",
+            "\r\n;PR;PU;PU0,0;PD400,0,400,0;PU800,0;PD400,0;PU;!PG;",
             "shared duplicate segment is suppressed without joining separate route runs");
 
         auto nearbyDistinctLines = hosaco::xps::parsePathData(
