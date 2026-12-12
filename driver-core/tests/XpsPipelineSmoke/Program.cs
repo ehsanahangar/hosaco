@@ -2509,9 +2509,14 @@ static IntPtr CreatePrinterDeviceContext(
             var publicLengthValid = heightMm <= 3276
                 ? (publicLengthSpecified && validatedHeight == heightMm * 10)
                 : !publicLengthSpecified;
+            var publicPaperSizeSpecified = (validatedFields & dmPaperSize) != 0;
+            // Unidrv can leave stale dmPaperSize/dmPaperWidth/dmPaperLength
+            // values (commonly Letter) in the buffer for named long-roll forms
+            // while clearing their DM_* validity flags. Such values are
+            // unspecified and must not be required to equal zero.
             var paperSizeValid = heightMm <= 3276
                 ? validatedPaperSize == dmPaperUser
-                : validatedPaperSize == 0;
+                : !publicPaperSizeSpecified;
             if (!paperSizeValid || !formNameMatches ||
                 !publicWidthValid || !publicLengthValid ||
                 validatedPrivateHeaderSize != 48 || validatedSignature != 0x41434F48 ||
