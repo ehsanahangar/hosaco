@@ -463,6 +463,7 @@ int main() {
             "M75.5905511811,0 L37.7952755906,0 113.3858267717,0");
         const auto sharedEdgePdl = hosaco::xps::buildPageJob(
             sharedEdgePaths, dip40, dip40, duplicateOptions);
+        std::cout << "[DedupTest] shared-edge PDL: " << sharedEdgePdl << "\\n";
         require(sharedEdgePdl ==
             "\r\n;PR;PU;PU0,0;PD400,0,400,0;PU0,0;PD400,0;PU;!PG;",
             "shared duplicate segment is suppressed without joining separate route runs");
