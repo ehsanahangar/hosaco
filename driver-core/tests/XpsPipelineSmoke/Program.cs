@@ -2288,6 +2288,7 @@ static void RunNativeGdiVectorFilePortSmoke(
     PrepareCapturePath(fullCapturePath);
     PrintNativeGdiVector(printerName, widthHundredthsInch, heightHundredthsInch, customWidthMm, customLengthMm);
     VerifyPdl(fullCapturePath, "Native Win32 GDI", requireCurrentHeadOrigin);
+    VerifyNativeGdiShapeCoverage(fullCapturePath);
 }
 
 static IntPtr CreatePrinterDeviceContext(
@@ -2724,6 +2725,32 @@ static void PrintNativeGdiVector(
             throw new System.ComponentModel.Win32Exception(error, "LineTo failed in native GDI job " + jobId + ".");
         }
 
+        // FreeHand and Illustrator create circles/ellipses through the GDI
+        // vector path. Exercise that real primitive in CI; the old smoke only
+        // drew straight lines and therefore could pass while circles vanished.
+        var ellipseLeft = width * 62 / 100;
+        var ellipseTop = height * 14 / 100;
+        var ellipseRight = width * 86 / 100;
+        var ellipseBottom = height * 40 / 100;
+        if (!NativeGdi.Ellipse(hdc, ellipseLeft, ellipseTop, ellipseRight, ellipseBottom))
+        {
+            var error = Marshal.GetLastWin32Error();
+            throw new System.ComponentModel.Win32Exception(error, "Ellipse failed in native GDI job " + jobId + ".");
+        }
+
+        // Retrace the square's top edge as two shorter GDI segments. This mimics
+        // exporters that encode one physical line once as A->D and again as
+        // A->B->D; the driver must not make the plotter draw that edge twice.
+        var midpoint = left + ((right - left) / 2);
+        if (!NativeGdi.MoveToEx(hdc, left, top, out _) ||
+            !NativeGdi.LineTo(hdc, midpoint, top) ||
+            !NativeGdi.LineTo(hdc, right, top))
+        {
+            var error = Marshal.GetLastWin32Error();
+            throw new System.ComponentModel.Win32Exception(error,
+                "Split duplicate-edge GDI path failed in native GDI job " + jobId + ".");
+        }
+
         if (originalPen != IntPtr.Zero && originalPen != new IntPtr(-1))
         {
             NativeGdi.SelectObject(hdc, originalPen);
@@ -2955,6 +2982,33 @@ static void PreserveCapture(string sourcePath, string snapshotPath, string pipel
     {
         Console.Error.WriteLine("WARNING: Could not preserve " + pipelineName + " PDL evidence: " + ex.Message);
     }
+}
+
+static void VerifyNativeGdiShapeCoverage(string path)
+{
+    var pdl = Encoding.ASCII.GetString(File.ReadAllBytes(System.IO.Path.GetFullPath(path)));
+    var penDownPairs = 0;
+    foreach (var token in pdl.Split(';'))
+    {
+        var command = token.Trim();
+        if (!command.StartsWith("PD", StringComparison.Ordinal)) continue;
+        var coordinates = command.Length > 2 ? command[2..] : string.Empty;
+        if (coordinates.Length == 0) continue;
+        var values = coordinates.Split(',', StringSplitOptions.RemoveEmptyEntries);
+        if ((values.Length % 2) != 0)
+            throw new InvalidDataException("Native GDI shape fixture emitted an incomplete HP-GL pen-down coordinate pair.");
+        penDownPairs += values.Length / 2;
+    }
+
+    // The straight-square + diagonal control contributes five line segments.
+    // Requiring substantially more pairs proves that the GDI Ellipse was
+    // flattened into a plotted contour rather than silently dropped.
+    if (penDownPairs < 16)
+        throw new InvalidDataException(
+            "Native GDI square/ellipse fixture emitted only " + penDownPairs +
+            " pen-down coordinate pairs; the ellipse contour may have been lost.");
+    Console.WriteLine("PASS: native GDI square + ellipse + split duplicate-edge fixture produced " +
+        penDownPairs + " pen-down coordinate pairs.");
 }
 
 static void VerifyPdl(string path, string pipelineName, bool requireCurrentHeadOrigin = true)
@@ -3198,6 +3252,10 @@ static class NativeGdi
     [DllImport("gdi32.dll", EntryPoint = "LineTo", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static extern bool LineTo(IntPtr hdc, int x, int y);
+
+    [DllImport("gdi32.dll", EntryPoint = "Ellipse", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool Ellipse(IntPtr hdc, int left, int top, int right, int bottom);
 
     [StructLayout(LayoutKind.Sequential)]
     internal struct POINT
