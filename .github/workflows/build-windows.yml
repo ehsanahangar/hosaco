@@ -162,6 +162,7 @@ jobs:
             '.\tools\HOSACO-ControlCenter\Build-V131-CI.ps1',
             '.\tools\HOSACO-ControlCenter\Verify-PrinterProperties.ps1',
             '.\tools\HOSACO-ControlCenter\Run-PrinterProperties-Windows11.ps1',
+            '.\tools\HOSACO-ControlCenter\Collect-PrintDiagnostics.ps1',
             '.\tools\HOSACO-ControlCenter\Verify-LivePreviewCanvas.ps1'
           )
           foreach ($script in $scripts) {
