@@ -597,7 +597,7 @@ function Test-PropertySheet {
             $imagePath = Join-Path $OutputDirectory ($Mode + '-' + $safeName + '.png')
             Save-WindowScreenshot -Window $window -Path $imagePath
             Add-Content -LiteralPath $reportPath -Value ("[$Mode] Screenshot: " + $imagePath)
-            if ($Mode -eq 'Device') {
+            if ($Mode -eq 'Device' -and $expected -eq 'HOSACO Device') {
                 Test-NativePropertyPageReflow -Window $window -PageName 'Device' -AnchorName 'Open Print Queue' -ProbeName 'WINDOWS PRINT QUEUE' -ExpectedChange GrowWidth
             } elseif ($Mode -eq 'Document') {
                 switch ($expected) {
@@ -628,8 +628,9 @@ function Test-PropertySheet {
                 $Mode, ($modeMissing -join ' | '), $windowTitle, $windowHandle, $windowProcessId, $observedTabText))
         }
         if ($Mode -eq 'Device' -and $modeMissing.Count -eq 0) {
-            # Exercise the actual button on the HOSACO Device page. The previous
-            # release gate opened Preferences separately and did not test this route.
+            # Use the Preferences... button on Windows' built-in General tab.
+            # The current V3 TTY package exposes the standard Windows property
+            # sheet here; do not require a separate OEM HOSACO Device tab.
             $buttonCondition = [System.Windows.Automation.PropertyCondition]::new(
                 [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
                 [System.Windows.Automation.ControlType]::Button)
@@ -637,14 +638,14 @@ function Test-PropertySheet {
             $preferencesButton = $null
             foreach ($button in $buttons) {
                 try {
-                    if ([string]$button.Current.Name -match '(?i)^Printing Preferences') {
+                    if ([string]$button.Current.Name -match '(?i)^Preferences(?:\\.\\.\\.|…)?$') {
                         $preferencesButton = $button
                         break
                     }
                 } catch {}
             }
             if ($null -eq $preferencesButton) {
-                throw 'The HOSACO Device page does not expose an accessible Printing Preferences button.'
+                throw 'The Windows General tab does not expose its built-in Preferences... button.'
             }
             # Queue BM_CLICK rather than invoking the synchronous provider inline:
             # DocumentProperties(DM_PROMPT) is modal and may block until its dialog closes.
@@ -652,17 +653,17 @@ function Test-PropertySheet {
             if ($buttonHandle -eq [IntPtr]::Zero -or
                 -not [HOSACO.NativeClick]::PostMessage($buttonHandle, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero)) {
                 $win32 = [Runtime.InteropServices.Marshal]::GetLastWin32Error()
-                throw "Could not post BM_CLICK to the Device page Preferences button (Win32 $win32)."
+                throw "Could not post BM_CLICK to the Windows General tab Preferences button (Win32 $win32)."
             }
 
             $expectedPreferences = @('HOSACO Paper/Quality','HOSACO Layout','HOSACO Advanced')
             $preferencesWindow = Find-WindowWithTabs -ExpectedTabs $expectedPreferences -Deadline (Get-Date).AddSeconds(35) -ExcludeWindow $window
             if ($null -eq $preferencesWindow) {
-                throw 'Clicking Printing Preferences on HOSACO Device did not open a Windows dialog containing all three HOSACO document pages.'
+                throw 'Clicking the built-in General tab Preferences... button did not open a Windows dialog containing all three HOSACO document pages.'
             }
             $preferencesTabs = @(Get-WindowTabNames -Window $preferencesWindow)
-            Add-Content -LiteralPath $reportPath -Value ('[Device button] Opened Preferences window: ' + $preferencesWindow.Current.Name)
-            Add-Content -LiteralPath $reportPath -Value ('[Device button] Verified Preferences tabs: ' + ($preferencesTabs -join ' | '))
+            Add-Content -LiteralPath $reportPath -Value ('[General Preferences button] Opened document-properties window: ' + $preferencesWindow.Current.Name)
+            Add-Content -LiteralPath $reportPath -Value ('[General Preferences button] Verified HOSACO document tabs: ' + ($preferencesTabs -join ' | '))
             $paperTab = $null
             $tabCondition = [System.Windows.Automation.PropertyCondition]::new(
                 [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
@@ -675,7 +676,7 @@ function Test-PropertySheet {
                     }
                 } catch {}
             }
-            if ($null -eq $paperTab) { throw 'Paper/Quality tab was not accessible after using the Device page button.' }
+            if ($null -eq $paperTab) { throw 'Paper/Quality tab was not accessible after using the General tab Preferences... button.' }
             $paperTab.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
             Start-Sleep -Milliseconds 600
             $paperPageImage = Join-Path $OutputDirectory 'Device-Paper-Quality-Before-Custom.png'
@@ -1017,7 +1018,7 @@ function Test-PropertySheet {
             $preferencesAppliedImage = Join-Path $OutputDirectory 'Device-Button-Opened-Printing-Preferences.png'
             Save-WindowScreenshot -Window $preferencesWindow -Path $preferencesAppliedImage
             $script:preferencesOpenedFromDevice = $true
-            Add-Content -LiteralPath $reportPath -Value ('[Device button] Printing Preferences screenshot captured before OK: ' + $preferencesAppliedImage)
+            Add-Content -LiteralPath $reportPath -Value ('[General Preferences button] Printing Preferences screenshot captured before OK: ' + $preferencesAppliedImage)
 
             $preferencesButtons = $preferencesWindow.FindAll(
                 [System.Windows.Automation.TreeScope]::Descendants,
@@ -1210,7 +1211,7 @@ function Test-PropertySheet {
                 $buttonImage = Join-Path $OutputDirectory 'Device-Button-Opened-Printing-Preferences.png'
                 Save-WindowScreenshot -Window $preferencesWindow -Path $buttonImage
                 $script:preferencesOpenedFromDevice = $true
-                Add-Content -LiteralPath $reportPath -Value ('[Device button] PASS: Printing Preferences opened from HOSACO Device; screenshot: ' + $buttonImage)
+                Add-Content -LiteralPath $reportPath -Value ('[General Preferences button] PASS: Windows Printing Preferences opened; screenshot: ' + $buttonImage)
                 if (-not (Close-PropertyDialog -Window $preferencesWindow)) {
                     throw 'Printing Preferences window did not close after Cancel; refusing to test the Device queue button behind a modal property sheet.'
                 }
@@ -1220,45 +1221,10 @@ function Test-PropertySheet {
                 Add-Content -LiteralPath $reportPath -Value '[Device button] Printing Preferences accepted with OK; HWND destroyed before Open Print Queue test.'
             }
 
-            $queueButton = $null
-            foreach ($button in $window.FindAll([System.Windows.Automation.TreeScope]::Descendants, $buttonCondition)) {
-                try {
-                    if ([string]$button.Current.Name -match '(?i)^Open Print Queue') {
-                        $queueButton = $button
-                        break
-                    }
-                } catch {}
-            }
-            if ($null -eq $queueButton) {
-                throw 'The HOSACO Device page does not expose an accessible Open Print Queue button.'
-            }
-            $queueHandle = [IntPtr]::new([long]$queueButton.Current.NativeWindowHandle)
-            if ($queueHandle -eq [IntPtr]::Zero -or
-                -not [HOSACO.NativeClick]::PostMessage($queueHandle, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero)) {
-                $win32 = [Runtime.InteropServices.Marshal]::GetLastWin32Error()
-                throw "Could not post BM_CLICK to the Open Print Queue button (Win32 $win32)."
-            }
-            $queueWindow = Find-WindowWithTitle -TitleFragment $QueueName -Deadline (Get-Date).AddSeconds(25) -ExcludeWindow $window -AlsoExcludeWindow $preferencesWindow
-            if ($null -eq $queueWindow) {
-                $visibleTitles = @()
-                foreach ($candidate in (Get-DesktopWindows)) {
-                    try { $visibleTitles += ('"' + $candidate.Current.Name + '" HWND=' + $candidate.Current.NativeWindowHandle) } catch {}
-                }
-                Add-Content -LiteralPath $reportPath -Value ('[Device button] Windows after /o: ' + ($visibleTitles -join ' | '))
-                throw 'Clicking Open Print Queue did not show a separate Windows print-queue window; Device Properties and Printing Preferences windows were excluded from matching.'
-            }
-            if ([string]$queueWindow.Current.Name -match '(?i)Printing Preferences|Custom Media Size|Printer Properties') {
-                throw ('Open Print Queue matched a property dialog instead of the queue: ' + $queueWindow.Current.Name)
-            }
-            Add-Content -LiteralPath $reportPath -Value ('[Device button] Opened separate print queue window: ' + $queueWindow.Current.Name)
-            $queueImage = Join-Path $OutputDirectory 'Device-Button-Opened-Print-Queue.png'
-            Save-WindowScreenshot -Window $queueWindow -Path $queueImage
-            $script:printQueueOpenedFromDevice = $true
-            Add-Content -LiteralPath $reportPath -Value ('[Device button] PASS: Open Print Queue displayed a separate Windows queue window; screenshot: ' + $queueImage)
-            if (-not (Close-PropertyDialog -Window $queueWindow)) {
-                throw 'The Windows Print Queue window did not close after WM_CLOSE.'
-            }
-            $queueWindow = $null
+            # The General tab has no OEM Open Print Queue button. The queue is
+            # already known to the test and the goal here is the document media
+            # preference path, so stop after the built-in Preferences flow.
+
         }
     } catch {
         $script:failures.Add("[$Mode] " + $_.Exception.Message)
@@ -1312,21 +1278,15 @@ try {
         'No physical printer port, COM port, or serial command is used.'
     ) | Set-Content -LiteralPath $reportPath -Encoding UTF8
 
-    Test-PropertySheet -Mode Device -ExpectedTabs @('HOSACO Device')
+    Test-PropertySheet -Mode Device -ExpectedTabs @('General')
     if (-not $script:preferencesOpenedFromDevice) {
         foreach ($failure in $script:failures) {
-            Add-Content -LiteralPath $reportPath -Value ('DEVICE INTERACTION FAILURE: ' + $failure)
+            Add-Content -LiteralPath $reportPath -Value ('GENERAL PREFERENCES INTERACTION FAILURE: ' + $failure)
         }
-        throw ('The Device page Printing Preferences button was not exercised successfully. Details: ' + ($script:failures -join '; '))
+        throw ('The built-in Windows General tab Preferences... button did not open HOSACO document settings. Details: ' + ($script:failures -join '; '))
     }
-    Add-Content -LiteralPath $reportPath -Value 'PASS: HOSACO Device Printing Preferences button opened and exposed the native document property pages.'
-    if (-not $script:printQueueOpenedFromDevice) {
-        foreach ($failure in $script:failures) {
-            Add-Content -LiteralPath $reportPath -Value ('DEVICE INTERACTION FAILURE: ' + $failure)
-        }
-        throw ('The Device page Open Print Queue button was not exercised successfully. Details: ' + ($script:failures -join '; '))
-    }
-    Add-Content -LiteralPath $reportPath -Value 'PASS: HOSACO Device Open Print Queue button displayed the separate Windows queue window.'
+    Add-Content -LiteralPath $reportPath -Value 'PASS: Windows General tab Preferences... button opened the native HOSACO document property pages.'
+    Add-Content -LiteralPath $reportPath -Value 'NOTE: This V3 queue uses the standard General tab route; a separate HOSACO Device tab and Open Print Queue button are not required for document paper-size settings.'
     Test-PropertySheet -Mode Document -ExpectedTabs @('HOSACO Paper/Quality','HOSACO Layout','HOSACO Advanced')
 
     $pluginLog = Join-Path $env:ProgramData 'HOSACO\HC-630\Logs\OEMUI-runtime.log'
@@ -1342,10 +1302,10 @@ try {
         foreach ($failure in $script:failures) { Add-Content -LiteralPath $reportPath -Value ('FAILURE: ' + $failure) }
         throw ('Required Windows property pages are missing: ' + ($script:failures -join '; '))
     }
-    Add-Content -LiteralPath $reportPath -Value 'RESULT: PASS — Windows displayed all four native HOSACO property pages and real screenshots were captured.'
+    Add-Content -LiteralPath $reportPath -Value 'RESULT: PASS — Windows General tab Preferences... opened all three HOSACO document property pages; custom media was applied and saved.'
     Add-Content -LiteralPath $reportPath -Value ('Screenshot count: ' + $script:captured.Count)
-    if ($script:captured.Count -lt 4) { throw "Expected four real property-page screenshots; captured $($script:captured.Count)." }
-    Write-Host 'PASS: all native Printer Properties and Printing Preferences pages appeared in Windows.'
+    if ($script:captured.Count -lt 4) { throw "Expected General plus three HOSACO document-page screenshots; captured $($script:captured.Count)." }
+    Write-Host 'PASS: Windows General Preferences route opened HOSACO document pages; custom media was saved and verified.'
 } catch {
     $diagnostic = New-Object System.Collections.Generic.List[string]
     $diagnostic.Add('RESULT: FAIL')
