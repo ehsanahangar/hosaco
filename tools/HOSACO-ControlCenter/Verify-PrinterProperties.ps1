@@ -1052,9 +1052,18 @@ function Test-PropertySheet {
                     Add-Content -LiteralPath $reportPath -Value ('[Custom media readback] PRINTER_INFO_' + $level + ' unavailable: ' + $_.Exception.Message)
                 }
             }
-            $effectiveBytes = [HOSACO.PrinterDevModeReadback]::GetDocumentPropertiesDefaultDevMode($QueueName)
-            if ($null -ne $effectiveBytes -and $effectiveBytes.Length -gt 0) {
-                $devModeReadbacks.Add((Read-HosacoDevMode -Bytes $effectiveBytes -Source 'DocumentPropertiesW(DM_OUT_BUFFER defaults only)'))
+            try {
+                $defaultBytes = [HOSACO.PrinterDevModeReadback]::GetDocumentPropertiesDefaultDevMode($QueueName)
+                if ($null -ne $defaultBytes -and $defaultBytes.Length -gt 0) {
+                    try {
+                        $defaultMode = Read-HosacoDevMode -Bytes $defaultBytes -Source 'DocumentPropertiesW(DM_OUT_BUFFER defaults only)'
+                        $devModeReadbacks.Add($defaultMode)
+                    } catch {
+                        Add-Content -LiteralPath $reportPath -Value ('[Custom media readback] DocumentProperties default baseline was not a valid HOSACO DEVMODE: ' + $_.Exception.Message)
+                    }
+                }
+            } catch {
+                Add-Content -LiteralPath $reportPath -Value ('[Custom media readback] DocumentProperties default baseline unavailable: ' + $_.Exception.Message)
             }
             if ($devModeReadbacks.Count -eq 0) {
                 throw 'Windows returned no readable default DEVMODE after Apply; dimensions cannot be independently verified.'
@@ -1076,11 +1085,13 @@ function Test-PropertySheet {
             $userMode = $devModeReadbacks | Where-Object { $_.Source -like 'GetPrinter PRINTER_INFO_9*' } | Select-Object -First 1
             $queueMode = $devModeReadbacks | Where-Object { $_.Source -like 'GetPrinter PRINTER_INFO_2*' } | Select-Object -First 1
             $machineMode = $devModeReadbacks | Where-Object { $_.Source -like 'GetPrinter PRINTER_INFO_8*' } | Select-Object -First 1
+            # Machine-wide defaults are diagnostic only. They cannot prove that
+            # the current user's Printing Preferences or the queue DEVMODE saved PSN_APPLY.
             $effectiveMode = if ($null -ne $userMode) { $userMode }
                 elseif ($null -ne $queueMode) { $queueMode }
-                else { $machineMode }
+                else { $null }
             if ($null -eq $effectiveMode) {
-                throw 'Windows did not return a queue, current-user, or machine default DEVMODE that can prove the applied HOSACO settings.'
+                throw 'Windows returned no current-user PRINTER_INFO_9 or queue PRINTER_INFO_2 DEVMODE. Machine-wide defaults are not accepted as proof that PSN_APPLY persisted the custom media.'
             }
             if (-not $effectiveMode.ExactPrivateMatch -or
                 -not $effectiveMode.PublicWidthMatch -or
