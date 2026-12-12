@@ -1,5 +1,6 @@
 name: HOSACO HC-630 Windows x64 validation
 # Canonical Windows validation builds the matching V1.6.2 V3 package, Control Center and native print pipeline from one exact commit.
+# XPS geometry gates cover partial retraces; the GDI smoke exercises square, ellipse and split duplicate edges.
 
 on:
   workflow_dispatch:
