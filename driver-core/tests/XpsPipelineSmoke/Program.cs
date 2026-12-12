@@ -3254,7 +3254,9 @@ static void VerifyNativeGdiShapeCoverage(string path)
             currentX = nextX;
             currentY = nextY;
         }
-        if (penDown && segmentsInCommand >= 12)
+        // Ellipse serializers may split a smooth contour into four cubic
+        // sub-runs; eight segments still distinguishes a curve from the square.
+        if (penDown && segmentsInCommand >= 8)
             curvedPenDownRuns++;
     }
 
