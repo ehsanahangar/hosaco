@@ -1360,7 +1360,7 @@ try {
     # Preserve the OEM UI plug-in trace even when the Device or Document
     # property sheet is not exposed. This proves whether Unidrv loaded the
     # content-versioned UI DLL and invoked DevicePropertySheets / DocumentPropertySheets.
-    $oemUiLog = Join-Path $env:ProgramData 'HOSACO\\HC-630\\Logs\\OEMUI-runtime.log'
+    $oemUiLog = Join-Path $env:ProgramData 'HOSACO\HC-630\Logs\OEMUI-runtime.log'
     if (Test-Path -LiteralPath $oemUiLog -PathType Leaf) {
         try {
             $oemUiCopy = Join-Path $OutputDirectory 'OEMUI-runtime-on-failure.log'
