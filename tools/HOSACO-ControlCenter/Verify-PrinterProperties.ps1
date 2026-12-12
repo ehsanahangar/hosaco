@@ -59,23 +59,26 @@ namespace HOSACO
         // machine-wide default. Both are read without changing the queue.
         public static byte[] GetPrinterDevMode(string printerName, uint level)
         {
-            if (level != 8 && level != 9)
-                throw new ArgumentOutOfRangeException(nameof(level), "Only PRINTER_INFO_8/9 are supported.");
+            if (level != 2 && level != 8 && level != 9)
+                throw new ArgumentOutOfRangeException(nameof(level), "Only PRINTER_INFO_2/8/9 are supported.");
             var printer = Open(printerName);
             try
             {
-                GetPrinter(printer, level, IntPtr.Zero, 0, out var needed);
+                var success = GetPrinter(printer, level, IntPtr.Zero, 0, out var needed);
+                var firstError = Marshal.GetLastWin32Error();
                 if (needed == 0) {
-                    var error = Marshal.GetLastWin32Error();
-                    if (error == 0) return Array.Empty<byte>();
-                    throw new Win32Exception(error, "GetPrinterW size query failed for level " + level);
+                    if (success || firstError == 0) return Array.Empty<byte>();
+                    throw new Win32Exception(firstError, "GetPrinterW size query failed for level " + level);
                 }
                 var buffer = Marshal.AllocHGlobal(checked((int)needed));
                 try
                 {
                     if (!GetPrinter(printer, level, buffer, needed, out var returned))
                         throw new Win32Exception(Marshal.GetLastWin32Error(), "GetPrinterW failed for level " + level);
-                    var mode = Marshal.ReadIntPtr(buffer);
+                    // PRINTER_INFO_2W begins with seven pointer fields before pDevMode.
+                    // PRINTER_INFO_8/9 begin directly with pDevMode.
+                    var pointerOffset = level == 2 ? checked(7 * IntPtr.Size) : 0;
+                    var mode = Marshal.ReadIntPtr(buffer, pointerOffset);
                     return CopyMode(mode);
                 }
                 finally { Marshal.FreeHGlobal(buffer); }
@@ -83,9 +86,10 @@ namespace HOSACO
             finally { ClosePrinter(printer); }
         }
 
-        // DocumentProperties(DM_OUT_BUFFER) asks the driver/spooler for the
-        // effective current queue DEVMODE after the property sheet has applied.
-        public static byte[] GetDocumentPropertiesDevMode(string printerName)
+        // Without an input DEVMODE, DocumentProperties(DM_OUT_BUFFER) returns
+        // driver/spooler defaults. It is a diagnostic baseline, not proof that
+        // PSN_APPLY saved the current-user or queue DEVMODE.
+        public static byte[] GetDocumentPropertiesDefaultDevMode(string printerName)
         {
             var printer = Open(printerName);
             try
@@ -1031,20 +1035,26 @@ function Test-PropertySheet {
             }
 
             $devModeReadbacks = New-Object System.Collections.Generic.List[object]
-            foreach ($level in @(9, 8)) {
+            foreach ($level in @(9, 2, 8)) {
                 try {
                     $modeBytes = [HOSACO.PrinterDevModeReadback]::GetPrinterDevMode($QueueName, [uint32]$level)
                     if ($null -ne $modeBytes -and $modeBytes.Length -gt 0) {
-                        $sourceName = if ($level -eq 9) { 'GetPrinter PRINTER_INFO_9 (current user)' } else { 'GetPrinter PRINTER_INFO_8 (machine default)' }
+                        $sourceName = switch ($level) {
+                            9 { 'GetPrinter PRINTER_INFO_9 (current user)' }
+                            2 { 'GetPrinter PRINTER_INFO_2 (queue DEVMODE)' }
+                            8 { 'GetPrinter PRINTER_INFO_8 (machine default)' }
+                        }
                         $devModeReadbacks.Add((Read-HosacoDevMode -Bytes $modeBytes -Source $sourceName))
+                    } else {
+                        Add-Content -LiteralPath $reportPath -Value ('[Custom media readback] PRINTER_INFO_' + $level + ': no DEVMODE pointer returned.')
                     }
                 } catch {
                     Add-Content -LiteralPath $reportPath -Value ('[Custom media readback] PRINTER_INFO_' + $level + ' unavailable: ' + $_.Exception.Message)
                 }
             }
-            $effectiveBytes = [HOSACO.PrinterDevModeReadback]::GetDocumentPropertiesDevMode($QueueName)
+            $effectiveBytes = [HOSACO.PrinterDevModeReadback]::GetDocumentPropertiesDefaultDevMode($QueueName)
             if ($null -ne $effectiveBytes -and $effectiveBytes.Length -gt 0) {
-                $devModeReadbacks.Add((Read-HosacoDevMode -Bytes $effectiveBytes -Source 'DocumentPropertiesW(DM_OUT_BUFFER)'))
+                $devModeReadbacks.Add((Read-HosacoDevMode -Bytes $effectiveBytes -Source 'DocumentPropertiesW(DM_OUT_BUFFER defaults only)'))
             }
             if ($devModeReadbacks.Count -eq 0) {
                 throw 'Windows returned no readable default DEVMODE after Apply; dimensions cannot be independently verified.'
@@ -1053,7 +1063,8 @@ function Test-PropertySheet {
             $devModeReadbacks | ForEach-Object {
                 Add-Content -LiteralPath $reportPath -Value (
                     '[Custom media readback] ' + $_.Source +
-                    ': private=' + $_.HOSACOWidthMm + 'x' + $_.HOSACOLengthMm +
+                    ': dmSize=' + $_.PublicSize + '; dmDriverExtra=' + $_.PrivateSize +
+                    '; private=' + $_.HOSACOWidthMm + 'x' + $_.HOSACOLengthMm +
                     ' mm; publicFlags=0x' + $_.Fields.ToString('X8') +
                     '; public=' + $_.PaperWidthTenthMm + 'x' + $_.PaperLengthTenthMm +
                     ' tenths-mm; signature=' + $_.HOSACOSignature +
@@ -1063,10 +1074,13 @@ function Test-PropertySheet {
                     '; publicLengthMatch=' + $_.PublicLengthMatch)
             }
             $userMode = $devModeReadbacks | Where-Object { $_.Source -like 'GetPrinter PRINTER_INFO_9*' } | Select-Object -First 1
-            $documentMode = $devModeReadbacks | Where-Object { $_.Source -like 'DocumentPropertiesW*' } | Select-Object -First 1
-            $effectiveMode = if ($null -ne $userMode) { $userMode } else { $documentMode }
+            $queueMode = $devModeReadbacks | Where-Object { $_.Source -like 'GetPrinter PRINTER_INFO_2*' } | Select-Object -First 1
+            $machineMode = $devModeReadbacks | Where-Object { $_.Source -like 'GetPrinter PRINTER_INFO_8*' } | Select-Object -First 1
+            $effectiveMode = if ($null -ne $userMode) { $userMode }
+                elseif ($null -ne $queueMode) { $queueMode }
+                else { $machineMode }
             if ($null -eq $effectiveMode) {
-                throw 'Neither the current-user PRINTER_INFO_9 nor DocumentProperties returned the effective HOSACO DEVMODE.'
+                throw 'Windows did not return a queue, current-user, or machine default DEVMODE that can prove the applied HOSACO settings.'
             }
             if (-not $effectiveMode.ExactPrivateMatch -or
                 -not $effectiveMode.PublicWidthMatch -or
