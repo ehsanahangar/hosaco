@@ -314,18 +314,19 @@ jobs:
             Copy-Item -LiteralPath $diagnosticDll -Destination (Join-Path $diagnosticDirectory 'HOSACOUI-VERIFY-STAGE.dll') -Force
             Get-FileHash $diagnosticDll -Algorithm SHA256 | Format-List |
               Out-File (Join-Path $diagnosticDirectory 'SHA256.txt') -Encoding utf8
-            $env:PATH = (Split-Path -Parent (Resolve-Path $diagnosticDll).Path) + ';' + $env:PATH
-            Add-Type -TypeDefinition @'
-            using System.Runtime.InteropServices;
-            public static class HOSACOUIStageProbe {
-                [DllImport("HOSACOUI-VERIFY-STAGE.dll", CallingConvention = CallingConvention.StdCall)]
-                public static extern int HosacoVerifyPlugin();
-                [DllImport("HOSACOUI-VERIFY-STAGE.dll", CallingConvention = CallingConvention.StdCall)]
-                public static extern uint HosacoGetVerifyFailureStage();
-                [DllImport("HOSACOUI-VERIFY-STAGE.dll", CallingConvention = CallingConvention.StdCall)]
-                public static extern int HosacoGetVerifyFailureHresult();
-            }
-            '@
+            $env:PATH = (Resolve-Path $diagnosticDirectory).Path + ';' + $env:PATH
+            $stageProbeSource = @(
+              'using System.Runtime.InteropServices;'
+              'public static class HOSACOUIStageProbe {'
+              '  [DllImport("HOSACOUI-VERIFY-STAGE.dll", CallingConvention = CallingConvention.StdCall)]'
+              '  public static extern int HosacoVerifyPlugin();'
+              '  [DllImport("HOSACOUI-VERIFY-STAGE.dll", CallingConvention = CallingConvention.StdCall)]'
+              '  public static extern uint HosacoGetVerifyFailureStage();'
+              '  [DllImport("HOSACOUI-VERIFY-STAGE.dll", CallingConvention = CallingConvention.StdCall)]'
+              '  public static extern int HosacoGetVerifyFailureHresult();'
+              '}'
+            ) -join [Environment]::NewLine
+            Add-Type -TypeDefinition $stageProbeSource
             $diagnosticHr = [HOSACOUIStageProbe]::HosacoVerifyPlugin()
             $stage = [HOSACOUIStageProbe]::HosacoGetVerifyFailureStage()
             $detailHr = [HOSACOUIStageProbe]::HosacoGetVerifyFailureHresult()
