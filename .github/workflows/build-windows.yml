@@ -305,11 +305,11 @@ jobs:
           if ($hr -ne 0) {
             # Re-run only the diagnostic build with stage/HRESULT exports enabled.
             # The normal production DLL remains unchanged and is not shipped with these exports.
-            $diagnosticDirectory = '.\\artifacts\\HOSACO-PrintStudio-VerifyStage'
+            $diagnosticDirectory = '.\artifacts\HOSACO-PrintStudio-VerifyStage'
             New-Item -ItemType Directory -Force -Path $diagnosticDirectory | Out-Null
             & $msbuild $solution /m /t:Rebuild /p:Configuration=Release /p:Platform=x64 /p:HosacoDiagnosticVerifyStage=true /v:minimal
             if ($LASTEXITCODE -ne 0) { throw "OEM UI verification-stage diagnostic build failed: $LASTEXITCODE" }
-            $diagnosticDll = '.\\driver-core\\windows-ui\\bin\\DiagnosticVerifyStage\\HOSACOUI.dll'
+            $diagnosticDll = '.\driver-core\windows-ui\bin\DiagnosticVerifyStage\HOSACOUI.dll'
             if (-not (Test-Path -LiteralPath $diagnosticDll)) { throw "Verification-stage DLL missing: $diagnosticDll" }
             Copy-Item -LiteralPath $diagnosticDll -Destination (Join-Path $diagnosticDirectory 'HOSACOUI-VERIFY-STAGE.dll') -Force
             Get-FileHash $diagnosticDll -Algorithm SHA256 | Format-List |
@@ -318,11 +318,11 @@ jobs:
             Add-Type -TypeDefinition @'
             using System.Runtime.InteropServices;
             public static class HOSACOUIStageProbe {
-                [DllImport("HOSACOUI.dll", CallingConvention = CallingConvention.StdCall)]
+                [DllImport("HOSACOUI-VERIFY-STAGE.dll", CallingConvention = CallingConvention.StdCall)]
                 public static extern int HosacoVerifyPlugin();
-                [DllImport("HOSACOUI.dll", CallingConvention = CallingConvention.StdCall)]
+                [DllImport("HOSACOUI-VERIFY-STAGE.dll", CallingConvention = CallingConvention.StdCall)]
                 public static extern uint HosacoGetVerifyFailureStage();
-                [DllImport("HOSACOUI.dll", CallingConvention = CallingConvention.StdCall)]
+                [DllImport("HOSACOUI-VERIFY-STAGE.dll", CallingConvention = CallingConvention.StdCall)]
                 public static extern int HosacoGetVerifyFailureHresult();
             }
             '@
