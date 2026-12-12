@@ -2836,6 +2836,46 @@ static void PrintNativeGdiVector(
             throw new System.ComponentModel.Win32Exception(error, "Ellipse failed in native GDI job " + jobId + ".");
         }
 
+        // FreeHand-style vector exporters can emit a circle as four cubic
+        // Bezier segments inside a GDI path rather than calling Ellipse().
+        // Exercise that route independently so one working GDI primitive cannot
+        // mask a missing PolyBezierTo/StrokePath conversion.
+        var bezierCenterX = width * 74 / 100;
+        var bezierCenterY = height * 70 / 100;
+        var bezierRadius = Math.Max(24, Math.Min(width, height) * 8 / 100);
+        const double circleControlScale = 0.5522847498307936;
+        var control = (int)Math.Round(bezierRadius * circleControlScale);
+        var startX = bezierCenterX + bezierRadius;
+        var startY = bezierCenterY;
+        var bezierPoints = new[]
+        {
+            new NativeGdi.POINT { X = bezierCenterX + bezierRadius, Y = bezierCenterY + control },
+            new NativeGdi.POINT { X = bezierCenterX + control, Y = bezierCenterY + bezierRadius },
+            new NativeGdi.POINT { X = bezierCenterX, Y = bezierCenterY + bezierRadius },
+            new NativeGdi.POINT { X = bezierCenterX - control, Y = bezierCenterY + bezierRadius },
+            new NativeGdi.POINT { X = bezierCenterX - bezierRadius, Y = bezierCenterY + control },
+            new NativeGdi.POINT { X = bezierCenterX - bezierRadius, Y = bezierCenterY },
+            new NativeGdi.POINT { X = bezierCenterX - bezierRadius, Y = bezierCenterY - control },
+            new NativeGdi.POINT { X = bezierCenterX - control, Y = bezierCenterY - bezierRadius },
+            new NativeGdi.POINT { X = bezierCenterX, Y = bezierCenterY - bezierRadius },
+            new NativeGdi.POINT { X = bezierCenterX + control, Y = bezierCenterY - bezierRadius },
+            new NativeGdi.POINT { X = bezierCenterX + bezierRadius, Y = bezierCenterY - control },
+            new NativeGdi.POINT { X = startX, Y = startY }
+        };
+        if (!NativeGdi.BeginPath(hdc))
+            throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(),
+                "BeginPath failed for the GDI Bezier circle in job " + jobId + ".");
+        if (!NativeGdi.MoveToEx(hdc, startX, startY, out _) ||
+            !NativeGdi.PolyBezierTo(hdc, bezierPoints, (uint)bezierPoints.Length) ||
+            !NativeGdi.EndPath(hdc) ||
+            !NativeGdi.StrokePath(hdc))
+        {
+            var error = Marshal.GetLastWin32Error();
+            NativeGdi.AbortPath(hdc);
+            throw new System.ComponentModel.Win32Exception(error,
+                "PolyBezierTo/StrokePath failed for the GDI Bezier circle in job " + jobId + ".");
+        }
+
         // Retrace the square's top edge as two shorter GDI segments. This mimics
         // exporters that encode one physical line once as A->D and again as
         // A->B->D; the driver must not make the plotter draw that edge twice.
@@ -3155,6 +3195,7 @@ static void VerifyNativeGdiShapeCoverage(string path)
     long currentX = 0;
     long currentY = 0;
     var penDownPairs = 0;
+    var curvedPenDownRuns = 0;
     var uniqueSegments = new HashSet<(long X1, long Y1, long X2, long Y2)>();
 
     // The HOSACO stream is in PR mode. Integrate every PU/PD coordinate pair
@@ -3184,6 +3225,7 @@ static void VerifyNativeGdiShapeCoverage(string path)
         var values = coordinates.Split(',', StringSplitOptions.RemoveEmptyEntries);
         if ((values.Length % 2) != 0)
             throw new InvalidDataException("Native GDI shape fixture emitted an incomplete HP-GL coordinate pair.");
+        var segmentsInCommand = 0;
 
         for (var i = 0; i < values.Length; i += 2)
         {
@@ -3196,6 +3238,7 @@ static void VerifyNativeGdiShapeCoverage(string path)
             if (penDown && (nextX != currentX || nextY != currentY))
             {
                 penDownPairs++;
+                segmentsInCommand++;
                 var first = (X: currentX, Y: currentY);
                 var second = (X: nextX, Y: nextY);
                 var key = first.X < second.X ||
@@ -3211,18 +3254,23 @@ static void VerifyNativeGdiShapeCoverage(string path)
             currentX = nextX;
             currentY = nextY;
         }
+        if (penDown && segmentsInCommand >= 12)
+            curvedPenDownRuns++;
     }
 
-    // The straight-square + diagonal control contributes six line segments.
+    // Requiring two long pen-down runs proves both GDI Ellipse and the separate
+    // four-cubic-Bezier circle survived conversion, rather than only a line fixture.
     // Requiring substantially more pairs proves that the GDI Ellipse was
     // flattened into a plotted contour rather than silently dropped.
-    if (penDownPairs < 16)
+    if (penDownPairs < 32 || curvedPenDownRuns < 2)
         throw new InvalidDataException(
-            "Native GDI square/ellipse fixture emitted only " + penDownPairs +
-            " pen-down coordinate pairs; the ellipse contour may have been lost.");
+            "Native GDI square/ellipse/Bezier fixture emitted " + penDownPairs +
+            " pen-down segments and only " + curvedPenDownRuns +
+            " long contour runs; an ellipse or Bezier circle may have been lost.");
 
-    Console.WriteLine("PASS: native GDI square + ellipse + split duplicate-edge fixture produced " +
-        penDownPairs + " pen-down segments; all " + uniqueSegments.Count +
+    Console.WriteLine("PASS: native GDI square + Ellipse + four-cubic-Bezier circle + split duplicate-edge fixture produced " +
+        penDownPairs + " pen-down segments and " + curvedPenDownRuns +
+        " curved contour runs; all " + uniqueSegments.Count +
         " physical segments were unique (no repeated strokes).");
 }
 
@@ -3471,6 +3519,26 @@ static class NativeGdi
     [DllImport("gdi32.dll", EntryPoint = "Ellipse", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static extern bool Ellipse(IntPtr hdc, int left, int top, int right, int bottom);
+
+    [DllImport("gdi32.dll", EntryPoint = "BeginPath", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool BeginPath(IntPtr hdc);
+
+    [DllImport("gdi32.dll", EntryPoint = "EndPath", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool EndPath(IntPtr hdc);
+
+    [DllImport("gdi32.dll", EntryPoint = "AbortPath", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool AbortPath(IntPtr hdc);
+
+    [DllImport("gdi32.dll", EntryPoint = "StrokePath", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool StrokePath(IntPtr hdc);
+
+    [DllImport("gdi32.dll", EntryPoint = "PolyBezierTo", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool PolyBezierTo(IntPtr hdc, [In] POINT[] points, uint count);
 
     [StructLayout(LayoutKind.Sequential)]
     internal struct POINT
