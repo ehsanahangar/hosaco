@@ -381,10 +381,11 @@ if ($LASTEXITCODE -ne 0) { throw 'GDI/XPS smoke utility publish failed.' }
 $smoke = (Resolve-Path '.\artifacts\HOSACO-XpsPipelineSmoke\HOSACO-XpsPipelineSmoke.exe').Path
 $gdiQueue = 'HOSACO HC-630 (GDI File Output Test V1.6.2)'
 Add-Printer -Name $gdiQueue -DriverName $queueInfo.DriverName -PortName $port -PrintProcessor WinPrint -Datatype 'NT EMF 1.008' -ErrorAction Stop
-# This upgrade fixture intentionally reuses the previous signed V3 filter package;
-# only HOSACOUI.dll is upgraded here, so assert the old absolute PDL contract.
-# The production driver-package workflow separately requires relative current-head PDL.
-& $smoke --gdi-native-pdl-smoke-legacy $gdiQueue $capture
+# The queue above uses the current V1.6.2 driver package downloaded from this
+# workflow run, including its current XPS filter. The historical V1.3.1.1
+# package is installed on a separate V1.2 queue only; it is not the GDI test queue.
+# Therefore this queue must satisfy the current-head relative PDL contract.
+& $smoke --gdi-native-pdl-smoke $gdiQueue $capture
 if ($LASTEXITCODE -ne 0) { throw 'Native GDI/HP-GL smoke failed.' }
 Copy-Item $capture (Join-Path $runtime 'Production-GDI-HPGL.prn') -Force
 Remove-Printer -Name $gdiQueue -ErrorAction SilentlyContinue
