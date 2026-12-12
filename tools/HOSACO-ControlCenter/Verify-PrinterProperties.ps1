@@ -1357,6 +1357,24 @@ try {
         Get-WinEvent -LogName 'Microsoft-Windows-PrintService/Admin' -MaxEvents 30 -ErrorAction Stop |
             ForEach-Object { $diagnostic.Add(('{0:o} ID={1} {2}' -f $_.TimeCreated, $_.Id, $_.Message)) }
     } catch { $diagnostic.Add('PrintService event log unavailable: ' + $_.Exception.Message) }
+    # Preserve the OEM UI plug-in trace even when the Device or Document
+    # property sheet is not exposed. This proves whether Unidrv loaded the
+    # content-versioned UI DLL and invoked DevicePropertySheets / DocumentPropertySheets.
+    $oemUiLog = Join-Path $env:ProgramData 'HOSACO\\HC-630\\Logs\\OEMUI-runtime.log'
+    if (Test-Path -LiteralPath $oemUiLog -PathType Leaf) {
+        try {
+            $oemUiCopy = Join-Path $OutputDirectory 'OEMUI-runtime-on-failure.log'
+            Copy-Item -LiteralPath $oemUiLog -Destination $oemUiCopy -Force
+            $diagnostic.Add('--- OEM UI plug-in runtime trace ---')
+            foreach ($line in (Get-Content -LiteralPath $oemUiLog -ErrorAction Stop)) {
+                $diagnostic.Add($line)
+            }
+        } catch {
+            $diagnostic.Add('Could not preserve OEM UI runtime trace: ' + $_.Exception.Message)
+        }
+    } else {
+        $diagnostic.Add('OEM UI plug-in runtime trace: MISSING — no Unidrv UI method has written OEMUI-runtime.log.')
+    }
     $diagnostic | Set-Content -LiteralPath (Join-Path $OutputDirectory 'printer-properties-runtime-failure.txt') -Encoding UTF8
     Add-Content -LiteralPath $reportPath -Value ('RESULT: FAIL — ' + $_.Exception.Message)
     throw
