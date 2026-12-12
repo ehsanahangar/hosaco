@@ -5,6 +5,8 @@
 #include <stdexcept>
 #include <cstdint>
 #include <unordered_set>
+#include <map>
+#include <numeric>
 
 namespace hosaco::xps {
 namespace {
@@ -52,6 +54,42 @@ struct SegmentKeyHash {
     }
 };
 
+// Canonical integer representation of a supporting line. Using a primitive
+// direction and a line invariant lets the converter split a long edge at
+// endpoints introduced by other XPS paths, even when one exporter writes
+// A->D and another writes A->B->C->D.
+struct SupportingLine {
+    std::int64_t dx{};
+    std::int64_t dy{};
+    std::int64_t offset{};
+
+    bool operator<(const SupportingLine& other) const noexcept {
+        if (dx != other.dx) return dx < other.dx;
+        if (dy != other.dy) return dy < other.dy;
+        return offset < other.offset;
+    }
+};
+
+SupportingLine makeSupportingLine(DevicePoint from, DevicePoint to) {
+    const std::int64_t rawDx = to.x - from.x;
+    const std::int64_t rawDy = to.y - from.y;
+    const auto magnitude = [](std::int64_t value) { return value < 0 ? -value : value; };
+    const std::int64_t divisor = std::gcd(magnitude(rawDx), magnitude(rawDy));
+    if (divisor == 0) return {};
+
+    std::int64_t dx = rawDx / divisor;
+    std::int64_t dy = rawDy / divisor;
+    if (dx < 0 || (dx == 0 && dy < 0)) {
+        dx = -dx;
+        dy = -dy;
+    }
+    return {dx, dy, dx * from.y - dy * from.x};
+}
+
+std::int64_t lineParameter(DevicePoint point, const SupportingLine& line) noexcept {
+    return line.dx * point.x + line.dy * point.y;
+}
+
 DevicePoint toDevicePoint(Point point, double unitsPerMm) {
     return {
         static_cast<std::int64_t>(std::llround(point.x * unitsPerMm)),
@@ -69,10 +107,26 @@ SegmentKey makeUndirectedSegmentKey(Point from, Point to, double unitsPerMm) {
 
 std::vector<Figure> removeDuplicateDeviceSegments(
     const std::vector<Figure>& figures, double unitsPerMm) {
-    // The cutter receives integer device coordinates, so compare at exactly
-    // that resolution. Treat a segment as undirected: A->B and B->A retrace
-    // the same physical line. Keep the first occurrence and split the route
-    // around later duplicates so the pen never draws an unintended connector.
+    // Plotter coordinates are integer device units. First collect every vertex
+    // on each supporting line, so a full edge A->D and the same edge emitted as
+    // A->B->C->D can be compared as the same atomic segments.
+    std::map<SupportingLine, std::map<std::int64_t, Point>> lineBreakpoints;
+    for (const auto& figure : figures) {
+        if (figure.points.size() < 2) continue;
+        for (std::size_t i = 1; i < figure.points.size(); ++i) {
+            const Point from = figure.points[i - 1];
+            const Point to = figure.points[i];
+            const DevicePoint fromDevice = toDevicePoint(from, unitsPerMm);
+            const DevicePoint toDevice = toDevicePoint(to, unitsPerMm);
+            if (fromDevice == toDevice) continue;
+
+            const auto line = makeSupportingLine(fromDevice, toDevice);
+            auto& breakpoints = lineBreakpoints[line];
+            breakpoints.try_emplace(lineParameter(fromDevice, line), from);
+            breakpoints.try_emplace(lineParameter(toDevice, line), to);
+        }
+    }
+
     std::unordered_set<SegmentKey, SegmentKeyHash> seen;
     std::vector<Figure> result;
     for (const auto& figure : figures) {
@@ -91,21 +145,46 @@ std::vector<Figure> removeDuplicateDeviceSegments(
             const DevicePoint toDevice = toDevicePoint(to, unitsPerMm);
             if (fromDevice == toDevice) continue;
 
-            const SegmentKey key = makeUndirectedSegmentKey(from, to, unitsPerMm);
-            if (!seen.insert(key).second) {
-                flushRun();
-                continue;
-            }
+            const auto line = makeSupportingLine(fromDevice, toDevice);
+            const auto& breakpoints = lineBreakpoints.at(line);
+            const std::int64_t fromParameter = lineParameter(fromDevice, line);
+            const std::int64_t toParameter = lineParameter(toDevice, line);
+            const std::int64_t low = (std::min)(fromParameter, toParameter);
+            const std::int64_t high = (std::max)(fromParameter, toParameter);
 
-            if (run.points.empty()) {
-                run.points.push_back(from);
-                run.points.push_back(to);
-            } else if (toDevicePoint(run.points.back(), unitsPerMm) == fromDevice) {
-                run.points.push_back(to);
-            } else {
-                flushRun();
-                run.points.push_back(from);
-                run.points.push_back(to);
+            std::vector<std::pair<std::int64_t, Point>> pieces;
+            for (auto it = breakpoints.lower_bound(low);
+                 it != breakpoints.end() && it->first <= high; ++it) {
+                pieces.push_back(*it);
+            }
+            if (fromParameter > toParameter)
+                std::reverse(pieces.begin(), pieces.end());
+
+            for (std::size_t piece = 1; piece < pieces.size(); ++piece) {
+                const Point pieceFrom = pieces[piece - 1].second;
+                const Point pieceTo = pieces[piece].second;
+                const DevicePoint pieceFromDevice = toDevicePoint(pieceFrom, unitsPerMm);
+                const DevicePoint pieceToDevice = toDevicePoint(pieceTo, unitsPerMm);
+                if (pieceFromDevice == pieceToDevice) continue;
+
+                const SegmentKey key = makeUndirectedSegmentKey(pieceFrom, pieceTo, unitsPerMm);
+                if (!seen.insert(key).second) {
+                    // A retraced atomic part is suppressed. Break the route here
+                    // so no artificial pen-down connector bridges the omitted span.
+                    flushRun();
+                    continue;
+                }
+
+                if (run.points.empty()) {
+                    run.points.push_back(pieceFrom);
+                    run.points.push_back(pieceTo);
+                } else if (toDevicePoint(run.points.back(), unitsPerMm) == pieceFromDevice) {
+                    run.points.push_back(pieceTo);
+                } else {
+                    flushRun();
+                    run.points.push_back(pieceFrom);
+                    run.points.push_back(pieceTo);
+                }
             }
         }
         flushRun();
