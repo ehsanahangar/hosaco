@@ -143,7 +143,7 @@ if ($Action -eq 'Setup') {
         }
         throw
     }
-    exit 0
+    return
 }
 
 $sessionData = Read-CaptureSession -Path $SessionFile
@@ -163,7 +163,7 @@ if ($Action -eq 'Check') {
     if (-not (Test-Path -LiteralPath ([string]$sessionData.OutputFile) -PathType Leaf)) {
         Write-Warning 'No captured print file exists yet. Print one job from FreeHand to the Capture queue, then run Check again.'
         Write-Host ("Expected output: " + $sessionData.OutputFile)
-        exit 0
+        return
     }
 
     $item = Get-Item -LiteralPath ([string]$sessionData.OutputFile)
@@ -177,7 +177,7 @@ if ($Action -eq 'Check') {
     Write-Host ("SHA256: " + $hash)
     Write-Host ("Queue:  " + $sessionData.CaptureQueueName)
     Write-Host 'Upload this .prn file and the HOSACO diagnostic ZIP for analysis.'
-    exit 0
+    return
 }
 
 if ($Action -eq 'Cleanup') {
@@ -205,5 +205,5 @@ if ($Action -eq 'Cleanup') {
     }
 
     Write-Host ("Capture file and session metadata were preserved in: " + (Split-Path -Parent $SessionFile))
-    exit 0
+    return
 }

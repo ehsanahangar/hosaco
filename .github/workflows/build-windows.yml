@@ -5077,6 +5077,58 @@ jobs:
           & '.\tools\HOSACO-ControlCenter\Build-V131-CI.ps1'
           if ($LASTEXITCODE -ne 0) { throw "Same-commit V1.6.2 Control Center build/runtime pipeline failed: $LASTEXITCODE" }
 
+      - name: Verify FreeHand-compatible native EMF file-capture queue
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $captureScript = '.\\tools\\HOSACO-ControlCenter\\New-FreeHandCaptureQueue.ps1'
+          $smoke = '.\\artifacts\\HOSACO-XpsPipelineSmoke\\HOSACO-XpsPipelineSmoke.exe'
+          $sourceQueue = 'HOSACO HC-630 (Independent V1.6.2)'
+          $outputDirectory = Join-Path $env:RUNNER_TEMP ("HOSACO-CI-FreeHand-Capture-" + $PID)
+          $sessionFile = Join-Path $outputDirectory 'FreeHand-Capture-Session.json'
+          if (-not (Test-Path -LiteralPath $captureScript -PathType Leaf)) { throw "Capture helper is missing: $captureScript" }
+          if (-not (Test-Path -LiteralPath $smoke -PathType Leaf)) { throw "XPS/GDI smoke utility is missing: $smoke" }
+
+          $setupCompleted = $false
+          try {
+            & $captureScript -Action Setup -SourceQueueName $sourceQueue -OutputDirectory $outputDirectory
+            $session = Get-Content -LiteralPath $sessionFile -Raw | ConvertFrom-Json
+            if ($session.Datatype -ne 'NT EMF 1.008' -or $session.PrintProcessor -ne 'WinPrint') {
+              throw "Capture helper created the wrong spool path: $($session.PrintProcessor) / $($session.Datatype)"
+            }
+            $setupCompleted = $true
+
+            & $smoke $session.CaptureQueueName $session.OutputFile
+            $smokeExit = $LASTEXITCODE
+            if ($smokeExit -ne 0) { throw "Native GDI/XPS smoke on the EMF capture queue failed: $smokeExit" }
+
+            & $captureScript -Action Check -SessionFile $sessionFile
+            $gdiPdl = $session.OutputFile + '.gdi.pdl'
+            if (-not (Test-Path -LiteralPath $gdiPdl -PathType Leaf) -or (Get-Item -LiteralPath $gdiPdl).Length -le 0) {
+              throw "EMF capture queue did not preserve the rendered GDI PDL evidence: $gdiPdl"
+            }
+            $evidence = '.\\artifacts\\HOSACO-FreeHand-EMF-Capture-Queue'
+            New-Item -ItemType Directory -Force -Path $evidence | Out-Null
+            Copy-Item -LiteralPath $session.OutputFile -Destination (Join-Path $evidence 'GDI-EMF-Capture.prn') -Force
+            Copy-Item -LiteralPath $gdiPdl -Destination (Join-Path $evidence 'GDI-Rendered-HPGL.pdl') -Force
+            Copy-Item -LiteralPath $sessionFile -Destination (Join-Path $evidence 'Capture-Session.json') -Force
+            Write-Host 'PASS: the separate WinPrint / NT EMF 1.008 capture queue completed a native GDI print and preserved its PDL file.'
+          }
+          finally {
+            if ($setupCompleted -and (Test-Path -LiteralPath $sessionFile -PathType Leaf)) {
+              & $captureScript -Action Cleanup -SessionFile $sessionFile
+            }
+          }
+
+      - name: Upload FreeHand-compatible EMF capture queue proof
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: HOSACO-FreeHand-EMF-Capture-Queue-Proof
+          path: artifacts/HOSACO-FreeHand-EMF-Capture-Queue/**
+          if-no-files-found: warn
+          retention-days: 30
+
       - name: Verify schematic media preview in installed Printer Properties
         shell: pwsh
         run: |
