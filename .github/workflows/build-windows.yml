@@ -1655,19 +1655,15 @@ jobs:
           Interface: English (Latin) by default; Persian language toggle available
           Release status: automated Windows software validation only; not yet accepted as a production hardware release. CI uses a locally issued ephemeral self-signed test certificate, not WHQL or commercially trusted publisher signing.
           Physical hardware acceptance is pending. Before production use, test on the HC-630: 63 x 100 mm and 123 x 4567 mm jobs; pen origin; X/Y direction; absence of repeated lines; serial/COM reconnection and selected-port behaviour.
-          CI-validated OS: Windows 10/11 x64. Windows 8/8.1 are not validated.
+          Runtime-tested CI environment: GitHub Actions windows-2022 (Windows Server 2022) x64. Windows 11 desktop installation has not yet been runtime-verified by this workflow; verify the installer on the target Windows 11 PC before production use. Windows 8/8.1 are not validated.
           Driver identity: HOSACO HC-630 Independent V1.6.2
           Primary queue: HOSACO HC-630 (Independent V1.6.2). The Control Center reuses an existing matching queue without changing its settings or port.
           The separate File Output queue is created by CI only; it is not exposed as the default option in the released Control Center.
-          CI print validation uses temporary Local File Ports only (no COM port and no physical plotter):
-          - GDI vector output: 76-byte HC-630 PDL
-          - WPF/XPS vector output: 1309-byte HC-630 PDL
-          - Direct Path.Data/PathGeometry: 1284-byte HC-630 PDL
-          - PathFigure/segment collection: 706-byte HC-630 PDL
-          Embedded-font XPS Glyphs: PASS for a simple BMP/LTR HOSACO run with embedded Arial OpenType font (2648-byte PDL in Run #340). Complex shaping, cluster mappings and surrogate-pair/non-BMP text are not validated and fail closed.
+          CI software-print validation uses temporary Local File Ports only (no COM port and no physical plotter). The current workflow checks native GDI media, WPF/XPS vectors, XPS PathGeometry/PathFigure markup, and repeated-line suppression. The standalone installer is exercised on a clean hosted Windows runner and on a queue-reuse path; the CI evidence artifact contains the per-run PDL captures and reports.
+          Embedded-font XPS Glyphs diagnostics cover a simple BMP/LTR run and one Persian fa-IR RTL fixture. Complex shaping, cluster mappings and surrogate-pair/non-BMP text are not fully validated and fail closed.
           Raster image and brush/resource rendering are not validated. Resource-based Path.Data is not validated.
           The driver package uses a locally trusted self-signed certificate; it is not Microsoft WHQL or a commercially trusted publisher signature.
-          CI validates software print pipelines only using temporary Local File Ports; it does not open a physical plotter or send serial commands. COM1-COM256 naming is accepted by the Control Center (including COM9); Auto-detect separately enumerates present ports. A real-device test is still required.
+          CI validates software print pipelines only using temporary Local File Ports; it does not open a physical plotter or send serial commands. COM-port detection, reconnect behaviour, selected-port persistence and physical output must still be verified on the target Windows 11 PC.
           '@
           $deliveryInfo | Set-Content -LiteralPath '.\artifacts\HOSACO-HC630-Standalone-Installer\INSTALL-INFO.txt' -Encoding UTF8
           Get-FileHash $exe -Algorithm SHA256 | Format-List | Out-String | Write-Host
@@ -4797,6 +4793,7 @@ jobs:
             artifacts\HOSACO-V3-XPSDrv-Serial
             artifacts\HOSACO-V3-XPSDrv-PathClipTest
             artifacts\HOSACO-V3-XPSDrv-PDL-Capture
+            artifacts\HOSACO-XpsPipelineSmoke
             artifacts\HOSACO-Installer-FilePort-PrintCapture
             artifacts\Inbox-Generic-TextOnly-Reference
             artifacts\HOSACO-Inbox-TTY-GPD-Mirror
@@ -4818,9 +4815,285 @@ jobs:
         run: |
           throw 'Neither the V4 path nor the V3 XPSDrv WPF/XPS plus GDI path passed. Inspect queue-smoke-test.txt and the PDL capture artifacts.'
 
+  clean-standalone-install:
+    name: Verify standalone installer from a clean Windows host
+    needs: [native-driver-package]
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - name: Download standalone HOSACO installer from this workflow run
+        uses: actions/download-artifact@v4
+        with:
+          name: HOSACO-HC630-Setup-Windows-x64
+          repository: ${{ github.repository }}
+          run-id: ${{ github.run_id }}
+          github-token: ${{ github.token }}
+          path: artifacts/standalone
+
+      - name: Download driver diagnostics and XPS/GDI smoke utility
+        uses: actions/download-artifact@v4
+        with:
+          name: HOSACO-HC630-Driver-x64-Test
+          repository: ${{ github.repository }}
+          run-id: ${{ github.run_id }}
+          github-token: ${{ github.token }}
+          path: artifacts/driver
+
+      - name: Install package on a clean host and verify first registration
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = '.\artifacts\standalone\HOSACO-ControlCenter.exe'
+          $smoke = '.\artifacts\driver\HOSACO-XpsPipelineSmoke\HOSACO-XpsPipelineSmoke.exe'
+          $driverName = 'HOSACO HC-630 Independent V1.6.2'
+          $queueName = 'HOSACO HC-630 (File Output Test V1.6.2)'
+          $captureFile = Join-Path $env:RUNNER_TEMP 'HOSACO-CI-Clean-Install.prn'
+          $report = '.\artifacts\clean-standalone-install-report.txt'
+          $log = Join-Path (Split-Path -Parent $exe) 'ci-install-test.log'
+          if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw "Standalone installer is missing: $exe" }
+          if (-not (Test-Path -LiteralPath $smoke -PathType Leaf)) { throw "GDI/XPS smoke utility is missing: $smoke" }
+          if (Get-PrinterDriver -Name $driverName -ErrorAction SilentlyContinue) {
+            throw "Clean-install host already has the target driver registered: $driverName"
+          }
+          if (Get-Printer -Name $queueName -ErrorAction SilentlyContinue) {
+            throw "Clean-install host already has the target queue: $queueName"
+          }
+          if (Test-Path -LiteralPath $captureFile) { Remove-Item -LiteralPath $captureFile -Force }
+          try {
+            $process = Start-Process -FilePath $exe -ArgumentList @('--ci-file-install-test','--capture-file',$captureFile) -Wait -PassThru
+            if ($process.ExitCode -ne 0) { throw "Standalone installer first-install exit code: $($process.ExitCode)" }
+            if (-not (Test-Path -LiteralPath $log -PathType Leaf)) { throw 'Standalone installer did not create its diagnostic log.' }
+            $logText = Get-Content -LiteralPath $log -Raw
+            if (-not $logText.Contains('New HOSACO driver package installed and file hashes verified')) {
+              throw "The clean install did not prove new driver registration and installed-file hash verification. Log: $logText"
+            }
+            if (-not $logText.Contains('Independent HOSACO queue created')) {
+              throw "The clean install did not log creation of a new HOSACO queue. Log: $logText"
+            }
+            $queue = Get-Printer -Name $queueName -ErrorAction Stop
+            $expectedPort = [IO.Path]::GetFullPath($captureFile)
+            $actualPort = [IO.Path]::GetFullPath([string]$queue.PortName)
+            if ($queue.DriverName -ne $driverName -or $actualPort -ine $expectedPort -or
+                $queue.PrintProcessor -ne 'WinPrint' -or $queue.Datatype -ne 'RAW') {
+              throw "Fresh queue settings mismatch: $($queue | Format-List * | Out-String)"
+            }
+            $driver = Get-PrinterDriver -Name $driverName -PrinterEnvironment 'Windows x64' -ErrorAction Stop
+            if ($driver.MajorVersion -ne 3) { throw "Expected registered V3 driver; MajorVersion=$($driver.MajorVersion)" }
+            if (-not (Test-Path -LiteralPath $driver.DataFile -PathType Leaf)) {
+              throw "Registered driver data file is missing: $($driver.DataFile)"
+            }
+            $uiDependencies = @($driver.DependentFiles | Where-Object {
+              [IO.Path]::GetFileName([string]$_) -match '^HOSACOUI-V162-[A-F0-9]{16}\.dll    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - name: Checkout the exact driver source commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Parse the Control Center build script before execution
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $scriptPath = '.\tools\HOSACO-ControlCenter\Build-V131-CI.ps1'
+          $tokens = $null
+          $parseErrors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            $scriptPath, [ref]$tokens, [ref]$parseErrors
+          ) | Out-Null
+          if ($parseErrors.Count -gt 0) {
+            $details = $parseErrors | ForEach-Object { $_.ToString() }
+            throw ("Build-V131-CI.ps1 syntax validation failed: " + ($details -join [Environment]::NewLine))
+          }
+          Write-Host 'PASS: Build-V131-CI.ps1 PowerShell syntax validation.'
+
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Restore WDK and Windows SDK packages
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $nuget = Get-Command nuget.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($nuget) {
+            $nugetPath = if ($nuget.Source) { $nuget.Source } else { $nuget.Path }
+          } else {
+            $nugetPath = Join-Path $env:RUNNER_TEMP 'nuget.exe'
+            Invoke-WebRequest 'https://dist.nuget.org/win-x86-commandline/latest/nuget.exe' -OutFile $nugetPath
+          }
+          & $nugetPath restore .\packages.config -PackagesDirectory .\packages -NonInteractive -Verbosity quiet
+          if ($LASTEXITCODE -ne 0) { throw "WDK/SDK restore failed: $LASTEXITCODE" }
+
+      - name: Download V3 driver package produced by this exact workflow run
+        uses: actions/download-artifact@v4
+        with:
+          name: HOSACO-HC630-Driver-x64-Test
+          repository: ${{ github.repository }}
+          run-id: ${{ github.run_id }}
+          github-token: ${{ github.token }}
+          path: artifacts/driver-baseline
+
+      - name: Download exact previous V1.3.1.1 package containing the reported stale DLL
+        uses: actions/download-artifact@v4
+        with:
+          name: HOSACO-HC630-V1.3.1-Versioned-UI-Windows-x64
+          repository: ${{ github.repository }}
+          run-id: 47566404646
+          github-token: ${{ github.token }}
+          path: artifacts/previous-v131
+
+      - name: Build package, run real Windows tests and assemble release
+        shell: pwsh
+        run: |
+          & '.\tools\HOSACO-ControlCenter\Build-V131-CI.ps1'
+          if ($LASTEXITCODE -ne 0) { throw "Same-commit V1.6.2 Control Center build/runtime pipeline failed: $LASTEXITCODE" }
+
+      - name: Verify schematic media preview in installed Printer Properties
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $previewOutput = '.\artifacts\LivePreviewRuntime'
+          & '.\tools\HOSACO-ControlCenter\Verify-LivePreviewCanvas.ps1' -OutputDirectory $previewOutput
+          $proofPath = Join-Path $previewOutput 'live-preview-runtime-proof.txt'
+          if (-not (Test-Path -LiteralPath $proofPath -PathType Leaf)) {
+            throw "Live preview verification did not create its proof file: $proofPath"
+          }
+          $proof = Get-Content -LiteralPath $proofPath -Raw
+          foreach ($requiredText in @(
+            'PASS: installed content-versioned OEM UI loaded.',
+            'PASS: SCHEMATIC MEDIA PREVIEW section label is visible on Paper/Quality.',
+            'PASS: HOSACO.HC630.PdlPreviewCanvas.v1 native child window exists on Paper/Quality.',
+            'PASS: MEDIA BOUNDS section label is visible on Layout.',
+            'PASS: HOSACO.HC630.PdlPreviewCanvas.v1 native child window exists on Layout.'
+          )) {
+            if (-not $proof.Contains($requiredText)) {
+              throw "Live preview proof is incomplete; missing: $requiredText"
+            }
+          }
+          foreach ($shot in @('Installed-Paper-Quality-Schematic-Media.png','Installed-Layout-Media-Bounds.png')) {
+            $shotPath = Join-Path $previewOutput $shot
+            if (-not (Test-Path -LiteralPath $shotPath -PathType Leaf) -or (Get-Item -LiteralPath $shotPath).Length -lt 4096) {
+              throw "Live preview screenshot is missing or unexpectedly small: $shotPath"
+            }
+          }
+          Write-Host 'PASS: same-commit installed live preview canvas, labels and screenshots were verified.'
+
+      - name: Print live preview diagnostics
+        if: failure()
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $diagnosticFiles = @(
+            '.\artifacts\LivePreviewRuntime\live-preview-failure-diagnostics.txt',
+            '.\artifacts\LivePreviewRuntime\live-preview-runtime-proof.txt',
+            '.\artifacts\PrinterPropertiesRuntime\printer-properties-runtime-test.txt',
+            '.\artifacts\ci-install-test.log',
+            'C:\ProgramData\HOSACO\HC-630\Logs\OEMUI-runtime.log'
+          )
+          foreach ($file in $diagnosticFiles) {
+            Write-Host "--- FILE: $file ---"
+            if (Test-Path -LiteralPath $file -PathType Leaf) {
+              try { Get-Content -LiteralPath $file -Raw -Encoding Unicode | Write-Host }
+              catch { Get-Content -LiteralPath $file -Raw | Write-Host }
+            } else { Write-Host 'NOT FOUND' }
+          }
+
+      - name: Upload post-install Printer Properties screenshots for approval
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: HOSACO-HC630-PostInstall-Printer-Properties-Screenshots
+          path: |
+            artifacts/PrinterPropertiesRuntime/**/*.png
+            artifacts/PrinterPropertiesRuntime/**/printer-properties-runtime-test.txt
+            artifacts/LivePreviewRuntime/*.png
+            artifacts/LivePreviewRuntime/live-preview-runtime-proof.txt
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload clean end-user V1.6.2 package
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: HOSACO-HC630-ControlCenter-1.6.2-Clean-Installer
+          path: artifacts/HOSACO-HC630-V1.6.2-Windows-x64.zip
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload V1.6.2 Control Center CI evidence separately
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: HOSACO-HC630-ControlCenter-1.6.2-CI-Evidence
+          path: |
+            artifacts/HOSACO-ControlCenter-Screenshots.zip
+            artifacts/PrinterPropertiesRuntime/
+            artifacts/LivePreviewRuntime/
+            artifacts/HOSACO-V3-XPSDrv-Serial/
+            artifacts/ci-install-test-normal.log
+            artifacts/ci-install-test-forced-fallback.log
+            artifacts/ci-com-port-update.log
+            artifacts/installer-api-smoke.txt
+            artifacts/ci-ui-verification.txt
+          if-no-files-found: warn
+          retention-days: 30
+ -and
+              (Test-Path -LiteralPath $_ -PathType Leaf)
+            })
+            if ($uiDependencies.Count -ne 1) {
+              throw 'The cleanly installed driver did not expose exactly one existing content-versioned OEM UI dependency.'
+            }
+
+            & $smoke $queueName $captureFile
+            if ($LASTEXITCODE -ne 0) { throw "GDI/WPF-XPS print-through failed on the fresh-install queue: $LASTEXITCODE" }
+            $gdiPdl = $captureFile + '.gdi.pdl'
+            $wpfPdl = $captureFile + '.wpf.pdl'
+            foreach ($pdl in @($gdiPdl,$wpfPdl)) {
+              if (-not (Test-Path -LiteralPath $pdl -PathType Leaf) -or (Get-Item -LiteralPath $pdl).Length -le 0) {
+                throw "Fresh-install print capture is missing or empty: $pdl"
+              }
+            }
+            @(
+              'PASS: standalone installer performed a first-time install on a fresh Windows Server 2022 x64 runner.'
+              'PASS: new HOSACO V1.6.2 driver registration and installed-file hash verification.'
+              'PASS: a new queue was created with the expected driver, Local File Port, WinPrint and RAW datatype.'
+              "Driver MajorVersion: $($driver.MajorVersion)"
+              "Driver DataFile: $($driver.DataFile)"
+              "OEM UI dependency: $($uiDependencies[0])"
+              "Queue: $($queue.Name)"
+              "GDI PDL bytes: $((Get-Item -LiteralPath $gdiPdl).Length)"
+              "WPF/XPS PDL bytes: $((Get-Item -LiteralPath $wpfPdl).Length)"
+              'Scope: fresh hosted Windows Server 2022 x64 environment; Local File Port only; no COM opened; no physical plotter used.'
+              'Windows 11 desktop runtime verification remains pending on the target PC.'
+            ) | Set-Content -LiteralPath $report -Encoding UTF8
+            Get-Content -LiteralPath $report | Write-Host
+          } catch {
+            ("Fresh standalone installer test: FAIL" + [Environment]::NewLine + $_.Exception.ToString()) |
+              Set-Content -LiteralPath $report -Encoding UTF8
+            throw
+          } finally {
+            try { Remove-Printer -Name $queueName -ErrorAction SilentlyContinue } catch {}
+            try { Remove-PrinterPort -Name $captureFile -ErrorAction SilentlyContinue } catch {}
+            $global:LASTEXITCODE = 0
+          }
+
+      - name: Upload clean-install report and PDL evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: HOSACO-HC630-Clean-Standalone-Install-Evidence
+          path: |
+            artifacts/clean-standalone-install-report.txt
+            artifacts/standalone/HOSACO-ControlCenter.exe
+            artifacts/standalone/INSTALL-INFO.txt
+          if-no-files-found: warn
+          retention-days: 30
+
   build-v162-controlcenter-upgrade:
     name: Build and upgrade-test V1.6.2 Control Center from the same driver commit
-    needs: [native-driver-package]
+    needs: [native-driver-package, clean-standalone-install]
     runs-on: windows-2022
     timeout-minutes: 60
     steps:
