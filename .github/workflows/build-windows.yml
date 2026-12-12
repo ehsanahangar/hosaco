@@ -3939,6 +3939,15 @@ jobs:
                 Copy-Item -LiteralPath $v3XpsCaptureFile -Destination (Join-Path $v3CaptureEvidenceDir 'WPF-XPS.pdl') -Force
                 $v3WpfPipelineStatus = 'PASS'
 
+                # Isolated XPS Path fixture: a square, an EllipseGeometry and a
+                # duplicate top edge emitted as two segments. Require every physical
+                # pen-down edge to be unique and enough segments for the ellipse.
+                $wpfShapesOutput = @(& $v3XpsProbe '--wpf-xps-shapes-smoke' $v3XpsCaptureQueueName $v3XpsCaptureFile 2>&1)
+                $wpfShapesExit = $LASTEXITCODE
+                $wpfShapesOutput | ForEach-Object { Write-Host $_ }
+                if ($wpfShapesExit -ne 0) { throw "WPF/XPS square/ellipse geometry probe failed: $wpfShapesExit" }
+                Copy-Item -LiteralPath $v3XpsCaptureFile -Destination (Join-Path $v3CaptureEvidenceDir 'WPF-XPS-Square-Ellipse-Dedup.pdl') -Force
+
                 # These existing inbox controls are separate Unidrv compatibility
                 # diagnostics; keep their outcomes visible but do not conflate them
                 # with the production V1.6.2 GDI EMF and XPS RAW pipelines.
