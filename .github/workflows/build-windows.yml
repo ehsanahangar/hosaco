@@ -4458,7 +4458,7 @@ jobs:
             # Independently exercise the over-3276 mm roll path. This must persist
             # the exact HC630_123x4567_V162 named form in the current user's DEVMODE;
             # it must not overflow dmPaperLength or silently fall back to Letter.
-            $longRollEvidence = '.\\artifacts\\HOSACO-PrinterProperties-LongRoll-Runtime'
+            $longRollEvidence = '.\artifacts\HOSACO-PrinterProperties-LongRoll-Runtime'
             New-Item -ItemType Directory -Force -Path $longRollEvidence | Out-Null
             & $printerPropertiesScript -QueueName $printer -DriverName $driver -OutputDirectory $longRollEvidence -MediaWidthMm 123 -FeedLengthMm 4567
             $longRollReport = Join-Path $longRollEvidence 'printer-properties-runtime-test.txt'
@@ -4466,7 +4466,7 @@ jobs:
               throw 'Long-roll Printer Properties runtime verifier did not produce its report.'
             }
             $longRollReportText = Get-Content -LiteralPath $longRollReport -Raw
-            if ($longRollReportText -notmatch '\\[Custom media Apply\\] PASS: 123 x 4567 mm reached PSN_APPLY and was read back from the Windows spooler DEVMODE\\.' -or
+            if ($longRollReportText -notmatch '\[Custom media Apply\] PASS: 123 x 4567 mm reached PSN_APPLY and was read back from the Windows spooler DEVMODE\.' -or
                 $longRollReportText -notmatch 'RESULT: PASS' -or
                 $longRollReportText -notmatch 'HC630_123x4567_V162') {
               throw 'The Windows Printer Properties runtime test did not prove that the exact HC630_123x4567_V162 named form persisted. Inspect HOSACO-PrinterProperties-LongRoll-Runtime.'
