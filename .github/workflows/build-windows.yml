@@ -4899,6 +4899,10 @@ jobs:
                 throw "Fresh-install print capture is missing or empty: $pdl"
               }
             }
+            $pdlEvidence = '.\\artifacts\\clean-install-PDL'
+            New-Item -ItemType Directory -Force -Path $pdlEvidence | Out-Null
+            Copy-Item -LiteralPath $gdiPdl -Destination (Join-Path $pdlEvidence 'GDI.pdl') -Force
+            Copy-Item -LiteralPath $wpfPdl -Destination (Join-Path $pdlEvidence 'WPF-XPS.pdl') -Force
             @(
               'PASS: standalone installer performed a first-time install on a fresh Windows Server 2022 x64 runner.'
               'PASS: new HOSACO V1.6.2 driver registration and installed-file hash verification.'
@@ -4930,6 +4934,7 @@ jobs:
           name: HOSACO-HC630-Clean-Standalone-Install-Evidence
           path: |
             artifacts/clean-standalone-install-report.txt
+            artifacts/clean-install-PDL/**
             artifacts/standalone/HOSACO-ControlCenter.exe
             artifacts/standalone/INSTALL-INFO.txt
             artifacts/driver/HOSACO-XpsPipelineSmoke
