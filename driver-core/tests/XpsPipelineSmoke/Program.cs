@@ -146,6 +146,7 @@ if (args.Length == 3 && args[0].Equals("--wpf-xps-only-smoke", StringComparison.
     {
         RunSta(() => PrintWpfVector(args[1], args[2]));
         VerifyPdl(args[2], "WPF/XPS");
+        VerifyWpfXpsShapeCoverage(args[2]);
         Console.WriteLine("WPF/XPS vector HC-630 PDL: PASS (" + new FileInfo(args[2]).Length + " bytes; XPS-only RAW queue).");
         return 0;
     }
@@ -416,6 +417,7 @@ try
 {
     RunSta(() => PrintWpfVector(args[0], args[1]));
     VerifyPdl(args[1], "WPF/XPS");
+    VerifyWpfXpsShapeCoverage(args[1]);
     wpfPassed = true;
 }
 catch (Exception ex)
@@ -1177,6 +1179,36 @@ static void PrintWpfVector(string printerName, string outputPath)
         Fill = System.Windows.Media.Brushes.Transparent
     };
     page.Children.Add(outline);
+
+    // Exercise the XPS vector representation used by managed print pipelines:
+    // a closed rectangle, a true ellipse, and a second path that retraces the
+    // rectangle's top edge with different segment subdivision.
+    var square = new System.Windows.Shapes.Path
+    {
+        Data = System.Windows.Media.Geometry.Parse("M 70,70 L 190,70 L 190,180 L 70,180 Z"),
+        Stroke = System.Windows.Media.Brushes.Black,
+        StrokeThickness = 0.96,
+        Fill = System.Windows.Media.Brushes.Transparent
+    };
+    page.Children.Add(square);
+
+    var circle = new System.Windows.Shapes.Path
+    {
+        Data = new EllipseGeometry(new Rect(260, 70, 120, 120)),
+        Stroke = System.Windows.Media.Brushes.Black,
+        StrokeThickness = 0.96,
+        Fill = System.Windows.Media.Brushes.Transparent
+    };
+    page.Children.Add(circle);
+
+    var splitRetrace = new System.Windows.Shapes.Path
+    {
+        Data = System.Windows.Media.Geometry.Parse("M 70,70 L 130,70 L 190,70"),
+        Stroke = System.Windows.Media.Brushes.Black,
+        StrokeThickness = 0.96,
+        Fill = System.Windows.Media.Brushes.Transparent
+    };
+    page.Children.Add(splitRetrace);
 
     var pageContent = new PageContent();
     pageContent.Child = page;
@@ -2982,6 +3014,66 @@ static void PreserveCapture(string sourcePath, string snapshotPath, string pipel
     {
         Console.Error.WriteLine("WARNING: Could not preserve " + pipelineName + " PDL evidence: " + ex.Message);
     }
+}
+
+static void VerifyWpfXpsShapeCoverage(string path)
+{
+    var pdl = Encoding.ASCII.GetString(File.ReadAllBytes(System.IO.Path.GetFullPath(path)));
+    long currentX = 0;
+    long currentY = 0;
+    var penDownSegments = 0;
+    var uniqueSegments = new HashSet<(long X1, long Y1, long X2, long Y2)>();
+
+    foreach (var rawCommand in pdl.Split(';'))
+    {
+        var command = rawCommand.Trim();
+        var penDown = command.StartsWith("PD", StringComparison.Ordinal);
+        if (!penDown && !command.StartsWith("PU", StringComparison.Ordinal))
+            continue;
+
+        var coordinates = command.Length > 2 ? command[2..] : string.Empty;
+        if (coordinates.Length == 0) continue;
+        var values = coordinates.Split(',', StringSplitOptions.RemoveEmptyEntries);
+        if ((values.Length % 2) != 0)
+            throw new InvalidDataException("WPF/XPS square/ellipse fixture emitted an incomplete HP-GL coordinate pair.");
+
+        for (var i = 0; i < values.Length; i += 2)
+        {
+            if (!long.TryParse(values[i], NumberStyles.Integer, CultureInfo.InvariantCulture, out var dx) ||
+                !long.TryParse(values[i + 1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var dy))
+                throw new InvalidDataException("WPF/XPS square/ellipse fixture emitted a malformed HP-GL coordinate pair.");
+
+            var nextX = checked(currentX + dx);
+            var nextY = checked(currentY + dy);
+            if (penDown && (nextX != currentX || nextY != currentY))
+            {
+                penDownSegments++;
+                var first = (X: currentX, Y: currentY);
+                var second = (X: nextX, Y: nextY);
+                var key = first.X < second.X ||
+                    (first.X == second.X && first.Y <= second.Y)
+                    ? (first.X, first.Y, second.X, second.Y)
+                    : (second.X, second.Y, first.X, first.Y);
+                if (!uniqueSegments.Add(key))
+                    throw new InvalidDataException(
+                        "WPF/XPS square/ellipse fixture retraced physical device segment " +
+                        first.X + "," + first.Y + " -> " + second.X + "," + second.Y + ".");
+            }
+
+            currentX = nextX;
+            currentY = nextY;
+        }
+    }
+
+    // The WPF page includes a true EllipseGeometry plus a multi-edge square.
+    // Requiring this many segments prevents the ellipse from silently vanishing.
+    if (penDownSegments < 24)
+        throw new InvalidDataException(
+            "WPF/XPS square/ellipse fixture emitted only " + penDownSegments +
+            " pen-down segments; the ellipse contour may have been lost.");
+
+    Console.WriteLine("PASS: WPF/XPS square + EllipseGeometry + split retraced edge produced " +
+        penDownSegments + " pen-down segments; all physical segments were unique.");
 }
 
 static void VerifyNativeGdiShapeCoverage(string path)
