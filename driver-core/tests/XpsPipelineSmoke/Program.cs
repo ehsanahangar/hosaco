@@ -2987,28 +2987,78 @@ static void PreserveCapture(string sourcePath, string snapshotPath, string pipel
 static void VerifyNativeGdiShapeCoverage(string path)
 {
     var pdl = Encoding.ASCII.GetString(File.ReadAllBytes(System.IO.Path.GetFullPath(path)));
+    long currentX = 0;
+    long currentY = 0;
     var penDownPairs = 0;
-    foreach (var token in pdl.Split(';'))
+    var uniqueSegments = new HashSet<(long X1, long Y1, long X2, long Y2)>();
+
+    // The HOSACO stream is in PR mode. Integrate every PU/PD coordinate pair
+    // and reject a second physical traversal of the same undirected device edge.
+    // This catches repeated strokes even when the source app split the retrace
+    // into different numbers of LineTo calls.
+    foreach (var rawCommand in pdl.Split(';'))
     {
-        var command = token.Trim();
-        if (!command.StartsWith("PD", StringComparison.Ordinal)) continue;
-        var coordinates = command.Length > 2 ? command[2..] : string.Empty;
+        var command = rawCommand.Trim();
+        var penDown = false;
+        string coordinates;
+        if (command.StartsWith("PU", StringComparison.Ordinal))
+        {
+            coordinates = command.Length > 2 ? command[2..] : string.Empty;
+        }
+        else if (command.StartsWith("PD", StringComparison.Ordinal))
+        {
+            penDown = true;
+            coordinates = command.Length > 2 ? command[2..] : string.Empty;
+        }
+        else
+        {
+            continue;
+        }
+
         if (coordinates.Length == 0) continue;
         var values = coordinates.Split(',', StringSplitOptions.RemoveEmptyEntries);
         if ((values.Length % 2) != 0)
-            throw new InvalidDataException("Native GDI shape fixture emitted an incomplete HP-GL pen-down coordinate pair.");
-        penDownPairs += values.Length / 2;
+            throw new InvalidDataException("Native GDI shape fixture emitted an incomplete HP-GL coordinate pair.");
+
+        for (var i = 0; i < values.Length; i += 2)
+        {
+            if (!long.TryParse(values[i], NumberStyles.Integer, CultureInfo.InvariantCulture, out var dx) ||
+                !long.TryParse(values[i + 1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var dy))
+                throw new InvalidDataException("Native GDI shape fixture emitted a malformed HP-GL coordinate pair.");
+
+            var nextX = checked(currentX + dx);
+            var nextY = checked(currentY + dy);
+            if (penDown && (nextX != currentX || nextY != currentY))
+            {
+                penDownPairs++;
+                var first = (X: currentX, Y: currentY);
+                var second = (X: nextX, Y: nextY);
+                var key = first.X < second.X ||
+                    (first.X == second.X && first.Y <= second.Y)
+                    ? (first.X, first.Y, second.X, second.Y)
+                    : (second.X, second.Y, first.X, first.Y);
+                if (!uniqueSegments.Add(key))
+                    throw new InvalidDataException(
+                        "Native GDI square/ellipse fixture retraced physical device segment " +
+                        first.X + "," + first.Y + " -> " + second.X + "," + second.Y + ".");
+            }
+
+            currentX = nextX;
+            currentY = nextY;
+        }
     }
 
-    // The straight-square + diagonal control contributes five line segments.
+    // The straight-square + diagonal control contributes six line segments.
     // Requiring substantially more pairs proves that the GDI Ellipse was
     // flattened into a plotted contour rather than silently dropped.
     if (penDownPairs < 16)
         throw new InvalidDataException(
             "Native GDI square/ellipse fixture emitted only " + penDownPairs +
             " pen-down coordinate pairs; the ellipse contour may have been lost.");
+
     Console.WriteLine("PASS: native GDI square + ellipse + split duplicate-edge fixture produced " +
-        penDownPairs + " pen-down coordinate pairs.");
+        penDownPairs + " pen-down segments; all " + uniqueSegments.Count +
+        " physical segments were unique (no repeated strokes).");
 }
 
 static void VerifyPdl(string path, string pipelineName, bool requireCurrentHeadOrigin = true)
