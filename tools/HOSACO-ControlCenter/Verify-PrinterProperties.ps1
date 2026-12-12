@@ -983,11 +983,367 @@ function Test-PropertySheet {
                 throw 'The selected X/Y dimensions did not reach the native property page PSN_APPLY handler; inspect the attached OEMUI-runtime.log.'
             }
 
-            # Read back the dimensions from the Windows spooler AFTER the parent
-            # Printer Properties Apply. Check the current-user (level 9), machine
-            # default (level 8), and effective DocumentProperties DEVMODE. HOSACO
-            # stores the full roll length in its private DEVMODE extension; the
-            # public SHORT dmPaperLength must deliberately be absent above 3276 mm.
+            # PSN_APPLY updates the DEVMODE buffer, but Windows persists the
+            # user preference only when the Printing Preferences sheet is accepted.
+            # Capture the applied sheet and close it with OK before querying the spooler.
+            $preferencesAppliedImage = Join-Path $OutputDirectory 'Device-Button-Opened-Printing-Preferences.png'
+            Save-WindowScreenshot -Window $preferencesWindow -Path $preferencesAppliedImage
+            $script:preferencesOpenedFromDevice = $true
+            Add-Content -LiteralPath $reportPath -Value ('[Device button] Printing Preferences screenshot captured before OK: ' + $preferencesAppliedImage)
+
+            $preferencesButtons = $preferencesWindow.FindAll(
+                [System.Windows.Automation.TreeScope]::Descendants,
+                [System.Windows.Automation.PropertyCondition]::new(
+                    [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+                    [System.Windows.Automation.ControlType]::Button))
+            $preferencesOkButton = $null
+            foreach ($candidateButton in $preferencesButtons) {
+                try {
+                    if ([string]$candidateButton.Current.Name -match '^(?i:OK)            function Read-HosacoDevMode {
+                param([byte[]]$Bytes, [string]$Source)
+                if ($null -eq $Bytes -or $Bytes.Length -lt 72) { return $null }
+                $publicSize = [BitConverter]::ToUInt16($Bytes, 68)
+                $privateSize = [BitConverter]::ToUInt16($Bytes, 70)
+                if ($publicSize -lt 72 -or ($publicSize + $privateSize) -gt $Bytes.Length) {
+                    throw ($Source + ' returned truncated public/private DEVMODE data.')
+                }
+                $fields = [BitConverter]::ToUInt32($Bytes, 72)
+                $paperSize = [BitConverter]::ToInt16($Bytes, 78)
+                $paperLength = [BitConverter]::ToInt16($Bytes, 80)
+                $paperWidth = [BitConverter]::ToInt16($Bytes, 82)
+                if ($privateSize -lt 48) {
+                    throw ($Source + ' has only ' + $privateSize + ' private DEVMODE bytes; HOSACO requires at least 48.')
+                }
+                $privateStart = [int]$publicSize
+                $privateEnd = [int]$publicSize + [int]$privateSize
+                $privateBlockOffsets = New-Object System.Collections.Generic.List[int]
+                for ($offset = $privateStart; $offset -le ($privateEnd - 48); $offset += 4) {
+                    $candidateHeaderSize = [BitConverter]::ToUInt32($Bytes, $offset)
+                    $candidateSignature = [BitConverter]::ToUInt32($Bytes, $offset + 4)
+                    $candidateVersion = [BitConverter]::ToUInt32($Bytes, $offset + 8)
+                    if ($candidateHeaderSize -eq 48 -and
+                        $candidateSignature -eq 0x41434F48 -and
+                        $candidateVersion -eq 1) {
+                        $privateBlockOffsets.Add($offset)
+                    }
+                }
+                if ($privateBlockOffsets.Count -ne 1) {
+                    throw ($Source + ' contains ' + $privateBlockOffsets.Count +
+                        ' matching HOSACO private blocks in dmDriverExtra; expected exactly one.')
+                }
+                $privateOffset = $privateBlockOffsets[0]
+                $headerSize = [BitConverter]::ToUInt32($Bytes, $privateOffset)
+                $signature = [BitConverter]::ToUInt32($Bytes, $privateOffset + 4)
+                $version = [BitConverter]::ToUInt32($Bytes, $privateOffset + 8)
+                $privateWidth = [BitConverter]::ToUInt32($Bytes, $privateOffset + 12)
+                $privateLength = [BitConverter]::ToUInt32($Bytes, $privateOffset + 16)
+                [pscustomobject]@{
+                    Source = $Source
+                    PublicSize = $publicSize
+                    PrivateSize = $privateSize
+                    HOSACOPrivateOffset = $privateOffset
+                    Fields = $fields
+                    PaperSize = $paperSize
+                    PaperWidthTenthMm = $paperWidth
+                    PaperLengthTenthMm = $paperLength
+                    HOSACOHeaderSize = $headerSize
+                    HOSACOSignature = ('0x{0:X8}' -f $signature)
+                    HOSACOVersion = $version
+                    HOSACOWidthMm = $privateWidth
+                    HOSACOLengthMm = $privateLength
+                    ExactPrivateMatch = ($signature -eq 0x41434F48 -and $version -eq 1 -and
+                        $headerSize -eq 48 -and $privateWidth -eq $testWidthMm -and
+                        $privateLength -eq $testFeedLengthMm)
+                    PublicWidthMatch = (($fields -band 0x00000008) -ne 0 -and
+                        $paperSize -eq 256 -and $paperWidth -eq ($testWidthMm * 10))
+                    PublicLengthMatch = if ($testFeedLengthMm -le 3276) {
+                        (($fields -band 0x00000004) -ne 0 -and $paperLength -eq ($testFeedLengthMm * 10))
+                    } else {
+                        (($fields -band 0x00000004) -eq 0)
+                    }
+                }
+            }
+
+            $devModeReadbacks = New-Object System.Collections.Generic.List[object]
+            foreach ($level in @(9, 2, 8)) {
+                try {
+                    $modeBytes = [HOSACO.PrinterDevModeReadback]::GetPrinterDevMode($QueueName, [uint32]$level)
+                    if ($null -ne $modeBytes -and $modeBytes.Length -gt 0) {
+                        $sourceName = switch ($level) {
+                            9 { 'GetPrinter PRINTER_INFO_9 (current user)' }
+                            2 { 'GetPrinter PRINTER_INFO_2 (queue DEVMODE)' }
+                            8 { 'GetPrinter PRINTER_INFO_8 (machine default)' }
+                        }
+                        $devModeReadbacks.Add((Read-HosacoDevMode -Bytes $modeBytes -Source $sourceName))
+                    } else {
+                        Add-Content -LiteralPath $reportPath -Value ('[Custom media readback] PRINTER_INFO_' + $level + ': no DEVMODE pointer returned.')
+                    }
+                } catch {
+                    Add-Content -LiteralPath $reportPath -Value ('[Custom media readback] PRINTER_INFO_' + $level + ' unavailable: ' + $_.Exception.Message)
+                }
+            }
+            try {
+                $defaultBytes = [HOSACO.PrinterDevModeReadback]::GetDocumentPropertiesDefaultDevMode($QueueName)
+                if ($null -ne $defaultBytes -and $defaultBytes.Length -gt 0) {
+                    try {
+                        $defaultMode = Read-HosacoDevMode -Bytes $defaultBytes -Source 'DocumentPropertiesW(DM_OUT_BUFFER defaults only)'
+                        $devModeReadbacks.Add($defaultMode)
+                    } catch {
+                        Add-Content -LiteralPath $reportPath -Value ('[Custom media readback] DocumentProperties default baseline was not a valid HOSACO DEVMODE: ' + $_.Exception.Message)
+                    }
+                }
+            } catch {
+                Add-Content -LiteralPath $reportPath -Value ('[Custom media readback] DocumentProperties default baseline unavailable: ' + $_.Exception.Message)
+            }
+            if ($devModeReadbacks.Count -eq 0) {
+                throw 'Windows returned no readable default DEVMODE after Apply; dimensions cannot be independently verified.'
+            }
+
+            $devModeReadbacks | ForEach-Object {
+                Add-Content -LiteralPath $reportPath -Value (
+                    '[Custom media readback] ' + $_.Source +
+                    ': dmSize=' + $_.PublicSize + '; dmDriverExtra=' + $_.PrivateSize +
+                    '; HOSACO private offset=' + $_.HOSACOPrivateOffset +
+                    '; private=' + $_.HOSACOWidthMm + 'x' + $_.HOSACOLengthMm +
+                    ' mm; publicFlags=0x' + $_.Fields.ToString('X8') +
+                    '; public=' + $_.PaperWidthTenthMm + 'x' + $_.PaperLengthTenthMm +
+                    ' tenths-mm; signature=' + $_.HOSACOSignature +
+                    '; version=' + $_.HOSACOVersion +
+                    '; privateMatch=' + $_.ExactPrivateMatch +
+                    '; publicWidthMatch=' + $_.PublicWidthMatch +
+                    '; publicLengthMatch=' + $_.PublicLengthMatch)
+            }
+            $userMode = $devModeReadbacks | Where-Object { $_.Source -like 'GetPrinter PRINTER_INFO_9*' } | Select-Object -First 1
+            $queueMode = $devModeReadbacks | Where-Object { $_.Source -like 'GetPrinter PRINTER_INFO_2*' } | Select-Object -First 1
+            $machineMode = $devModeReadbacks | Where-Object { $_.Source -like 'GetPrinter PRINTER_INFO_8*' } | Select-Object -First 1
+            # Machine-wide defaults are diagnostic only. They cannot prove that
+            # the current user's Printing Preferences or the queue DEVMODE saved PSN_APPLY.
+            $effectiveMode = if ($null -ne $userMode) { $userMode }
+                elseif ($null -ne $queueMode) { $queueMode }
+                else { $null }
+            if ($null -eq $effectiveMode) {
+                throw 'Windows returned no current-user PRINTER_INFO_9 or queue PRINTER_INFO_2 DEVMODE. Machine-wide defaults are not accepted as proof that PSN_APPLY persisted the custom media.'
+            }
+            if (-not $effectiveMode.ExactPrivateMatch -or
+                -not $effectiveMode.PublicWidthMatch -or
+                -not $effectiveMode.PublicLengthMatch) {
+                throw ('Windows DEVMODE readback does not match the applied media ' +
+                    $testWidthMm + 'x' + $testFeedLengthMm + ' mm. Effective source=' +
+                    $effectiveMode.Source + '; private=' + $effectiveMode.HOSACOWidthMm + 'x' +
+                    $effectiveMode.HOSACOLengthMm + '; public flags=0x' + $effectiveMode.Fields.ToString('X8') +
+                    '; public width/length=' + $effectiveMode.PaperWidthTenthMm + '/' + $effectiveMode.PaperLengthTenthMm)
+            }
+            Add-Content -LiteralPath $reportPath -Value ('[Custom media readback] PASS: Windows persisted and returned the exact HOSACO private X/Y dimensions ' +
+                $testWidthMm + 'x' + $testFeedLengthMm + ' mm from ' + $effectiveMode.Source +
+                '; public DEVMODE safely ' + $(if ($testFeedLengthMm -gt 3276) { 'omits over-range Y' } else { 'contains both X and Y' }) + '.')
+
+            Add-Content -LiteralPath $reportPath -Value ('[Custom media Apply] PASS: ' + $testWidthMm + ' x ' + $testFeedLengthMm + ' mm reached PSN_APPLY and was read back from the Windows spooler DEVMODE.')
+
+            if (-not (Close-PropertyDialog -Window $customSizeWindow)) {
+                throw 'Custom Media Size modal did not close after Cancel; refusing to continue with a stale modal window.'
+            }
+            $customSizeWindow = $null
+            Add-Content -LiteralPath $reportPath -Value '[Custom media] PASS: modal HWND destroyed before subsequent Device-page actions.'
+
+            $buttonImage = Join-Path $OutputDirectory 'Device-Button-Opened-Printing-Preferences.png'
+            Save-WindowScreenshot -Window $preferencesWindow -Path $buttonImage
+            $script:preferencesOpenedFromDevice = $true
+            Add-Content -LiteralPath $reportPath -Value ('[Device button] PASS: Printing Preferences opened from HOSACO Device; screenshot: ' + $buttonImage)
+            if (-not (Close-PropertyDialog -Window $preferencesWindow)) {
+                throw 'Printing Preferences window did not close after Cancel; refusing to test the Device queue button behind a modal property sheet.'
+            }
+            $preferencesWindow = $null
+            Add-Content -LiteralPath $reportPath -Value '[Device button] Preferences HWND destroyed before Open Print Queue test.'
+
+            $queueButton = $null
+            foreach ($button in $window.FindAll([System.Windows.Automation.TreeScope]::Descendants, $buttonCondition)) {
+                try {
+                    if ([string]$button.Current.Name -match '(?i)^Open Print Queue') {
+                        $queueButton = $button
+                        break
+                    }
+                } catch {}
+            }
+            if ($null -eq $queueButton) {
+                throw 'The HOSACO Device page does not expose an accessible Open Print Queue button.'
+            }
+            $queueHandle = [IntPtr]::new([long]$queueButton.Current.NativeWindowHandle)
+            if ($queueHandle -eq [IntPtr]::Zero -or
+                -not [HOSACO.NativeClick]::PostMessage($queueHandle, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero)) {
+                $win32 = [Runtime.InteropServices.Marshal]::GetLastWin32Error()
+                throw "Could not post BM_CLICK to the Open Print Queue button (Win32 $win32)."
+            }
+            $queueWindow = Find-WindowWithTitle -TitleFragment $QueueName -Deadline (Get-Date).AddSeconds(25) -ExcludeWindow $window -AlsoExcludeWindow $preferencesWindow
+            if ($null -eq $queueWindow) {
+                $visibleTitles = @()
+                foreach ($candidate in (Get-DesktopWindows)) {
+                    try { $visibleTitles += ('"' + $candidate.Current.Name + '" HWND=' + $candidate.Current.NativeWindowHandle) } catch {}
+                }
+                Add-Content -LiteralPath $reportPath -Value ('[Device button] Windows after /o: ' + ($visibleTitles -join ' | '))
+                throw 'Clicking Open Print Queue did not show a separate Windows print-queue window; Device Properties and Printing Preferences windows were excluded from matching.'
+            }
+            if ([string]$queueWindow.Current.Name -match '(?i)Printing Preferences|Custom Media Size|Printer Properties') {
+                throw ('Open Print Queue matched a property dialog instead of the queue: ' + $queueWindow.Current.Name)
+            }
+            Add-Content -LiteralPath $reportPath -Value ('[Device button] Opened separate print queue window: ' + $queueWindow.Current.Name)
+            $queueImage = Join-Path $OutputDirectory 'Device-Button-Opened-Print-Queue.png'
+            Save-WindowScreenshot -Window $queueWindow -Path $queueImage
+            $script:printQueueOpenedFromDevice = $true
+            Add-Content -LiteralPath $reportPath -Value ('[Device button] PASS: Open Print Queue displayed a separate Windows queue window; screenshot: ' + $queueImage)
+            if (-not (Close-PropertyDialog -Window $queueWindow)) {
+                throw 'The Windows Print Queue window did not close after WM_CLOSE.'
+            }
+            $queueWindow = $null
+        }
+    } catch {
+        $script:failures.Add("[$Mode] " + $_.Exception.Message)
+    } finally {
+        if ($null -ne $customSizeWindow) { Close-PropertyDialog -Window $customSizeWindow }
+        if ($null -ne $preferencesWindow) { Close-PropertyDialog -Window $preferencesWindow }
+        if ($null -ne $queueWindow) { Close-PropertyDialog -Window $queueWindow }
+        Close-PropertyDialog -Window $window
+        if ($proc -and -not $proc.HasExited) {
+            try { $proc.CloseMainWindow() | Out-Null } catch {}
+        }
+    }
+}
+
+try {
+    Add-Type -AssemblyName UIAutomationClient
+    Add-Type -AssemblyName UIAutomationTypes
+    Add-Type -AssemblyName System.Drawing
+    Add-Type -AssemblyName System.Windows.Forms
+    Add-Type -Namespace HOSACO -Name NativeClick -MemberDefinition @'
+        [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError=true)]
+        public static extern bool PostMessage(System.IntPtr hWnd, uint message, System.IntPtr wParam, System.IntPtr lParam);
+        [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint="GetWindowLongPtrW", SetLastError=true)]
+        public static extern System.IntPtr GetWindowLongPtrW(System.IntPtr hWnd, int index);
+        [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError=true)]
+        public static extern bool IsWindow(System.IntPtr hWnd);
+        [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError=true)]
+        public static extern System.IntPtr GetParent(System.IntPtr hWnd);
+        [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError=true)]
+        public static extern bool GetClientRect(System.IntPtr hWnd, out RECT rect);
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+        public struct RECT {
+            public int Left;
+            public int Top;
+            public int Right;
+            public int Bottom;
+        }
+        [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError=true)]
+        public static extern bool GetWindowRect(System.IntPtr hWnd, out RECT rect);
+        [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError=true)]
+        public static extern bool SetWindowPos(System.IntPtr hWnd, System.IntPtr hWndInsertAfter,
+            int x, int y, int cx, int cy, uint flags);
+'@
+
+    @(
+        'HOSACO HC-630 — actual Windows Printer Properties runtime test'
+        ('Queue: ' + $QueueName)
+        ('OS: ' + [Environment]::OSVersion.VersionString)
+        ('UTC: ' + [DateTime]::UtcNow.ToString('o'))
+        'The test opens native PrinterProperties API device Properties and PrintUIEntry Printing Preferences.'
+        'No physical printer port, COM port, or serial command is used.'
+    ) | Set-Content -LiteralPath $reportPath -Encoding UTF8
+
+    Test-PropertySheet -Mode Device -ExpectedTabs @('HOSACO Device')
+    if (-not $script:preferencesOpenedFromDevice) {
+        foreach ($failure in $script:failures) {
+            Add-Content -LiteralPath $reportPath -Value ('DEVICE INTERACTION FAILURE: ' + $failure)
+        }
+        throw ('The Device page Printing Preferences button was not exercised successfully. Details: ' + ($script:failures -join '; '))
+    }
+    Add-Content -LiteralPath $reportPath -Value 'PASS: HOSACO Device Printing Preferences button opened and exposed the native document property pages.'
+    if (-not $script:printQueueOpenedFromDevice) {
+        foreach ($failure in $script:failures) {
+            Add-Content -LiteralPath $reportPath -Value ('DEVICE INTERACTION FAILURE: ' + $failure)
+        }
+        throw ('The Device page Open Print Queue button was not exercised successfully. Details: ' + ($script:failures -join '; '))
+    }
+    Add-Content -LiteralPath $reportPath -Value 'PASS: HOSACO Device Open Print Queue button displayed the separate Windows queue window.'
+    Test-PropertySheet -Mode Document -ExpectedTabs @('HOSACO Paper/Quality','HOSACO Layout','HOSACO Advanced')
+
+    $pluginLog = Join-Path $env:ProgramData 'HOSACO\HC-630\Logs\OEMUI-runtime.log'
+    if (Test-Path -LiteralPath $pluginLog) {
+        Add-Content -LiteralPath $reportPath -Value '--- OEM UI plug-in call trace ---'
+        Get-Content -LiteralPath $pluginLog | Add-Content -LiteralPath $reportPath
+        Copy-Item -LiteralPath $pluginLog -Destination (Join-Path $OutputDirectory 'OEMUI-runtime.log') -Force
+    } else {
+        Add-Content -LiteralPath $reportPath -Value 'OEM UI plug-in call trace: NO LOG FILE — the OEM UI DLL methods were not observed writing a trace.'
+    }
+
+    if ($script:failures.Count -gt 0) {
+        foreach ($failure in $script:failures) { Add-Content -LiteralPath $reportPath -Value ('FAILURE: ' + $failure) }
+        throw ('Required Windows property pages are missing: ' + ($script:failures -join '; '))
+    }
+    Add-Content -LiteralPath $reportPath -Value 'RESULT: PASS — Windows displayed all four native HOSACO property pages and real screenshots were captured.'
+    Add-Content -LiteralPath $reportPath -Value ('Screenshot count: ' + $script:captured.Count)
+    if ($script:captured.Count -lt 4) { throw "Expected four real property-page screenshots; captured $($script:captured.Count)." }
+    Write-Host 'PASS: all native Printer Properties and Printing Preferences pages appeared in Windows.'
+} catch {
+    $diagnostic = New-Object System.Collections.Generic.List[string]
+    $diagnostic.Add('RESULT: FAIL')
+    $diagnostic.Add($_.Exception.ToString())
+    $diagnostic.Add('--- Desktop windows ---')
+    foreach ($line in (Get-WindowSnapshot)) { $diagnostic.Add($line) }
+    $diagnostic.Add('--- Printer driver metadata ---')
+    try {
+        $driver = Get-PrinterDriver -Name $DriverName -ErrorAction Stop
+        $diagnostic.Add(($driver | Format-List * | Out-String))
+    } catch { $diagnostic.Add('Get-PrinterDriver failed: ' + $_.Exception.Message) }
+    $diagnostic.Add('--- Driver registry metadata ---')
+    try {
+        $regPath = 'HKLM:\SYSTEM\CurrentControlSet\Control\Print\Environments\Windows x64\Drivers\Version-3\' + $DriverName
+        $diagnostic.Add('Driver registry path: ' + $regPath)
+        $diagnostic.Add((Get-ItemProperty -LiteralPath $regPath -ErrorAction Stop | Format-List * | Out-String))
+    } catch { $diagnostic.Add('Driver registry query failed: ' + $_.Exception.Message) }
+    try {
+        Get-WinEvent -LogName 'Microsoft-Windows-PrintService/Admin' -MaxEvents 30 -ErrorAction Stop |
+            ForEach-Object { $diagnostic.Add(('{0:o} ID={1} {2}' -f $_.TimeCreated, $_.Id, $_.Message)) }
+    } catch { $diagnostic.Add('PrintService event log unavailable: ' + $_.Exception.Message) }
+    $diagnostic | Set-Content -LiteralPath (Join-Path $OutputDirectory 'printer-properties-runtime-failure.txt') -Encoding UTF8
+    Add-Content -LiteralPath $reportPath -Value ('RESULT: FAIL — ' + $_.Exception.Message)
+    throw
+} finally {
+    foreach ($proc in $script:openedProcesses) {
+        try { if (-not $proc.HasExited) { $proc.Kill() } } catch {}
+        try { $proc.Dispose() } catch {}
+    }
+}
+ -and
+                        $candidateButton.Current.IsEnabled) {
+                        $preferencesOkButton = $candidateButton
+                        break
+                    }
+                } catch {}
+            }
+            if ($null -eq $preferencesOkButton) {
+                throw 'Printing Preferences did not expose an enabled OK button after applying custom media.'
+            }
+            $preferencesOkHandle = [IntPtr]::new([long]$preferencesOkButton.Current.NativeWindowHandle)
+            if ($preferencesOkHandle -eq [IntPtr]::Zero -or
+                -not [HOSACO.NativeClick]::PostMessage($preferencesOkHandle, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero)) {
+                throw 'Could not accept the Printing Preferences sheet with OK after applying custom media.'
+            }
+            $preferencesWindowHandle = [IntPtr]::new([long]$preferencesWindow.Current.NativeWindowHandle)
+            $preferencesCloseDeadline = (Get-Date).AddSeconds(10)
+            while ([HOSACO.NativeClick]::IsWindow($preferencesWindowHandle) -and
+                (Get-Date) -lt $preferencesCloseDeadline) {
+                Start-Sleep -Milliseconds 100
+            }
+            if ([HOSACO.NativeClick]::IsWindow($preferencesWindowHandle)) {
+                throw 'Printing Preferences did not close after OK; persisted DEVMODE readback is unsafe to attempt.'
+            }
+            $preferencesWindow = $null
+            Start-Sleep -Milliseconds 900
+            Add-Content -LiteralPath $reportPath -Value '[Custom media Apply] Printing Preferences accepted with OK; spooler readback begins after the property sheet closed.'
+
+            # Read back the dimensions from the Windows spooler AFTER PSN_APPLY
+            # and after the Printing Preferences sheet has committed and closed.
+            # Check current-user (level 9), queue (level 2), and machine (level 8)
+            # DEVMODEs. HOSACO's OEM private structure is embedded somewhere within
+            # dmDriverExtra; locate the unique 48-byte OEM block by its signature.
             function Read-HosacoDevMode {
                 param([byte[]]$Bytes, [string]$Source)
                 if ($null -eq $Bytes -or $Bytes.Length -lt 72) { return $null }
@@ -1114,15 +1470,19 @@ function Test-PropertySheet {
             $customSizeWindow = $null
             Add-Content -LiteralPath $reportPath -Value '[Custom media] PASS: modal HWND destroyed before subsequent Device-page actions.'
 
-            $buttonImage = Join-Path $OutputDirectory 'Device-Button-Opened-Printing-Preferences.png'
-            Save-WindowScreenshot -Window $preferencesWindow -Path $buttonImage
-            $script:preferencesOpenedFromDevice = $true
-            Add-Content -LiteralPath $reportPath -Value ('[Device button] PASS: Printing Preferences opened from HOSACO Device; screenshot: ' + $buttonImage)
-            if (-not (Close-PropertyDialog -Window $preferencesWindow)) {
-                throw 'Printing Preferences window did not close after Cancel; refusing to test the Device queue button behind a modal property sheet.'
+            if ($null -ne $preferencesWindow) {
+                $buttonImage = Join-Path $OutputDirectory 'Device-Button-Opened-Printing-Preferences.png'
+                Save-WindowScreenshot -Window $preferencesWindow -Path $buttonImage
+                $script:preferencesOpenedFromDevice = $true
+                Add-Content -LiteralPath $reportPath -Value ('[Device button] PASS: Printing Preferences opened from HOSACO Device; screenshot: ' + $buttonImage)
+                if (-not (Close-PropertyDialog -Window $preferencesWindow)) {
+                    throw 'Printing Preferences window did not close after Cancel; refusing to test the Device queue button behind a modal property sheet.'
+                }
+                $preferencesWindow = $null
+                Add-Content -LiteralPath $reportPath -Value '[Device button] Preferences HWND destroyed before Open Print Queue test.'
+            } else {
+                Add-Content -LiteralPath $reportPath -Value '[Device button] Printing Preferences accepted with OK; HWND destroyed before Open Print Queue test.'
             }
-            $preferencesWindow = $null
-            Add-Content -LiteralPath $reportPath -Value '[Device button] Preferences HWND destroyed before Open Print Queue test.'
 
             $queueButton = $null
             foreach ($button in $window.FindAll([System.Windows.Automation.TreeScope]::Descendants, $buttonCondition)) {
