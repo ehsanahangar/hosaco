@@ -302,7 +302,64 @@ jobs:
           }
           '@
           $hr = [HOSACOUIProbe]::HosacoVerifyPlugin()
-          if ($hr -ne 0) { throw ('HOSACO UI/PrintTicket round-trip verification failed: 0x{0:X8}' -f ($hr -band 0xffffffffL)) }
+          if ($hr -ne 0) {
+            # Re-run only the diagnostic build with stage/HRESULT exports enabled.
+            # The normal production DLL remains unchanged and is not shipped with these exports.
+            $diagnosticDirectory = '.\\artifacts\\HOSACO-PrintStudio-VerifyStage'
+            New-Item -ItemType Directory -Force -Path $diagnosticDirectory | Out-Null
+            & $msbuild $solution /m /t:Rebuild /p:Configuration=Release /p:Platform=x64 /p:HosacoDiagnosticVerifyStage=true /v:minimal
+            if ($LASTEXITCODE -ne 0) { throw "OEM UI verification-stage diagnostic build failed: $LASTEXITCODE" }
+            $diagnosticDll = '.\\driver-core\\windows-ui\\bin\\DiagnosticVerifyStage\\HOSACOUI.dll'
+            if (-not (Test-Path -LiteralPath $diagnosticDll)) { throw "Verification-stage DLL missing: $diagnosticDll" }
+            Copy-Item -LiteralPath $diagnosticDll -Destination (Join-Path $diagnosticDirectory 'HOSACOUI-VERIFY-STAGE.dll') -Force
+            Get-FileHash $diagnosticDll -Algorithm SHA256 | Format-List |
+              Out-File (Join-Path $diagnosticDirectory 'SHA256.txt') -Encoding utf8
+            $env:PATH = (Split-Path -Parent (Resolve-Path $diagnosticDll).Path) + ';' + $env:PATH
+            Add-Type -TypeDefinition @'
+            using System.Runtime.InteropServices;
+            public static class HOSACOUIStageProbe {
+                [DllImport("HOSACOUI.dll", CallingConvention = CallingConvention.StdCall)]
+                public static extern int HosacoVerifyPlugin();
+                [DllImport("HOSACOUI.dll", CallingConvention = CallingConvention.StdCall)]
+                public static extern uint HosacoGetVerifyFailureStage();
+                [DllImport("HOSACOUI.dll", CallingConvention = CallingConvention.StdCall)]
+                public static extern int HosacoGetVerifyFailureHresult();
+            }
+            '@
+            $diagnosticHr = [HOSACOUIStageProbe]::HosacoVerifyPlugin()
+            $stage = [HOSACOUIStageProbe]::HosacoGetVerifyFailureStage()
+            $detailHr = [HOSACOUIStageProbe]::HosacoGetVerifyFailureHresult()
+            $stageName = switch ([uint32]$stage) {
+              1 { 'Dialog resources' }
+              2 { 'Media preset registry round-trip' }
+              3 { 'Configured default media / COM initialization' }
+              4 { 'OEM UI class factory activation' }
+              5 { 'IPrintOemUI activation' }
+              6 { 'OEMGI_GETSIGNATURE' }
+              7 { 'OEMGI_GETVERSION' }
+              8 { 'OEMGI_GETREQUESTEDHELPERINTERFACES' }
+              9 { 'OEMDM_DEFAULT' }
+              10 { 'IPrintOemUI::DeviceCapabilities passthrough' }
+              11 { 'IID_IPrintOemPrintTicketProvider QueryInterface' }
+              12 { 'PrintTicket provider class factory' }
+              13 { 'OEMDM_SIZE' }
+              14 { 'OEMDM_CONVERT round-trip' }
+              15 { 'OEMDM_MERGE round-trip' }
+              16 { 'PrintTicket/DEVMODE round-trip 63x100 mm' }
+              17 { 'PrintTicket/DEVMODE long-roll round-trip 123x4567 mm' }
+              18 { 'PrintTicket/DEVMODE maximum-media round-trip 630x4980 mm' }
+              default { 'Unknown / unclassified verification stage' }
+            }
+            @(
+              ("Production DLL HRESULT: 0x{0:X8}" -f ($hr -band 0xffffffffL))
+              ("Diagnostic DLL HRESULT: 0x{0:X8}" -f ($diagnosticHr -band 0xffffffffL))
+              ("First failure stage: {0} ({1})" -f $stage, $stageName)
+              ("Recorded internal HRESULT: 0x{0:X8}" -f ($detailHr -band 0xffffffffL))
+              ("Diagnostic DLL SHA256: {0}" -f (Get-FileHash $diagnosticDll -Algorithm SHA256).Hash)
+            ) | Set-Content -LiteralPath (Join-Path $diagnosticDirectory 'HosacoVerifyPlugin-stage.txt') -Encoding UTF8
+            Write-Host ("HOSACO verify failure isolated to stage {0}: {1}; HRESULT 0x{2:X8}" -f $stage, $stageName, ($detailHr -band 0xffffffffL))
+            throw ('HOSACO UI/PrintTicket round-trip verification failed: 0x{0:X8}; stage {1} ({2})' -f ($hr -band 0xffffffffL), $stage, $stageName)
+          }
           New-Item -ItemType Directory -Force -Path '.\artifacts\HOSACO-PrintStudio' | Out-Null
           Copy-Item -LiteralPath $uiDll -Destination '.\artifacts\HOSACO-PrintStudio\HOSACOUI.dll' -Force
           Get-FileHash $uiDll -Algorithm SHA256 | Format-List | Out-File '.\artifacts\HOSACO-PrintStudio\SHA256.txt' -Encoding utf8
@@ -4231,7 +4288,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: HOSACO-PrintTicket-API-Diagnostics
-          path: artifacts/HOSACO-PrintTicket-API-Diagnostics/**
+          path: |
+            artifacts/HOSACO-PrintTicket-API-Diagnostics/**
+            artifacts/HOSACO-PrintStudio-VerifyStage/**
           if-no-files-found: warn
 
       - name: Run isolated V3 GDI A/B probes for OEM UI and legacy CUSTOMSIZE
