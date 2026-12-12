@@ -1141,6 +1141,16 @@ function Test-PropertySheet {
                 $version = [BitConverter]::ToUInt32($Bytes, $privateOffset + 8)
                 $privateWidth = [BitConverter]::ToUInt32($Bytes, $privateOffset + 12)
                 $privateLength = [BitConverter]::ToUInt32($Bytes, $privateOffset + 16)
+                # DEVMODEW.dmFormName starts at byte 102 and is 32 UTF-16 characters.
+                # HC-630 rolls longer than 3276 mm must use the exact named Windows form
+                # because dmPaperLength is a signed SHORT in tenths of a millimetre.
+                $formName = [System.Text.Encoding]::Unicode.GetString($Bytes, 102, 64).TrimEnd([char]0)
+                $isLongRoll = $testFeedLengthMm -gt 3276
+                $expectedLongRollForm = 'HC630_{0}x{1}_V162' -f $testWidthMm, $testFeedLengthMm
+                $longRollPublicMatch = (($fields -band 0x00010000) -ne 0 -and
+                    [string]::Equals($formName, $expectedLongRollForm, [StringComparison]::OrdinalIgnoreCase) -and
+                    ($fields -band 0x0000000E) -eq 0 -and
+                    $paperSize -eq 0 -and $paperWidth -eq 0 -and $paperLength -eq 0)
                 [pscustomobject]@{
                     Source = $Source
                     PublicSize = $publicSize
@@ -1150,6 +1160,7 @@ function Test-PropertySheet {
                     PaperSize = $paperSize
                     PaperWidthTenthMm = $paperWidth
                     PaperLengthTenthMm = $paperLength
+                    FormName = $formName
                     HOSACOHeaderSize = $headerSize
                     HOSACOSignature = ('0x{0:X8}' -f $signature)
                     HOSACOVersion = $version
@@ -1158,12 +1169,17 @@ function Test-PropertySheet {
                     ExactPrivateMatch = ($signature -eq 0x41434F48 -and $version -eq 1 -and
                         $headerSize -eq 48 -and $privateWidth -eq $testWidthMm -and
                         $privateLength -eq $testFeedLengthMm)
-                    PublicWidthMatch = (($fields -band 0x00000008) -ne 0 -and
-                        $paperSize -eq 256 -and $paperWidth -eq ($testWidthMm * 10))
-                    PublicLengthMatch = if ($testFeedLengthMm -le 3276) {
-                        (($fields -band 0x00000004) -ne 0 -and $paperLength -eq ($testFeedLengthMm * 10))
+                    PublicWidthMatch = if ($isLongRoll) {
+                        $longRollPublicMatch
                     } else {
-                        (($fields -band 0x00000004) -eq 0)
+                        (($fields -band 0x00000008) -ne 0 -and
+                            ($fields -band 0x00010000) -eq 0 -and
+                            $paperSize -eq 256 -and $paperWidth -eq ($testWidthMm * 10))
+                    }
+                    PublicLengthMatch = if ($isLongRoll) {
+                        $longRollPublicMatch
+                    } else {
+                        (($fields -band 0x00000004) -ne 0 -and $paperLength -eq ($testFeedLengthMm * 10))
                     }
                 }
             }
@@ -1211,7 +1227,7 @@ function Test-PropertySheet {
                     '; private=' + $_.HOSACOWidthMm + 'x' + $_.HOSACOLengthMm +
                     ' mm; publicFlags=0x' + $_.Fields.ToString('X8') +
                     '; public=' + $_.PaperWidthTenthMm + 'x' + $_.PaperLengthTenthMm +
-                    ' tenths-mm; signature=' + $_.HOSACOSignature +
+                    ' tenths-mm; form=' + $_.FormName + '; signature=' + $_.HOSACOSignature +
                     '; version=' + $_.HOSACOVersion +
                     '; privateMatch=' + $_.ExactPrivateMatch +
                     '; publicWidthMatch=' + $_.PublicWidthMatch +

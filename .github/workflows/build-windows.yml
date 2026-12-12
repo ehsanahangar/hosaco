@@ -4455,6 +4455,24 @@ jobs:
             }
             Write-Host 'Windows Printer Properties 63 x 100 mm apply + persisted DEVMODE readback: PASS' -ForegroundColor Green
 
+            # Independently exercise the over-3276 mm roll path. This must persist
+            # the exact HC630_123x4567_V162 named form in the current user's DEVMODE;
+            # it must not overflow dmPaperLength or silently fall back to Letter.
+            $longRollEvidence = '.\\artifacts\\HOSACO-PrinterProperties-LongRoll-Runtime'
+            New-Item -ItemType Directory -Force -Path $longRollEvidence | Out-Null
+            & $printerPropertiesScript -QueueName $printer -DriverName $driver -OutputDirectory $longRollEvidence -MediaWidthMm 123 -FeedLengthMm 4567
+            $longRollReport = Join-Path $longRollEvidence 'printer-properties-runtime-test.txt'
+            if (-not (Test-Path -LiteralPath $longRollReport -PathType Leaf)) {
+              throw 'Long-roll Printer Properties runtime verifier did not produce its report.'
+            }
+            $longRollReportText = Get-Content -LiteralPath $longRollReport -Raw
+            if ($longRollReportText -notmatch '\\[Custom media Apply\\] PASS: 123 x 4567 mm reached PSN_APPLY and was read back from the Windows spooler DEVMODE\\.' -or
+                $longRollReportText -notmatch 'RESULT: PASS' -or
+                $longRollReportText -notmatch 'HC630_123x4567_V162') {
+              throw 'The Windows Printer Properties runtime test did not prove that the exact HC630_123x4567_V162 named form persisted. Inspect HOSACO-PrinterProperties-LongRoll-Runtime.'
+            }
+            Write-Host 'Windows Printer Properties 123 x 4567 mm named-form apply + persisted DEVMODE readback: PASS' -ForegroundColor Green
+
             # Send GDI and WPF/XPS vectors through the queue created by the Setup itself.
             # Its Local Port is a file path under RUNNER_TEMP, never a COM port.
             & $smoke $printer $captureFile
@@ -4539,7 +4557,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: HOSACO-PrinterProperties-Runtime-Evidence
-          path: artifacts/HOSACO-PrinterProperties-Runtime/**
+          path: |
+            artifacts/HOSACO-PrinterProperties-Runtime/**
+            artifacts/HOSACO-PrinterProperties-LongRoll-Runtime/**
           if-no-files-found: warn
           retention-days: 30
           compression-level: 6

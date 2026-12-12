@@ -2645,6 +2645,47 @@ INT_PTR CALLBACK HOSACOPageProc(HWND dialog, UINT message, WPARAM wParam, LPARAM
                         static_cast<unsigned long>(publicMode->dmFields),
                         publicMode->dmPaperSize, publicMode->dmPaperWidth, publicMode->dmPaperLength);
                     TraceOemUi(afterTrace);
+
+                    // The OEM page's public DEVMODE is a working buffer owned by
+                    // the property-sheet host. Do not rely on every host to persist
+                    // that buffer after CPSUI closes. Store it as this user's
+                    // per-printer default (PRINTER_INFO_9); this does not change
+                    // the machine-wide defaults for other users.
+                    if (!context->printerHandle) {
+                        TraceOemUi(L"PSN_APPLY could not persist per-user DEVMODE: printer handle is null.");
+                        MessageBoxW(dialog,
+                            L"Windows did not provide a printer handle, so the custom paper size could not be saved for this Windows user.",
+                            L"HOSACO Paper Size", MB_OK | MB_ICONERROR);
+                        SetWindowLongPtrW(dialog, DWLP_MSGRESULT, PSNRET_INVALID_NOCHANGEPAGE);
+                        return TRUE;
+                    }
+                    PRINTER_INFO_9 userDefault{};
+                    userDefault.pDevMode = publicMode;
+                    SetLastError(ERROR_SUCCESS);
+                    if (!SetPrinterW(context->printerHandle, 9,
+                            reinterpret_cast<LPBYTE>(&userDefault), 0)) {
+                        const DWORD saveError = GetLastError();
+                        wchar_t saveTrace[224]{};
+                        StringCchPrintfW(saveTrace, ARRAYSIZE(saveTrace),
+                            L"PSN_APPLY SetPrinter(PRINTER_INFO_9) failed: Win32 error %lu; media=%lu x %lu mm",
+                            static_cast<unsigned long>(saveError),
+                            static_cast<unsigned long>(candidate.mediaWidthMm),
+                            static_cast<unsigned long>(candidate.mediaLengthMm));
+                        TraceOemUi(saveTrace);
+                        MessageBoxW(dialog,
+                            L"Windows could not save this paper size in the current user's printer preferences. Check access to this printer and apply the size again.",
+                            L"HOSACO Paper Size", MB_OK | MB_ICONERROR);
+                        SetWindowLongPtrW(dialog, DWLP_MSGRESULT, PSNRET_INVALID_NOCHANGEPAGE);
+                        return TRUE;
+                    }
+                    wchar_t savedTrace[224]{};
+                    StringCchPrintfW(savedTrace, ARRAYSIZE(savedTrace),
+                        L"PSN_APPLY persisted per-user DEVMODE through PRINTER_INFO_9: X=%lu mm, Y=%lu mm; public flags=0x%08lX; paperSize=%d; paperWidth=%d; paperLength=%d",
+                        static_cast<unsigned long>(candidate.mediaWidthMm),
+                        static_cast<unsigned long>(candidate.mediaLengthMm),
+                        static_cast<unsigned long>(publicMode->dmFields),
+                        publicMode->dmPaperSize, publicMode->dmPaperWidth, publicMode->dmPaperLength);
+                    TraceOemUi(savedTrace);
                 }
             }
             if (context->kind == HOSACO_PAGE_KIND::Layout && context->publicSettings) {
