@@ -3736,20 +3736,35 @@ extern "C" __declspec(dllexport) HRESULT WINAPI HosacoVerifyPlugin() {
                         converted.mirrorWidth != 0)
                         return E_FAIL;
 
-                    if ((publicOutput.dmFields & DM_PAPERWIDTH) == 0 ||
-                        publicOutput.dmPaperSize != DMPAPER_USER ||
-                        publicOutput.dmPaperWidth != static_cast<SHORT>(widthMm * 10))
-                        return E_FAIL;
-
-                    const bool publicLengthPresent =
-                        (publicOutput.dmFields & DM_PAPERLENGTH) != 0;
+                    const bool longRollFormExpected =
+                        lengthMm > kMaximumPublicDevmodeDimensionMm;
                     if (expectPublicLength) {
-                        if (!publicLengthPresent ||
+                        // Normal media fits the public DEVMODE SHORT fields.
+                        // Keep both axes as DMPAPER_USER values in tenths of mm.
+                        if (longRollFormExpected ||
+                            (publicOutput.dmFields & DM_PAPERWIDTH) == 0 ||
+                            (publicOutput.dmFields & DM_PAPERLENGTH) == 0 ||
+                            (publicOutput.dmFields & DM_FORMNAME) != 0 ||
+                            publicOutput.dmPaperSize != DMPAPER_USER ||
+                            publicOutput.dmPaperWidth != static_cast<SHORT>(widthMm * 10) ||
                             publicOutput.dmPaperLength != static_cast<SHORT>(lengthMm * 10))
                             return E_FAIL;
-                    } else if (publicLengthPresent) {
-                        // Do not truncate or wrap an over-range DEVMODE length.
-                        return E_FAIL;
+                    } else {
+                        // Long-roll media must not overflow the signed SHORT
+                        // fields. The driver deliberately represents this job
+                        // through an exact, versioned named Windows form.
+                        const std::wstring expectedFormName =
+                            BuildLongRollFormName(widthMm, lengthMm);
+                        constexpr DWORD kPublicPaperFields =
+                            DM_PAPERSIZE | DM_PAPERWIDTH | DM_PAPERLENGTH;
+                        if (!longRollFormExpected ||
+                            (publicOutput.dmFields & DM_FORMNAME) == 0 ||
+                            (publicOutput.dmFields & kPublicPaperFields) != 0 ||
+                            publicOutput.dmPaperSize != 0 ||
+                            publicOutput.dmPaperWidth != 0 ||
+                            publicOutput.dmPaperLength != 0 ||
+                            _wcsicmp(publicOutput.dmFormName, expectedFormName.c_str()) != 0)
+                            return E_FAIL;
                     }
                     return S_OK;
                 };
