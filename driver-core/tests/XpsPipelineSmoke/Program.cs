@@ -158,6 +158,24 @@ if (args.Length == 3 && args[0].Equals("--wpf-xps-only-smoke", StringComparison.
     }
 }
 
+if (args.Length == 3 && args[0].Equals("--wpf-xps-shapes-smoke", StringComparison.OrdinalIgnoreCase))
+{
+    try
+    {
+        RunSta(() => PrintWpfXpsShapes(args[1], args[2]));
+        VerifyPdl(args[2], "WPF/XPS square and ellipse geometry");
+        VerifyWpfXpsShapeCoverage(args[2]);
+        Console.WriteLine("PASS: native XPS Path ellipse, square and split duplicate edge produced a unique HP-GL contour.");
+        return 0;
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine("WPF/XPS square/ellipse geometry smoke: FAIL");
+        Console.Error.WriteLine(ex);
+        return 1;
+    }
+}
+
 if (args.Length == 5 && args[0].Equals("--gdi-native-pdl-mm", StringComparison.OrdinalIgnoreCase))
 {
     if (!int.TryParse(args[3], out var customWidthMm) ||
@@ -1137,6 +1155,54 @@ static void RunSta(Action action)
     if (failure != null)
         throw new InvalidOperationException("WPF print probe failed on its STA thread.", failure);
 }
+
+static void PrintWpfXpsShapes(string printerName, string outputPath)
+{
+    PrepareCapturePath(outputPath);
+
+    using var server = new LocalPrintServer();
+    using var queue = server.GetPrintQueue(printerName);
+    queue.Refresh();
+    if (!string.Equals(queue.Name, printerName, StringComparison.Ordinal))
+        throw new InvalidOperationException("The selected WPF/XPS shape queue could not be opened: " + printerName);
+
+    // Isolated FixedPage: the ellipse is the only source of curved geometry.
+    // The square's top edge is also emitted a second time as two line segments,
+    // forcing the de-duplicator to split the original edge at an inserted vertex.
+    const double pageWidthDip = 400.0;
+    const double pageHeightDip = 300.0;
+    var document = new FixedDocument();
+    document.DocumentPaginator.PageSize = new System.Windows.Size(pageWidthDip, pageHeightDip);
+    var page = new FixedPage { Width = pageWidthDip, Height = pageHeightDip };
+
+    page.Children.Add(new System.Windows.Shapes.Path
+    {
+        Data = System.Windows.Media.Geometry.Parse("M 50,60 L 170,60 L 170,170 L 50,170 Z"),
+        Stroke = System.Windows.Media.Brushes.Black,
+        StrokeThickness = 0.96,
+        Fill = System.Windows.Media.Brushes.Transparent
+    });
+
+    page.Children.Add(new System.Windows.Shapes.Path
+    {
+        Data = new EllipseGeometry(new Rect(230, 60, 120, 120)),
+        Stroke = System.Windows.Media.Brushes.Black,
+        StrokeThickness = 0.96,
+        Fill = System.Windows.Media.Brushes.Transparent
+    });
+
+    page.Children.Add(new System.Windows.Shapes.Path
+    {
+        Data = System.Windows.Media.Geometry.Parse("M 50,60 L 110,60 L 170,60"),
+        Stroke = System.Windows.Media.Brushes.Black,
+        StrokeThickness = 0.96,
+        Fill = System.Windows.Media.Brushes.Transparent
+    });
+
+    document.Pages.Add(new PageContent { Child = page });
+    PrintQueue.CreateXpsDocumentWriter(queue).Write(document);
+}
+
 
 static void PrintWpfVector(string printerName, string outputPath)
 {
