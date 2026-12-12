@@ -437,6 +437,27 @@ int main() {
             "\r\n;PR;PU;PU0,0;PD800,0;PU;!PG;",
             "identical and reversed XPS line segments are emitted only once");
 
+        // Real application exporters may encode the same physical edge with
+        // different vertex subdivision. A whole A->C segment must suppress an
+        // otherwise identical A->B->C retrace after splitting at B.
+        auto resegmentedDuplicateLine = hosaco::xps::parsePathData(
+            "M0,0 L75.5905511811,0 M0,0 L37.7952755906,0 75.5905511811,0");
+        const auto resegmentedDuplicatePdl = hosaco::xps::buildPageJob(
+            resegmentedDuplicateLine, dip40, dip40, duplicateOptions);
+        require(resegmentedDuplicatePdl ==
+            "\r\n;PR;PU;PU0,0;PD400,0,400,0;PU;!PG;",
+            "whole and differently subdivided copies of the same physical line are emitted once");
+
+        // Partial overlap must be cut out without losing the non-overlapped
+        // portions of the longer route or joining the route across the gap.
+        auto partialOverlapLine = hosaco::xps::parsePathData(
+            "M0,0 L113.3858267717,0 M37.7952755906,0 L75.5905511811,0");
+        const auto partialOverlapPdl = hosaco::xps::buildPageJob(
+            partialOverlapLine, dip40, dip40, duplicateOptions);
+        require(partialOverlapPdl ==
+            "\r\n;PR;PU;PU0,0;PD400,0,400,0,400,0;PU;!PG;",
+            "partially overlapping line is emitted once while preserving both unique ends");
+
         auto sharedEdgePaths = hosaco::xps::parsePathData(
             "M0,0 L37.7952755906,0 75.5905511811,0 "
             "M75.5905511811,0 L37.7952755906,0 113.3858267717,0");
