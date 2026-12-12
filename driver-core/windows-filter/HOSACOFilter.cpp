@@ -44,7 +44,64 @@ constexpr size_t kMaxPageFigures = 100000u;
 constexpr size_t kMaxPagePoints = 500000u;
 constexpr size_t kMaxJobBytes = 128u * 1024u * 1024u;
 
-void Trace(const char* message) noexcept { OutputDebugStringA("HOSACO HC-630 filter: "); OutputDebugStringA(message); OutputDebugStringA("\n"); }
+void Trace(const char* message) noexcept {
+    OutputDebugStringA("HOSACO HC-630 filter: ");
+    OutputDebugStringA(message ? message : "(null)");
+    OutputDebugStringA("\n");
+
+    // OutputDebugString is not retained on ordinary customer PCs. Persist only
+    // bounded diagnostic messages (never XPS markup or drawing contents) so an
+    // Illustrator/FreeHand job that fails inside the filter can be diagnosed
+    // from ProgramData without attaching a debugger to the Print Spooler.
+    static SRWLOCK traceLock = SRWLOCK_INIT;
+    AcquireSRWLockExclusive(&traceLock);
+    try {
+        wchar_t programData[MAX_PATH]{};
+        const DWORD length = GetEnvironmentVariableW(
+            L"ProgramData", programData, static_cast<DWORD>(_countof(programData)));
+        if (length > 0 && length < _countof(programData)) {
+            const std::wstring root(programData, length);
+            const std::wstring hosacoDir = root + L"\\HOSACO";
+            const std::wstring deviceDir = hosacoDir + L"\\HC-630";
+            const std::wstring logsDir = deviceDir + L"\\Logs";
+            CreateDirectoryW(hosacoDir.c_str(), nullptr);
+            CreateDirectoryW(deviceDir.c_str(), nullptr);
+            CreateDirectoryW(logsDir.c_str(), nullptr);
+
+            const std::wstring logPath = logsDir + L"\\XPSFilter.log";
+            HANDLE file = CreateFileW(
+                logPath.c_str(),
+                FILE_APPEND_DATA | FILE_READ_ATTRIBUTES,
+                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+            if (file != INVALID_HANDLE_VALUE) {
+                LARGE_INTEGER currentSize{};
+                const bool sizeKnown = GetFileSizeEx(file, &currentSize) != FALSE;
+                constexpr LONGLONG kMaximumTraceBytes = 4LL * 1024LL * 1024LL;
+                if (!sizeKnown || currentSize.QuadPart < kMaximumTraceBytes) {
+                    SYSTEMTIME now{};
+                    GetLocalTime(&now);
+                    char line[2304]{};
+                    const int lineLength = sprintf_s(
+                        line, sizeof(line),
+                        "%04u-%02u-%02uT%02u:%02u:%02u.%03u PID=%lu TID=%lu %s\r\n",
+                        now.wYear, now.wMonth, now.wDay,
+                        now.wHour, now.wMinute, now.wSecond, now.wMilliseconds,
+                        GetCurrentProcessId(), GetCurrentThreadId(),
+                        message ? message : "(null)");
+                    if (lineLength > 0) {
+                        DWORD written = 0;
+                        WriteFile(file, line, static_cast<DWORD>(lineLength), &written, nullptr);
+                    }
+                }
+                CloseHandle(file);
+            }
+        }
+    } catch (...) {
+        // Diagnostics must never turn a valid print job into a filter failure.
+    }
+    ReleaseSRWLockExclusive(&traceLock);
+}
 
 // The XPSDrv GDI failure may surface as a generic EndPage error. Encode the
 // native filter boundary into a Win32 HRESULT so PrintService Event 824 can
