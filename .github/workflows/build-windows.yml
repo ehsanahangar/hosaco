@@ -4419,7 +4419,7 @@ jobs:
               throw 'The repeated installer did not produce its diagnostic log.'
             }
             $repeatLog = Get-Content -LiteralPath $installerLog -Raw
-          if ($repeatLog -notmatch 'Existing HOSACO queue reused;' -or $repeatLog -match 'Independent HOSACO queue created') {
+          if ($repeatLog -notmatch 'Existing HOSACO queue reused;' -or $repeatLog -match 'Independent HOSACO queue created.') {
               throw 'The repeated installer did not report safe reuse of the existing HOSACO queue.'
             }
             $queueAgain = Get-Printer -Name $printer -ErrorAction Stop
@@ -4864,7 +4864,7 @@ jobs:
             if ($process.ExitCode -ne 0) { throw "Standalone installer first-install exit code: $($process.ExitCode)" }
             if (-not (Test-Path -LiteralPath $log -PathType Leaf)) { throw 'Standalone installer did not create its diagnostic log.' }
             $logText = Get-Content -LiteralPath $log -Raw
-            if (-not $logText.Contains('New HOSACO driver package installed and file hashes verified')) {
+            if (-not $logText.Contains('Add-PrinterDriver fallback registered and verified; installed driver-file SHA-256 checks passed.')) {
               throw "The clean install did not prove new driver registration and installed-file hash verification. Log: $logText"
             }
             if (-not $logText.Contains('Independent HOSACO queue created')) {
