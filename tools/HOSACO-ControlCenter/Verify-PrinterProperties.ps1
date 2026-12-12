@@ -610,7 +610,12 @@ function Test-PropertySheet {
             $baseImage = Join-Path $OutputDirectory ($Mode + '-Observed-Windows-Tabs.png')
             Save-WindowScreenshot -Window $window -Path $baseImage
             Add-Content -LiteralPath $reportPath -Value ("[$Mode] Missing required tabs: " + ($modeMissing -join ' | '))
-            $script:failures.Add("Missing $Mode tabs: " + ($modeMissing -join ' | '))
+            $observedTabText = if ($tabNames.Count -gt 0) { $tabNames -join ' | ' } else { '<no TabItem elements exposed>' }
+            $windowTitle = [string]$window.Current.Name
+            $windowHandle = [long]$window.Current.NativeWindowHandle
+            $windowProcessId = [int]$window.Current.ProcessId
+            $script:failures.Add(("Missing {0} tabs: {1}; observed window='{2}'; HWND=0x{3:X}; PID={4}; discovered tabs='{5}'." -f
+                $Mode, ($modeMissing -join ' | '), $windowTitle, $windowHandle, $windowProcessId, $observedTabText))
         }
         if ($Mode -eq 'Device' -and $modeMissing.Count -eq 0) {
             # Exercise the actual button on the HOSACO Device page. The previous
