@@ -117,6 +117,16 @@ namespace HOSACO
 }
 New-Item -ItemType Directory -Force -Path $OutputDirectory | Out-Null
 $reportPath = Join-Path $OutputDirectory 'printer-properties-runtime-test.txt'
+$oemUiRuntimeLogPath = Join-Path $env:ProgramData 'HOSACO\HC-630\Logs\OEMUI-runtime.log'
+# Start with a clean trace so the failure artifact proves only callbacks from
+# this Printer Properties run, not callbacks from earlier build-time probes.
+try {
+    if (Test-Path -LiteralPath $oemUiRuntimeLogPath -PathType Leaf) {
+        Remove-Item -LiteralPath $oemUiRuntimeLogPath -Force -ErrorAction Stop
+    }
+} catch {
+    throw ('Could not reset the OEM UI runtime trace before the live property-sheet test: ' + $_.Exception.Message)
+}
 $script:captured = New-Object System.Collections.Generic.List[string]
 $script:failures = New-Object System.Collections.Generic.List[string]
 $script:openedProcesses = New-Object System.Collections.Generic.List[System.Diagnostics.Process]
