@@ -3088,6 +3088,7 @@ static void VerifyWpfXpsShapeCoverage(string path)
     long currentX = 0;
     long currentY = 0;
     var penDownSegments = 0;
+    var maximumPenDownRunSegments = 0;
     var uniqueSegments = new HashSet<(long X1, long Y1, long X2, long Y2)>();
 
     foreach (var rawCommand in pdl.Split(';'))
@@ -3102,6 +3103,7 @@ static void VerifyWpfXpsShapeCoverage(string path)
         var values = coordinates.Split(',', StringSplitOptions.RemoveEmptyEntries);
         if ((values.Length % 2) != 0)
             throw new InvalidDataException("WPF/XPS square/ellipse fixture emitted an incomplete HP-GL coordinate pair.");
+        var segmentsInCommand = 0;
 
         for (var i = 0; i < values.Length; i += 2)
         {
@@ -3114,6 +3116,7 @@ static void VerifyWpfXpsShapeCoverage(string path)
             if (penDown && (nextX != currentX || nextY != currentY))
             {
                 penDownSegments++;
+                segmentsInCommand++;
                 var first = (X: currentX, Y: currentY);
                 var second = (X: nextX, Y: nextY);
                 var key = first.X < second.X ||
@@ -3129,17 +3132,21 @@ static void VerifyWpfXpsShapeCoverage(string path)
             currentX = nextX;
             currentY = nextY;
         }
+        if (penDown)
+            maximumPenDownRunSegments = Math.Max(maximumPenDownRunSegments, segmentsInCommand);
     }
 
     // The WPF page includes a true EllipseGeometry plus a multi-edge square.
     // Requiring this many segments prevents the ellipse from silently vanishing.
-    if (penDownSegments < 24)
+    if (penDownSegments < 24 || maximumPenDownRunSegments < 16)
         throw new InvalidDataException(
-            "WPF/XPS square/ellipse fixture emitted only " + penDownSegments +
-            " pen-down segments; the ellipse contour may have been lost.");
+            "WPF/XPS square/ellipse fixture emitted " + penDownSegments +
+            " pen-down segments and a maximum single pen-down run of " + maximumPenDownRunSegments +
+            "; the EllipseGeometry contour may have been lost.");
 
     Console.WriteLine("PASS: WPF/XPS square + EllipseGeometry + split retraced edge produced " +
-        penDownSegments + " pen-down segments; all physical segments were unique.");
+        penDownSegments + " pen-down segments (longest contour " + maximumPenDownRunSegments +
+        "); all physical segments were unique.");
 }
 
 static void VerifyNativeGdiShapeCoverage(string path)
