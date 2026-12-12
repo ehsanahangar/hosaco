@@ -12,6 +12,10 @@
   <PropertyGroup Condition="'$(HosacoDisablePrintTicketProvider)' == 'true'"><HosacoUiBuildFlavor>NoPrintTicketProvider</HosacoUiBuildFlavor><HosacoUiExtraDefinitions>HOSACO_DISABLE_PRINTTICKET_PROVIDER;HOSACO_DIAGNOSTIC_VERIFY_STAGE</HosacoUiExtraDefinitions></PropertyGroup>
   <PropertyGroup Condition="'$(HosacoDisablePrintTicketInterfaceOnly)' == 'true'"><HosacoUiBuildFlavor>NoPrintTicketInterfaceOnly</HosacoUiBuildFlavor><HosacoUiExtraDefinitions>HOSACO_DISABLE_PRINTTICKET_INTERFACE_ONLY;HOSACO_DIAGNOSTIC_VERIFY_STAGE</HosacoUiExtraDefinitions></PropertyGroup>
   <PropertyGroup Condition="'$(HosacoDisablePrintTicketProvider)' != 'true' and '$(HosacoDisablePrintTicketInterfaceOnly)' != 'true'"><HosacoUiBuildFlavor>Release</HosacoUiBuildFlavor><HosacoUiExtraDefinitions></HosacoUiExtraDefinitions></PropertyGroup>
+  <PropertyGroup Condition="'$(HosacoDiagnosticVerifyStage)' == 'true'">
+    <HosacoUiBuildFlavor>DiagnosticVerifyStage</HosacoUiBuildFlavor>
+    <HosacoUiDiagDefinitions>HOSACO_DIAGNOSTIC_VERIFY_STAGE</HosacoUiDiagDefinitions>
+  </PropertyGroup>
   <PropertyGroup Condition="'$(HosacoDiagPtNoPrivateFeature)' == 'true'"><HosacoUiBuildFlavor>DiagPtNoPrivateFeature</HosacoUiBuildFlavor><HosacoUiDiagDefinitions>HOSACO_DIAG_PT_NO_PRIVATE_FEATURE</HosacoUiDiagDefinitions></PropertyGroup>
   <PropertyGroup Condition="'$(HosacoDiagPtNoPageMediaSize)' == 'true'"><HosacoUiBuildFlavor>DiagPtNoPageMediaSize</HosacoUiBuildFlavor><HosacoUiDiagDefinitions>HOSACO_DIAG_PT_NO_PAGE_MEDIA_SIZE</HosacoUiDiagDefinitions></PropertyGroup>
   <PropertyGroup Condition="'$(HosacoDiagPtNoMutation)' == 'true'"><HosacoUiBuildFlavor>DiagPtNoMutation</HosacoUiBuildFlavor><HosacoUiDiagDefinitions>HOSACO_DIAG_PT_NO_PRIVATE_FEATURE;HOSACO_DIAG_PT_NO_PAGE_MEDIA_SIZE</HosacoUiDiagDefinitions></PropertyGroup>
