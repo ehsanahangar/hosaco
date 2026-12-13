@@ -20,13 +20,13 @@ function Assert-Administrator {
 }
 
 function Get-LocalSpoolDirectory {
-    $registryPath = 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Print\\Printers'
+    $registryPath = 'HKLM:\SYSTEM\CurrentControlSet\Control\Print\Printers'
     $configured = $null
     try {
         $configured = (Get-ItemProperty -LiteralPath $registryPath -Name DefaultSpoolDirectory -ErrorAction Stop).DefaultSpoolDirectory
     } catch {}
     if ([string]::IsNullOrWhiteSpace([string]$configured)) {
-        $configured = Join-Path $env:windir 'System32\\spool\\PRINTERS'
+        $configured = Join-Path $env:windir 'System32\spool\PRINTERS'
     }
     $fullPath = [IO.Path]::GetFullPath([string]$configured)
     if (-not (Test-Path -LiteralPath $fullPath -PathType Container)) {
@@ -291,7 +291,8 @@ if ($Action -eq 'Check') {
         $queue.Datatype -ne 'NT EMF 1.008') {
         throw 'The capture queue settings no longer match the saved session; refusing to read an unrelated output file.'
     }
-    if ($sessionData.KeepPrintedJobs -and $queue.KeepPrintedJobs -ne $true) {
+    $keepJobsSetting = $sessionData.PSObject.Properties['KeepPrintedJobs']
+    if ($keepJobsSetting -and [bool]$keepJobsSetting.Value -and $queue.KeepPrintedJobs -ne $true) {
         throw 'The capture queue no longer retains printed jobs; raw EMF spool capture cannot be trusted.'
     }
 
@@ -359,15 +360,18 @@ if ($Action -eq 'Check') {
         }
     }
 
-    if ($rawSpoolCopies.Count -eq 0 -and $sessionData.SpoolFilesBefore) {
+    $hasSpoolSnapshot = $null -ne $sessionData.PSObject.Properties['SpoolFilesBefore']
+    $createdUtcProperty = $sessionData.PSObject.Properties['CreatedUtc']
+    if ($rawSpoolCopies.Count -eq 0 -and $hasSpoolSnapshot -and $createdUtcProperty) {
         # Fallback only when the temporary capture queue has exactly one retained
         # job and exactly one newly-created SPL exists. Do not accidentally copy
         # another application's unrelated spool data.
         if ($jobs.Count -eq 1) {
             $before = @($sessionData.SpoolFilesBefore)
+            $createdUtc = ([datetime]::Parse([string]$createdUtcProperty.Value)).ToUniversalTime()
             $newSpl = @(Get-ChildItem -LiteralPath $spoolDirectory -Filter '*.SPL' -File -ErrorAction SilentlyContinue |
                 Where-Object {
-                    $_.Name -notin $before -and $_.LastWriteTimeUtc -ge ([datetime]::Parse([string]$sessionData.CreatedUtc)).ToUniversalTime()
+                    $_.Name -notin $before -and $_.LastWriteTimeUtc -ge $createdUtc
                 })
             if ($newSpl.Count -eq 1) {
                 $jobId = [int]$jobs[0].ID
@@ -399,7 +403,7 @@ if ($Action -eq 'Check') {
         if ($jobs.Count -gt 0) { $jobs | Format-List ID,DocumentName,JobStatus,Size,SubmittedTime,DataType | Out-String | Write-Host }
     }
 
-    Write-Host 'Upload FreeHand-Job.prn, Raw-Spool\\Job-*.SPL, and the HOSACO diagnostic ZIP for analysis.'
+    Write-Host 'Upload FreeHand-Job.prn, Raw-Spool/Job-*.SPL, and the HOSACO diagnostic ZIP for analysis.'
     return
 }
 
