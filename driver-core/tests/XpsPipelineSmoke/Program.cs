@@ -3174,22 +3174,35 @@ static void VerifyWpfXpsShapeCoverage(string path)
     long currentX = 0;
     long currentY = 0;
     var penDownSegments = 0;
+    var currentPenDownRunSegments = 0;
     var maximumPenDownRunSegments = 0;
     var uniqueSegments = new HashSet<(long X1, long Y1, long X2, long Y2)>();
+
+    void ClosePenDownRun()
+    {
+        maximumPenDownRunSegments = Math.Max(maximumPenDownRunSegments, currentPenDownRunSegments);
+        currentPenDownRunSegments = 0;
+    }
 
     foreach (var rawCommand in pdl.Split(';'))
     {
         var command = rawCommand.Trim();
         var penDown = command.StartsWith("PD", StringComparison.Ordinal);
-        if (!penDown && !command.StartsWith("PU", StringComparison.Ordinal))
+        var penUp = command.StartsWith("PU", StringComparison.Ordinal);
+        if (!penDown && !penUp)
             continue;
+
+        // A subsequent PD continues the same physical stroke if no PU was
+        // issued between commands. Chunked long paths must not be counted as
+        // separate contours merely because the HP-GL parameter list was split.
+        if (penUp)
+            ClosePenDownRun();
 
         var coordinates = command.Length > 2 ? command[2..] : string.Empty;
         if (coordinates.Length == 0) continue;
         var values = coordinates.Split(',', StringSplitOptions.RemoveEmptyEntries);
         if ((values.Length % 2) != 0)
             throw new InvalidDataException("WPF/XPS square/ellipse fixture emitted an incomplete HP-GL coordinate pair.");
-        var segmentsInCommand = 0;
 
         for (var i = 0; i < values.Length; i += 2)
         {
@@ -3202,7 +3215,7 @@ static void VerifyWpfXpsShapeCoverage(string path)
             if (penDown && (nextX != currentX || nextY != currentY))
             {
                 penDownSegments++;
-                segmentsInCommand++;
+                currentPenDownRunSegments++;
                 var first = (X: currentX, Y: currentY);
                 var second = (X: nextX, Y: nextY);
                 var key = first.X < second.X ||
@@ -3218,20 +3231,19 @@ static void VerifyWpfXpsShapeCoverage(string path)
             currentX = nextX;
             currentY = nextY;
         }
-        if (penDown)
-            maximumPenDownRunSegments = Math.Max(maximumPenDownRunSegments, segmentsInCommand);
     }
+    ClosePenDownRun();
 
     // The WPF page includes a true EllipseGeometry plus a multi-edge square.
-    // Requiring this many segments prevents the ellipse from silently vanishing.
+    // Measure a complete pen-down contour across adjacent PD chunks until PU.
     if (penDownSegments < 24 || maximumPenDownRunSegments < 16)
         throw new InvalidDataException(
             "WPF/XPS square/ellipse fixture emitted " + penDownSegments +
-            " pen-down segments and a maximum single pen-down run of " + maximumPenDownRunSegments +
+            " pen-down segments and a maximum continuous pen-down run of " + maximumPenDownRunSegments +
             "; the EllipseGeometry contour may have been lost.");
 
     Console.WriteLine("PASS: WPF/XPS square + EllipseGeometry + split retraced edge produced " +
-        penDownSegments + " pen-down segments (longest contour " + maximumPenDownRunSegments +
+        penDownSegments + " pen-down segments (longest continuous contour " + maximumPenDownRunSegments +
         "); all physical segments were unique.");
 }
 
@@ -3242,36 +3254,34 @@ static void VerifyNativeGdiShapeCoverage(string path)
     long currentY = 0;
     var penDownPairs = 0;
     var curvedPenDownRuns = 0;
+    var currentPenDownRunSegments = 0;
     var uniqueSegments = new HashSet<(long X1, long Y1, long X2, long Y2)>();
+
+    void ClosePenDownRun()
+    {
+        if (currentPenDownRunSegments >= 8)
+            curvedPenDownRuns++;
+        currentPenDownRunSegments = 0;
+    }
 
     // The HOSACO stream is in PR mode. Integrate every PU/PD coordinate pair
     // and reject a second physical traversal of the same undirected device edge.
-    // This catches repeated strokes even when the source app split the retrace
-    // into different numbers of LineTo calls.
+    // Adjacent PD commands remain one pen-down run until a PU is issued.
     foreach (var rawCommand in pdl.Split(';'))
     {
         var command = rawCommand.Trim();
-        var penDown = false;
-        string coordinates;
-        if (command.StartsWith("PU", StringComparison.Ordinal))
-        {
-            coordinates = command.Length > 2 ? command[2..] : string.Empty;
-        }
-        else if (command.StartsWith("PD", StringComparison.Ordinal))
-        {
-            penDown = true;
-            coordinates = command.Length > 2 ? command[2..] : string.Empty;
-        }
-        else
-        {
+        var penDown = command.StartsWith("PD", StringComparison.Ordinal);
+        var penUp = command.StartsWith("PU", StringComparison.Ordinal);
+        if (!penDown && !penUp)
             continue;
-        }
+        if (penUp)
+            ClosePenDownRun();
 
+        var coordinates = command.Length > 2 ? command[2..] : string.Empty;
         if (coordinates.Length == 0) continue;
         var values = coordinates.Split(',', StringSplitOptions.RemoveEmptyEntries);
         if ((values.Length % 2) != 0)
             throw new InvalidDataException("Native GDI shape fixture emitted an incomplete HP-GL coordinate pair.");
-        var segmentsInCommand = 0;
 
         for (var i = 0; i < values.Length; i += 2)
         {
@@ -3284,7 +3294,7 @@ static void VerifyNativeGdiShapeCoverage(string path)
             if (penDown && (nextX != currentX || nextY != currentY))
             {
                 penDownPairs++;
-                segmentsInCommand++;
+                currentPenDownRunSegments++;
                 var first = (X: currentX, Y: currentY);
                 var second = (X: nextX, Y: nextY);
                 var key = first.X < second.X ||
@@ -3300,23 +3310,20 @@ static void VerifyNativeGdiShapeCoverage(string path)
             currentX = nextX;
             currentY = nextY;
         }
-        // Ellipse serializers may split a smooth contour into four cubic
-        // sub-runs; eight segments still distinguishes a curve from the square.
-        if (penDown && segmentsInCommand >= 8)
-            curvedPenDownRuns++;
     }
+    ClosePenDownRun();
 
-    // Requiring three long pen-down runs proves GDI Ellipse, PolyBezierTo and
-    // PolyDraw circles all survived conversion, rather than only a line fixture.
+    // Three independent smooth contours prove GDI Ellipse, PolyBezierTo and
+    // PolyDraw circles all survived conversion, even when each is chunked into PD commands.
     if (penDownPairs < 48 || curvedPenDownRuns < 3)
         throw new InvalidDataException(
             "Native GDI square/ellipse/Bezier fixture emitted " + penDownPairs +
             " pen-down segments and only " + curvedPenDownRuns +
-            " long contour runs; an ellipse, PolyBezierTo circle or PolyDraw circle may have been lost.");
+            " continuous curved contours; an ellipse, PolyBezierTo circle or PolyDraw circle may have been lost.");
 
     Console.WriteLine("PASS: native GDI square + Ellipse + PolyBezierTo circle + PolyDraw circle + split duplicate-edge fixture produced " +
         penDownPairs + " pen-down segments and " + curvedPenDownRuns +
-        " curved contour runs; all " + uniqueSegments.Count +
+        " continuous curved contours; all " + uniqueSegments.Count +
         " physical segments were unique (no repeated strokes).");
 }
 
