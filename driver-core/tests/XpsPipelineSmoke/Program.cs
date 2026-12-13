@@ -3010,17 +3010,38 @@ static void PrintNativeGdiVector(
 
         // FreeHand-like exporters may explicitly widen a geometric GDI path
         // and fill the resulting closed outline instead of leaving a stroked
-        // centerline. This is a separate route from ordinary ExtCreatePen and
-        // is the important double-edge regression fixture.
+        // centerline. Select a fresh 8-pixel geometric pen for this independent
+        // route so WidenPath uses the same physical stroke width as the probe above.
+        var widenedPen = NativeGdi.ExtCreatePen(
+            geometricPenStyle, geometricPenWidthPixels, ref geometricBrush, 0, IntPtr.Zero);
+        if (widenedPen == IntPtr.Zero)
+            throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(),
+                "ExtCreatePen failed for the WidenPath outline probe.");
+        var previousWidenedPen = NativeGdi.SelectObject(hdc, widenedPen);
+        if (previousWidenedPen == IntPtr.Zero || previousWidenedPen == new IntPtr(-1))
+        {
+            var error = Marshal.GetLastWin32Error();
+            NativeGdi.DeleteObject(widenedPen);
+            throw new System.ComponentModel.Win32Exception(error,
+                "SelectObject failed for the WidenPath geometric pen.");
+        }
+
         var outlineBrush = NativeGdi.CreateSolidBrush(0x00000000);
         if (outlineBrush == IntPtr.Zero)
-            throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(),
+        {
+            var error = Marshal.GetLastWin32Error();
+            NativeGdi.SelectObject(hdc, previousWidenedPen);
+            NativeGdi.DeleteObject(widenedPen);
+            throw new System.ComponentModel.Win32Exception(error,
                 "CreateSolidBrush failed for the widened-path outline probe.");
+        }
         var previousBrush = NativeGdi.SelectObject(hdc, outlineBrush);
         if (previousBrush == IntPtr.Zero || previousBrush == new IntPtr(-1))
         {
             var error = Marshal.GetLastWin32Error();
             NativeGdi.DeleteObject(outlineBrush);
+            NativeGdi.SelectObject(hdc, previousWidenedPen);
+            NativeGdi.DeleteObject(widenedPen);
             throw new System.ComponentModel.Win32Exception(error,
                 "SelectObject failed for the widened-path outline brush.");
         }
@@ -3085,6 +3106,8 @@ static void PrintNativeGdiVector(
         {
             NativeGdi.SelectObject(hdc, previousBrush);
             NativeGdi.DeleteObject(outlineBrush);
+            NativeGdi.SelectObject(hdc, previousWidenedPen);
+            NativeGdi.DeleteObject(widenedPen);
         }
 
         if (originalPen != IntPtr.Zero && originalPen != new IntPtr(-1))
