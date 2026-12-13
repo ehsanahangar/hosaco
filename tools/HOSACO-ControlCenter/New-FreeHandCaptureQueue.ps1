@@ -438,19 +438,10 @@ if ($Action -eq 'Cleanup') {
             throw 'The queue name now points to different driver/port settings; refusing to remove it.'
         }
 
-        # The Check action has copied raw .SPL/.SHD files. Remove only retained
-        # jobs belonging to this exact temporary queue so its port can be freed.
-        $retainedJobs = @(Get-PrintJob -PrinterName ([string]$sessionData.CaptureQueueName) -ErrorAction SilentlyContinue)
-        foreach ($retainedJob in $retainedJobs) {
-            try {
-                Remove-PrintJob -PrinterName ([string]$sessionData.CaptureQueueName) -ID ([uint32]$retainedJob.ID) -Confirm:$false -ErrorAction Stop
-                Write-Host ("Removed retained capture queue job ID " + $retainedJob.ID + " after preserving its spool copy.")
-            }
-            catch {
-                Write-Warning ("Could not remove retained capture job ID " + $retainedJob.ID + ": " + $_.Exception.Message)
-            }
-        }
-
+        # The Check action has already copied raw .SPL/.SHD files. Delete the
+        # temporary queue as one spooler operation; an earlier CI experiment
+        # showed that manually Remove-PrintJob'ing a retained job first can
+        # leave the Local Port monitor reporting the port as busy.
         Remove-Printer -Name ([string]$sessionData.CaptureQueueName) -ErrorAction Stop
         Write-Host ("Removed capture queue: " + $sessionData.CaptureQueueName)
         Start-Sleep -Milliseconds 500
