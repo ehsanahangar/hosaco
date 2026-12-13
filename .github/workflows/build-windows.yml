@@ -5083,7 +5083,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $captureScript = '.\\tools\\HOSACO-ControlCenter\\New-FreeHandCaptureQueue.ps1'
           $smoke = '.\\artifacts\\HOSACO-XpsPipelineSmoke\\HOSACO-XpsPipelineSmoke.exe'
-          $sourceQueue = 'HOSACO HC-630 (Independent V1.6.2)'
+          $sourceQueue = 'HOSACO HC-630 (GDI File Output Test V1.6.2)'
           $outputDirectory = Join-Path $env:RUNNER_TEMP ("HOSACO-CI-FreeHand-Capture-" + $PID)
           $sessionFile = Join-Path $outputDirectory 'FreeHand-Capture-Session.json'
           if (-not (Test-Path -LiteralPath $captureScript -PathType Leaf)) { throw "Capture helper is missing: $captureScript" }

@@ -29,10 +29,12 @@ private:
     std::int32_t coord(double mm) const;
     std::int32_t relativeCoord(std::int32_t target, std::int32_t current) const;
     static std::string pair(std::int32_t x, std::int32_t y);
+    static constexpr std::size_t kMaxPenDownCommandLength = 80;
     double scale_;
     OriginMode originMode_;
     std::int32_t currentX_ = 0;
     std::int32_t currentY_ = 0;
+    std::size_t penDownCommandLength_ = 0;
     bool begun_ = false;
     bool ended_ = false;
     bool penDown_ = false;

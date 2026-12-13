@@ -58,6 +58,7 @@ void JobBuilder::moveTo(PointMm p) {
     currentX_ = x;
     currentY_ = y;
     penDown_ = false;
+    penDownCommandLength_ = 0;
 }
 
 void JobBuilder::lineTo(PointMm p) {
@@ -68,11 +69,19 @@ void JobBuilder::lineTo(PointMm p) {
         ? relativeCoord(x, currentX_) : x;
     const auto commandY = originMode_ == OriginMode::CurrentHeadRelative
         ? relativeCoord(y, currentY_) : y;
-    if (!penDown_) {
-        output_ += ";PD" + pair(commandX, commandY);
+    const std::string coordinates = pair(commandX, commandY);
+    if (!penDown_ ||
+        penDownCommandLength_ + 1u + coordinates.size() > kMaxPenDownCommandLength) {
+        // Keep the pen down while starting a new, bounded HP-GL PD command.
+        // Some legacy serial plotter controllers have small per-command input
+        // buffers; a long polyline (for example a FreeHand circle) must not be
+        // sent as one unbounded PD parameter list.
+        output_ += ";PD" + coordinates;
+        penDownCommandLength_ = 2u + coordinates.size();
         penDown_ = true;
     } else {
-        output_ += "," + pair(commandX, commandY);
+        output_ += "," + coordinates;
+        penDownCommandLength_ += 1u + coordinates.size();
     }
     currentX_ = x;
     currentY_ = y;

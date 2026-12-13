@@ -51,5 +51,70 @@ int main() {
     }
     std::cout << "PASS: 500 mm width is emitted as exactly one X-axis pen-down segment from the current head.\\n";
     std::cout << widthTest.command() << "\\n";
+
+    // Long curves must not be serialized as a single oversized HP-GL PD command.
+    // Splitting with another PD (not PU) must preserve one continuous pen-down path.
+    hosaco::JobBuilder longCurve(40.0, hosaco::OriginMode::CurrentHeadRelative);
+    longCurve.begin();
+    longCurve.moveTo({0.0, 0.0});
+    constexpr int kLongCurvePoints = 64;
+    for (int i = 1; i <= kLongCurvePoints; ++i) {
+        longCurve.lineTo({static_cast<double>(i), static_cast<double>(i) * 0.5});
+    }
+    longCurve.end();
+
+    std::size_t pdCommands = 0;
+    std::size_t pdPairs = 0;
+    std::int64_t finalX = 0;
+    std::int64_t finalY = 0;
+    bool sawPenDown = false;
+    bool penUpAfterPenDown = false;
+    std::size_t offset = 0;
+    const std::string& longCommand = longCurve.command();
+    while (offset < longCommand.size()) {
+        const auto end = longCommand.find(';', offset);
+        const std::string token = longCommand.substr(
+            offset, end == std::string::npos ? std::string::npos : end - offset);
+        if (token.rfind("PD", 0) == 0) {
+            if (token.size() > 80) {
+                std::cerr << "Oversized HP-GL PD command was not chunked: " << token.size() << " bytes.\\n";
+                return 1;
+            }
+            ++pdCommands;
+            sawPenDown = true;
+            std::size_t pairStart = 2;
+            while (pairStart < token.size()) {
+                const auto comma = token.find(',', pairStart);
+                const auto nextComma = token.find(',', comma == std::string::npos ? token.size() : comma + 1);
+                if (comma == std::string::npos || nextComma == std::string::npos) {
+                    std::cerr << "Malformed coordinate pair in chunked PD command.\\n";
+                    return 1;
+                }
+                try {
+                    finalX += std::stoll(token.substr(pairStart, comma - pairStart));
+                    finalY += std::stoll(token.substr(comma + 1, nextComma - comma - 1));
+                } catch (...) {
+                    std::cerr << "Invalid coordinate in chunked PD command.\\n";
+                    return 1;
+                }
+                ++pdPairs;
+                pairStart = nextComma + 1;
+            }
+        } else if (token.rfind("PU", 0) == 0 && sawPenDown) {
+            penUpAfterPenDown = true;
+        }
+        if (end == std::string::npos) break;
+        offset = end + 1;
+    }
+    if (pdCommands < 2 || pdPairs != kLongCurvePoints ||
+        finalX != 2560 || finalY != 1280 || penUpAfterPenDown) {
+        std::cerr << "Long HP-GL polyline chunking regression FAILED; commands="
+                  << pdCommands << "; pairs=" << pdPairs
+                  << "; endpoint=" << finalX << "," << finalY
+                  << "; penUpBetweenChunks=" << (penUpAfterPenDown ? "yes" : "no") << "\\n";
+        return 1;
+    }
+    std::cout << "PASS: long 64-point curve is split into bounded PD commands without lifting the pen or losing coordinates.\\n";
+
     return 0;
 }
