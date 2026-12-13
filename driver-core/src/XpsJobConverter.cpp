@@ -137,7 +137,7 @@ bool makeFilledOutlineCenterline(
     // joins where each long side is split into multiple segments. Ordinary XPS
     // Stroke paths, compound curves, circles and regular filled shapes do not
     // qualify.
-    if (!source.filledOnly || !source.closed ||
+    if (!source.filledOnly ||
         source.points.size() < 5 || source.points.size() > 9 ||
         ((source.points.size() - 1) % 2) != 0 ||
         !std::isfinite(unitsPerMm) || unitsPerMm <= 0.0)
