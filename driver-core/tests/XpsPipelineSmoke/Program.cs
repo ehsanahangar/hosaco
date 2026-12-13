@@ -2935,6 +2935,79 @@ static void PrintNativeGdiVector(
                 "Split duplicate-edge GDI path failed in native GDI job " + jobId + ".");
         }
 
+        // Reproduce the width seen in the uploaded FreeHand job: at 600 DPI,
+        // an 8-logical-pixel geometric GDI pen maps to about 13.5 HC-630 units
+        // (0.34 mm), matching the user's 13-14 unit narrow closed outlines.
+        var geometricBrush = new NativeGdi.LOGBRUSH
+        {
+            lbStyle = NativeGdi.BS_SOLID,
+            lbColor = 0,
+            lbHatch = IntPtr.Zero
+        };
+        const uint geometricPenWidthPixels = 8;
+        var geometricPenStyle = NativeGdi.PS_GEOMETRIC |
+            NativeGdi.PS_SOLID |
+            NativeGdi.PS_ENDCAP_FLAT |
+            NativeGdi.PS_JOIN_MITER;
+        var geometricPen = NativeGdi.ExtCreatePen(
+            geometricPenStyle, geometricPenWidthPixels, ref geometricBrush, 0, IntPtr.Zero);
+        if (geometricPen == IntPtr.Zero)
+        {
+            var error = Marshal.GetLastWin32Error();
+            throw new System.ComponentModel.Win32Exception(error,
+                "ExtCreatePen failed for the 8-pixel geometric-pen outline probe in job " + jobId + ".");
+        }
+
+        var previousPen = NativeGdi.SelectObject(hdc, geometricPen);
+        if (previousPen == IntPtr.Zero || previousPen == new IntPtr(-1))
+        {
+            var error = Marshal.GetLastWin32Error();
+            NativeGdi.DeleteObject(geometricPen);
+            throw new System.ComponentModel.Win32Exception(error,
+                "SelectObject failed for the geometric-pen outline probe in job " + jobId + ".");
+        }
+
+        try
+        {
+            void DrawGeometricStroke(int x1, int y1, int x2, int y2)
+            {
+                if (!NativeGdi.MoveToEx(hdc, x1, y1, out _) ||
+                    !NativeGdi.LineTo(hdc, x2, y2))
+                {
+                    var error = Marshal.GetLastWin32Error();
+                    throw new System.ComponentModel.Win32Exception(error,
+                        "Geometric-pen LineTo failed in native GDI job " + jobId + ".");
+                }
+            }
+
+            var geoSide = Math.Max(120, Math.Min(width, height) * 15 / 100);
+            var geoLeft = width * 10 / 100;
+            var geoTop = height * 55 / 100;
+            var geoRight = geoLeft + geoSide;
+            var geoBottom = geoTop + geoSide;
+            // Four independently stroked edges mimic FreeHand objects whose
+            // individual GDI strokes may become filled narrow outlines.
+            DrawGeometricStroke(geoLeft, geoTop, geoRight, geoTop);
+            DrawGeometricStroke(geoRight, geoTop, geoRight, geoBottom);
+            DrawGeometricStroke(geoRight, geoBottom, geoLeft, geoBottom);
+            DrawGeometricStroke(geoLeft, geoBottom, geoLeft, geoTop);
+
+            var diagonalStartX = width * 34 / 100;
+            var diagonalEndX = width * 49 / 100;
+            var diagonalStartY = height * 82 / 100;
+            var diagonalEndY = height * 94 / 100;
+            DrawGeometricStroke(diagonalStartX, diagonalStartY, diagonalEndX, diagonalEndY);
+            DrawGeometricStroke(diagonalStartX, diagonalStartY + geoSide / 5,
+                diagonalEndX, diagonalEndY + geoSide / 5);
+            DrawGeometricStroke(diagonalStartX, diagonalStartY + geoSide * 2 / 5,
+                diagonalEndX, diagonalEndY + geoSide * 2 / 5);
+        }
+        finally
+        {
+            NativeGdi.SelectObject(hdc, previousPen);
+            NativeGdi.DeleteObject(geometricPen);
+        }
+
         if (originalPen != IntPtr.Zero && originalPen != new IntPtr(-1))
         {
             NativeGdi.SelectObject(hdc, originalPen);
@@ -3321,10 +3394,69 @@ static void VerifyNativeGdiShapeCoverage(string path)
             " pen-down segments and only " + curvedPenDownRuns +
             " continuous curved contours; an ellipse, PolyBezierTo circle or PolyDraw circle may have been lost.");
 
+    var thinOutlineCount = CountThinClosedGeometricPenOutlines(pdl);
+    Console.WriteLine("Geometric pen 8-pixel probe: " + thinOutlineCount +
+        " narrow closed four-sided outlines detected; 13-14 HC-630 units is the expected width if this GDI path is expanded to stroke outlines.");
     Console.WriteLine("PASS: native GDI square + Ellipse + PolyBezierTo circle + PolyDraw circle + split duplicate-edge fixture produced " +
         penDownPairs + " pen-down segments and " + curvedPenDownRuns +
         " continuous curved contours; all " + uniqueSegments.Count +
         " physical segments were unique (no repeated strokes).");
+}
+
+static int CountThinClosedGeometricPenOutlines(string pdl)
+{
+    long currentX = 0;
+    long currentY = 0;
+    var run = new List<(long X, long Y)>();
+    var count = 0;
+
+    void CloseRun()
+    {
+        if (run.Count == 5 && run[0] == run[^1])
+        {
+            var lengths = new double[4];
+            for (var i = 0; i < 4; i++)
+                lengths[i] = Math.Sqrt(
+                    Math.Pow(run[i + 1].X - run[i].X, 2) +
+                    Math.Pow(run[i + 1].Y - run[i].Y, 2));
+            Array.Sort(lengths);
+            var shortEdges = lengths.Take(2).ToArray();
+            var longEdges = lengths.Skip(2).ToArray();
+            if (shortEdges[0] >= 9 && shortEdges[1] <= 18 &&
+                longEdges[0] >= 100 && longEdges[1] >= 100 &&
+                longEdges[1] / shortEdges[1] >= 10)
+                count++;
+        }
+        run.Clear();
+    }
+
+    foreach (var rawCommand in pdl.Split(';'))
+    {
+        var command = rawCommand.Trim();
+        var penDown = command.StartsWith("PD", StringComparison.Ordinal);
+        var penUp = command.StartsWith("PU", StringComparison.Ordinal);
+        if (!penDown && !penUp) continue;
+        if (penUp) CloseRun();
+
+        var coordinates = command.Length > 2 ? command[2..] : string.Empty;
+        if (coordinates.Length == 0) continue;
+        var values = coordinates.Split(',', StringSplitOptions.RemoveEmptyEntries);
+        for (var i = 0; i + 1 < values.Length; i += 2)
+        {
+            var dx = long.Parse(values[i], NumberStyles.Integer, CultureInfo.InvariantCulture);
+            var dy = long.Parse(values[i + 1], NumberStyles.Integer, CultureInfo.InvariantCulture);
+            var next = (X: checked(currentX + dx), Y: checked(currentY + dy));
+            if (penDown)
+            {
+                if (run.Count == 0) run.Add((currentX, currentY));
+                run.Add(next);
+            }
+            currentX = next.X;
+            currentY = next.Y;
+        }
+    }
+    CloseRun();
+    return count;
 }
 
 static void VerifyPdl(string path, string pipelineName, bool requireCurrentHeadOrigin = true)
@@ -3471,6 +3603,10 @@ static class NativeGdi
     internal const int LOGPIXELSX = 88;
     internal const int LOGPIXELSY = 90;
     internal const int PS_SOLID = 0;
+    internal const int BS_SOLID = 0;
+    internal const uint PS_GEOMETRIC = 0x00010000;
+    internal const uint PS_ENDCAP_FLAT = 0x00000200;
+    internal const uint PS_JOIN_MITER = 0x00002000;
     internal const int DM_OUT_BUFFER = 0x00000002;
     internal const int DM_IN_BUFFER = 0x00000008;
     internal const int IDOK = 1;
@@ -3489,6 +3625,14 @@ static class NativeGdi
         public int top;
         public int right;
         public int bottom;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct LOGBRUSH
+    {
+        public uint lbStyle;
+        public uint lbColor;
+        public IntPtr lbHatch;
     }
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
@@ -3553,6 +3697,10 @@ static class NativeGdi
 
     [DllImport("gdi32.dll", EntryPoint = "CreatePen", SetLastError = true)]
     internal static extern IntPtr CreatePen(int style, int width, uint color);
+
+    [DllImport("gdi32.dll", EntryPoint = "ExtCreatePen", SetLastError = true)]
+    internal static extern IntPtr ExtCreatePen(
+        uint penStyle, uint width, ref LOGBRUSH brush, uint styleCount, IntPtr styleEntries);
 
     [DllImport("gdi32.dll", EntryPoint = "SelectObject", SetLastError = true)]
     internal static extern IntPtr SelectObject(IntPtr hdc, IntPtr obj);
