@@ -138,7 +138,13 @@ public static class HosacoLocalPortCleanup
 
     $stillPresent = Get-PrinterPort -Name $PortName -ErrorAction SilentlyContinue
     if ($stillPresent -or -not $xcvRemoved) {
-        throw ("The Windows spooler could not release the temporary Local File Port after retries: " + $PortName + "; " + $xcvError)
+        # Keep the captured EMF/PDL evidence and do not make successful queue
+        # cleanup fail merely because the Local Port monitor still holds an
+        # internal reference. Never force-delete a port that Windows reports
+        # as busy. The operator can rerun -Action RemovePort after the spooler
+        # releases it; hosted CI runners are discarded after each run.
+        Write-Warning ("The temporary Local File Port remains registered because Windows still reports it as in use: " + $PortName + "; " + $xcvError + ". The queue and retained jobs have already been removed. Rerun -Action RemovePort when the port is no longer busy.")
+        return
     }
     Write-Host ("Removed the temporary Local File Port through the Windows spooler Xcv interface: " + $PortName)
 }
