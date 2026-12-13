@@ -779,6 +779,10 @@ HRESULT RenderFixedPage(IFixedPage* fixedPage, const std::string& markup, std::s
         }
 
         auto figures = hosaco::xps::parsePathData(pendingPath.data, 0.25);
+        const bool fillOnlyPath = pendingPath.hasFillAttribute &&
+            !pendingPath.hasStrokeAttribute && pendingPath.unfilledFigureCount == 0;
+        for (auto& figure : figures)
+            figure.filledOnly = fillOnlyPath;
         const size_t sourceFigureCount = figures.size();
         size_t sourcePointCount = 0;
         size_t sourceClosedFigureCount = 0;

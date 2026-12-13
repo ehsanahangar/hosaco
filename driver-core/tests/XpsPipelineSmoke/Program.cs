@@ -3497,14 +3497,14 @@ static void VerifyNativeGdiShapeCoverage(string path)
             " continuous curved contours; an ellipse, PolyBezierTo circle or PolyDraw circle may have been lost.");
 
     var thinOutlineCount = CountThinClosedWidenedPathOutlines(pdl);
-    Console.WriteLine("WidenPath/FillPath 8-pixel probe: " + thinOutlineCount +
-        " narrow closed four-sided outlines detected; expected 6-7 per full-page fixture.");
-    if (thinOutlineCount < 6 || curvedPenDownRuns < 10)
+    Console.WriteLine("WidenPath/FillPath 8-pixel regression: " + thinOutlineCount +
+        " narrow closed four-sided outlines remain; expected zero after centerline normalization.");
+    if (thinOutlineCount != 0 || curvedPenDownRuns < 10)
         throw new InvalidDataException(
-            "WidenPath/FillPath geometry was not preserved: narrow closed outlines=" + thinOutlineCount +
+            "WidenPath/FillPath regression failed: residual narrow closed outlines=" + thinOutlineCount +
             ", continuous curved contours=" + curvedPenDownRuns +
-            "; expected at least six strip outlines and ten contours including the widened ellipse.");
-    Console.WriteLine("PASS: WidenPath/FillPath square and diagonal strokes were emitted as narrow filled outlines, and their ellipse/circle contours survived conversion.");
+            "; expected zero residual strip outlines and at least ten curves including the widened ellipse.");
+    Console.WriteLine("PASS: WidenPath/FillPath strips were reduced to one centerline each; the ellipse and circle contours survived conversion.");
     Console.WriteLine("PASS: native GDI square + Ellipse + PolyBezierTo circle + PolyDraw circle + split duplicate-edge fixture produced " +
         penDownPairs + " pen-down segments and " + curvedPenDownRuns +
         " continuous curved contours; all " + uniqueSegments.Count +

@@ -105,6 +105,122 @@ SegmentKey makeUndirectedSegmentKey(Point from, Point to, double unitsPerMm) {
     return {first, second};
 }
 
+double distanceUnits(DevicePoint a, DevicePoint b) noexcept {
+    const double dx = static_cast<double>(b.x - a.x);
+    const double dy = static_cast<double>(b.y - a.y);
+    return std::sqrt(dx * dx + dy * dy);
+}
+
+double parallelError(DevicePoint a, DevicePoint b) noexcept {
+    const double ax = static_cast<double>(a.x);
+    const double ay = static_cast<double>(a.y);
+    const double bx = static_cast<double>(b.x);
+    const double by = static_cast<double>(b.y);
+    const double denominator = std::sqrt((ax * ax + ay * ay) * (bx * bx + by * by));
+    return denominator <= 0.0 ? 1.0 : std::abs(ax * by - ay * bx) / denominator;
+}
+
+double perpendicularError(DevicePoint a, DevicePoint b) noexcept {
+    const double ax = static_cast<double>(a.x);
+    const double ay = static_cast<double>(a.y);
+    const double bx = static_cast<double>(b.x);
+    const double by = static_cast<double>(b.y);
+    const double denominator = std::sqrt((ax * ax + ay * ay) * (bx * bx + by * by));
+    return denominator <= 0.0 ? 1.0 : std::abs(ax * bx + ay * by) / denominator;
+}
+
+bool makeFilledOutlineCenterline(
+    const Figure& source, double unitsPerMm, Figure& centerline) {
+    // Only closed, four-sided, fill-only paths may qualify. Ordinary XPS
+    // Stroke paths, circles, compound shapes, and normal rectangles never do.
+    if (!source.filledOnly || source.points.size() != 5 ||
+        !std::isfinite(unitsPerMm) || unitsPerMm <= 0.0)
+        return false;
+
+    std::array<DevicePoint, 5> points{};
+    for (std::size_t i = 0; i < points.size(); ++i)
+        points[i] = toDevicePoint(source.points[i], unitsPerMm);
+    if (!(points.front() == points.back()))
+        return false;
+
+    std::array<DevicePoint, 4> edges{};
+    std::array<double, 4> lengths{};
+    for (std::size_t i = 0; i < 4; ++i) {
+        edges[i] = {points[i + 1].x - points[i].x,
+                    points[i + 1].y - points[i].y};
+        lengths[i] = distanceUnits(points[i], points[i + 1]);
+        if (lengths[i] <= 0.0) return false;
+    }
+
+    const double width02 = (lengths[0] + lengths[2]) * 0.5;
+    const double width13 = (lengths[1] + lengths[3]) * 0.5;
+    const bool shortEdgesAre02 = width02 <= width13;
+    const std::size_t shortA = shortEdgesAre02 ? 0u : 1u;
+    const std::size_t shortB = shortEdgesAre02 ? 2u : 3u;
+    const std::size_t longA = shortEdgesAre02 ? 1u : 0u;
+    const std::size_t longB = shortEdgesAre02 ? 3u : 2u;
+    const double shortWidth = shortEdgesAre02 ? width02 : width13;
+    const double longLength = shortEdgesAre02 ? width13 : width02;
+
+    // WidenPath/FillPath from a normal hairline or a narrow geometric pen
+    // produces approximately 8-20 controller units of width. Keep the
+    // threshold deliberately narrow (0.20-0.50 mm at 40 units/mm) and require
+    // a clearly elongated strip so normal filled shapes are left intact.
+    if (shortWidth < 8.0 || shortWidth > 20.0 ||
+        longLength < 100.0 || longLength / shortWidth < 10.0)
+        return false;
+
+    const auto similarLength = [](double first, double second, double relativeTolerance) {
+        const double scale = (std::max)(first, second);
+        return scale > 0.0 && std::abs(first - second) <= scale * relativeTolerance;
+    };
+    if (!similarLength(lengths[shortA], lengths[shortB], 0.25) ||
+        !similarLength(lengths[longA], lengths[longB], 0.15) ||
+        parallelError(edges[shortA], edges[shortB]) > 0.12 ||
+        parallelError(edges[longA], edges[longB]) > 0.12 ||
+        perpendicularError(edges[shortA], edges[longA]) > 0.15)
+        return false;
+
+    const auto midpoint = [](DevicePoint first, DevicePoint second) {
+        return Point{
+            (static_cast<double>(first.x) + static_cast<double>(second.x)) * 0.5,
+            (static_cast<double>(first.y) + static_cast<double>(second.y)) * 0.5
+        };
+    };
+
+    // Join the midpoints of the two short end caps. This emits one physical
+    // centerline for an expanded stroke instead of plotting both boundaries.
+    Point start{}, end{};
+    if (shortEdgesAre02) {
+        start = midpoint(points[0], points[1]);
+        end = midpoint(points[2], points[3]);
+    } else {
+        start = midpoint(points[1], points[2]);
+        end = midpoint(points[3], points[4]);
+    }
+
+    centerline = Figure{};
+    centerline.points = {
+        Point{start.x / unitsPerMm, start.y / unitsPerMm},
+        Point{end.x / unitsPerMm, end.y / unitsPerMm}
+    };
+    return true;
+}
+
+std::vector<Figure> normalizeFilledOutlineStrips(
+    const std::vector<Figure>& figures, double unitsPerMm) {
+    std::vector<Figure> normalized;
+    normalized.reserve(figures.size());
+    for (const auto& figure : figures) {
+        Figure centerline;
+        if (makeFilledOutlineCenterline(figure, unitsPerMm, centerline))
+            normalized.push_back(std::move(centerline));
+        else
+            normalized.push_back(figure);
+    }
+    return normalized;
+}
+
 std::vector<Figure> removeDuplicateDeviceSegments(
     const std::vector<Figure>& figures, double unitsPerMm) {
     // Plotter coordinates are integer device units. First collect every vertex
@@ -276,6 +392,12 @@ std::string buildPageJob(const std::vector<Figure>& figures,
             for (auto& point : figure.points) point.x = options.mediaWidthMm - point.x;
         }
     }
+
+    // GDI WidenPath/FillPath may turn a single narrow line into a filled,
+    // closed four-sided outline. Convert only fill-only elongated quads in the
+    // measured 0.20-0.50 mm width range to their centerline; normal Stroke paths,
+    // circles, and regular filled rectangles remain unchanged.
+    clipped = normalizeFilledOutlineStrips(clipped, options.unitsPerMm);
 
     // Some XPS exporters serialize the same vector edge more than once in
     // separate Path elements. Plotter strokes are physical passes, so an exact

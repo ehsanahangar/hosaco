@@ -24,6 +24,32 @@ bool rejectsPathData(const std::string& data) {
     }
     return false;
 }
+std::size_t countPenDownSegments(const std::string& pdl) {
+    std::size_t count = 0;
+    std::size_t begin = 0;
+    while (begin < pdl.size()) {
+        const auto end = pdl.find(';', begin);
+        const std::string command = pdl.substr(begin, end == std::string::npos ? end : end - begin);
+        if (command.rfind("PD", 0) == 0) {
+            std::size_t pairs = 0;
+            bool hasDigit = false;
+            for (std::size_t i = 2; i < command.size(); ++i) {
+                if (command[i] == ',') {
+                    hasDigit = false;
+                } else if (command[i] == '-' || (command[i] >= '0' && command[i] <= '9')) {
+                    if (!hasDigit) {
+                        hasDigit = true;
+                        if (i == 2 || command[i - 1] == ',') ++pairs;
+                    }
+                }
+            }
+            count += pairs / 2;
+        }
+        if (end == std::string::npos) break;
+        begin = end + 1;
+    }
+    return count;
+}
 }
 
 
@@ -475,6 +501,88 @@ int main() {
         require(nearbyDistinctPdl ==
             "\r\n;PR;PU;PU0,0;PD800,0;PU0,1;PD-800,0;PU;!PG;",
             "distinct lines one controller unit apart are preserved as separate physical strokes");
+
+        // GDI WidenPath/FillPath can represent one thin stroked line as a
+        // filled-only closed quadrilateral. Only this semantic/style-marked,
+        // narrow and elongated geometry should become one plotter centerline.
+        const double dipPerMm = 96.0 / 25.4;
+        const auto toDip = [dipPerMm](double valueMm) { return valueMm * dipPerMm; };
+        const double pageWidth100mmDip = toDip(100.0);
+        const double pageLength50mmDip = toDip(50.0);
+        hosaco::xps::PageOptions stripOptions;
+        stripOptions.mediaWidthMm = 100.0;
+        stripOptions.mediaLengthMm = 50.0;
+
+        Figure filledHorizontalStrip;
+        filledHorizontalStrip.closed = true;
+        filledHorizontalStrip.filledOnly = true;
+        filledHorizontalStrip.points = {
+            {toDip(10.0), toDip(9.83)},
+            {toDip(10.0), toDip(10.17)},
+            {toDip(30.0), toDip(10.17)},
+            {toDip(30.0), toDip(9.83)},
+            {toDip(10.0), toDip(9.83)}
+        };
+        const auto filledStripPdl = hosaco::xps::buildPageJob(
+            {filledHorizontalStrip}, pageWidth100mmDip, pageLength50mmDip, stripOptions);
+        require(filledStripPdl == "\r\n;PR;PU;PU400,400;PD800,0;PU;!PG;",
+                "filled-only 0.34 mm horizontal outline converts to one centerline");
+
+        auto strokedHorizontalStrip = filledHorizontalStrip;
+        strokedHorizontalStrip.filledOnly = false;
+        const auto strokedStripPdl = hosaco::xps::buildPageJob(
+            {strokedHorizontalStrip}, pageWidth100mmDip, pageLength50mmDip, stripOptions);
+        require(countPenDownSegments(strokedStripPdl) == 4,
+                "same thin quadrilateral remains an outline when it is a normal Stroke path");
+
+        Figure filledDiagonalStrip;
+        filledDiagonalStrip.closed = true;
+        filledDiagonalStrip.filledOnly = true;
+        const double normalX = -0.4472135954999579 * 0.17;
+        const double normalY =  0.8944271909999159 * 0.17;
+        const double startX = 10.0;
+        const double startY = 10.0;
+        const double endX = 30.0;
+        const double endY = 20.0;
+        filledDiagonalStrip.points = {
+            {toDip(startX - normalX), toDip(startY - normalY)},
+            {toDip(startX + normalX), toDip(startY + normalY)},
+            {toDip(endX + normalX), toDip(endY + normalY)},
+            {toDip(endX - normalX), toDip(endY - normalY)},
+            {toDip(startX - normalX), toDip(startY - normalY)}
+        };
+        const auto filledDiagonalPdl = hosaco::xps::buildPageJob(
+            {filledDiagonalStrip}, pageWidth100mmDip, pageLength50mmDip, stripOptions);
+        require(filledDiagonalPdl == "\r\n;PR;PU;PU400,400;PD800,400;PU;!PG;",
+                "filled-only diagonal stroke outline converts to its sloped centerline");
+
+        Figure normalFilledRectangle;
+        normalFilledRectangle.closed = true;
+        normalFilledRectangle.filledOnly = true;
+        normalFilledRectangle.points = {
+            {toDip(10.0), toDip(10.0)},
+            {toDip(15.0), toDip(10.0)},
+            {toDip(15.0), toDip(15.0)},
+            {toDip(10.0), toDip(15.0)},
+            {toDip(10.0), toDip(10.0)}
+        };
+        const auto normalFilledRectanglePdl = hosaco::xps::buildPageJob(
+            {normalFilledRectangle}, pageWidth100mmDip, pageLength50mmDip, stripOptions);
+        require(countPenDownSegments(normalFilledRectanglePdl) == 4,
+                "normal filled rectangle is not collapsed to a centerline");
+
+        Figure thickFilledStrip = filledHorizontalStrip;
+        thickFilledStrip.points = {
+            {toDip(10.0), toDip(9.6)},
+            {toDip(10.0), toDip(10.4)},
+            {toDip(30.0), toDip(10.4)},
+            {toDip(30.0), toDip(9.6)},
+            {toDip(10.0), toDip(9.6)}
+        };
+        const auto thickFilledPdl = hosaco::xps::buildPageJob(
+            {thickFilledStrip}, pageWidth100mmDip, pageLength50mmDip, stripOptions);
+        require(countPenDownSegments(thickFilledPdl) == 4,
+                "filled quadrilateral wider than the measured stroke range remains an outline");
 
         // Oversized vector paths must fail closed instead of exhausting the print-filter process.
         std::string oversizedPath = "M0,0";

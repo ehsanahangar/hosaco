@@ -500,11 +500,13 @@ std::vector<Figure> clipFigures(const std::vector<Figure>& figures,
     std::vector<Figure> result;
     for (const auto& figure : figures) {
         Figure run;
+        run.filledOnly = figure.filledOnly;
         for (size_t i = 1; i < figure.points.size(); ++i) {
             Point c1{}, c2{};
             if (!clipLine(figure.points[i - 1], figure.points[i], xmin, ymin, xmax, ymax, c1, c2)) {
                 if (run.points.size() > 1) result.push_back(std::move(run));
                 run = Figure{};
+                run.filledOnly = figure.filledOnly;
                 continue;
             }
             if (run.points.empty()) { run.points.push_back(c1); run.points.push_back(c2); }
@@ -512,7 +514,10 @@ std::vector<Figure> clipFigures(const std::vector<Figure>& figures,
                 if (distance(run.points.back(), c2) > 1e-7) run.points.push_back(c2);
             } else {
                 if (run.points.size() > 1) result.push_back(std::move(run));
-                run = Figure{}; run.points.push_back(c1); run.points.push_back(c2);
+                run = Figure{};
+                run.filledOnly = figure.filledOnly;
+                run.points.push_back(c1);
+                run.points.push_back(c2);
             }
         }
         if (run.points.size() > 1) result.push_back(std::move(run));
