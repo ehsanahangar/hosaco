@@ -756,6 +756,13 @@ HRESULT RenderFixedPage(IFixedPage* fixedPage, const std::string& markup, std::s
         bool pathFigureClosed{false};
         bool pathFigureHasSegment{false};
         bool hasClip{false};
+        bool hasFillAttribute{false};
+        bool hasStrokeAttribute{false};
+        bool hasStrokeThicknessAttribute{false};
+        bool strokeThicknessValid{false};
+        double strokeThicknessDip{0.0};
+        std::size_t filledFigureCount{0};
+        std::size_t unfilledFigureCount{0};
         std::string data;
         std::wstring clipData;
         hosaco::xps::Matrix matrix{};
@@ -774,7 +781,12 @@ HRESULT RenderFixedPage(IFixedPage* fixedPage, const std::string& markup, std::s
         auto figures = hosaco::xps::parsePathData(pendingPath.data, 0.25);
         const size_t sourceFigureCount = figures.size();
         size_t sourcePointCount = 0;
-        for (const auto& figure : figures) sourcePointCount += figure.points.size();
+        size_t sourceClosedFigureCount = 0;
+        for (const auto& figure : figures) {
+            sourcePointCount += figure.points.size();
+            if (figure.closed) ++sourceClosedFigureCount;
+        }
+        const size_t sourceOpenFigureCount = sourceFigureCount - sourceClosedFigureCount;
         if (figures.size() > kMaxPageFigures - allFigures.size()) {
             Trace("XPS FixedPage exceeds the supported vector-figure limit.");
             return HRESULT_FROM_WIN32(ERROR_FILE_TOO_LARGE);
@@ -807,11 +819,24 @@ HRESULT RenderFixedPage(IFixedPage* fixedPage, const std::string& markup, std::s
         ++parsedPathCount;
         parsedFigureCount += figures.size();
         parsedFlattenedPointCount += retainedPointCount;
-        char pathDiagnostic[256]{};
+        char thicknessText[48]{};
+        if (!pendingPath.hasStrokeThicknessAttribute) {
+            strcpy_s(thicknessText, "missing");
+        } else if (pendingPath.strokeThicknessValid) {
+            sprintf_s(thicknessText, sizeof(thicknessText), "%.4f", pendingPath.strokeThicknessDip);
+        } else {
+            strcpy_s(thicknessText, "resource-or-invalid");
+        }
+        char pathDiagnostic[512]{};
         sprintf_s(pathDiagnostic, sizeof(pathDiagnostic),
-            "XPS Path #%zu parsed: source figures=%zu, source points=%zu, retained figures=%zu, retained points=%zu, clipped=%u.",
+            "XPS Path #%zu parsed: source figures=%zu, source points=%zu, closed=%zu, open=%zu, IsFilledTrue=%zu, IsFilledFalse=%zu, FillAttr=%u, StrokeAttr=%u, StrokeThicknessDip=%s, retained figures=%zu, retained points=%zu, clipped=%u. Geometry values are not logged.",
             parsedPathCount, sourceFigureCount, sourcePointCount,
-            figures.size(), retainedPointCount, pendingPath.hasClip ? 1u : 0u);
+            sourceClosedFigureCount, sourceOpenFigureCount,
+            pendingPath.filledFigureCount, pendingPath.unfilledFigureCount,
+            pendingPath.hasFillAttribute ? 1u : 0u,
+            pendingPath.hasStrokeAttribute ? 1u : 0u,
+            thicknessText, figures.size(), retainedPointCount,
+            pendingPath.hasClip ? 1u : 0u);
         Trace(pathDiagnostic);
         allFigures.insert(allFigures.end(), figures.begin(), figures.end());
         pendingPath = PendingPath{};
@@ -1159,6 +1184,16 @@ HRESULT RenderFixedPage(IFixedPage* fixedPage, const std::string& markup, std::s
                     pendingPath.active = true;
                     pendingPath.matrix = canvasStack.back().matrix;
 
+                    std::wstring fillAttribute, strokeAttribute, strokeThicknessAttribute;
+                    pendingPath.hasFillAttribute = GetAttribute(reader.Get(), L"Fill", fillAttribute);
+                    pendingPath.hasStrokeAttribute = GetAttribute(reader.Get(), L"Stroke", strokeAttribute);
+                    pendingPath.hasStrokeThicknessAttribute =
+                        GetAttribute(reader.Get(), L"StrokeThickness", strokeThicknessAttribute);
+                    if (pendingPath.hasStrokeThicknessAttribute) {
+                        pendingPath.strokeThicknessValid =
+                            ParseFiniteNumber(strokeThicknessAttribute, pendingPath.strokeThicknessDip);
+                    }
+
                     std::wstring data;
                     if (GetAttribute(reader.Get(), L"Data", data)) {
                         if (data.find(L"{") != std::wstring::npos) {
@@ -1251,7 +1286,8 @@ HRESULT RenderFixedPage(IFixedPage* fixedPage, const std::string& markup, std::s
                         Trace("PathFigure.IsFilled is not a valid XPS Boolean.");
                         return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
                     }
-                    (void)isFilled; // Fill does not change the centerline sent to the plotter.
+                    if (isFilled) ++pendingPath.filledFigureCount;
+                    else ++pendingPath.unfilledFigureCount;
                     if (startPoint.size() + pendingPath.data.size() + 3 > kMaxPageMarkup) {
                         Trace("PathFigure collection exceeds the supported geometry-data limit.");
                         return HRESULT_FROM_WIN32(ERROR_FILE_TOO_LARGE);
