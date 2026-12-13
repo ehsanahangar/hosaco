@@ -556,6 +556,31 @@ int main() {
         require(filledDiagonalPdl == "\r\n;PR;PU;PU400,400;PD800,400;PU;!PG;",
                 "filled-only diagonal stroke outline converts to its sloped centerline");
 
+        // FreeHand/older GDI polyline strokes can be widened to a six-sided
+        // fill-only outline with bevelled end caps and a split join. This exact
+        // device-space shape was measured in the user's 959-byte FreeHand job:
+        // a 13-unit stroke around two adjoining ~720-unit side segments.
+        Figure filledBevelledPolylineStrip;
+        filledBevelledPolylineStrip.closed = true;
+        filledBevelledPolylineStrip.filledOnly = true;
+        const auto fromDevice = [&toDip](double x, double y) {
+            return Point{toDip(x / 40.0), toDip(y / 40.0)};
+        };
+        filledBevelledPolylineStrip.points = {
+            fromDevice(400.0, 1600.0),
+            fromDevice(412.0, 1605.0),
+            fromDevice(600.0, 910.0),
+            fromDevice(790.0, 215.0),
+            fromDevice(778.0, 210.0),
+            fromDevice(588.0, 904.0),
+            fromDevice(400.0, 1600.0)
+        };
+        const auto bevelledPolylinePdl = hosaco::xps::buildPageJob(
+            {filledBevelledPolylineStrip}, pageWidth100mmDip, pageLength50mmDip, stripOptions);
+        require(bevelledPolylinePdl ==
+                    "\r\n;PR;PU;PU406,1603;PD188,-696,190,-694;PU;!PG;",
+                "filled-only six-sided bevelled 0.34 mm FreeHand polyline outline converts to its two-segment centerline");
+
         Figure normalFilledRectangle;
         normalFilledRectangle.closed = true;
         normalFilledRectangle.filledOnly = true;

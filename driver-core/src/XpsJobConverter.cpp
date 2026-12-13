@@ -132,56 +132,39 @@ double perpendicularError(DevicePoint a, DevicePoint b) noexcept {
 
 bool makeFilledOutlineCenterline(
     const Figure& source, double unitsPerMm, Figure& centerline) {
-    // Only closed, four-sided, fill-only paths may qualify. Ordinary XPS
-    // Stroke paths, circles, compound shapes, and normal rectangles never do.
-    if (!source.filledOnly || source.points.size() != 5 ||
+    // WidenPath/FillPath can encode a thin stroked polyline as a closed,
+    // fill-only outline. Support 4/6/8-sided strip polygons, including bevelled
+    // joins where each long side is split into multiple segments. Ordinary XPS
+    // Stroke paths, compound curves, circles and regular filled shapes do not
+    // qualify.
+    if (!source.filledOnly || !source.closed ||
+        source.points.size() < 5 || source.points.size() > 9 ||
+        ((source.points.size() - 1) % 2) != 0 ||
         !std::isfinite(unitsPerMm) || unitsPerMm <= 0.0)
         return false;
 
-    std::array<DevicePoint, 5> points{};
-    for (std::size_t i = 0; i < points.size(); ++i)
-        points[i] = toDevicePoint(source.points[i], unitsPerMm);
-    if (!(points.front() == points.back()))
+    const std::size_t vertexCount = source.points.size() - 1;
+    const std::size_t sideSegments = vertexCount / 2;
+    std::array<DevicePoint, 8> vertices{};
+    std::array<DevicePoint, 8> edges{};
+    std::array<double, 8> lengths{};
+    for (std::size_t i = 0; i < vertexCount; ++i)
+        vertices[i] = toDevicePoint(source.points[i], unitsPerMm);
+    if (!(vertices.front() == toDevicePoint(source.points.back(), unitsPerMm)))
         return false;
 
-    std::array<DevicePoint, 4> edges{};
-    std::array<double, 4> lengths{};
-    for (std::size_t i = 0; i < 4; ++i) {
-        edges[i] = {points[i + 1].x - points[i].x,
-                    points[i + 1].y - points[i].y};
-        lengths[i] = distanceUnits(points[i], points[i + 1]);
+    for (std::size_t i = 0; i < vertexCount; ++i) {
+        const auto& from = vertices[i];
+        const auto& to = vertices[(i + 1) % vertexCount];
+        edges[i] = {to.x - from.x, to.y - from.y};
+        lengths[i] = distanceUnits(from, to);
         if (lengths[i] <= 0.0) return false;
     }
-
-    const double width02 = (lengths[0] + lengths[2]) * 0.5;
-    const double width13 = (lengths[1] + lengths[3]) * 0.5;
-    const bool shortEdgesAre02 = width02 <= width13;
-    const std::size_t shortA = shortEdgesAre02 ? 0u : 1u;
-    const std::size_t shortB = shortEdgesAre02 ? 2u : 3u;
-    const std::size_t longA = shortEdgesAre02 ? 1u : 0u;
-    const std::size_t longB = shortEdgesAre02 ? 3u : 2u;
-    const double shortWidth = shortEdgesAre02 ? width02 : width13;
-    const double longLength = shortEdgesAre02 ? width13 : width02;
-
-    // WidenPath/FillPath from a normal hairline or a narrow geometric pen
-    // produces approximately 8-20 controller units of width. Keep the
-    // threshold deliberately narrow (0.20-0.50 mm at 40 units/mm) and require
-    // a clearly elongated strip so normal filled shapes are left intact.
-    if (shortWidth < 8.0 || shortWidth > 20.0 ||
-        longLength < 100.0 || longLength / shortWidth < 10.0)
-        return false;
 
     const auto similarLength = [](double first, double second, double relativeTolerance) {
         const double scale = (std::max)(first, second);
         return scale > 0.0 && std::abs(first - second) <= scale * relativeTolerance;
     };
-    if (!similarLength(lengths[shortA], lengths[shortB], 0.25) ||
-        !similarLength(lengths[longA], lengths[longB], 0.15) ||
-        parallelError(edges[shortA], edges[shortB]) > 0.12 ||
-        parallelError(edges[longA], edges[longB]) > 0.12 ||
-        perpendicularError(edges[shortA], edges[longA]) > 0.15)
-        return false;
-
     const auto midpoint = [](DevicePoint first, DevicePoint second) {
         return Point{
             (static_cast<double>(first.x) + static_cast<double>(second.x)) * 0.5,
@@ -189,23 +172,64 @@ bool makeFilledOutlineCenterline(
         };
     };
 
-    // Join the midpoints of the two short end caps. This emits one physical
-    // centerline for an expanded stroke instead of plotting both boundaries.
-    Point start{}, end{};
-    if (shortEdgesAre02) {
-        start = midpoint(points[0], points[1]);
-        end = midpoint(points[2], points[3]);
-    } else {
-        start = midpoint(points[1], points[2]);
-        end = midpoint(points[3], points[4]);
-    }
+    // In a widened line outline, the two short opposite end caps represent
+    // the stroke width. The two side chains have matching segment structure
+    // and run in opposite polygon directions. Pair their corresponding
+    // vertices and take the midpoint to reconstruct the original centerline.
+    for (std::size_t capA = 0; capA < vertexCount; ++capA) {
+        const std::size_t capB = (capA + sideSegments) % vertexCount;
+        const double capWidth = (lengths[capA] + lengths[capB]) * 0.5;
+        if (capWidth < 8.0 || capWidth > 20.0 ||
+            !similarLength(lengths[capA], lengths[capB], 0.25) ||
+            parallelError(edges[capA], edges[capB]) > 0.12)
+            continue;
 
-    centerline = Figure{};
-    centerline.points = {
-        Point{start.x / unitsPerMm, start.y / unitsPerMm},
-        Point{end.x / unitsPerMm, end.y / unitsPerMm}
-    };
-    return true;
+        double sideLengthA = 0.0;
+        double sideLengthB = 0.0;
+        bool matchingSides = true;
+        for (std::size_t k = 0; k + 1 < sideSegments; ++k) {
+            const std::size_t edgeA = (capA + 1 + k) % vertexCount;
+            const std::size_t edgeB = (capA + vertexCount - 1 - k) % vertexCount;
+            const DevicePoint reversedB{-edges[edgeB].x, -edges[edgeB].y};
+            sideLengthA += lengths[edgeA];
+            sideLengthB += lengths[edgeB];
+            if (!similarLength(lengths[edgeA], lengths[edgeB], 0.25) ||
+                parallelError(edges[edgeA], reversedB) > 0.12 ||
+                perpendicularError(edges[capA], edges[edgeA]) > 0.15 ||
+                perpendicularError(edges[capB], edges[edgeB]) > 0.15) {
+                matchingSides = false;
+                break;
+            }
+        }
+        if (!matchingSides ||
+            sideLengthA < 100.0 ||
+            sideLengthA / capWidth < 10.0 ||
+            !similarLength(sideLengthA, sideLengthB, 0.15))
+            continue;
+
+        centerline = Figure{};
+        centerline.points.reserve(sideSegments);
+        centerline.points.push_back(midpoint(
+            vertices[capA], vertices[(capA + 1) % vertexCount]));
+
+        // Interior centerline vertices correspond to the two widened sides.
+        // A four-sided rectangle has no interior vertices; a six-sided
+        // bevelled polyline has one, and an eight-sided polyline has two.
+        for (std::size_t k = 0; k + 2 < sideSegments; ++k) {
+            const std::size_t sidePointA = (capA + 2 + k) % vertexCount;
+            const std::size_t sidePointB = (capA + vertexCount - 1 - k) % vertexCount;
+            centerline.points.push_back(midpoint(vertices[sidePointA], vertices[sidePointB]));
+        }
+
+        centerline.points.push_back(midpoint(
+            vertices[capB], vertices[(capB + 1) % vertexCount]));
+        for (auto& point : centerline.points) {
+            point.x /= unitsPerMm;
+            point.y /= unitsPerMm;
+        }
+        return centerline.points.size() >= 2;
+    }
+    return false;
 }
 
 std::vector<Figure> normalizeFilledOutlineStrips(
