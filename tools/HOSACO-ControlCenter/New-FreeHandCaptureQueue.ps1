@@ -1,10 +1,11 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('Setup', 'Check', 'Cleanup')]
+    [ValidateSet('Setup', 'Check', 'Cleanup', 'RemovePort')]
     [string]$Action = 'Setup',
     [string]$SourceQueueName = 'HOSACO HC-630 (Independent V1.6.2)',
     [string]$OutputDirectory = '',
-    [string]$SessionFile = ''
+    [string]$SessionFile = '',
+    [string]$PortName = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -134,6 +135,14 @@ function Read-CaptureSession {
 }
 
 Assert-Administrator
+
+if ($Action -eq 'RemovePort') {
+    if ([string]::IsNullOrWhiteSpace($PortName) -or -not [IO.Path]::IsPathFullyQualified($PortName)) {
+        throw 'Specify -PortName as the full path of the temporary Local File Port created by this test.'
+    }
+    Remove-TemporaryLocalFilePort -PortName ([IO.Path]::GetFullPath($PortName))
+    return
+}
 
 if ($Action -eq 'Setup') {
     $source = Get-Printer -Name $SourceQueueName -ErrorAction Stop
