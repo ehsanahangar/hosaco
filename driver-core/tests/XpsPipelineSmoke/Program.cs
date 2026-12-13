@@ -3008,6 +3008,85 @@ static void PrintNativeGdiVector(
             NativeGdi.DeleteObject(geometricPen);
         }
 
+        // FreeHand-like exporters may explicitly widen a geometric GDI path
+        // and fill the resulting closed outline instead of leaving a stroked
+        // centerline. This is a separate route from ordinary ExtCreatePen and
+        // is the important double-edge regression fixture.
+        var outlineBrush = NativeGdi.CreateSolidBrush(0x00000000);
+        if (outlineBrush == IntPtr.Zero)
+            throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(),
+                "CreateSolidBrush failed for the widened-path outline probe.");
+        var previousBrush = NativeGdi.SelectObject(hdc, outlineBrush);
+        if (previousBrush == IntPtr.Zero || previousBrush == new IntPtr(-1))
+        {
+            var error = Marshal.GetLastWin32Error();
+            NativeGdi.DeleteObject(outlineBrush);
+            throw new System.ComponentModel.Win32Exception(error,
+                "SelectObject failed for the widened-path outline brush.");
+        }
+
+        try
+        {
+            void DrawWidenedLine(int x1, int y1, int x2, int y2)
+            {
+                if (!NativeGdi.BeginPath(hdc) ||
+                    !NativeGdi.MoveToEx(hdc, x1, y1, out _) ||
+                    !NativeGdi.LineTo(hdc, x2, y2) ||
+                    !NativeGdi.EndPath(hdc) ||
+                    !NativeGdi.WidenPath(hdc) ||
+                    !NativeGdi.FillPath(hdc))
+                {
+                    var error = Marshal.GetLastWin32Error();
+                    NativeGdi.AbortPath(hdc);
+                    throw new System.ComponentModel.Win32Exception(error,
+                        "WidenPath/FillPath failed for a geometric stroke outline.");
+                }
+            }
+
+            var widenedSquareLeft = width * 55 / 100;
+            var widenedSquareTop = height * 58 / 100;
+            var widenedSquareSide = Math.Max(160, Math.Min(width, height) * 17 / 100);
+            var widenedSquareRight = widenedSquareLeft + widenedSquareSide;
+            var widenedSquareBottom = widenedSquareTop + widenedSquareSide;
+            DrawWidenedLine(widenedSquareLeft, widenedSquareTop, widenedSquareRight, widenedSquareTop);
+            DrawWidenedLine(widenedSquareRight, widenedSquareTop, widenedSquareRight, widenedSquareBottom);
+            DrawWidenedLine(widenedSquareRight, widenedSquareBottom, widenedSquareLeft, widenedSquareBottom);
+            DrawWidenedLine(widenedSquareLeft, widenedSquareBottom, widenedSquareLeft, widenedSquareTop);
+
+            var widenedCircleLeft = width * 55 / 100;
+            var widenedCircleTop = height * 12 / 100;
+            var widenedCircleRight = widenedCircleLeft + widenedSquareSide;
+            var widenedCircleBottom = widenedCircleTop + widenedSquareSide;
+            if (!NativeGdi.BeginPath(hdc) ||
+                !NativeGdi.Ellipse(hdc, widenedCircleLeft, widenedCircleTop,
+                    widenedCircleRight, widenedCircleBottom) ||
+                !NativeGdi.EndPath(hdc) ||
+                !NativeGdi.WidenPath(hdc) ||
+                !NativeGdi.FillPath(hdc))
+            {
+                var error = Marshal.GetLastWin32Error();
+                NativeGdi.AbortPath(hdc);
+                throw new System.ComponentModel.Win32Exception(error,
+                    "WidenPath/FillPath failed for the widened ellipse outline.");
+            }
+
+            var widenedDiagonalStartX = width * 15 / 100;
+            var widenedDiagonalEndX = width * 42 / 100;
+            var widenedDiagonalStartY = height * 82 / 100;
+            var widenedDiagonalEndY = height * 94 / 100;
+            DrawWidenedLine(widenedDiagonalStartX, widenedDiagonalStartY,
+                widenedDiagonalEndX, widenedDiagonalEndY);
+            DrawWidenedLine(widenedDiagonalStartX, widenedDiagonalStartY + 120,
+                widenedDiagonalEndX, widenedDiagonalEndY + 120);
+            DrawWidenedLine(widenedDiagonalStartX, widenedDiagonalStartY + 240,
+                widenedDiagonalEndX, widenedDiagonalEndY + 240);
+        }
+        finally
+        {
+            NativeGdi.SelectObject(hdc, previousBrush);
+            NativeGdi.DeleteObject(outlineBrush);
+        }
+
         if (originalPen != IntPtr.Zero && originalPen != new IntPtr(-1))
         {
             NativeGdi.SelectObject(hdc, originalPen);
@@ -3709,6 +3788,9 @@ static class NativeGdi
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static extern bool DeleteObject(IntPtr obj);
 
+    [DllImport("gdi32.dll", EntryPoint = "CreateSolidBrush", SetLastError = true)]
+    internal static extern IntPtr CreateSolidBrush(uint color);
+
     [DllImport("gdi32.dll", EntryPoint = "MoveToEx", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static extern bool MoveToEx(IntPtr hdc, int x, int y, out POINT oldPoint);
@@ -3736,6 +3818,14 @@ static class NativeGdi
     [DllImport("gdi32.dll", EntryPoint = "StrokePath", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static extern bool StrokePath(IntPtr hdc);
+
+    [DllImport("gdi32.dll", EntryPoint = "WidenPath", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool WidenPath(IntPtr hdc);
+
+    [DllImport("gdi32.dll", EntryPoint = "FillPath", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool FillPath(IntPtr hdc);
 
     [DllImport("gdi32.dll", EntryPoint = "PolyBezierTo", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
