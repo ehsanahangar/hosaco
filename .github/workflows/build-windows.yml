@@ -5128,6 +5128,16 @@ jobs:
             New-Item -ItemType Directory -Force -Path $evidence | Out-Null
             Copy-Item -LiteralPath $gdiPdl -Destination (Join-Path $evidence 'GDI-Rendered-HPGL.pdl') -Force
             Copy-Item -LiteralPath $sessionFile -Destination (Join-Path $evidence 'Capture-Session.json') -Force
+            $rawSpoolFiles = @(Get-ChildItem -LiteralPath (Join-Path $outputDirectory 'Raw-Spool') -Filter '*.SPL' -File -ErrorAction SilentlyContinue)
+            if ($rawSpoolFiles.Count -eq 0) {
+              throw 'The temporary WinPrint/NT EMF 1.008 queue did not preserve a raw .SPL spool file; raw FreeHand input capture gate failed.'
+            }
+            $rawEvidence = Join-Path $evidence 'Raw-Spool'
+            New-Item -ItemType Directory -Force -Path $rawEvidence | Out-Null
+            Copy-Item -LiteralPath $rawSpoolFiles.FullName -Destination $rawEvidence -Force
+            $rawShdFiles = @(Get-ChildItem -LiteralPath (Join-Path $outputDirectory 'Raw-Spool') -Filter '*.SHD' -File -ErrorAction SilentlyContinue)
+            if ($rawShdFiles.Count -gt 0) { Copy-Item -LiteralPath $rawShdFiles.FullName -Destination $rawEvidence -Force }
+            Write-Host ('PASS: raw EMF spool input captured: ' + $rawSpoolFiles.Count + ' SPL file(s).') 
 
             # Preserve XPS filter diagnostics, if the EMF/WinPrint route invokes
             # the XPS filter. Absence or no new log entries is recorded rather

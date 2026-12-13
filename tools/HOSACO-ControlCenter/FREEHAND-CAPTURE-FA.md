@@ -9,7 +9,7 @@
     Set-ExecutionPolicy -Scope Process Bypass -Force
     & "$env:USERPROFILE\Downloads\New-FreeHandCaptureQueue.ps1" -Action Setup
 
-اسکریپت فقط وقتی ادامه می‌دهد که صف اصلی از همان درایور V3 و ترکیب WinPrint / NT EMF 1.008 استفاده کند. صف جدید، همان درایور و همان نوع Spool را دارد اما به‌جای COM به یک فایل محلی وصل می‌شود.
+اسکریپت فقط وقتی ادامه می‌دهد که صف اصلی از همان درایور V3 و ترکیب WinPrint / NT EMF 1.008 استفاده کند. صف جدید، همان درایور و همان نوع Spool را دارد اما به‌جای COM به یک فایل محلی وصل می‌شود. همچنین گزینهٔ Keep Printed Jobs را فقط روی صف موقت فعال می‌کند تا فایل خام EMF ویندوز (.SPL و در صورت موجود بودن .SHD) پس از چاپ قابل کپی باشد؛ صف اصلی تغییری نمی‌کند.
 
 در پایان، نام صف Capture، مسیر فایل .prn و مسیر فایل FreeHand-Capture-Session.json روی صفحه نمایش داده می‌شوند.
 
@@ -29,13 +29,15 @@
 
     & "$env:USERPROFILE\Downloads\New-FreeHandCaptureQueue.ps1" -Action Check -SessionFile "$env:USERPROFILE\Desktop\HOSACO-FreeHand-Capture-YYYYMMDD-HHMMSS\FreeHand-Capture-Session.json"
 
-خروجی باید PASS، اندازه فایل و SHA-256 را نشان دهد.
+خروجی باید PASS، اندازه فایل و SHA-256 را نشان دهد. اگر Windows فایل خام Job را نگه داشته باشد، اسکریپت آن را در پوشهٔ Raw-Spool کنار فایل PRN کپی می‌کند. فایل .SPL دادهٔ خام چاپ قبل از تبدیل نهایی درایور است و برای تشخیص اینکه FreeHand خطوط را به شکل Stroke یا Fill فرستاده، بسیار مهم‌تر از PRN نهایی است.
 
 ## ۴) ارسال برای تحلیل
 
 این دو مورد را در همین گفتگو بارگذاری کنید:
 
-- فایل FreeHand-Job.prn
+- فایل FreeHand-Job.prn (خروجی نهایی HP-GL)
+- فایل Raw-Spool/Job-*.SPL (ورودی خام EMF ویندوز؛ در صورت ایجاد شدن)
+- فایل Raw-Spool/Job-*.SHD (اطلاعات Job؛ در صورت ایجاد شدن)
 - فایل ZIP که با Collect-PrintDiagnostics.ps1 ساخته می‌شود.
 
 فایل PRN محتوای ترسیم شما را دارد؛ پیش از ارسال، مطمئن شوید اطلاعات محرمانه‌ای در طرح نیست.

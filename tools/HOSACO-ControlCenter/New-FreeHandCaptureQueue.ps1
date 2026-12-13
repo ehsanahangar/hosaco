@@ -19,6 +19,22 @@ function Assert-Administrator {
     }
 }
 
+function Get-LocalSpoolDirectory {
+    $registryPath = 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Print\\Printers'
+    $configured = $null
+    try {
+        $configured = (Get-ItemProperty -LiteralPath $registryPath -Name DefaultSpoolDirectory -ErrorAction Stop).DefaultSpoolDirectory
+    } catch {}
+    if ([string]::IsNullOrWhiteSpace([string]$configured)) {
+        $configured = Join-Path $env:windir 'System32\\spool\\PRINTERS'
+    }
+    $fullPath = [IO.Path]::GetFullPath([string]$configured)
+    if (-not (Test-Path -LiteralPath $fullPath -PathType Container)) {
+        throw "Windows print spool directory does not exist: $fullPath"
+    }
+    return $fullPath
+}
+
 function Remove-TemporaryLocalFilePort {
     param([Parameter(Mandatory = $true)][string]$PortName)
 
@@ -166,6 +182,12 @@ if ($Action -eq 'Setup') {
     $captureFile = Join-Path $OutputDirectory 'FreeHand-Job.prn'
     $sessionPath = Join-Path $OutputDirectory 'FreeHand-Capture-Session.json'
     $captureQueueName = "HOSACO HC-630 (FreeHand Capture $stamp)"
+    $spoolDirectory = Get-LocalSpoolDirectory
+    $spoolFilesBefore = @(
+        Get-ChildItem -LiteralPath $spoolDirectory -File -ErrorAction Stop |
+            Where-Object { $_.Extension -in @('.SPL', '.SHD') } |
+            Select-Object -ExpandProperty Name
+    )
 
     if (Test-Path -LiteralPath $captureFile) {
         throw "Capture file already exists; refusing to overwrite it: $captureFile"
@@ -192,22 +214,26 @@ if ($Action -eq 'Setup') {
             PortName = $captureFile
             PrintProcessor = 'WinPrint'
             Datatype = 'NT EMF 1.008'
+            KeepPrintedJobs = $true
             ErrorAction = 'Stop'
         }
         Add-Printer @addPrinterArgs
         $queueCreated = $true
+        Set-Printer -Name $captureQueueName -KeepPrintedJobs $true -ErrorAction Stop
 
         $captureQueue = Get-Printer -Name $captureQueueName -ErrorAction Stop
         if ($captureQueue.DriverName -ne $source.DriverName -or
             [IO.Path]::GetFullPath([string]$captureQueue.PortName) -ine [IO.Path]::GetFullPath($captureFile) -or
             $captureQueue.PrintProcessor -ne 'WinPrint' -or
-            $captureQueue.Datatype -ne 'NT EMF 1.008') {
-            throw ("Capture queue verification failed: " + ($captureQueue | Format-List Name,DriverName,PortName,PrintProcessor,Datatype | Out-String))
+            $captureQueue.Datatype -ne 'NT EMF 1.008' -or
+            $captureQueue.KeepPrintedJobs -ne $true) {
+            throw ("Capture queue verification failed: " + ($captureQueue | Format-List Name,DriverName,PortName,PrintProcessor,Datatype,KeepPrintedJobs | Out-String))
         }
 
         $session = [ordered]@{
-            FormatVersion = 1
+            FormatVersion = 2
             CreatedLocal = (Get-Date).ToString('o')
+            CreatedUtc = (Get-Date).ToUniversalTime().ToString('o')
             SourceQueueName = $source.Name
             SourcePortName = $source.PortName
             CaptureQueueName = $captureQueue.Name
@@ -216,6 +242,11 @@ if ($Action -eq 'Setup') {
             OutputFile = [IO.Path]::GetFullPath($captureFile)
             PrintProcessor = $captureQueue.PrintProcessor
             Datatype = $captureQueue.Datatype
+            KeepPrintedJobs = [bool]$captureQueue.KeepPrintedJobs
+            SpoolDirectory = $spoolDirectory
+            SpoolFilesBefore = @($spoolFilesBefore)
+            RawSpoolFiles = @()
+            RawSpoolJobs = @()
         }
         $session | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $sessionPath -Encoding UTF8
 
@@ -225,6 +256,7 @@ if ($Action -eq 'Setup') {
         Write-Host ("Capture queue: " + $captureQueue.Name)
         Write-Host ("Driver:        " + $captureQueue.DriverName)
         Write-Host 'Spool type:    WinPrint / NT EMF 1.008'
+        Write-Host 'KeepPrintedJobs: enabled (the raw EMF spool file will be copied before cleanup)'
         Write-Host ("Output file:   " + $captureFile)
         Write-Host ("Session file:  " + $sessionPath)
         Write-Host ''
@@ -259,6 +291,9 @@ if ($Action -eq 'Check') {
         $queue.Datatype -ne 'NT EMF 1.008') {
         throw 'The capture queue settings no longer match the saved session; refusing to read an unrelated output file.'
     }
+    if ($sessionData.KeepPrintedJobs -and $queue.KeepPrintedJobs -ne $true) {
+        throw 'The capture queue no longer retains printed jobs; raw EMF spool capture cannot be trusted.'
+    }
 
     if (-not (Test-Path -LiteralPath ([string]$sessionData.OutputFile) -PathType Leaf)) {
         Write-Warning 'No captured print file exists yet. Print one job from FreeHand to the Capture queue, then run Check again.'
@@ -276,7 +311,95 @@ if ($Action -eq 'Check') {
     Write-Host ("Bytes:  " + $item.Length)
     Write-Host ("SHA256: " + $hash)
     Write-Host ("Queue:  " + $sessionData.CaptureQueueName)
-    Write-Host 'Upload this .prn file and the HOSACO diagnostic ZIP for analysis.'
+
+    $rawSpoolDirectory = Join-Path (Split-Path -Parent $SessionFile) 'Raw-Spool'
+    New-Item -ItemType Directory -Force -Path $rawSpoolDirectory | Out-Null
+    $rawSpoolCopies = @()
+    $rawSpoolJobs = @()
+    $spoolDirectory = if (-not [string]::IsNullOrWhiteSpace([string]$sessionData.SpoolDirectory)) {
+        [IO.Path]::GetFullPath([string]$sessionData.SpoolDirectory)
+    } else {
+        Get-LocalSpoolDirectory
+    }
+
+    $jobs = @(Get-PrintJob -PrinterName ([string]$sessionData.CaptureQueueName) -ErrorAction SilentlyContinue)
+    foreach ($job in $jobs) {
+        $jobId = 0
+        if (-not [int]::TryParse([string]$job.ID, [ref]$jobId)) {
+            Write-Warning ("Could not read numeric Windows spool job ID for retained capture job: " + $job.DocumentName)
+            continue
+        }
+        $rawSpoolJobs += [pscustomobject]@{
+            JobId = $jobId
+            DocumentName = [string]$job.DocumentName
+            JobStatus = [string]$job.JobStatus
+            Size = [long]$job.Size
+            SubmittedTime = [string]$job.SubmittedTime
+            DataType = [string]$job.DataType
+        }
+
+        $baseId = $jobId.ToString('D5', [Globalization.CultureInfo]::InvariantCulture)
+        $expectedNames = @(
+            ($baseId + '.SPL'), ($baseId + '.SHD'),
+            ('FP' + $baseId + '.SPL'), ('FP' + $baseId + '.SHD')
+        )
+        foreach ($expectedName in $expectedNames) {
+            $sourceFile = Join-Path $spoolDirectory $expectedName
+            if (Test-Path -LiteralPath $sourceFile -PathType Leaf) {
+                $destination = Join-Path $rawSpoolDirectory ("Job-" + $baseId + [IO.Path]::GetExtension($expectedName).ToUpperInvariant())
+                Copy-Item -LiteralPath $sourceFile -Destination $destination -Force
+                $rawSpoolCopies += [pscustomobject]@{
+                    JobId = $jobId
+                    SourceName = $expectedName
+                    FileName = [IO.Path]::GetFileName($destination)
+                    Bytes = (Get-Item -LiteralPath $destination).Length
+                    SHA256 = (Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash
+                }
+            }
+        }
+    }
+
+    if ($rawSpoolCopies.Count -eq 0 -and $sessionData.SpoolFilesBefore) {
+        # Fallback only when the temporary capture queue has exactly one retained
+        # job and exactly one newly-created SPL exists. Do not accidentally copy
+        # another application's unrelated spool data.
+        if ($jobs.Count -eq 1) {
+            $before = @($sessionData.SpoolFilesBefore)
+            $newSpl = @(Get-ChildItem -LiteralPath $spoolDirectory -Filter '*.SPL' -File -ErrorAction SilentlyContinue |
+                Where-Object {
+                    $_.Name -notin $before -and $_.LastWriteTimeUtc -ge ([datetime]::Parse([string]$sessionData.CreatedUtc)).ToUniversalTime()
+                })
+            if ($newSpl.Count -eq 1) {
+                $jobId = [int]$jobs[0].ID
+                $destination = Join-Path $rawSpoolDirectory ("Job-" + $jobId.ToString('D5') + '.SPL')
+                Copy-Item -LiteralPath $newSpl[0].FullName -Destination $destination -Force
+                $rawSpoolCopies += [pscustomobject]@{
+                    JobId = $jobId
+                    SourceName = $newSpl[0].Name
+                    FileName = [IO.Path]::GetFileName($destination)
+                    Bytes = (Get-Item -LiteralPath $destination).Length
+                    SHA256 = (Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash
+                }
+            }
+        }
+    }
+
+    $sessionData | Add-Member -NotePropertyName RawSpoolFiles -NotePropertyValue @($rawSpoolCopies) -Force
+    $sessionData | Add-Member -NotePropertyName RawSpoolJobs -NotePropertyValue @($rawSpoolJobs) -Force
+    $sessionData | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $SessionFile -Encoding UTF8
+
+    if ($rawSpoolCopies.Count -gt 0) {
+        Write-Host ("PASS: raw Windows EMF spool file(s) retained and copied: " + $rawSpoolCopies.Count) -ForegroundColor Green
+        foreach ($copy in $rawSpoolCopies) {
+            Write-Host ("Raw spool: " + $copy.FileName + "; bytes=" + $copy.Bytes + "; SHA256=" + $copy.SHA256)
+        }
+        Write-Host ("Raw spool directory: " + $rawSpoolDirectory)
+    } else {
+        Write-Warning 'Windows kept the completed queue job, but its .SPL/.SHD files could not be mapped to the capture job ID. The final HP-GL .prn is still available.'
+        if ($jobs.Count -gt 0) { $jobs | Format-List ID,DocumentName,JobStatus,Size,SubmittedTime,DataType | Out-String | Write-Host }
+    }
+
+    Write-Host 'Upload FreeHand-Job.prn, Raw-Spool\\Job-*.SPL, and the HOSACO diagnostic ZIP for analysis.'
     return
 }
 
