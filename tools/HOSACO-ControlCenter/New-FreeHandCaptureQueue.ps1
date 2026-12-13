@@ -18,6 +18,97 @@ function Assert-Administrator {
     }
 }
 
+function Remove-TemporaryLocalFilePort {
+    param([Parameter(Mandatory = $true)][string]$PortName)
+
+    $usersOfPort = @(Get-Printer -ErrorAction Stop | Where-Object {
+        [string]::Equals([string]$_.PortName, $PortName, [StringComparison]::OrdinalIgnoreCase)
+    })
+    if ($usersOfPort.Count -gt 0) {
+        Write-Warning ("Local File Port is still assigned to another queue and was left unchanged: " + $PortName)
+        return
+    }
+
+    try {
+        Remove-PrinterPort -Name $PortName -ErrorAction Stop
+        Write-Host ("Removed the temporary Local File Port using PrintManagement: " + $PortName)
+        return
+    }
+    catch {
+        Write-Warning ("PrintManagement could not remove the temporary Local File Port; retrying through the Windows spooler Xcv interface: " + $_.Exception.Message)
+    }
+
+    $xcvSource = @'
+using System;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using System.Text;
+
+public static class HosacoLocalPortCleanup
+{
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct PRINTER_DEFAULTS
+    {
+        public IntPtr pDatatype;
+        public IntPtr pDevMode;
+        public uint DesiredAccess;
+    }
+
+    [DllImport("winspool.drv", EntryPoint = "OpenPrinterW", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool OpenPrinter(string name, out IntPtr printer, ref PRINTER_DEFAULTS defaults);
+
+    [DllImport("winspool.drv", EntryPoint = "XcvDataW", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool XcvData(
+        IntPtr xcv,
+        string command,
+        byte[] inputData,
+        uint inputLength,
+        IntPtr outputData,
+        uint outputLength,
+        out uint bytesNeeded,
+        out uint monitorStatus);
+
+    [DllImport("winspool.drv", EntryPoint = "ClosePrinter", SetLastError = true)]
+    private static extern bool ClosePrinter(IntPtr printer);
+
+    public static void DeletePort(string portName)
+    {
+        var defaults = new PRINTER_DEFAULTS { DesiredAccess = 0x00000001 }; // SERVER_ACCESS_ADMINISTER
+        IntPtr xcv = IntPtr.Zero;
+        if (!OpenPrinter(",XcvPort " + portName, out xcv, ref defaults))
+            throw new Win32Exception(Marshal.GetLastWin32Error(), "OpenPrinter(XcvPort) failed.");
+
+        try
+        {
+            var input = Encoding.Unicode.GetBytes(portName + "\0");
+            uint bytesNeeded;
+            uint monitorStatus;
+            if (!XcvData(xcv, "DeletePort", input, (uint)input.Length,
+                         IntPtr.Zero, 0, out bytesNeeded, out monitorStatus))
+                throw new Win32Exception(Marshal.GetLastWin32Error(), "XcvData(DeletePort) transport failed.");
+            if (monitorStatus != 0)
+                throw new Win32Exception((int)monitorStatus, "The Local Port monitor rejected DeletePort.");
+        }
+        finally
+        {
+            ClosePrinter(xcv);
+        }
+    }
+}
+'@
+
+    if (-not ('HosacoLocalPortCleanup' -as [type])) {
+        Add-Type -TypeDefinition $xcvSource -Language CSharp
+    }
+    [HosacoLocalPortCleanup]::DeletePort($PortName)
+
+    $stillPresent = Get-PrinterPort -Name $PortName -ErrorAction SilentlyContinue
+    if ($stillPresent) {
+        throw ("The Windows spooler accepted DeletePort but the port remains registered: " + $PortName)
+    }
+    Write-Host ("Removed the temporary Local File Port through the Windows spooler Xcv interface: " + $PortName)
+}
+
 function Read-CaptureSession {
     param([string]$Path)
     if ([string]::IsNullOrWhiteSpace($Path)) {
@@ -191,17 +282,9 @@ if ($Action -eq 'Cleanup') {
         Write-Host ("Removed capture queue: " + $sessionData.CaptureQueueName)
     }
 
-    $usersOfPort = @(Get-Printer -ErrorAction Stop | Where-Object {
-        [string]::Equals([string]$_.PortName, [string]$sessionData.PortName, [StringComparison]::OrdinalIgnoreCase)
-    })
-    if ($usersOfPort.Count -eq 0) {
-        $port = Get-PrinterPort -Name ([string]$sessionData.PortName) -ErrorAction SilentlyContinue
-        if ($port) {
-            Remove-PrinterPort -Name ([string]$sessionData.PortName) -ErrorAction Stop
-            Write-Host 'Removed the temporary Local File Port.'
-        }
-    } else {
-        Write-Warning 'The file port is still assigned to another queue and was left unchanged.'
+    $port = Get-PrinterPort -Name ([string]$sessionData.PortName) -ErrorAction SilentlyContinue
+    if ($port) {
+        Remove-TemporaryLocalFilePort -PortName ([string]$sessionData.PortName)
     }
 
     Write-Host ("Capture file and session metadata were preserved in: " + (Split-Path -Parent $SessionFile))
