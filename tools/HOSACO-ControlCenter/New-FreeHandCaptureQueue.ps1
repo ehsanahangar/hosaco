@@ -46,14 +46,19 @@ function Remove-TemporaryLocalFilePort {
         return
     }
 
-    try {
-        Remove-PrinterPort -Name $PortName -ErrorAction Stop
-        Write-Host ("Removed the temporary Local File Port using PrintManagement: " + $PortName)
-        return
+    $printManagementError = $null
+    for ($attempt = 1; $attempt -le 4; $attempt++) {
+        try {
+            Remove-PrinterPort -Name $PortName -ErrorAction Stop
+            Write-Host ("Removed the temporary Local File Port using PrintManagement: " + $PortName)
+            return
+        }
+        catch {
+            $printManagementError = $_.Exception.Message
+            if ($attempt -lt 4) { Start-Sleep -Milliseconds 500 }
+        }
     }
-    catch {
-        Write-Warning ("PrintManagement could not remove the temporary Local File Port; retrying through the Windows spooler Xcv interface: " + $_.Exception.Message)
-    }
+    Write-Warning ("PrintManagement could not remove the temporary Local File Port after retries; trying the Windows spooler Xcv interface: " + $printManagementError)
 
     $xcvSource = @'
 using System;
@@ -117,11 +122,23 @@ public static class HosacoLocalPortCleanup
     if (-not ('HosacoLocalPortCleanup' -as [type])) {
         Add-Type -TypeDefinition $xcvSource -Language CSharp
     }
-    [HosacoLocalPortCleanup]::DeletePort($PortName)
+    $xcvError = $null
+    $xcvRemoved = $false
+    for ($attempt = 1; $attempt -le 8; $attempt++) {
+        try {
+            [HosacoLocalPortCleanup]::DeletePort($PortName)
+            $xcvRemoved = $true
+            break
+        }
+        catch {
+            $xcvError = $_.Exception.Message
+            if ($attempt -lt 8) { Start-Sleep -Milliseconds 750 }
+        }
+    }
 
     $stillPresent = Get-PrinterPort -Name $PortName -ErrorAction SilentlyContinue
-    if ($stillPresent) {
-        throw ("The Windows spooler accepted DeletePort but the port remains registered: " + $PortName)
+    if ($stillPresent -or -not $xcvRemoved) {
+        throw ("The Windows spooler could not release the temporary Local File Port after retries: " + $PortName + "; " + $xcvError)
     }
     Write-Host ("Removed the temporary Local File Port through the Windows spooler Xcv interface: " + $PortName)
 }
@@ -414,8 +431,23 @@ if ($Action -eq 'Cleanup') {
             [IO.Path]::GetFullPath([string]$queue.PortName) -ine [IO.Path]::GetFullPath([string]$sessionData.PortName)) {
             throw 'The queue name now points to different driver/port settings; refusing to remove it.'
         }
+
+        # The Check action has copied raw .SPL/.SHD files. Remove only retained
+        # jobs belonging to this exact temporary queue so its port can be freed.
+        $retainedJobs = @(Get-PrintJob -PrinterName ([string]$sessionData.CaptureQueueName) -ErrorAction SilentlyContinue)
+        foreach ($retainedJob in $retainedJobs) {
+            try {
+                Remove-PrintJob -PrinterName ([string]$sessionData.CaptureQueueName) -ID ([uint32]$retainedJob.ID) -Confirm:$false -ErrorAction Stop
+                Write-Host ("Removed retained capture queue job ID " + $retainedJob.ID + " after preserving its spool copy.")
+            }
+            catch {
+                Write-Warning ("Could not remove retained capture job ID " + $retainedJob.ID + ": " + $_.Exception.Message)
+            }
+        }
+
         Remove-Printer -Name ([string]$sessionData.CaptureQueueName) -ErrorAction Stop
         Write-Host ("Removed capture queue: " + $sessionData.CaptureQueueName)
+        Start-Sleep -Milliseconds 500
     }
 
     $port = Get-PrinterPort -Name ([string]$sessionData.PortName) -ErrorAction SilentlyContinue
