@@ -5129,12 +5129,12 @@ jobs:
             # Preserve XPS filter diagnostics, if the EMF/WinPrint route invokes
             # the XPS filter. Absence or no new log entries is recorded rather
             # than treated as a failure: that distinguishes classic GDI routing.
-            $filterLog = Join-Path $env:ProgramData 'HOSACO\\HC-630\\Logs\\XPSFilter.log'
+            $filterLog = Join-Path $env:ProgramData 'HOSACO\HC-630\Logs\XPSFilter.log'
             $filterSummary = Join-Path $evidence 'XPSFilter-Route-Summary.txt'
             if (Test-Path -LiteralPath $filterLog -PathType Leaf) {
               Copy-Item -LiteralPath $filterLog -Destination (Join-Path $evidence 'XPSFilter.log') -Force
               $filterText = Get-Content -LiteralPath $filterLog -Raw -ErrorAction SilentlyContinue
-              $routeLines = @($filterText -split '\\r?\\n' | Where-Object {
+              $routeLines = @($filterText -split "\`r?\`n" | Where-Object {
                 $_ -match 'StartOperation entered|XPS part:|XPS Path #|FixedPage geometry summary|FixedPage conversion succeeded|FixedPage rendered successfully'
               })
               if ($routeLines.Count -gt 0) {
