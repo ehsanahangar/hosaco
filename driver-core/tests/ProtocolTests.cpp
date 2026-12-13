@@ -52,14 +52,39 @@ int main() {
     std::cout << "PASS: 500 mm width is emitted as exactly one X-axis pen-down segment from the current head.\\n";
     std::cout << widthTest.command() << "\\n";
 
-    // Long curves must not be serialized as a single oversized HP-GL PD command.
-    // Splitting with another PD (not PU) must preserve one continuous pen-down path.
+    // Regression from the user's actual 959-byte FreeHand job: its circle
+    // arrived as one 441-character PD command containing these 64 relative
+    // segments. Keep the exact geometry but split the HP-GL parameter list into
+    // short PD commands without lifting the pen between chunks.
+    constexpr int freeHandCircleDeltas[][2] = {
+        {-4, -70}, {-11, -68}, {-19, -66}, {-25, -63},
+        {-32, -60}, {-37, -57}, {-44, -53}, {-48, -49},
+        {-54, -44}, {-57, -39}, {-62, -35}, {-66, -29},
+        {-69, -23}, {-72, -17}, {-75, -10}, {-77, -4},
+        {-77, 4}, {-74, 10}, {-72, 17}, {-69, 23},
+        {-66, 29}, {-62, 35}, {-58, 39}, {-53, 44},
+        {-49, 49}, {-43, 53}, {-38, 57}, {-32, 60},
+        {-25, 63}, {-18, 66}, {-12, 68}, {-4, 70},
+        {4, 70}, {12, 68}, {18, 66}, {25, 63},
+        {32, 60}, {38, 57}, {43, 53}, {49, 48},
+        {53, 45}, {58, 39}, {62, 35}, {66, 29},
+        {69, 23}, {72, 17}, {74, 10}, {77, 4},
+        {77, -4}, {75, -10}, {72, -17}, {69, -23},
+        {66, -29}, {62, -35}, {57, -39}, {54, -45},
+        {48, -48}, {44, -53}, {37, -57}, {32, -60},
+        {25, -63}, {19, -66}, {11, -68}, {4, -70}
+    };
+    constexpr std::size_t kLongCurvePoints =
+        sizeof(freeHandCircleDeltas) / sizeof(freeHandCircleDeltas[0]);
     hosaco::JobBuilder longCurve(40.0, hosaco::OriginMode::CurrentHeadRelative);
     longCurve.begin();
-    longCurve.moveTo({0.0, 0.0});
-    constexpr int kLongCurvePoints = 64;
-    for (int i = 1; i <= kLongCurvePoints; ++i) {
-        longCurve.lineTo({static_cast<double>(i), static_cast<double>(i) * 0.5});
+    std::int64_t circleX = 4000;
+    std::int64_t circleY = 4000;
+    longCurve.moveTo({circleX / 40.0, circleY / 40.0});
+    for (const auto& delta : freeHandCircleDeltas) {
+        circleX += delta[0];
+        circleY += delta[1];
+        longCurve.lineTo({circleX / 40.0, circleY / 40.0});
     }
     longCurve.end();
 
@@ -123,14 +148,14 @@ int main() {
         }
     }
     if (pdCommands < 2 || pdPairs != kLongCurvePoints ||
-        finalX != 2560 || finalY != 1280 || penUpBetweenChunks) {
-        std::cerr << "Long HP-GL polyline chunking regression FAILED; commands="
+        finalX != 0 || finalY != 0 || penUpBetweenChunks) {
+        std::cerr << "FreeHand circle HP-GL chunking regression FAILED; commands="
                   << pdCommands << "; pairs=" << pdPairs
-                  << "; endpoint=" << finalX << "," << finalY
+                  << "; circle closure delta=" << finalX << "," << finalY
                   << "; penUpBetweenChunks=" << (penUpBetweenChunks ? "yes" : "no") << "\\n";
         return 1;
     }
-    std::cout << "PASS: long 64-point curve is split into bounded PD commands without lifting the pen or losing coordinates.\\n";
+    std::cout << "PASS: exact 64-segment FreeHand circle is split into bounded PD commands, closes at its start, and never lifts the pen between chunks.\\n";
 
     return 0;
 }
