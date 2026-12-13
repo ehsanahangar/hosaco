@@ -3496,16 +3496,22 @@ static void VerifyNativeGdiShapeCoverage(string path)
             " pen-down segments and only " + curvedPenDownRuns +
             " continuous curved contours; an ellipse, PolyBezierTo circle or PolyDraw circle may have been lost.");
 
-    var thinOutlineCount = CountThinClosedGeometricPenOutlines(pdl);
-    Console.WriteLine("Geometric pen 8-pixel probe: " + thinOutlineCount +
-        " narrow closed four-sided outlines detected; 13-14 HC-630 units is the expected width if this GDI path is expanded to stroke outlines.");
+    var thinOutlineCount = CountThinClosedWidenedPathOutlines(pdl);
+    Console.WriteLine("WidenPath/FillPath 8-pixel probe: " + thinOutlineCount +
+        " narrow closed four-sided outlines detected; expected 6-7 per full-page fixture.");
+    if (thinOutlineCount < 6 || curvedPenDownRuns < 10)
+        throw new InvalidDataException(
+            "WidenPath/FillPath geometry was not preserved: narrow closed outlines=" + thinOutlineCount +
+            ", continuous curved contours=" + curvedPenDownRuns +
+            "; expected at least six strip outlines and ten contours including the widened ellipse.");
+    Console.WriteLine("PASS: WidenPath/FillPath square and diagonal strokes were emitted as narrow filled outlines, and their ellipse/circle contours survived conversion.");
     Console.WriteLine("PASS: native GDI square + Ellipse + PolyBezierTo circle + PolyDraw circle + split duplicate-edge fixture produced " +
         penDownPairs + " pen-down segments and " + curvedPenDownRuns +
         " continuous curved contours; all " + uniqueSegments.Count +
         " physical segments were unique (no repeated strokes).");
 }
 
-static int CountThinClosedGeometricPenOutlines(string pdl)
+static int CountThinClosedWidenedPathOutlines(string pdl)
 {
     long currentX = 0;
     long currentY = 0;
