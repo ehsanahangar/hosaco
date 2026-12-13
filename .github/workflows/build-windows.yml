@@ -5125,6 +5125,29 @@ jobs:
             Copy-Item -LiteralPath $session.OutputFile -Destination (Join-Path $evidence 'GDI-EMF-Capture.prn') -Force
             Copy-Item -LiteralPath $gdiPdl -Destination (Join-Path $evidence 'GDI-Rendered-HPGL.pdl') -Force
             Copy-Item -LiteralPath $sessionFile -Destination (Join-Path $evidence 'Capture-Session.json') -Force
+
+            # Preserve XPS filter diagnostics, if the EMF/WinPrint route invokes
+            # the XPS filter. Absence or no new log entries is recorded rather
+            # than treated as a failure: that distinguishes classic GDI routing.
+            $filterLog = Join-Path $env:ProgramData 'HOSACO\\HC-630\\Logs\\XPSFilter.log'
+            $filterSummary = Join-Path $evidence 'XPSFilter-Route-Summary.txt'
+            if (Test-Path -LiteralPath $filterLog -PathType Leaf) {
+              Copy-Item -LiteralPath $filterLog -Destination (Join-Path $evidence 'XPSFilter.log') -Force
+              $filterText = Get-Content -LiteralPath $filterLog -Raw -ErrorAction SilentlyContinue
+              $routeLines = @($filterText -split '\\r?\\n' | Where-Object {
+                $_ -match 'StartOperation entered|XPS part:|XPS Path #|FixedPage geometry summary|FixedPage conversion succeeded|FixedPage rendered successfully'
+              })
+              if ($routeLines.Count -gt 0) {
+                $routeLines | Set-Content -LiteralPath $filterSummary -Encoding UTF8
+              } else {
+                'XPSFilter.log exists, but no matching page/path trace was recorded for this test.' |
+                  Set-Content -LiteralPath $filterSummary -Encoding UTF8
+              }
+            } else {
+              'XPSFilter.log was not created; the WinPrint/EMF job may have followed a classic GDI route outside the XPS filter.' |
+                Set-Content -LiteralPath $filterSummary -Encoding UTF8
+            }
+
             Write-Host 'PASS: the separate WinPrint / NT EMF 1.008 capture queue completed a native GDI print and preserved its PDL file.'
           }
           finally {
