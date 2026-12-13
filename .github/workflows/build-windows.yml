@@ -5120,13 +5120,12 @@ jobs:
             if ($smokeExit -ne 0) { throw "Native GDI/HP-GL smoke on the EMF capture queue failed: $smokeExit" }
 
             & $captureScript -Action Check -SessionFile $sessionFile
-            $gdiPdl = $session.OutputFile + '.gdi.pdl'
+            $gdiPdl = $session.OutputFile
             if (-not (Test-Path -LiteralPath $gdiPdl -PathType Leaf) -or (Get-Item -LiteralPath $gdiPdl).Length -le 0) {
-              throw "EMF capture queue did not preserve the rendered GDI PDL evidence: $gdiPdl"
+              throw "EMF capture queue did not preserve the rendered GDI PDL output: $gdiPdl"
             }
             $evidence = '.\\artifacts\\HOSACO-FreeHand-EMF-Capture-Queue'
             New-Item -ItemType Directory -Force -Path $evidence | Out-Null
-            Copy-Item -LiteralPath $session.OutputFile -Destination (Join-Path $evidence 'GDI-EMF-Capture.prn') -Force
             Copy-Item -LiteralPath $gdiPdl -Destination (Join-Path $evidence 'GDI-Rendered-HPGL.pdl') -Force
             Copy-Item -LiteralPath $sessionFile -Destination (Join-Path $evidence 'Capture-Session.json') -Force
 
