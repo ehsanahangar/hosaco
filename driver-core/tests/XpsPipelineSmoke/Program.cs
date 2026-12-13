@@ -3091,6 +3091,30 @@ static void PrintNativeGdiVector(
                     "WidenPath/FillPath failed for the widened ellipse outline.");
             }
 
+            // Exercise a single multi-segment GDI path. WidenPath/FillPath
+            // emits a closed, bevelled strip around this two-segment polyline;
+            // it is the six-sided outline form measured in the user's FreeHand
+            // job, not two independently widened straight lines.
+            var widenedPolylineStartX = width * 15 / 100;
+            var widenedPolylineStartY = height * 72 / 100;
+            var widenedPolylineMidX = width * 28 / 100;
+            var widenedPolylineMidY = height * 61 / 100;
+            var widenedPolylineEndX = width * 42 / 100;
+            var widenedPolylineEndY = height * 74 / 100;
+            if (!NativeGdi.BeginPath(hdc) ||
+                !NativeGdi.MoveToEx(hdc, widenedPolylineStartX, widenedPolylineStartY, out _) ||
+                !NativeGdi.LineTo(hdc, widenedPolylineMidX, widenedPolylineMidY) ||
+                !NativeGdi.LineTo(hdc, widenedPolylineEndX, widenedPolylineEndY) ||
+                !NativeGdi.EndPath(hdc) ||
+                !NativeGdi.WidenPath(hdc) ||
+                !NativeGdi.FillPath(hdc))
+            {
+                var error = Marshal.GetLastWin32Error();
+                NativeGdi.AbortPath(hdc);
+                throw new System.ComponentModel.Win32Exception(error,
+                    "WidenPath/FillPath failed for the bevelled multi-segment polyline outline.");
+            }
+
             var widenedDiagonalStartX = width * 15 / 100;
             var widenedDiagonalEndX = width * 42 / 100;
             var widenedDiagonalStartY = height * 82 / 100;
@@ -3498,13 +3522,13 @@ static void VerifyNativeGdiShapeCoverage(string path)
 
     var thinOutlineCount = CountThinClosedWidenedPathOutlines(pdl);
     Console.WriteLine("WidenPath/FillPath 8-pixel regression: " + thinOutlineCount +
-        " narrow closed four-sided outlines remain; expected zero after centerline normalization.");
+        " narrow closed four-, six-, or eight-sided outlines remain; expected zero after centerline normalization.");
     if (thinOutlineCount != 0 || curvedPenDownRuns < 10)
         throw new InvalidDataException(
-            "WidenPath/FillPath regression failed: residual narrow closed outlines=" + thinOutlineCount +
+            "WidenPath/FillPath regression failed: residual narrow closed quadrilateral/bevelled outlines=" + thinOutlineCount +
             ", continuous curved contours=" + curvedPenDownRuns +
             "; expected zero residual strip outlines and at least ten curves including the widened ellipse.");
-    Console.WriteLine("PASS: WidenPath/FillPath strips were reduced to one centerline each; the ellipse and circle contours survived conversion.");
+    Console.WriteLine("PASS: WidenPath/FillPath quadrilateral and bevelled polyline strips were reduced to centerlines; ellipse and circle contours survived conversion.");
     Console.WriteLine("PASS: native GDI square + Ellipse + PolyBezierTo circle + PolyDraw circle + split duplicate-edge fixture produced " +
         penDownPairs + " pen-down segments and " + curvedPenDownRuns +
         " continuous curved contours; all " + uniqueSegments.Count +
@@ -3518,22 +3542,80 @@ static int CountThinClosedWidenedPathOutlines(string pdl)
     var run = new List<(long X, long Y)>();
     var count = 0;
 
+    static double SegmentLength((long X, long Y) a, (long X, long Y) b)
+    {
+        var dx = (double)b.X - a.X;
+        var dy = (double)b.Y - a.Y;
+        return Math.Sqrt(dx * dx + dy * dy);
+    }
+
+    static double ParallelError(
+        (long X, long Y) a,
+        (long X, long Y) b)
+    {
+        var ax = (double)a.X;
+        var ay = (double)a.Y;
+        var bx = (double)b.X;
+        var by = (double)b.Y;
+        var denominator = Math.Sqrt((ax * ax + ay * ay) * (bx * bx + by * by));
+        return denominator <= 0.0 ? 1.0 : Math.Abs(ax * by - ay * bx) / denominator;
+    }
+
+    static bool SimilarLength(double a, double b, double tolerance)
+    {
+        var scale = Math.Max(a, b);
+        return scale > 0.0 && Math.Abs(a - b) <= scale * tolerance;
+    }
+
     void CloseRun()
     {
-        if (run.Count == 5 && run[0] == run[^1])
+        if (run.Count >= 5 && run.Count <= 9 &&
+            ((run.Count - 1) % 2) == 0 && run[0] == run[^1])
         {
-            var lengths = new double[4];
-            for (var i = 0; i < 4; i++)
-                lengths[i] = Math.Sqrt(
-                    Math.Pow(run[i + 1].X - run[i].X, 2) +
-                    Math.Pow(run[i + 1].Y - run[i].Y, 2));
-            Array.Sort(lengths);
-            var shortEdges = lengths.Take(2).ToArray();
-            var longEdges = lengths.Skip(2).ToArray();
-            if (shortEdges[0] >= 9 && shortEdges[1] <= 18 &&
-                longEdges[0] >= 100 && longEdges[1] >= 100 &&
-                longEdges[1] / shortEdges[1] >= 10)
-                count++;
+            var vertexCount = run.Count - 1;
+            var sideSegments = vertexCount / 2;
+            for (var capA = 0; capA < vertexCount; capA++)
+            {
+                var capB = (capA + sideSegments) % vertexCount;
+                var capWidth = (SegmentLength(run[capA], run[(capA + 1) % vertexCount]) +
+                    SegmentLength(run[capB], run[(capB + 1) % vertexCount])) * 0.5;
+                if (capWidth < 9.0 || capWidth > 18.0)
+                    continue;
+
+                var sideLengthA = 0.0;
+                var sideLengthB = 0.0;
+                var matchingSides = true;
+                for (var k = 0; k + 1 < sideSegments; k++)
+                {
+                    var edgeA = (capA + 1 + k) % vertexCount;
+                    var edgeB = (capA + vertexCount - 1 - k) % vertexCount;
+                    var edgeANext = (edgeA + 1) % vertexCount;
+                    var edgeBNext = (edgeB + 1) % vertexCount;
+                    var lengthA = SegmentLength(run[edgeA], run[edgeANext]);
+                    var lengthB = SegmentLength(run[edgeB], run[edgeBNext]);
+                    sideLengthA += lengthA;
+                    sideLengthB += lengthB;
+
+                    var vectorA = (X: run[edgeANext].X - run[edgeA].X,
+                                   Y: run[edgeANext].Y - run[edgeA].Y);
+                    var vectorB = (X: run[edgeB].X - run[edgeBNext].X,
+                                   Y: run[edgeB].Y - run[edgeBNext].Y);
+                    if (!SimilarLength(lengthA, lengthB, 0.25) ||
+                        ParallelError(vectorA, vectorB) > 0.12)
+                    {
+                        matchingSides = false;
+                        break;
+                    }
+                }
+
+                if (matchingSides && sideLengthA >= 100.0 &&
+                    sideLengthA / capWidth >= 10.0 &&
+                    SimilarLength(sideLengthA, sideLengthB, 0.15))
+                {
+                    count++;
+                    break;
+                }
+            }
         }
         run.Clear();
     }
