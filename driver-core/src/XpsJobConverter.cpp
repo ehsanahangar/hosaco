@@ -1,6 +1,7 @@
 #include "XpsJobConverter.hpp"
 #include "HosacoProtocol.hpp"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <stdexcept>
 #include <cstdint>
