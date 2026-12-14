@@ -1,12 +1,25 @@
 param(
     [Parameter(Mandatory=$true)][string]$QueueName,
     [Parameter(Mandatory=$true)][string]$OutputDirectory,
-    [string]$DriverName = 'HOSACO HC-630 Independent V1.6.3',
+    [string]$DriverName = 'HOSACO HC-630 Independent V1.6.4',
     [ValidateRange(30,630)][int]$MediaWidthMm = 63,
     [ValidateRange(30,4980)][int]$FeedLengthMm = 100
 )
 
 $ErrorActionPreference = 'Stop'
+# Long-roll named forms are versioned with the registered production driver.
+# Derive the suffix from DriverName to keep verifier and installed form identity in sync.
+$driverVersionMatch = [regex]::Match(
+    $DriverName, 'V(?<Major>\d+)\.(?<Minor>\d+)\.(?<Patch>\d+)',
+    [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)
+if (-not $driverVersionMatch.Success) {
+    throw "Cannot derive the HOSACO named-form version suffix from DriverName: $DriverName"
+}
+$driverVersionTag = 'V{0}{1}{2}' -f
+    $driverVersionMatch.Groups['Major'].Value,
+    $driverVersionMatch.Groups['Minor'].Value,
+    $driverVersionMatch.Groups['Patch'].Value
+
 if (-not ('HOSACO.PrinterDevModeReadback' -as [type])) {
     Add-Type -TypeDefinition @'
 using System;
@@ -1146,7 +1159,7 @@ function Test-PropertySheet {
                 # because dmPaperLength is a signed SHORT in tenths of a millimetre.
                 $formName = [System.Text.Encoding]::Unicode.GetString($Bytes, 102, 64).TrimEnd([char]0)
                 $isLongRoll = $testFeedLengthMm -gt 3276
-                $expectedLongRollForm = 'HC630_{0}x{1}_V163' -f $testWidthMm, $testFeedLengthMm
+                $expectedLongRollForm = 'HC630_{0}x{1}_{2}' -f $testWidthMm, $testFeedLengthMm, $driverVersionTag
                 $longRollPublicMatch = (($fields -band 0x00010000) -ne 0 -and
                     [string]::Equals($formName, $expectedLongRollForm, [StringComparison]::OrdinalIgnoreCase) -and
                     ($fields -band 0x0000000E) -eq 0 -and
