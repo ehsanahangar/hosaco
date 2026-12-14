@@ -2140,8 +2140,8 @@ internal sealed class MainForm : Form
                     ? "صف HOSACO هنوز نصب نشده است. هنگام نصب، یک صف مستقل ایجاد می‌شود؛ چاپگرها و پورت‌های دیگر دست‌نخورده می‌مانند."
                     : "No HOSACO queue is installed yet. Installation will create a separate queue; other printers and ports will remain untouched.")
                 : (fa
-                    ? $"صف موجود: {PrinterName}   |   پورت: {foundPort}   |   درایور: {(matches ? "HOSACO V1.2" : foundDriver ?? "نامشخص")}. تنظیمات موجود حفظ می‌شود."
-                    : $"Existing queue: {PrinterName}   |   Port: {foundPort}   |   Driver: {(matches ? "HOSACO V1.2" : foundDriver ?? "Unknown")}. Existing settings will be preserved.");
+                    ? $"صف موجود: {PrinterName}   |   پورت: {foundPort}   |   درایور: {(matches ? DriverName : foundDriver ?? "نامشخص")}. تنظیمات موجود حفظ می‌شود."
+                    : $"Existing queue: {PrinterName}   |   Port: {foundPort}   |   Driver: {(matches ? DriverName : foundDriver ?? "Unknown")}. Existing settings will be preserved.");
         }
         catch (Exception ex)
         {
