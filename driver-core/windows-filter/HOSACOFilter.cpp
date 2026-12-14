@@ -826,7 +826,11 @@ HRESULT RenderFixedPage(IFixedPage* fixedPage, const std::string& markup, std::s
                 figures, clip.xmin, clip.ymin, clip.xmax, clip.ymax);
         }
         size_t retainedPointCount = 0;
-        for (const auto& figure : figures) retainedPointCount += figure.points.size();
+        size_t visibleFigureCount = 0;
+        for (const auto& figure : figures) {
+            retainedPointCount += figure.points.size();
+            if (figure.visible) ++visibleFigureCount;
+        }
         ++parsedPathCount;
         parsedFigureCount += figures.size();
         parsedFlattenedPointCount += retainedPointCount;
@@ -840,11 +844,12 @@ HRESULT RenderFixedPage(IFixedPage* fixedPage, const std::string& markup, std::s
         }
         char pathDiagnostic[512]{};
         sprintf_s(pathDiagnostic, sizeof(pathDiagnostic),
-            "XPS Path #%zu parsed: source figures=%zu, source points=%zu, closed=%zu, open=%zu, IsFilledTrue=%zu, IsFilledFalse=%zu, FillOnlyFigures=%zu, FillAttr=%u, StrokeAttr=%u, StrokeThicknessDip=%s, retained figures=%zu, retained points=%zu, clipped=%u. Geometry values are not logged.",
+            "XPS Path #%zu parsed: source figures=%zu, source points=%zu, closed=%zu, open=%zu, IsFilledTrue=%zu, IsFilledFalse=%zu, VisibleFigures=%zu, FillOnlyFigures=%zu, FillAttr=%u, StrokeAttr=%u, StrokeThicknessDip=%s, retained figures=%zu, retained points=%zu, clipped=%u. Geometry values are not logged.",
             parsedPathCount, sourceFigureCount, sourcePointCount,
             sourceClosedFigureCount, sourceOpenFigureCount,
             pendingPath.filledFigureCount, pendingPath.unfilledFigureCount,
-            fillOnlyFigureCount, pendingPath.hasFillAttribute ? 1u : 0u,
+            visibleFigureCount, fillOnlyFigureCount,
+            pendingPath.hasFillAttribute ? 1u : 0u,
             pendingPath.hasStrokeAttribute ? 1u : 0u,
             thicknessText, figures.size(), retainedPointCount,
             pendingPath.hasClip ? 1u : 0u);
