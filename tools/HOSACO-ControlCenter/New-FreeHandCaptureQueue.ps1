@@ -2,7 +2,7 @@
 param(
     [ValidateSet('Setup', 'Check', 'Cleanup', 'RemovePort')]
     [string]$Action = 'Setup',
-    [string]$SourceQueueName = 'HOSACO HC-630 (Independent V1.6.2)',
+    [string]$SourceQueueName = 'HOSACO HC-630 (Independent V1.6.3)',
     [string]$OutputDirectory = '',
     [string]$SessionFile = '',
     [string]$PortName = ''
