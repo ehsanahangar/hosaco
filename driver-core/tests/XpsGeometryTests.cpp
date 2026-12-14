@@ -581,6 +581,55 @@ int main() {
                     "\r\n;PR;PU;PU406,1603;PD188,-696,190,-694;PU;!PG;",
                 "filled-only six-sided bevelled 0.34 mm FreeHand polyline outline converts to its two-segment centerline");
 
+        // Replay all seven narrow closed strips measured from the user's
+        // actual 959-byte FreeHand HP-GL capture: four edges of the square and
+        // three diagonal strokes. The test deliberately marks the paths as
+        // fill-only because the XPS filter must establish that style from the
+        // raw FreeHand EMF/XPS capture before centerline normalization is safe.
+        const auto makeCapturedFreeHandStrip =
+            [&fromDevice](std::initializer_list<Point> devicePoints) {
+                Figure strip;
+                strip.closed = true;
+                strip.filledOnly = true;
+                for (const auto& point : devicePoints)
+                    strip.points.push_back(fromDevice(point.x, point.y));
+                return strip;
+            };
+        const std::vector<Figure> capturedFreeHandStrips = {
+            makeCapturedFreeHandStrip({
+                {2352,2064}, {3405,2064}, {3405,2078}, {2352,2078}, {2352,2064}}),
+            makeCapturedFreeHandStrip({
+                {3399,2071}, {3412,2071}, {3412,3123}, {3399,3123}, {3399,2071}}),
+            makeCapturedFreeHandStrip({
+                {2352,3116}, {3405,3116}, {3405,3129}, {2352,3129}, {2352,3116}}),
+            makeCapturedFreeHandStrip({
+                {2345,2071}, {2359,2071}, {2359,3123}, {2345,3123}, {2345,2071}}),
+            makeCapturedFreeHandStrip({
+                {1676,916}, {1673,930}, {2784,1173}, {2787,1160}, {1676,916}}),
+            makeCapturedFreeHandStrip({
+                {2780,1162}, {2789,1172}, {3295,776}, {3287,765}, {2780,1162}}),
+            makeCapturedFreeHandStrip({
+                {3297,767}, {3287,776}, {4228,1717}, {4238,1709}, {3297,767}})
+        };
+        hosaco::xps::PageOptions capturedFreeHandOptions;
+        capturedFreeHandOptions.mediaWidthMm = 120.0;
+        capturedFreeHandOptions.mediaLengthMm = 100.0;
+        const double capturedPageWidthDip = toDip(120.0);
+        const double capturedPageLengthDip = toDip(100.0);
+        const auto capturedFreeHandPdl = hosaco::xps::buildPageJob(
+            capturedFreeHandStrips, capturedPageWidthDip, capturedPageLengthDip,
+            capturedFreeHandOptions);
+        require(countPenDownSegments(capturedFreeHandPdl) == 7,
+                "all seven thin square/diagonal outlines from the real FreeHand capture reduce to seven centerline strokes");
+
+        auto capturedUnclassifiedStrips = capturedFreeHandStrips;
+        for (auto& strip : capturedUnclassifiedStrips) strip.filledOnly = false;
+        const auto unclassifiedFreeHandPdl = hosaco::xps::buildPageJob(
+            capturedUnclassifiedStrips, capturedPageWidthDip, capturedPageLengthDip,
+            capturedFreeHandOptions);
+        require(countPenDownSegments(unclassifiedFreeHandPdl) == 28,
+                "real FreeHand strip geometry must not be collapsed unless XPS Fill-only semantics are confirmed");
+
         Figure normalFilledRectangle;
         normalFilledRectangle.closed = true;
         normalFilledRectangle.filledOnly = true;
