@@ -763,6 +763,7 @@ HRESULT RenderFixedPage(IFixedPage* fixedPage, const std::string& markup, std::s
         double strokeThicknessDip{0.0};
         std::size_t filledFigureCount{0};
         std::size_t unfilledFigureCount{0};
+        std::vector<bool> pathFigureFillFlags;
         std::string data;
         std::wstring clipData;
         hosaco::xps::Matrix matrix{};
@@ -779,10 +780,14 @@ HRESULT RenderFixedPage(IFixedPage* fixedPage, const std::string& markup, std::s
         }
 
         auto figures = hosaco::xps::parsePathData(pendingPath.data, 0.25);
-        const bool fillOnlyPath = pendingPath.hasFillAttribute &&
-            !pendingPath.hasStrokeAttribute && pendingPath.unfilledFigureCount == 0;
-        for (auto& figure : figures)
-            figure.filledOnly = fillOnlyPath;
+        try {
+            hosaco::xps::applyPathFillSemantics(
+                figures, pendingPath.hasFillAttribute,
+                pendingPath.hasStrokeAttribute, pendingPath.pathFigureFillFlags);
+        } catch (const std::invalid_argument&) {
+            Trace("XPS PathFigure IsFilled metadata does not match the parsed geometry figures.");
+            return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
+        }
         const size_t sourceFigureCount = figures.size();
         size_t sourcePointCount = 0;
         size_t sourceClosedFigureCount = 0;
@@ -1292,6 +1297,7 @@ HRESULT RenderFixedPage(IFixedPage* fixedPage, const std::string& markup, std::s
                     }
                     if (isFilled) ++pendingPath.filledFigureCount;
                     else ++pendingPath.unfilledFigureCount;
+                    pendingPath.pathFigureFillFlags.push_back(isFilled);
                     if (startPoint.size() + pendingPath.data.size() + 3 > kMaxPageMarkup) {
                         Trace("PathFigure collection exceeds the supported geometry-data limit.");
                         return HRESULT_FROM_WIN32(ERROR_FILE_TOO_LARGE);
