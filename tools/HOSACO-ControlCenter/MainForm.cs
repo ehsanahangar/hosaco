@@ -30,10 +30,10 @@ internal sealed class MainForm : Form
     private const string PackageVersionDirectory = "1.0.0-independent-v1-pathcliptest";
 #else
     private static bool IsClipTestBuild => false;
-    private const string PrinterName = "HOSACO HC-630 (Independent V1.6.2)";
-    private const string FileTestPrinterName = "HOSACO HC-630 (File Output Test V1.6.2)";
-    private const string DriverName = "HOSACO HC-630 Independent V1.6.2";
-    private const string PackageVersionDirectory = "1.6.2-independent-v1.6.2";
+    private const string PrinterName = "HOSACO HC-630 (Independent V1.6.3)";
+    private const string FileTestPrinterName = "HOSACO HC-630 (File Output Test V1.6.3)";
+    private const string DriverName = "HOSACO HC-630 Independent V1.6.3";
+    private const string PackageVersionDirectory = "1.6.3-independent-v1.6.3";
 #endif
     private const string ResourcePrefix = "Hosaco.Package.";
     private static readonly string PackageRoot = Path.Combine(
@@ -119,7 +119,7 @@ internal sealed class MainForm : Form
             // which can embed the V131 OEM UI while validating the legacy V1.2
             // queue. Do not hard-code the release UI generation here: identify
             // the one content-versioned OEM UI resource actually embedded by
-            // the current build. The normal 1.6.2 release still embeds V162.
+            // the current build. The normal 1.6.3 release still embeds V163.
             var versionedPrefix = ResourcePrefix + "HOSACOUI-V";
             var matches = resources
                 .Where(name => name.StartsWith(versionedPrefix, StringComparison.OrdinalIgnoreCase) &&
@@ -133,7 +133,7 @@ internal sealed class MainForm : Form
             // Compatibility for developer builds that embed a fixed-name DLL.
             var legacyNames = new[]
             {
-                ResourcePrefix + "HOSACOUI-V162.dll",
+                ResourcePrefix + "HOSACOUI-V163.dll",
                 ResourcePrefix + "HOSACOUI.dll"
             };
             var legacyMatches = resources
@@ -169,7 +169,7 @@ internal sealed class MainForm : Form
 
     public MainForm(string[] args)
     {
-        Text = "HOSACO HC-630 | Plotter Control Center 1.6.2";
+        Text = "HOSACO HC-630 | Plotter Control Center 1.6.3";
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(760, 620);
         Size = new Size(1360, 900);
@@ -197,7 +197,7 @@ internal sealed class MainForm : Form
         });
         header.Controls.Add(new Label
         {
-            Text = "CUSTOM MEDIA WORKSPACE  |  Control Center 1.6.2",
+            Text = "CUSTOM MEDIA WORKSPACE  |  Control Center 1.6.3",
             AutoSize = true, ForeColor = Color.FromArgb(92, 105, 121),
             Margin = new Padding(0, 18, 20, 0)
         });
@@ -1202,8 +1202,8 @@ internal sealed class MainForm : Form
         ResizeQuickActions();
         quickPanel.Controls.Add(quickStack);
         var releasePanel = CreateWhitePanel("Release information", "اطلاعات نسخه");
-        const string releaseTextEn = "HOSACO HC-630 Independent V1.6.2\nWindows 10/11 x64  •  English interface by default\n\nSafety\nExisting printer queues and ports are not modified. Hardware output is enabled only after selecting the device port.";
-        const string releaseTextFa = "HOSACO HC-630 Independent V1.6.2\nWindows 10/11 x64  •  زبان پیش‌فرض رابط انگلیسی است\n\nایمنی\nصف‌های چاپگر و پورت‌های موجود تغییر داده نمی‌شوند. خروجی سخت‌افزاری فقط پس از انتخاب پورت دستگاه فعال می‌شود.";
+        const string releaseTextEn = "HOSACO HC-630 Independent V1.6.3\nWindows 10/11 x64  •  English interface by default\n\nSafety\nExisting printer queues and ports are not modified. Hardware output is enabled only after selecting the device port.";
+        const string releaseTextFa = "HOSACO HC-630 Independent V1.6.3\nWindows 10/11 x64  •  زبان پیش‌فرض رابط انگلیسی است\n\nایمنی\nصف‌های چاپگر و پورت‌های موجود تغییر داده نمی‌شوند. خروجی سخت‌افزاری فقط پس از انتخاب پورت دستگاه فعال می‌شود.";
         var releaseText = new Label
         {
             Dock = DockStyle.Fill, AutoSize = false, Padding = new Padding(14),
@@ -2092,8 +2092,8 @@ internal sealed class MainForm : Form
         var selectedPort = GetSelectedPortName();
         if (string.IsNullOrWhiteSpace(selectedPort)) selectedPort = fa ? "انتخاب نشده" : "Not selected";
         reviewSummary.Text = fa
-            ? $"درایور: HOSACO HC-630 Independent V1.6.2\nصف چاپ: {PrinterName}\nپورت انتخابی: {selectedPort}\n\nوضعیت صف فعلی:\n{queueInfo.Text}\n\nاقدام نصب: ثبت بستهٔ V3 در Driver Store و ایجاد صف مستقل فقط در صورت نبود صف سازگار."
-            : $"Driver: HOSACO HC-630 Independent V1.6.2\nPrinter queue: {PrinterName}\nSelected port: {selectedPort}\n\nCurrent queue status:\n{queueInfo.Text}\n\nInstallation action: stage the V3 package in the Driver Store and create a separate queue only when no matching queue exists.";
+            ? $"درایور: HOSACO HC-630 Independent V1.6.3\nصف چاپ: {PrinterName}\nپورت انتخابی: {selectedPort}\n\nوضعیت صف فعلی:\n{queueInfo.Text}\n\nاقدام نصب: ثبت بستهٔ V3 در Driver Store و ایجاد صف مستقل فقط در صورت نبود صف سازگار."
+            : $"Driver: HOSACO HC-630 Independent V1.6.3\nPrinter queue: {PrinterName}\nSelected port: {selectedPort}\n\nCurrent queue status:\n{queueInfo.Text}\n\nInstallation action: stage the V3 package in the Driver Store and create a separate queue only when no matching queue exists.";
         reviewSafety.Text = fa
             ? "نصب فرمان حرکتی ارسال نمی‌کند؛ چاپ روی پورت COM واقعی می‌تواند هد را حرکت دهد."
             : "Installation sends no motion command. Printing to a real COM port may move the plotter head.";
@@ -2388,8 +2388,8 @@ internal sealed class MainForm : Form
         quickPreviewAction.Text = fa ? "  پیش‌نمایش چاپ               ←" : "  Print Preview                    OPEN";
         quickDeviceAction.Text = fa ? "  دستگاه و پورت               ←" : "  Device & Port                    OPEN";
         aboutInfo.Text = fa
-            ? "HOSACO HC-630 Control Center V1.6.2 — نسخهٔ بازطراحی‌شدهٔ رابط و تنظیمات چاپ\n\nWindows 10/11 x64 • پلاگین تنظیمات چاپ 1.6.2.0\nورودی‌های X/Y در دو ستون مستقل و پنجرهٔ سفارشی قابل تغییر اندازه\n\nزبان پیش‌فرض انگلیسی است و رابط فارسی نیز در دسترس است.\n\nتوسعه‌دهنده: احسان آهنگر\nوب‌سایت: https://ashkghalam.ir\n\nپروفایل‌های این صفحه پیش‌فرض‌های Control Center هستند. برای اعمال ابعاد به سند جاری، در HOSACO Paper/Quality پنجرهٔ Custom Size را باز کنید و پس از Apply در آن پنجره، Apply/OK پنجرهٔ اصلی تنظیمات چاپ را نیز بزنید. پیش‌نمایش واقعی طرح در FreeHand یا HyCAD انجام می‌شود."
-            : "HOSACO HC-630 Control Center V1.6.2 — refreshed interface and print settings\n\nWindows 10/11 x64 • OEM per-document preferences 1.6.2.0\nSide-by-side X/Y media controls and resizable Custom Media dialog\n\nEnglish is the default interface language. Persian is available from the language switch.\n\nDeveloper: Ehsan Ahangar\nWebsite: https://ashkghalam.ir\n\nValues on this page are Control Center defaults. To apply dimensions to the active document, open Custom Size on HOSACO Paper/Quality, click Apply in that dialog, then Apply/OK in the main printer-properties window. Actual artwork preview remains in FreeHand or HyCAD.";
+            ? "HOSACO HC-630 Control Center V1.6.3 — نسخهٔ بازطراحی‌شدهٔ رابط و تنظیمات چاپ\n\nWindows 10/11 x64 • پلاگین تنظیمات چاپ 1.6.3.0\nورودی‌های X/Y در دو ستون مستقل و پنجرهٔ سفارشی قابل تغییر اندازه\n\nزبان پیش‌فرض انگلیسی است و رابط فارسی نیز در دسترس است.\n\nتوسعه‌دهنده: احسان آهنگر\nوب‌سایت: https://ashkghalam.ir\n\nپروفایل‌های این صفحه پیش‌فرض‌های Control Center هستند. برای اعمال ابعاد به سند جاری، در HOSACO Paper/Quality پنجرهٔ Custom Size را باز کنید و پس از Apply در آن پنجره، Apply/OK پنجرهٔ اصلی تنظیمات چاپ را نیز بزنید. پیش‌نمایش واقعی طرح در FreeHand یا HyCAD انجام می‌شود."
+            : "HOSACO HC-630 Control Center V1.6.3 — refreshed interface and print settings\n\nWindows 10/11 x64 • OEM per-document preferences 1.6.3.0\nSide-by-side X/Y media controls and resizable Custom Media dialog\n\nEnglish is the default interface language. Persian is available from the language switch.\n\nDeveloper: Ehsan Ahangar\nWebsite: https://ashkghalam.ir\n\nValues on this page are Control Center defaults. To apply dimensions to the active document, open Custom Size on HOSACO Paper/Quality, click Apply in that dialog, then Apply/OK in the main printer-properties window. Actual artwork preview remains in FreeHand or HyCAD.";
         attribution.Text = fa
             ? "توسعه‌دهنده: احسان آهنگر | وب‌سایت: https://ashkghalam.ir"
             : "Developer: Ehsan Ahangar | Website: https://ashkghalam.ir";
@@ -2871,7 +2871,7 @@ internal sealed class MainForm : Form
             Directory.CreateDirectory(PackageRoot);
             var extracted = 0;
             var expectedUiFile = UiPackageFileName;
-            foreach (var staleUiFile in Directory.EnumerateFiles(PackageRoot, "HOSACOUI-V162-*.dll"))
+            foreach (var staleUiFile in Directory.EnumerateFiles(PackageRoot, "HOSACOUI-V163-*.dll"))
             {
                 if (!string.Equals(Path.GetFileName(staleUiFile), expectedUiFile, StringComparison.OrdinalIgnoreCase))
                     File.Delete(staleUiFile);
@@ -3365,7 +3365,7 @@ internal sealed class MainForm : Form
                 "$sourcePackageDir = Split-Path -Parent $sourceInf; " +
                 "function Get-HosacoSha256([string]$Path) { if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { throw ('Hash input is missing: ' + $Path) }; $bytes = [System.IO.File]::ReadAllBytes($Path); $sha = [System.Security.Cryptography.SHA256]::Create(); try { [System.BitConverter]::ToString($sha.ComputeHash($bytes)).Replace('-', '') } finally { $sha.Dispose() } }; " +
                 "$expectedGpdHash = Get-HosacoSha256 (Join-Path $sourcePackageDir 'HOSACO-HC630-V3.gpd'); " +
-                "$uiPackageFiles = @(Get-ChildItem -LiteralPath $sourcePackageDir -Filter 'HOSACOUI-V162-*.dll' -File); " +
+                "$uiPackageFiles = @(Get-ChildItem -LiteralPath $sourcePackageDir -Filter 'HOSACOUI-V163-*.dll' -File); " +
                 "if ($uiPackageFiles.Count -ne 1) { throw ('Expected exactly one build-unique HOSACO OEM UI DLL; found ' + $uiPackageFiles.Count) }; " +
                 "$uiPackageFile = $uiPackageFiles[0]; " +
                 "$expectedUiHash = Get-HosacoSha256 $uiPackageFile.FullName; " +
