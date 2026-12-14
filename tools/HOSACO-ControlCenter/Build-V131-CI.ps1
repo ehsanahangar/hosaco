@@ -9,6 +9,14 @@ if (-not (Test-Path -LiteralPath $mainFormSource -PathType Leaf)) {
   throw "Control Center source is missing: $mainFormSource"
 }
 $mainFormText = Get-Content -LiteralPath $mainFormSource -Raw
+$nativeUiSource = Join-Path $root 'driver-core\windows-ui\HOSACOUI.cpp'
+if (-not (Test-Path -LiteralPath $nativeUiSource -PathType Leaf)) {
+  throw "Native OEM UI source is missing: $nativeUiSource"
+}
+$nativeUiText = Get-Content -LiteralPath $nativeUiSource -Raw
+if (-not $nativeUiText.Contains('kLongRollFormVersion[] = L"V163"')) {
+  throw 'Native OEM UI long-roll Windows form identity is not versioned as V163.'
+}
 $requiredMainFormMarkers = @(
   'HOSACO HC-630 (Independent V1.6.3)',
   'HOSACO HC-630 (File Output Test V1.6.3)',
