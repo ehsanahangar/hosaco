@@ -132,25 +132,33 @@ double perpendicularError(DevicePoint a, DevicePoint b) noexcept {
 
 bool makeFilledOutlineCenterline(
     const Figure& source, double unitsPerMm, Figure& centerline) {
-    // WidenPath/FillPath can encode a thin stroked polyline as a closed,
-    // fill-only outline. Support 4/6/8-sided strip polygons, including bevelled
-    // joins where each long side is split into multiple segments. Ordinary XPS
-    // Stroke paths, compound curves, circles and regular filled shapes do not
-    // qualify.
-    if (!source.filledOnly ||
-        source.points.size() < 5 || source.points.size() > 9 ||
-        ((source.points.size() - 1) % 2) != 0 ||
-        !std::isfinite(unitsPerMm) || unitsPerMm <= 0.0)
+    // WidenPath/FillPath can encode a thin stroked polyline as a fill-only
+    // outline. XPS Fill implicitly closes an open PathFigure even when
+    // IsClosed=false, so include that closing edge for this narrow-outline
+    // classification only. Normal figures remain unchanged unless they pass
+    // every strip-width, aspect-ratio, parallel-side and bevel-join check.
+    if (!source.filledOnly || source.points.size() < 4 ||
+        source.points.size() > 9 || !std::isfinite(unitsPerMm) ||
+        unitsPerMm <= 0.0)
         return false;
 
-    const std::size_t vertexCount = source.points.size() - 1;
+    std::vector<Point> filledBoundary = source.points;
+    const DevicePoint firstPoint = toDevicePoint(filledBoundary.front(), unitsPerMm);
+    const DevicePoint lastPoint = toDevicePoint(filledBoundary.back(), unitsPerMm);
+    if (!(firstPoint == lastPoint))
+        filledBoundary.push_back(filledBoundary.front());
+    if (filledBoundary.size() < 5 || filledBoundary.size() > 9 ||
+        ((filledBoundary.size() - 1) % 2) != 0)
+        return false;
+
+    const std::size_t vertexCount = filledBoundary.size() - 1;
     const std::size_t sideSegments = vertexCount / 2;
     std::array<DevicePoint, 8> vertices{};
     std::array<DevicePoint, 8> edges{};
     std::array<double, 8> lengths{};
     for (std::size_t i = 0; i < vertexCount; ++i)
-        vertices[i] = toDevicePoint(source.points[i], unitsPerMm);
-    if (!(vertices.front() == toDevicePoint(source.points.back(), unitsPerMm)))
+        vertices[i] = toDevicePoint(filledBoundary[i], unitsPerMm);
+    if (!(vertices.front() == toDevicePoint(filledBoundary.back(), unitsPerMm)))
         return false;
 
     for (std::size_t i = 0; i < vertexCount; ++i) {
@@ -418,9 +426,9 @@ std::string buildPageJob(const std::vector<Figure>& figures,
         }
     }
 
-    // GDI WidenPath/FillPath may turn a single narrow line into a filled,
-    // closed four-sided outline. Convert only fill-only elongated quads in the
-    // measured 0.20-0.50 mm width range to their centerline; normal Stroke paths,
+    // GDI WidenPath/FillPath may turn a single narrow line into a filled
+    // outline. Convert only fill-only elongated strips in the measured
+    // 0.20-0.50 mm width range to their centerline; normal Stroke paths,
     // circles, and regular filled rectangles remain unchanged.
     clipped = normalizeFilledOutlineStrips(clipped, options.unitsPerMm);
 
