@@ -5,7 +5,9 @@ param(
     [string]$SourceQueueName = 'HOSACO HC-630 (Independent V1.6.3)',
     [string]$OutputDirectory = '',
     [string]$SessionFile = '',
-    [string]$PortName = ''
+    [string]$PortName = '',
+    [ValidateSet('FreeHand', 'Illustrator')]
+    [string]$ApplicationName = 'FreeHand'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -33,6 +35,66 @@ function Get-LocalSpoolDirectory {
         throw "Windows print spool directory does not exist: $fullPath"
     }
     return $fullPath
+}
+
+function Save-PrintServiceSnapshot {
+    param(
+        [Parameter(Mandatory = $true)][string]$Directory,
+        [Parameter(Mandatory = $true)][datetime]$StartTime,
+        [Parameter(Mandatory = $true)][string]$CaptureQueueName
+    )
+
+    $reportPath = Join-Path $Directory 'PrintService-Diagnostics.txt'
+    $report = [System.Collections.Generic.List[string]]::new()
+    $report.Add('HOSACO application print-capture diagnostics')
+    $report.Add(('Capture queue: ' + $CaptureQueueName))
+    $report.Add(('Events since: ' + $StartTime.ToString('o')))
+    $report.Add('')
+
+    try {
+        $queue = Get-Printer -Name $CaptureQueueName -ErrorAction Stop
+        $report.Add('--- Capture queue configuration ---')
+        $report.Add(($queue | Format-List Name,DriverName,PortName,PrintProcessor,Datatype,KeepPrintedJobs,PrinterStatus,WorkOffline | Out-String))
+        $report.Add('--- Retained jobs ---')
+        $retainedJobs = @(Get-PrintJob -PrinterName $CaptureQueueName -ErrorAction SilentlyContinue)
+        if ($retainedJobs.Count -gt 0) {
+            $report.Add(($retainedJobs | Format-List ID,DocumentName,JobStatus,Size,SubmittedTime,DataType | Out-String))
+        } else {
+            $report.Add('No retained print jobs were visible on the capture queue.')
+        }
+    } catch {
+        $report.Add(('Could not query the capture queue: ' + $_.Exception.Message))
+    }
+
+    foreach ($logName in @('Microsoft-Windows-PrintService/Admin', 'Microsoft-Windows-PrintService/Operational')) {
+        $report.Add(('--- ' + $logName + ' ---'))
+        try {
+            $events = @(Get-WinEvent -FilterHashtable @{ LogName = $logName; StartTime = $StartTime } -MaxEvents 250 -ErrorAction Stop)
+            if ($events.Count -eq 0) {
+                $report.Add('No events were recorded in this interval.')
+                continue
+            }
+            $report.Add((($events | Sort-Object TimeCreated | Select-Object TimeCreated,Id,LevelDisplayName,ProviderName,Message | Format-List | Out-String)))
+        } catch {
+            $report.Add(('Event query unavailable: ' + $_.Exception.Message))
+        }
+    }
+
+    $hosacoLogDirectory = Join-Path $env:ProgramData 'HOSACO\\HC-630\\Logs'
+    $copiedLogs = @()
+    if (Test-Path -LiteralPath $hosacoLogDirectory -PathType Container) {
+        $logDestination = Join-Path $Directory 'HOSACO-Logs'
+        New-Item -ItemType Directory -Force -Path $logDestination | Out-Null
+        foreach ($log in Get-ChildItem -LiteralPath $hosacoLogDirectory -File -ErrorAction SilentlyContinue) {
+            if ($log.LastWriteTime -ge $StartTime.ToLocalTime().AddMinutes(-2)) {
+                Copy-Item -LiteralPath $log.FullName -Destination $logDestination -Force
+                $copiedLogs += $log.Name
+            }
+        }
+    }
+    $report.Add(('HOSACO log files copied: ' + ($copiedLogs -join ', ')))
+    $report | Set-Content -LiteralPath $reportPath -Encoding UTF8
+    Write-Host ('PrintService diagnostics: ' + $reportPath)
 }
 
 function Remove-TemporaryLocalFilePort {
@@ -164,8 +226,17 @@ function Read-CaptureSession {
             throw "Capture session file is missing '$required'."
         }
     }
-    if (-not ([string]$value.CaptureQueueName).StartsWith('HOSACO HC-630 (FreeHand Capture ', [StringComparison]::Ordinal)) {
-        throw 'The session file does not identify a queue created by this FreeHand capture tool.'
+    $sessionApplication = 'FreeHand'
+    if ($value.PSObject.Properties['ApplicationName'] -and
+        -not [string]::IsNullOrWhiteSpace([string]$value.ApplicationName)) {
+        $sessionApplication = [string]$value.ApplicationName
+    }
+    if ($sessionApplication -notin @('FreeHand', 'Illustrator')) {
+        throw "Unsupported application name in capture session: $sessionApplication"
+    }
+    $expectedQueuePrefix = "HOSACO HC-630 ($sessionApplication Capture "
+    if (-not ([string]$value.CaptureQueueName).StartsWith($expectedQueuePrefix, [StringComparison]::Ordinal)) {
+        throw "The session file does not identify a queue created for $sessionApplication."
     }
     if ([IO.Path]::GetFullPath([string]$value.PortName) -ine [IO.Path]::GetFullPath([string]$value.OutputFile)) {
         throw 'The session Local Port and output file do not match; refusing to operate on this session.'
@@ -197,14 +268,14 @@ if ($Action -eq 'Setup') {
     $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
     if ([string]::IsNullOrWhiteSpace($OutputDirectory)) {
         $desktop = [Environment]::GetFolderPath([Environment+SpecialFolder]::Desktop)
-        $OutputDirectory = Join-Path $desktop ("HOSACO-FreeHand-Capture-" + $stamp)
+        $OutputDirectory = Join-Path $desktop ("HOSACO-$ApplicationName-Capture-" + $stamp)
     }
     $OutputDirectory = [IO.Path]::GetFullPath($OutputDirectory)
     New-Item -ItemType Directory -Force -Path $OutputDirectory | Out-Null
 
-    $captureFile = Join-Path $OutputDirectory 'FreeHand-Job.prn'
-    $sessionPath = Join-Path $OutputDirectory 'FreeHand-Capture-Session.json'
-    $captureQueueName = "HOSACO HC-630 (FreeHand Capture $stamp)"
+    $captureFile = Join-Path $OutputDirectory ($ApplicationName + '-Job.prn')
+    $sessionPath = Join-Path $OutputDirectory ($ApplicationName + '-Capture-Session.json')
+    $captureQueueName = "HOSACO HC-630 ($ApplicationName Capture $stamp)"
     $spoolDirectory = Get-LocalSpoolDirectory
     $spoolFilesBefore = @(
         Get-ChildItem -LiteralPath $spoolDirectory -File -ErrorAction Stop |
@@ -254,7 +325,8 @@ if ($Action -eq 'Setup') {
         }
 
         $session = [ordered]@{
-            FormatVersion = 2
+            FormatVersion = 3
+            ApplicationName = $ApplicationName
             CreatedLocal = (Get-Date).ToString('o')
             CreatedUtc = (Get-Date).ToUniversalTime().ToString('o')
             SourceQueueName = $source.Name
@@ -274,7 +346,7 @@ if ($Action -eq 'Setup') {
         $session | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $sessionPath -Encoding UTF8
 
         Write-Host ''
-        Write-Host 'PASS: a separate FreeHand capture queue was created.' -ForegroundColor Green
+        Write-Host ("PASS: a separate $ApplicationName capture queue was created.") -ForegroundColor Green
         Write-Host ("Source queue:  " + $source.Name)
         Write-Host ("Capture queue: " + $captureQueue.Name)
         Write-Host ("Driver:        " + $captureQueue.DriverName)
@@ -283,9 +355,13 @@ if ($Action -eq 'Setup') {
         Write-Host ("Output file:   " + $captureFile)
         Write-Host ("Session file:  " + $sessionPath)
         Write-Host ''
-        Write-Host 'In FreeHand, open File > Print and select the Capture queue above.'
+        Write-Host ("In $ApplicationName, open File > Print and select the Capture queue above.")
         Write-Host 'Open Properties and set the required HOSACO width X and feed length Y for this job.'
-        Write-Host 'Print the test drawing ONCE. Use a page containing a square, a circle and one diagonal line.'
+        if ($ApplicationName -eq 'FreeHand') {
+            Write-Host 'Print the test drawing ONCE: square, circle and one diagonal line.'
+        } else {
+            Write-Host 'Print one small vector test page ONCE. If no job appears, still run Check to collect PrintService diagnostics.'
+        }
         Write-Host 'This queue writes to a local file; it does not use the COM port and cannot move the plotter.'
         Write-Host 'After printing, run this same script with -Action Check and the Session file path.'
     }
@@ -319,9 +395,15 @@ if ($Action -eq 'Check') {
         throw 'The capture queue no longer retains printed jobs; raw EMF spool capture cannot be trusted.'
     }
 
+    $sessionStart = if ($sessionData.PSObject.Properties['CreatedLocal']) {
+        ([datetime]::Parse([string]$sessionData.CreatedLocal)).ToLocalTime()
+    } else { (Get-Date).AddHours(-1) }
+    Save-PrintServiceSnapshot -Directory (Split-Path -Parent $SessionFile) -StartTime $sessionStart -CaptureQueueName ([string]$sessionData.CaptureQueueName)
+
     if (-not (Test-Path -LiteralPath ([string]$sessionData.OutputFile) -PathType Leaf)) {
-        Write-Warning 'No captured print file exists yet. Print one job from FreeHand to the Capture queue, then run Check again.'
+        Write-Warning ("No captured print file exists for $($sessionData.ApplicationName). If the app did not create a queue job, the saved PrintService report helps distinguish application/driver enumeration failure from a spooler failure.")
         Write-Host ("Expected output: " + $sessionData.OutputFile)
+        Write-Host ("Diagnostics: " + (Join-Path (Split-Path -Parent $SessionFile) 'PrintService-Diagnostics.txt'))
         return
     }
 
@@ -330,7 +412,7 @@ if ($Action -eq 'Check') {
         throw 'The captured print file exists but is empty. Inspect the Windows PrintService and HOSACO logs before retrying.'
     }
     $hash = (Get-FileHash -LiteralPath $item.FullName -Algorithm SHA256).Hash
-    Write-Host 'PASS: a non-empty FreeHand print job was captured.' -ForegroundColor Green
+    Write-Host ("PASS: a non-empty $($sessionData.ApplicationName) print job was captured.") -ForegroundColor Green
     Write-Host ("File:   " + $item.FullName)
     Write-Host ("Bytes:  " + $item.Length)
     Write-Host ("SHA256: " + $hash)
@@ -426,7 +508,7 @@ if ($Action -eq 'Check') {
         if ($jobs.Count -gt 0) { $jobs | Format-List ID,DocumentName,JobStatus,Size,SubmittedTime,DataType | Out-String | Write-Host }
     }
 
-    Write-Host 'Upload FreeHand-Job.prn, Raw-Spool/Job-*.SPL, and the HOSACO diagnostic ZIP for analysis.'
+    Write-Host ("Upload $($sessionData.ApplicationName)-Job.prn, Raw-Spool/Job-*.SPL, Raw-Spool/Job-*.SHD, PrintService-Diagnostics.txt, HOSACO-Logs (if present), and the HOSACO diagnostic ZIP for analysis.")
     return
 }
 
@@ -438,7 +520,7 @@ if ($Action -eq 'Cleanup') {
             throw 'The queue name now points to different driver/port settings; refusing to remove it.'
         }
 
-        # The Check action has already copied raw .SPL/.SHD files. Delete the
+        # The Check action has already copied raw .SPL/.SHD files and event logs. Delete the
         # temporary queue as one spooler operation; an earlier CI experiment
         # showed that manually Remove-PrintJob'ing a retained job first can
         # leave the Local Port monitor reporting the port as busy.
