@@ -5196,8 +5196,36 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+          $previewDriverName = 'HOSACO HC-630 Independent V1.6.3'
+          $previewPackage = Join-Path $PWD 'artifacts\HOSACO-V3-XPSDrv-Serial'
+          $previewInf = Join-Path $previewPackage 'HOSACO-HC630-V3.inf'
+          if (-not (Test-Path -LiteralPath $previewInf -PathType Leaf)) {
+            throw "Same-commit V1.6.3 driver INF is missing for Preview verification: $previewInf"
+          }
+
+          # Build-V131-CI.ps1 removes its temporary queues/port after its tests.
+          # Some Windows spooler versions also discard an unreferenced driver
+          # registration when the last queue disappears. Re-register the exact
+          # signed package from this workflow run before opening the preview UI.
+          $previewDriver = Get-PrinterDriver -Name $previewDriverName -PrinterEnvironment 'Windows x64' -ErrorAction SilentlyContinue
+          if (-not $previewDriver) {
+            $previewInfHash = (Get-FileHash -LiteralPath $previewInf -Algorithm SHA256).Hash
+            & pnputil.exe /add-driver $previewInf
+            if ($LASTEXITCODE -ne 0) { throw "Could not stage the same-commit V1.6.3 Preview driver package: $LASTEXITCODE" }
+            $publishedPreviewInf = @(Get-ChildItem -LiteralPath (Join-Path $env:windir 'INF') -Filter 'oem*.inf' -File |
+              Where-Object { (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash -eq $previewInfHash })
+            if ($publishedPreviewInf.Count -ne 1) {
+              throw "Could not resolve exactly one published V1.6.3 INF for Preview verification; matches=$($publishedPreviewInf.Count)."
+            }
+            Add-PrinterDriver -Name $previewDriverName -InfPath $publishedPreviewInf[0].FullName -PrinterEnvironment 'Windows x64' -ErrorAction Stop
+            $previewDriver = Get-PrinterDriver -Name $previewDriverName -PrinterEnvironment 'Windows x64' -ErrorAction Stop
+            Write-Host 'PASS: restored same-commit V1.6.3 driver registration from its exact signed INF before Preview verification.'
+          }
+          if ($previewDriver.MajorVersion -ne 3) {
+            throw "Preview queue requires the V1.6.3 production V3 driver; MajorVersion=$($previewDriver.MajorVersion)."
+          }
           $previewOutput = '.\artifacts\LivePreviewRuntime'
-          & '.\tools\HOSACO-ControlCenter\Verify-LivePreviewCanvas.ps1' -OutputDirectory $previewOutput
+          & '.\tools\HOSACO-ControlCenter\Verify-LivePreviewCanvas.ps1' -OutputDirectory $previewOutput -DriverName $previewDriverName
           $proofPath = Join-Path $previewOutput 'live-preview-runtime-proof.txt'
           if (-not (Test-Path -LiteralPath $proofPath -PathType Leaf)) {
             throw "Live preview verification did not create its proof file: $proofPath"
