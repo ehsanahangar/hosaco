@@ -1146,7 +1146,7 @@ function Test-PropertySheet {
                 # because dmPaperLength is a signed SHORT in tenths of a millimetre.
                 $formName = [System.Text.Encoding]::Unicode.GetString($Bytes, 102, 64).TrimEnd([char]0)
                 $isLongRoll = $testFeedLengthMm -gt 3276
-                $expectedLongRollForm = 'HC630_{0}x{1}_V162' -f $testWidthMm, $testFeedLengthMm
+                $expectedLongRollForm = 'HC630_{0}x{1}_V163' -f $testWidthMm, $testFeedLengthMm
                 $longRollPublicMatch = (($fields -band 0x00010000) -ne 0 -and
                     [string]::Equals($formName, $expectedLongRollForm, [StringComparison]::OrdinalIgnoreCase) -and
                     ($fields -band 0x0000000E) -eq 0 -and
