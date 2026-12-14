@@ -245,6 +245,7 @@ std::vector<Figure> normalizeFilledOutlineStrips(
     std::vector<Figure> normalized;
     normalized.reserve(figures.size());
     for (const auto& figure : figures) {
+        if (!figure.visible) continue;
         Figure centerline;
         if (makeFilledOutlineCenterline(figure, unitsPerMm, centerline))
             normalized.push_back(std::move(centerline));
@@ -261,7 +262,7 @@ std::vector<Figure> removeDuplicateDeviceSegments(
     // A->B->C->D can be compared as the same atomic segments.
     std::map<SupportingLine, std::map<std::int64_t, Point>> lineBreakpoints;
     for (const auto& figure : figures) {
-        if (figure.points.size() < 2) continue;
+        if (!figure.visible || figure.points.size() < 2) continue;
         for (std::size_t i = 1; i < figure.points.size(); ++i) {
             const Point from = figure.points[i - 1];
             const Point to = figure.points[i];
@@ -279,7 +280,7 @@ std::vector<Figure> removeDuplicateDeviceSegments(
     std::unordered_set<SegmentKey, SegmentKeyHash> seen;
     std::vector<Figure> result;
     for (const auto& figure : figures) {
-        if (figure.points.size() < 2) continue;
+        if (!figure.visible || figure.points.size() < 2) continue;
         Figure run;
         auto flushRun = [&]() {
             if (run.points.size() > 1)
@@ -374,10 +375,13 @@ std::string buildPageJob(const std::vector<Figure>& figures,
     if (printableWidthMm <= 0.0 || printableLengthMm <= 0.0)
         throw std::out_of_range("HOSACO safety margin leaves no printable media area");
 
-    // A genuinely blank FixedPage is a successful no-op. It must not move
-    // the plotter or emit a pen/page command. Non-empty geometry that clips
-    // completely outside the requested media remains an explicit error.
-    if (figures.empty()) return {};
+    // A genuinely blank FixedPage, including XPS figures with neither an
+    // enabled Fill nor Stroke, is a successful no-op. It must not move the
+    // plotter or emit a pen/page command. Visible geometry clipped completely
+    // outside the requested media remains an explicit error.
+    if (std::none_of(figures.begin(), figures.end(), [](const Figure& figure) {
+            return figure.visible && figure.points.size() > 1;
+        })) return {};
 
     std::vector<Figure> transformed = figures;
     double orientedWidthDip = pageWidthDip;
