@@ -631,7 +631,12 @@ int main() {
         const auto mixedCapturedPdl = hosaco::xps::buildPageJob(
             mixedCapturedStrips, capturedPageWidthDip, capturedPageLengthDip,
             capturedFreeHandOptions);
-        require(countPenDownSegments(mixedCapturedPdl) == 6,
+        const auto mixedCapturedSegmentCount = countPenDownSegments(mixedCapturedPdl);
+        if (mixedCapturedSegmentCount != 6) {
+            std::cerr << "[FreeHandMixedFill] expected 6 visible centerline strokes; actual="
+                      << mixedCapturedSegmentCount << "; PDL=" << mixedCapturedPdl << "\\n";
+        }
+        require(mixedCapturedSegmentCount == 6,
                 "one unfilled FreeHand subfigure is omitted while the other six filled strips reduce to centerlines");
 
         auto strokedCapturedStrips = capturedFreeHandStrips;
