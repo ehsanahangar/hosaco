@@ -35,6 +35,11 @@ struct Rect {
 std::vector<Figure> parsePathData(const std::string& data, double toleranceDip = 0.25);
 std::vector<Figure> applyTransform(const std::vector<Figure>& figures, const Matrix& matrix);
 
+// Applies XPS Path.Fill/Path.Stroke and per-PathFigure IsFilled semantics.
+// An empty figureFilled list means all figures use the XPS default IsFilled=true.
+void applyPathFillSemantics(std::vector<Figure>& figures, bool hasFill, bool hasStroke,
+                            const std::vector<bool>& figureFilled = {});
+
 // XPS Canvas.Clip and Path.Clip support is intentionally limited to explicit
 // axis-aligned rectangles that remain axis-aligned after the effective transform.
 // Unsupported/non-rectangular clips are rejected rather than ignored.
