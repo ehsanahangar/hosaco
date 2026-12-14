@@ -67,25 +67,30 @@ if ($mainFormText.Contains('HOSACO HC-630 Independent V1.6.2') -or
 }
 Write-Host 'PASS: Control Center queue/driver/package-cache identity matches the V1.6.3 driver package.'
 
-# Parse the native Windows UI verification script before spending time on the
-# driver build/installation pipeline. Syntax errors must fail with their source
-# location, not after the upgraded driver has already been installed.
-$printerUiTestScript = Join-Path $root 'tools\HOSACO-ControlCenter\Verify-PrinterProperties.ps1'
-if (-not (Test-Path -LiteralPath $printerUiTestScript -PathType Leaf)) {
-  throw "Printer Properties verification script is missing: $printerUiTestScript"
+# Parse every PowerShell tool that is included in or required by the release.
+# Catch syntax errors before staging the driver or assembling the installer.
+$powerShellReleaseScripts = @(
+  (Join-Path $root 'tools\HOSACO-ControlCenter\Verify-PrinterProperties.ps1'),
+  (Join-Path $root 'tools\HOSACO-ControlCenter\New-FreeHandCaptureQueue.ps1'),
+  (Join-Path $root 'tools\HOSACO-ControlCenter\Collect-PrintDiagnostics.ps1')
+)
+foreach ($scriptPath in $powerShellReleaseScripts) {
+  if (-not (Test-Path -LiteralPath $scriptPath -PathType Leaf)) {
+    throw "Required PowerShell release tool is missing: $scriptPath"
+  }
+  $parserTokens = $null
+  $parserErrors = $null
+  [System.Management.Automation.Language.Parser]::ParseFile(
+    $scriptPath,
+    [ref]$parserTokens,
+    [ref]$parserErrors
+  ) | Out-Null
+  if ($parserErrors.Count -gt 0) {
+    $parseDetails = $parserErrors | ForEach-Object { $_.ToString() }
+    throw ("PowerShell syntax errors in " + [IO.Path]::GetFileName($scriptPath) + ":`n" + ($parseDetails -join "`n"))
+  }
+  Write-Host ("PASS: PowerShell parser validation: " + [IO.Path]::GetFileName($scriptPath))
 }
-$parserTokens = $null
-$parserErrors = $null
-[System.Management.Automation.Language.Parser]::ParseFile(
-  $printerUiTestScript,
-  [ref]$parserTokens,
-  [ref]$parserErrors
-) | Out-Null
-if ($parserErrors.Count -gt 0) {
-  $parseDetails = $parserErrors | ForEach-Object { $_.ToString() }
-  throw ("Verify-PrinterProperties.ps1 has PowerShell syntax errors:`n" + ($parseDetails -join "`n"))
-}
-Write-Host 'PASS: Verify-PrinterProperties.ps1 PowerShell parser validation.'
 $pkg = Join-Path $root 'artifacts\HOSACO-V3-XPSDrv-Serial'
 $baselineRoot = Join-Path $root 'artifacts\driver-baseline'
 $baselineInf = Get-ChildItem $baselineRoot -Filter 'HOSACO-HC630-V3.inf' -File -Recurse |
@@ -485,6 +490,22 @@ if (Test-Path -LiteralPath $dist) { Remove-Item -LiteralPath $dist -Recurse -For
 New-Item -ItemType Directory -Force -Path $dist | Out-Null
 Copy-Item $exe (Join-Path $dist 'HOSACO-HC630-V1.6.3-Setup.exe') -Force
 
+# Ship the same safe, offline capture helpers used by CI so the target Windows
+# 11 machine can produce genuine FreeHand and Illustrator SPL/SHD evidence.
+$captureTools = Join-Path $dist 'Capture-Tools'
+New-Item -ItemType Directory -Force -Path $captureTools | Out-Null
+foreach ($captureTool in @(
+  'New-FreeHandCaptureQueue.ps1',
+  'Collect-PrintDiagnostics.ps1',
+  'FREEHAND-CAPTURE-FA.md'
+)) {
+  $sourceTool = Join-Path $root (Join-Path 'tools\HOSACO-ControlCenter' $captureTool)
+  if (-not (Test-Path -LiteralPath $sourceTool -PathType Leaf)) {
+    throw "Capture tool missing from release source: $sourceTool"
+  }
+  Copy-Item -LiteralPath $sourceTool -Destination (Join-Path $captureTools $captureTool) -Force
+}
+
 @(
   'HOSACO HC-630 Control Center 1.6.3 — Windows x64'
   'OEM printer preferences package: 1.6.3.0'
@@ -512,6 +533,14 @@ Copy-Item $exe (Join-Path $dist 'HOSACO-HC630-V1.6.3-Setup.exe') -Force
   'CONTROL CENTER DEFAULTS AND SAVED PRESETS'
   'Values on the Control Center Material & Size page are reusable defaults. They do not replace the per-document Custom Size action above.'
   'Named custom-media presets are saved in the current Windows user profile.'
+  ''
+  'REAL APPLICATION CAPTURE TOOLS'
+  'Capture-Tools\\New-FreeHandCaptureQueue.ps1 creates a temporary WinPrint / NT EMF 1.008 queue for FreeHand or Illustrator and preserves the raw Windows spool input where available.'
+  'Run PowerShell as Administrator: Set-ExecutionPolicy -Scope Process Bypass -Force'
+  'FreeHand capture: .\\Capture-Tools\\New-FreeHandCaptureQueue.ps1 -Action Setup -ApplicationName FreeHand'
+  'Illustrator capture: .\\Capture-Tools\\New-FreeHandCaptureQueue.ps1 -Action Setup -ApplicationName Illustrator'
+  'After printing once to the named temporary Capture queue, run -Action Check with the Session JSON path shown by Setup. The helper does not use or change the physical COM port.'
+  'The ZIP should contain PRN (if rendered), Raw-Spool SPL/SHD, PrintService-Diagnostics.txt, HOSACO-Logs and the Session JSON. Print content may be confidential; inspect files before sharing.'
   ''
   'SECURITY AND TEST SCOPE'
   'The package uses a locally issued self-signed test-signing certificate. It is not Microsoft WHQL or a commercially trusted publisher signature.'
@@ -552,6 +581,26 @@ $releaseCertHash = (Get-FileHash (Join-Path $releaseDriver 'HOSACO-HC630-TestSig
 $embeddedCertHash = (Get-FileHash $certPath -Algorithm SHA256).Hash
 if ($releaseCertHash -ne $embeddedCertHash) {
   throw "Release certificate mismatch: external=$releaseCertHash embedded=$embeddedCertHash"
+}
+
+$requiredCaptureTools = @(
+  'Capture-Tools\New-FreeHandCaptureQueue.ps1',
+  'Capture-Tools\Collect-PrintDiagnostics.ps1',
+  'Capture-Tools\FREEHAND-CAPTURE-FA.md'
+)
+foreach ($relative in $requiredCaptureTools) {
+  if (-not (Test-Path -LiteralPath (Join-Path $dist $relative) -PathType Leaf)) {
+    throw "Required real-application capture tool missing from release: $relative"
+  }
+}
+foreach ($scriptName in @('New-FreeHandCaptureQueue.ps1', 'Collect-PrintDiagnostics.ps1')) {
+  $scriptPath = Join-Path $captureTools $scriptName
+  $tokens = $null
+  $errors = $null
+  [System.Management.Automation.Language.Parser]::ParseFile($scriptPath, [ref]$tokens, [ref]$errors) | Out-Null
+  if ($errors.Count -gt 0) {
+    throw "Packaged capture script failed its final parser check: $scriptName"
+  }
 }
 
 Compress-Archive -Path (Join-Path $dist '*') -DestinationPath '.\artifacts\HOSACO-HC630-V1.6.3-Windows-x64.zip' -Force
