@@ -810,7 +810,12 @@ int main() {
         capturedXpsOptions.mediaLengthMm = 1000.0;
         const auto capturedXpsPdl = hosaco::xps::buildPageJob(
             capturedFreeHandXps, 816.0, 1056.0, capturedXpsOptions);
-        require(countPenDownSegments(capturedXpsPdl) == 72,
+        const auto capturedXpsSegmentCount = countPenDownSegments(capturedXpsPdl);
+        if (capturedXpsSegmentCount != 72) {
+            std::cerr << "[CapturedFreeHandXps] expected=72 actual="
+                      << capturedXpsSegmentCount << " PDL=" << capturedXpsPdl << "\\n";
+        }
+        require(capturedXpsSegmentCount == 72,
                 "the captured FreeHand XPS emits 64 circle segments plus eight centerline strokes, without four corner-join loops");
 
         // A small five-vertex filled polygon by itself is legitimate artwork:
