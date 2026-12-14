@@ -650,13 +650,11 @@ int main() {
         require(countPenDownSegments(unclassifiedFreeHandPdl) == 28,
                 "real FreeHand strip geometry remains an outline until XPS Fill-only semantics are confirmed");
 
-        auto invisibleFreeHandFigure = capturedFreeHandStrips.front();
+        std::vector<Figure> invisibleFreeHandFigures{capturedFreeHandStrips.front()};
         hosaco::xps::applyPathFillSemantics(
-            std::vector<Figure>{invisibleFreeHandFigure}, false, false,
-            std::vector<bool>{false});
-        invisibleFreeHandFigure.visible = false;
+            invisibleFreeHandFigures, false, false, std::vector<bool>{false});
         const auto invisiblePathPdl = hosaco::xps::buildPageJob(
-            {invisibleFreeHandFigure}, capturedPageWidthDip, capturedPageLengthDip,
+            invisibleFreeHandFigures, capturedPageWidthDip, capturedPageLengthDip,
             capturedFreeHandOptions);
         require(invisiblePathPdl.empty(),
                 "XPS subfigure with no Fill and no Stroke generates no HP-GL or pen movement");
