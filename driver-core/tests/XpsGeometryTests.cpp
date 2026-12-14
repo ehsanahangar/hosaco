@@ -631,14 +631,35 @@ int main() {
         const auto mixedCapturedPdl = hosaco::xps::buildPageJob(
             mixedCapturedStrips, capturedPageWidthDip, capturedPageLengthDip,
             capturedFreeHandOptions);
-        require(countPenDownSegments(mixedCapturedPdl) == 10,
-                "one unfilled FreeHand subfigure must not disable centerline recovery for the other six filled strips");
+        require(countPenDownSegments(mixedCapturedPdl) == 6,
+                "one unfilled FreeHand subfigure is omitted while the other six filled strips reduce to centerlines");
+
+        auto strokedCapturedStrips = capturedFreeHandStrips;
+        hosaco::xps::applyPathFillSemantics(
+            strokedCapturedStrips, true, true,
+            std::vector<bool>{true, true, true, true, true, true, false});
+        const auto strokedCapturedPdl = hosaco::xps::buildPageJob(
+            strokedCapturedStrips, capturedPageWidthDip, capturedPageLengthDip,
+            capturedFreeHandOptions);
+        require(countPenDownSegments(strokedCapturedPdl) == 28,
+                "when the XPS Path has Stroke, all seven figures remain visible and retain their normal centerline/outline semantics");
 
         const auto unclassifiedFreeHandPdl = hosaco::xps::buildPageJob(
             capturedFreeHandStrips, capturedPageWidthDip, capturedPageLengthDip,
             capturedFreeHandOptions);
         require(countPenDownSegments(unclassifiedFreeHandPdl) == 28,
                 "real FreeHand strip geometry remains an outline until XPS Fill-only semantics are confirmed");
+
+        auto invisibleFreeHandFigure = capturedFreeHandStrips.front();
+        hosaco::xps::applyPathFillSemantics(
+            std::vector<Figure>{invisibleFreeHandFigure}, false, false,
+            std::vector<bool>{false});
+        invisibleFreeHandFigure.visible = false;
+        const auto invisiblePathPdl = hosaco::xps::buildPageJob(
+            {invisibleFreeHandFigure}, capturedPageWidthDip, capturedPageLengthDip,
+            capturedFreeHandOptions);
+        require(invisiblePathPdl.empty(),
+                "XPS subfigure with no Fill and no Stroke generates no HP-GL or pen movement");
 
         Figure normalFilledRectangle;
         normalFilledRectangle.closed = true;
@@ -674,16 +695,21 @@ int main() {
         std::vector<Figure> mixedFillFigures(3);
         hosaco::xps::applyPathFillSemantics(
             mixedFillFigures, true, false, std::vector<bool>{true, false, true});
-        require(mixedFillFigures[0].filledOnly &&
-                !mixedFillFigures[1].filledOnly &&
-                mixedFillFigures[2].filledOnly,
-                "mixed XPS PathFigure IsFilled values are applied independently");
+        require(mixedFillFigures[0].visible && mixedFillFigures[0].filledOnly &&
+                !mixedFillFigures[1].visible && !mixedFillFigures[1].filledOnly &&
+                mixedFillFigures[2].visible && mixedFillFigures[2].filledOnly,
+                "unfilled XPS PathFigure is omitted while filled subfigures remain independently renderable");
         hosaco::xps::applyPathFillSemantics(
             mixedFillFigures, true, true, std::vector<bool>{true, false, true});
-        require(!mixedFillFigures[0].filledOnly &&
-                !mixedFillFigures[1].filledOnly &&
-                !mixedFillFigures[2].filledOnly,
-                "a Path with both Fill and Stroke is not treated as a fill-only widened stroke");
+        require(mixedFillFigures[0].visible && !mixedFillFigures[0].filledOnly &&
+                mixedFillFigures[1].visible && !mixedFillFigures[1].filledOnly &&
+                mixedFillFigures[2].visible && !mixedFillFigures[2].filledOnly,
+                "a Path with both Fill and Stroke renders all stroked figures without fill-only normalization");
+        hosaco::xps::applyPathFillSemantics(
+            mixedFillFigures, false, false, std::vector<bool>{true, false, true});
+        require(!mixedFillFigures[0].visible && !mixedFillFigures[1].visible &&
+                !mixedFillFigures[2].visible,
+                "a PathFigure with neither Fill nor Stroke is invisible to the plotter");
         bool fillFlagMismatchRejected = false;
         try {
             hosaco::xps::applyPathFillSemantics(
