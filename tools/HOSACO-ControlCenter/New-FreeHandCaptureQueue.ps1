@@ -80,7 +80,7 @@ function Save-PrintServiceSnapshot {
         }
     }
 
-    $hosacoLogDirectory = Join-Path $env:ProgramData 'HOSACO\\HC-630\\Logs'
+    $hosacoLogDirectory = Join-Path $env:ProgramData 'HOSACO\HC-630\Logs'
     $copiedLogs = @()
     if (Test-Path -LiteralPath $hosacoLogDirectory -PathType Container) {
         $logDestination = Join-Path $Directory 'HOSACO-Logs'
@@ -233,6 +233,9 @@ function Read-CaptureSession {
     }
     if ($sessionApplication -notin @('FreeHand', 'Illustrator')) {
         throw "Unsupported application name in capture session: $sessionApplication"
+    }
+    if (-not $value.PSObject.Properties['ApplicationName']) {
+        $value | Add-Member -NotePropertyName ApplicationName -NotePropertyValue $sessionApplication
     }
     $expectedQueuePrefix = "HOSACO HC-630 ($sessionApplication Capture "
     if (-not ([string]$value.CaptureQueueName).StartsWith($expectedQueuePrefix, [StringComparison]::Ordinal)) {
@@ -401,9 +404,41 @@ if ($Action -eq 'Check') {
     Save-PrintServiceSnapshot -Directory (Split-Path -Parent $SessionFile) -StartTime $sessionStart -CaptureQueueName ([string]$sessionData.CaptureQueueName)
 
     if (-not (Test-Path -LiteralPath ([string]$sessionData.OutputFile) -PathType Leaf)) {
+        # Even when the final PDL is missing, preserve a raw EMF spool job if
+        # the application reached WinPrint before the downstream render failed.
+        $noOutputJobs = @(Get-PrintJob -PrinterName ([string]$sessionData.CaptureQueueName) -ErrorAction SilentlyContinue)
+        $noOutputSpoolDirectory = if (-not [string]::IsNullOrWhiteSpace([string]$sessionData.SpoolDirectory)) {
+            [IO.Path]::GetFullPath([string]$sessionData.SpoolDirectory)
+        } else { Get-LocalSpoolDirectory }
+        $noOutputRawDirectory = Join-Path (Split-Path -Parent $SessionFile) 'Raw-Spool'
+        New-Item -ItemType Directory -Force -Path $noOutputRawDirectory | Out-Null
+        $noOutputCopies = @()
+        foreach ($job in $noOutputJobs) {
+            $jobId = 0
+            if (-not [int]::TryParse([string]$job.ID, [ref]$jobId)) { continue }
+            $baseId = $jobId.ToString('D5', [Globalization.CultureInfo]::InvariantCulture)
+            foreach ($extension in @('.SPL', '.SHD')) {
+                $sourceSpool = Join-Path $noOutputSpoolDirectory ($baseId + $extension)
+                if (Test-Path -LiteralPath $sourceSpool -PathType Leaf) {
+                    $destinationSpool = Join-Path $noOutputRawDirectory ('Job-' + $baseId + $extension)
+                    Copy-Item -LiteralPath $sourceSpool -Destination $destinationSpool -Force
+                    $noOutputCopies += [pscustomobject]@{
+                        JobId = $jobId
+                        FileName = [IO.Path]::GetFileName($destinationSpool)
+                        Bytes = (Get-Item -LiteralPath $destinationSpool).Length
+                        SHA256 = (Get-FileHash -LiteralPath $destinationSpool -Algorithm SHA256).Hash
+                    }
+                }
+            }
+        }
+        if ($noOutputCopies.Count -gt 0) {
+            $noOutputCopies | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $noOutputRawDirectory 'Raw-Spool-Manifest.json') -Encoding UTF8
+            Write-Host ('Raw spool files preserved despite missing final output: ' + $noOutputCopies.Count)
+        }
         Write-Warning ("No captured print file exists for $($sessionData.ApplicationName). If the app did not create a queue job, the saved PrintService report helps distinguish application/driver enumeration failure from a spooler failure.")
         Write-Host ("Expected output: " + $sessionData.OutputFile)
         Write-Host ("Diagnostics: " + (Join-Path (Split-Path -Parent $SessionFile) 'PrintService-Diagnostics.txt'))
+        Write-Host ("Raw spool directory: " + $noOutputRawDirectory)
         return
     }
 
