@@ -4,7 +4,7 @@ $root = (Get-Location).Path
 # Prevent an installer source/package identity mismatch. The Control Center
 # must use the same queue, driver and package-cache generation as the V1.6.3
 # signed INF/GPD that this script stages and embeds.
-$mainFormSource = Join-Path $root 'tools\\HOSACO-ControlCenter\\MainForm.cs'
+$mainFormSource = Join-Path $root 'tools\HOSACO-ControlCenter\MainForm.cs'
 if (-not (Test-Path -LiteralPath $mainFormSource -PathType Leaf)) {
   throw "Control Center source is missing: $mainFormSource"
 }
