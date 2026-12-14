@@ -203,8 +203,11 @@ bool makeFilledOutlineCenterline(
             sideLengthB += lengths[edgeB];
             if (!similarLength(lengths[edgeA], lengths[edgeB], 0.25) ||
                 parallelError(edges[edgeA], reversedB) > 0.12 ||
-                perpendicularError(edges[capA], edges[edgeA]) > 0.15 ||
-                perpendicularError(edges[capB], edges[edgeB]) > 0.15) {
+                // MXDC rounds opposing bevel edges independently. The user's
+                // captured FreeHand diagonal strip misses the old 0.15 cosine
+                // tolerance by 0.006; 0.20 still requires a near-right-angle cap.
+                perpendicularError(edges[capA], edges[edgeA]) > 0.20 ||
+                perpendicularError(edges[capB], edges[edgeB]) > 0.20) {
                 matchingSides = false;
                 break;
             }
