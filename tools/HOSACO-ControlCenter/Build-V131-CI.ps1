@@ -19,13 +19,15 @@ if (-not $nativeUiText.Contains('kLongRollFormVersion[] = L"V163"')) {
 }
 $pipelineSmokeSource = Join-Path $root 'driver-core\tests\XpsPipelineSmoke\Program.cs'
 $printerPropertiesVerifier = Join-Path $root 'tools\HOSACO-ControlCenter\Verify-PrinterProperties.ps1'
-foreach ($sourcePath in @($pipelineSmokeSource, $printerPropertiesVerifier)) {
+$windows11RuntimeHelper = Join-Path $root 'tools\HOSACO-ControlCenter\Run-PrinterProperties-Windows11.ps1'
+foreach ($sourcePath in @($pipelineSmokeSource, $printerPropertiesVerifier, $windows11RuntimeHelper)) {
   if (-not (Test-Path -LiteralPath $sourcePath -PathType Leaf)) {
     throw "Long-roll validation source is missing: $sourcePath"
   }
 }
 $pipelineSmokeText = Get-Content -LiteralPath $pipelineSmokeSource -Raw
 $printerPropertiesText = Get-Content -LiteralPath $printerPropertiesVerifier -Raw
+$windows11RuntimeText = Get-Content -LiteralPath $windows11RuntimeHelper -Raw
 if (-not $pipelineSmokeText.Contains('HC630_{widthMm}x{heightMm}_V163') -or
     $pipelineSmokeText.Contains('HC630_{widthMm}x{heightMm}_V162')) {
   throw 'Native GDI smoke tool long-roll form identity does not match V1.6.3.'
@@ -33,6 +35,12 @@ if (-not $pipelineSmokeText.Contains('HC630_{widthMm}x{heightMm}_V163') -or
 if (-not $printerPropertiesText.Contains('HC630_{0}x{1}_V163') -or
     $printerPropertiesText.Contains('HC630_{0}x{1}_V162')) {
   throw 'Windows Printer Properties verifier long-roll form identity does not match V1.6.3.'
+}
+if (-not $printerPropertiesText.Contains("DriverName = 'HOSACO HC-630 Independent V1.6.3'") -or
+    -not $windows11RuntimeText.Contains("DriverName = 'HOSACO HC-630 Independent V1.6.3'") -or
+    $printerPropertiesText.Contains("DriverName = 'HOSACO HC-630 Independent V1.6.2'") -or
+    $windows11RuntimeText.Contains("DriverName = 'HOSACO HC-630 Independent V1.6.2'")) {
+  throw 'Windows Printer Properties runtime helpers still default to a stale V1.6.2 driver identity.'
 }
 $requiredMainFormMarkers = @(
   'HOSACO HC-630 (Independent V1.6.3)',
