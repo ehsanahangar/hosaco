@@ -3220,7 +3220,13 @@ internal sealed class MainForm : Form
         if (ciForcePackageFallback && (!ciTest || !fileCaptureTest || !string.Equals(Environment.GetEnvironmentVariable("GITHUB_ACTIONS"), "true", StringComparison.OrdinalIgnoreCase)))
             throw new InvalidOperationException("Forced package-install fallback is restricted to CI file-capture tests.");
         if (busy) return false;
-        if (!CheckPackage(false)) throw new FileNotFoundException("The embedded driver package is incomplete.");
+        if (!CheckPackage(false))
+        {
+            var packageDiagnostic = string.IsNullOrWhiteSpace(packageText)
+                ? "No package diagnostic is available."
+                : packageText;
+            throw new FileNotFoundException("The embedded driver package is incomplete. " + packageDiagnostic);
+        }
         if (ciTest && !fileCaptureTest)
         {
             var isSelectedPortTest = ciSelectedPortTest &&
