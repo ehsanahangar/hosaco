@@ -674,6 +674,15 @@ int main() {
                 !mixedFillFigures[1].filledOnly &&
                 !mixedFillFigures[2].filledOnly,
                 "a Path with both Fill and Stroke is not treated as a fill-only widened stroke");
+        bool fillFlagMismatchRejected = false;
+        try {
+            hosaco::xps::applyPathFillSemantics(
+                mixedFillFigures, true, false, std::vector<bool>{true});
+        } catch (const std::invalid_argument&) {
+            fillFlagMismatchRejected = true;
+        }
+        require(fillFlagMismatchRejected,
+                "mismatched XPS PathFigure fill metadata is rejected rather than misapplied");
 
         // Fill implicitly closes an XPS PathFigure even when IsClosed=false.
         // The captured FreeHand outline ends one stroke-width away from its
@@ -684,7 +693,7 @@ int main() {
         const auto openBevelledPolylinePdl = hosaco::xps::buildPageJob(
             {openFilledBevelledPolyline}, pageWidth100mmDip, pageLength50mmDip, stripOptions);
         require(openBevelledPolylinePdl ==
-                    "\\r\\n;PR;PU;PU406,1603;PD188,-696,190,-694;PU;!PG;",
+                    "\r\n;PR;PU;PU406,1603;PD188,-696,190,-694;PU;!PG;",
                 "open fill-only FreeHand bevelled outline uses its implicit closing edge to recover the centerline");
 
         // Oversized vector paths must fail closed instead of exhausting the print-filter process.
