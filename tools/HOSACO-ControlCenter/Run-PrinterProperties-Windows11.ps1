@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [string]$QueueName = '',
-    [string]$DriverName = 'HOSACO HC-630 Independent V1.6.3',
+    [string]$DriverName = 'HOSACO HC-630 Independent V1.6.4',
     [ValidateRange(30,630)][int]$MediaWidthMm = 63,
     [ValidateRange(30,4980)][int]$FeedLengthMm = 100,
     [string]$OutputDirectory = ''
@@ -66,7 +66,7 @@ if (-not [string]::IsNullOrWhiteSpace($QueueName)) {
 } elseif ($matchingQueues.Count -eq 1) {
     $queue = $matchingQueues[0]
 } elseif ($matchingQueues.Count -eq 0) {
-    throw "No installed printer queue uses driver '$DriverName'. Install the current HOSACO V1.6.3 package first."
+    throw "No installed printer queue uses driver '$DriverName'. Install the current HOSACO V1.6.4 package first."
 } else {
     $available = ($matchingQueues | ForEach-Object { $_.Name }) -join ' | '
     throw "Multiple HOSACO queues were found. Rerun with -QueueName. Matching queues: $available"
