@@ -1,51 +1,74 @@
-# گرفتن فایل چاپ واقعی FreeHand برای بررسی HOSACO HC-630
+# ثبت مسیر چاپ واقعی برنامه‌ها برای HOSACO HC-630
 
-این آزمون یک صف موقت و مستقل می‌سازد تا خروجی خود FreeHand در فایل ذخیره شود. صف اصلی HOSACO، پورت COM و تنظیمات چاپگر فعلی دست‌نخورده می‌مانند. فرمانی به دستگاه فیزیکی فرستاده نمی‌شود و هد حرکت نمی‌کند.
+این ابزار برای گرفتن ورودی واقعی برنامه‌های Windows طراحی شده است. صف Capture موقت، با همان درایور V3 و مسیر WinPrint / NT EMF 1.008 ساخته می‌شود؛ فقط پورت آن به یک فایل محلی تغییر می‌کند. صف اصلی، پورت COM و تنظیمات چاپگر فعلی دست‌نخورده می‌مانند. هیچ فرمانی به دستگاه فیزیکی ارسال نمی‌شود و هد حرکت نمی‌کند.
 
-## ۱) آماده‌سازی صف Capture
+## ۱) ساخت صف Capture
 
-فایل New-FreeHandCaptureQueue.ps1 را روی رایانه Windows 11 ذخیره کنید. PowerShell را با گزینه Run as Administrator باز کنید و اجرا کنید:
+فایل `New-FreeHandCaptureQueue.ps1` را روی رایانه Windows 11 ذخیره کنید. PowerShell را با گزینه Run as Administrator باز کنید:
 
-    Set-ExecutionPolicy -Scope Process Bypass -Force
-    & "$env:USERPROFILE\Downloads\New-FreeHandCaptureQueue.ps1" -Action Setup
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass -Force
+```
 
-اسکریپت فقط وقتی ادامه می‌دهد که صف اصلی از همان درایور V3 و ترکیب WinPrint / NT EMF 1.008 استفاده کند. صف جدید، همان درایور و همان نوع Spool را دارد اما به‌جای COM به یک فایل محلی وصل می‌شود. همچنین گزینهٔ Keep Printed Jobs را فقط روی صف موقت فعال می‌کند تا فایل خام EMF ویندوز (.SPL و در صورت موجود بودن .SHD) پس از چاپ قابل کپی باشد؛ صف اصلی تغییری نمی‌کند.
+برای FreeHand:
 
-در پایان، نام صف Capture، مسیر فایل .prn و مسیر فایل FreeHand-Capture-Session.json روی صفحه نمایش داده می‌شوند.
+```powershell
+& "$env:USERPROFILE\Downloads\New-FreeHandCaptureQueue.ps1" -Action Setup -ApplicationName FreeHand
+```
 
-## ۲) گرفتن یک نمونه از FreeHand
+برای Illustrator:
 
-1. یک طرح ساده شامل مربع، دایره و یک خط مورب باز کنید.
-2. از File > Print وارد تنظیمات چاپ شوید.
-3. صفی را انتخاب کنید که نام آن با HOSACO HC-630 (FreeHand Capture شروع می‌شود.
-4. در Properties > HOSACO Paper/Quality عرض X و طول تغذیه Y را برای همان آزمون تنظیم کنید.
-5. فقط یک بار چاپ کنید.
+```powershell
+& "$env:USERPROFILE\Downloads\New-FreeHandCaptureQueue.ps1" -Action Setup -ApplicationName Illustrator
+```
 
-در این مرحله فایل .prn روی دیسک ذخیره می‌شود و هیچ خروجی به پورت COM واقعی نمی‌رود.
+اسکریپت تنها زمانی ادامه می‌دهد که صف اصلی از همان درایور V3 و ترکیب WinPrint / NT EMF 1.008 استفاده کند. صف جدید همان درایور را دارد، اما خروجی آن به Local File Port متصل است. گزینه Keep Printed Jobs فقط روی صف موقت فعال می‌شود تا فایل خام EMF ویندوز (.SPL و در صورت موجود بودن .SHD) کپی شود.
 
-## ۳) بررسی اینکه فایل دریافت شده است
+## ۲) چاپ آزمایشی
 
-مسیر Session را که هنگام Setup نمایش داده شد وارد کنید:
+در برنامه، از File > Print صفی را انتخاب کنید که نام آن با یکی از این دو عبارت آغاز می‌شود:
 
-    & "$env:USERPROFILE\Downloads\New-FreeHandCaptureQueue.ps1" -Action Check -SessionFile "$env:USERPROFILE\Desktop\HOSACO-FreeHand-Capture-YYYYMMDD-HHMMSS\FreeHand-Capture-Session.json"
+- `HOSACO HC-630 (FreeHand Capture`
+- `HOSACO HC-630 (Illustrator Capture`
 
-خروجی باید PASS، اندازه فایل و SHA-256 را نشان دهد. اگر Windows فایل خام Job را نگه داشته باشد، اسکریپت آن را در پوشهٔ Raw-Spool کنار فایل PRN کپی می‌کند. فایل .SPL دادهٔ خام چاپ قبل از تبدیل نهایی درایور است و برای تشخیص اینکه FreeHand خطوط را به شکل Stroke یا Fill فرستاده، بسیار مهم‌تر از PRN نهایی است.
+در Properties > HOSACO Paper/Quality ابعاد X و Y را برای همان Job تنظیم کنید. در FreeHand یک مربع، دایره و خط مورب چاپ کنید. در Illustrator یک صفحهٔ برداری کوچک با مربع، دایره و خط مورب چاپ کنید.
 
-## ۴) ارسال برای تحلیل
+برای هر برنامه فقط یک بار Print را اجرا کنید. این صف فایل محلی می‌سازد و از COM استفاده نمی‌کند.
 
-این دو مورد را در همین گفتگو بارگذاری کنید:
+## ۳) بررسی Capture
 
-- فایل FreeHand-Job.prn (خروجی نهایی HP-GL)
-- فایل Raw-Spool/Job-*.SPL (ورودی خام EMF ویندوز؛ در صورت ایجاد شدن)
-- فایل Raw-Spool/Job-*.SHD (اطلاعات Job؛ در صورت ایجاد شدن)
-- فایل ZIP که با Collect-PrintDiagnostics.ps1 ساخته می‌شود.
+مسیر Session که هنگام Setup نمایش داده شد را به Check بدهید. نمونه برای FreeHand:
 
-فایل PRN محتوای ترسیم شما را دارد؛ پیش از ارسال، مطمئن شوید اطلاعات محرمانه‌ای در طرح نیست.
+```powershell
+& "$env:USERPROFILE\Downloads\New-FreeHandCaptureQueue.ps1" -Action Check -SessionFile "$env:USERPROFILE\Desktop\HOSACO-FreeHand-Capture-YYYYMMDD-HHMMSS\FreeHand-Capture-Session.json"
+```
 
-## ۵) پاک‌کردن صف موقت پس از پایان آزمون
+نمونه برای Illustrator:
 
-پس از اینکه فایل را نگه داشتید یا ارسال کردید:
+```powershell
+& "$env:USERPROFILE\Downloads\New-FreeHandCaptureQueue.ps1" -Action Check -SessionFile "$env:USERPROFILE\Desktop\HOSACO-Illustrator-Capture-YYYYMMDD-HHMMSS\Illustrator-Capture-Session.json"
+```
 
-    & "$env:USERPROFILE\Downloads\New-FreeHandCaptureQueue.ps1" -Action Cleanup -SessionFile "$env:USERPROFILE\Desktop\HOSACO-FreeHand-Capture-YYYYMMDD-HHMMSS\FreeHand-Capture-Session.json"
+اسکریپت فایل PRN، فایل‌های خام SPL/SHD، رویدادهای PrintService و لاگ‌های تازهٔ HOSACO را ذخیره می‌کند. حتی اگر برنامه هیچ Jobی به صف نفرستد، گزارش PrintService را ذخیره می‌کند؛ در این حالت نبودن فایل PRN به‌تنهایی نتیجهٔ نهایی نیست و باید گزارش رویدادها بررسی شود.
 
-این کار فقط صف و پورت موقت Capture را حذف می‌کند؛ فایل PRN و Session را نگه می‌دارد و صف اصلی/COM را تغییر نمی‌دهد.
+## ۴) فایل‌هایی که باید ارسال شوند
+
+تمام پوشهٔ Capture برنامهٔ مربوطه را ZIP کنید یا این موارد را بارگذاری کنید:
+
+- `FreeHand-Job.prn` یا `Illustrator-Job.prn`، در صورت ایجاد شدن
+- پوشهٔ `Raw-Spool` شامل `Job-*.SPL` و `Job-*.SHD`، در صورت ایجاد شدن
+- `PrintService-Diagnostics.txt`
+- پوشهٔ `HOSACO-Logs`، اگر ایجاد شده باشد
+- فایل Session با پسوند JSON
+
+فایل‌های PRN و SPL ممکن است حاوی محتوای طرح باشند؛ پیش از ارسال، مطمئن شوید اطلاعات محرمانه در آن‌ها وجود ندارد.
+
+## ۵) پاک کردن صف موقت
+
+پس از نگهداری یا ارسال فایل‌ها، با همان Session دستور Cleanup را اجرا کنید:
+
+```powershell
+& "$env:USERPROFILE\Downloads\New-FreeHandCaptureQueue.ps1" -Action Cleanup -SessionFile "مسیر کامل فایل Session"
+```
+
+این کار فقط صف و پورت موقت Capture را حذف می‌کند و فایل‌های شواهد را نگه می‌دارد. صف اصلی و COM تغییر نمی‌کنند.
