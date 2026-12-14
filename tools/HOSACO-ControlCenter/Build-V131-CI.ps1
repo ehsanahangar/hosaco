@@ -72,7 +72,9 @@ Write-Host 'PASS: Control Center queue/driver/package-cache identity matches the
 $powerShellReleaseScripts = @(
   (Join-Path $root 'tools\HOSACO-ControlCenter\Verify-PrinterProperties.ps1'),
   (Join-Path $root 'tools\HOSACO-ControlCenter\New-FreeHandCaptureQueue.ps1'),
-  (Join-Path $root 'tools\HOSACO-ControlCenter\Collect-PrintDiagnostics.ps1')
+  (Join-Path $root 'tools\HOSACO-ControlCenter\Collect-PrintDiagnostics.ps1'),
+  (Join-Path $root 'tools\HOSACO-ControlCenter\Run-PrinterProperties-Windows11.ps1'),
+  (Join-Path $root 'tools\HOSACO-ControlCenter\Verify-PrinterProperties.ps1')
 )
 foreach ($scriptPath in $powerShellReleaseScripts) {
   if (-not (Test-Path -LiteralPath $scriptPath -PathType Leaf)) {
@@ -497,6 +499,8 @@ New-Item -ItemType Directory -Force -Path $captureTools | Out-Null
 foreach ($captureTool in @(
   'New-FreeHandCaptureQueue.ps1',
   'Collect-PrintDiagnostics.ps1',
+  'Run-PrinterProperties-Windows11.ps1',
+  'Verify-PrinterProperties.ps1',
   'FREEHAND-CAPTURE-FA.md'
 )) {
   $sourceTool = Join-Path $root (Join-Path 'tools\HOSACO-ControlCenter' $captureTool)
@@ -542,6 +546,12 @@ foreach ($captureTool in @(
   'After printing once to the named temporary Capture queue, run -Action Check with the Session JSON path shown by Setup. The helper does not use or change the physical COM port.'
   'The ZIP should contain PRN (if rendered), Raw-Spool SPL/SHD, PrintService-Diagnostics.txt, HOSACO-Logs and the Session JSON. Print content may be confidential; inspect files before sharing.'
   ''
+  'WINDOWS 11 CUSTOM MEDIA ACCEPTANCE'
+  'Run PowerShell as Administrator in the signed-in Windows 11 desktop session. The acceptance helper opens Printer Properties, applies the requested X/Y, and reads back the saved DEVMODE; it does not submit a print job or send data to COM.'
+  '.\\Capture-Tools\\Run-PrinterProperties-Windows11.ps1 -QueueName "HOSACO HC-630 (Independent V1.6.3)" -MediaWidthMm 63 -FeedLengthMm 100'
+  '.\\Capture-Tools\\Run-PrinterProperties-Windows11.ps1 -QueueName "HOSACO HC-630 (Independent V1.6.3)" -MediaWidthMm 123 -FeedLengthMm 4567'
+  'Each run creates an evidence folder and ZIP on the Desktop. Review windows11-launch-report.txt and printer-properties-runtime-test.txt for RESULT: PASS.'
+  ''
   'SECURITY AND TEST SCOPE'
   'The package uses a locally issued self-signed test-signing certificate. It is not Microsoft WHQL or a commercially trusted publisher signature.'
   'Windows CI validates software printing via temporary Local File Ports. No physical HC-630 or COM9 device was opened or sent commands during CI.'
@@ -586,6 +596,8 @@ if ($releaseCertHash -ne $embeddedCertHash) {
 $requiredCaptureTools = @(
   'Capture-Tools\New-FreeHandCaptureQueue.ps1',
   'Capture-Tools\Collect-PrintDiagnostics.ps1',
+  'Capture-Tools\Run-PrinterProperties-Windows11.ps1',
+  'Capture-Tools\Verify-PrinterProperties.ps1',
   'Capture-Tools\FREEHAND-CAPTURE-FA.md'
 )
 foreach ($relative in $requiredCaptureTools) {
@@ -593,7 +605,12 @@ foreach ($relative in $requiredCaptureTools) {
     throw "Required real-application capture tool missing from release: $relative"
   }
 }
-foreach ($scriptName in @('New-FreeHandCaptureQueue.ps1', 'Collect-PrintDiagnostics.ps1')) {
+foreach ($scriptName in @(
+  'New-FreeHandCaptureQueue.ps1',
+  'Collect-PrintDiagnostics.ps1',
+  'Run-PrinterProperties-Windows11.ps1',
+  'Verify-PrinterProperties.ps1'
+)) {
   $scriptPath = Join-Path $captureTools $scriptName
   $tokens = $null
   $errors = $null
