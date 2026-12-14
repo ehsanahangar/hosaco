@@ -19,6 +19,9 @@ struct Matrix {
 struct Figure {
     std::vector<Point> points;
     bool closed{false};
+    // False when this XPS PathFigure has neither an enabled Fill nor Stroke.
+    // Invisible figures must never become HP-GL pen movements.
+    bool visible{true};
     // True only when the XPS Path has a Fill but no Stroke and its PathFigure
     // content is filled. This lets the plotter converter distinguish a filled
     // narrow stroke outline from a normal stroked path or an ordinary rectangle.
