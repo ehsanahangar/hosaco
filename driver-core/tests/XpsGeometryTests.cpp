@@ -658,6 +658,35 @@ int main() {
         require(countPenDownSegments(thickFilledPdl) == 4,
                 "filled quadrilateral wider than the measured stroke range remains an outline");
 
+        // XPS Path.Fill semantics are per PathFigure: an unfilled subfigure must
+        // not disable centerline recognition for other filled subfigures in the
+        // same Path element. Path.Stroke still prevents fill-only normalization.
+        std::vector<Figure> mixedFillFigures(3);
+        hosaco::xps::applyPathFillSemantics(
+            mixedFillFigures, true, false, std::vector<bool>{true, false, true});
+        require(mixedFillFigures[0].filledOnly &&
+                !mixedFillFigures[1].filledOnly &&
+                mixedFillFigures[2].filledOnly,
+                "mixed XPS PathFigure IsFilled values are applied independently");
+        hosaco::xps::applyPathFillSemantics(
+            mixedFillFigures, true, true, std::vector<bool>{true, false, true});
+        require(!mixedFillFigures[0].filledOnly &&
+                !mixedFillFigures[1].filledOnly &&
+                !mixedFillFigures[2].filledOnly,
+                "a Path with both Fill and Stroke is not treated as a fill-only widened stroke");
+
+        // Fill implicitly closes an XPS PathFigure even when IsClosed=false.
+        // The captured FreeHand outline ends one stroke-width away from its
+        // start, so this exercises the implicit end-cap edge measured in the PRN.
+        Figure openFilledBevelledPolyline = filledBevelledPolylineStrip;
+        openFilledBevelledPolyline.points.pop_back();
+        openFilledBevelledPolyline.closed = false;
+        const auto openBevelledPolylinePdl = hosaco::xps::buildPageJob(
+            {openFilledBevelledPolyline}, pageWidth100mmDip, pageLength50mmDip, stripOptions);
+        require(openBevelledPolylinePdl ==
+                    "\\r\\n;PR;PU;PU406,1603;PD188,-696,190,-694;PU;!PG;",
+                "open fill-only FreeHand bevelled outline uses its implicit closing edge to recover the centerline");
+
         // Oversized vector paths must fail closed instead of exhausting the print-filter process.
         std::string oversizedPath = "M0,0";
         for (size_t i = 1; i <= 250000; ++i) {
