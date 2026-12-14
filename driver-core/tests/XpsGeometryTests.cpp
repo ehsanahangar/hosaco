@@ -735,6 +735,96 @@ int main() {
                     "\r\n;PR;PU;PU406,1603;PD188,-696,190,-694;PU;!PG;",
                 "open fill-only FreeHand bevelled outline uses its implicit closing edge to recover the centerline");
 
+        // Exact 13-Path FixedPage captured from FreeHand on the user's Windows 11 PC
+        // (Job-00003.SPL and Job-00005.SPL, installed V1.6.2 driver). The source has
+        // one stroked circle, four square edge strips, four square corner join patches
+        // and four diagonal strips. The current converter must output one circle,
+        // four square centerlines and four diagonal centerlines, without join loops.
+        std::vector<Figure> capturedFreeHandXps;
+        auto appendCapturedXpsPath = [&](const std::string& data, bool hasFill,
+                                         bool hasStroke, const Matrix* transform) {
+            auto pathFigures = hosaco::xps::parsePathData(data);
+            if (transform)
+                pathFigures = hosaco::xps::applyTransform(pathFigures, *transform);
+            hosaco::xps::applyPathFillSemantics(pathFigures, hasFill, hasStroke);
+            capturedFreeHandXps.insert(
+                capturedFreeHandXps.end(), pathFigures.begin(), pathFigures.end());
+        };
+        const Matrix capturedCircleTransform =
+            Matrix::parse("1,0,0,1,307.2,270.48");
+        appendCapturedXpsPath(
+            "F1 M 0,0 C 0,-31.23 -25.35,-56.56 -56.64,-56.56 "
+            "-87.93,-56.56 -113.28,-31.23 -113.28,0 "
+            "-113.28,31.23 -87.93,56.56 -56.64,56.56 "
+            "-25.35,56.56 0,31.23 0,0 z",
+            false, true, &capturedCircleTransform);
+        appendCapturedXpsPath(
+            "F1 M 152.96,157.76 L 266.4,157.76 266.4,159.04 152.96,159.04 z",
+            true, false, nullptr);
+        appendCapturedXpsPath(
+            "F1 M 265.76,158.4 L 267.04,158.4 267.04,271.84 265.76,271.84 z",
+            true, false, nullptr);
+        const std::string capturedTopRightJoin =
+            "F1 M 266.4,157.76 L 267.04,157.76 267.04,158.4 "
+            "265.76,158.4 266.4,159.04 266.4,157.76 z";
+        appendCapturedXpsPath(capturedTopRightJoin, true, false, nullptr);
+        appendCapturedXpsPath(
+            "F1 M 152.96,271.2 L 266.4,271.2 266.4,272.48 152.96,272.48 z",
+            true, false, nullptr);
+        appendCapturedXpsPath(
+            "F1 M 267.04,271.84 L 267.04,272.48 266.4,272.48 "
+            "266.4,271.2 265.76,271.84 267.04,271.84 z",
+            true, false, nullptr);
+        appendCapturedXpsPath(
+            "F1 M 152.32,158.4 L 153.6,158.4 153.6,271.84 152.32,271.84 z",
+            true, false, nullptr);
+        appendCapturedXpsPath(
+            "F1 M 152.96,272.48 L 152.32,272.48 152.32,271.84 "
+            "153.6,271.84 152.96,271.2 152.96,272.48 z",
+            true, false, nullptr);
+        appendCapturedXpsPath(
+            "F1 M 152.32,158.4 L 152.32,157.76 152.96,157.76 "
+            "152.96,159.04 153.6,158.4 152.32,158.4 z",
+            true, false, nullptr);
+        appendCapturedXpsPath(
+            "F1 M 90.24,198.72 L 91.04,199.68 190.88,99.84 "
+            "190.08,98.88 90.24,198.72 z",
+            true, false, nullptr);
+        appendCapturedXpsPath(
+            "F1 M 194.4,97.44 L 193.44,98.24 301.76,206.56 "
+            "302.72,205.76 194.4,97.44 z",
+            true, false, nullptr);
+        appendCapturedXpsPath(
+            "F1 M 300,202.56 L 301.12,202.88 318.56,108.48 "
+            "317.44,108.16 300,202.56 z",
+            true, false, nullptr);
+        appendCapturedXpsPath(
+            "F1 M 320.64,106.4 L 319.52,107.04 346.08,153.12 "
+            "347.2,152.48 320.64,106.4 z",
+            true, false, nullptr);
+
+        require(capturedFreeHandXps.size() == 13,
+                "the exact captured FreeHand XPS fixture contains all 13 Path geometries");
+        hosaco::xps::PageOptions capturedXpsOptions;
+        capturedXpsOptions.mediaWidthMm = 610.0;
+        capturedXpsOptions.mediaLengthMm = 1000.0;
+        const auto capturedXpsPdl = hosaco::xps::buildPageJob(
+            capturedFreeHandXps, 816.0, 1056.0, capturedXpsOptions);
+        require(countPenDownSegments(capturedXpsPdl) == 72,
+                "the captured FreeHand XPS emits 64 circle segments plus eight centerline strokes, without four corner-join loops");
+
+        // A small five-vertex filled polygon by itself is legitimate artwork:
+        // it must not be discarded merely because its dimensions resemble a join patch.
+        std::vector<Figure> standaloneJoinShape;
+        auto standaloneJoinFigures = hosaco::xps::parsePathData(capturedTopRightJoin);
+        hosaco::xps::applyPathFillSemantics(standaloneJoinFigures, true, false);
+        standaloneJoinShape.insert(standaloneJoinShape.end(),
+            standaloneJoinFigures.begin(), standaloneJoinFigures.end());
+        const auto standaloneJoinPdl = hosaco::xps::buildPageJob(
+            standaloneJoinShape, 816.0, 1056.0, capturedXpsOptions);
+        require(countPenDownSegments(standaloneJoinPdl) == 5,
+                "a standalone small filled five-vertex polygon is preserved when no adjoining recovered centerlines exist");
+
         // Oversized vector paths must fail closed instead of exhausting the print-filter process.
         std::string oversizedPath = "M0,0";
         for (size_t i = 1; i <= 250000; ++i) {

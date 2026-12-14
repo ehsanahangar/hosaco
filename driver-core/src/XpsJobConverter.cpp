@@ -240,17 +240,129 @@ bool makeFilledOutlineCenterline(
     return false;
 }
 
+bool isSmallFilledJoinPatch(
+    const Figure& source, const std::vector<Figure>& recoveredCenterlines,
+    double unitsPerMm) {
+    // MXDC/XPS can emit the small fill-only polygons used to join two widened
+    // stroke strips at a corner. Once both adjoining strips are reconstructed
+    // as plotter centerlines, drawing the join polygon perimeter adds a small
+    // five-edge loop at that corner. Suppress only the measured small-patch
+    // shape when two independently recovered, non-collinear centerline ends
+    // meet inside it. Standalone small filled artwork remains untouched.
+    if (!source.visible || !source.filledOnly || source.points.size() != 6 ||
+        !std::isfinite(unitsPerMm) || unitsPerMm <= 0.0)
+        return false;
+
+    const DevicePoint firstPoint = toDevicePoint(source.points.front(), unitsPerMm);
+    const DevicePoint lastPoint = toDevicePoint(source.points.back(), unitsPerMm);
+    if (!(firstPoint == lastPoint)) return false;
+
+    std::vector<DevicePoint> uniqueVertices;
+    uniqueVertices.reserve(5);
+    for (const auto& point : source.points) {
+        const DevicePoint device = toDevicePoint(point, unitsPerMm);
+        if (std::find(uniqueVertices.begin(), uniqueVertices.end(), device) ==
+            uniqueVertices.end())
+            uniqueVertices.push_back(device);
+    }
+    if (uniqueVertices.size() != 5) return false;
+
+    std::int64_t minX = uniqueVertices.front().x;
+    std::int64_t maxX = uniqueVertices.front().x;
+    std::int64_t minY = uniqueVertices.front().y;
+    std::int64_t maxY = uniqueVertices.front().y;
+    for (const auto& point : uniqueVertices) {
+        minX = (std::min)(minX, point.x);
+        maxX = (std::max)(maxX, point.x);
+        minY = (std::min)(minY, point.y);
+        maxY = (std::max)(maxY, point.y);
+    }
+
+    const double patchWidth = static_cast<double>(maxX - minX);
+    const double patchHeight = static_cast<double>(maxY - minY);
+    // The captured join patches are approximately one 0.34 mm stroke-width
+    // square. Bound both axes so ordinary filled polygons are not mistaken for
+    // line joins.
+    const double minimumPatchSize = unitsPerMm * 0.15;
+    const double maximumPatchSize = unitsPerMm * 0.60;
+    if (patchWidth < minimumPatchSize || patchHeight < minimumPatchSize ||
+        patchWidth > maximumPatchSize || patchHeight > maximumPatchSize)
+        return false;
+
+    struct StrokeEndpoint {
+        std::size_t figureIndex{};
+        DevicePoint point{};
+        DevicePoint tangent{};
+    };
+    std::vector<StrokeEndpoint> endpoints;
+    endpoints.reserve(recoveredCenterlines.size() * 2);
+    for (std::size_t figureIndex = 0;
+         figureIndex < recoveredCenterlines.size(); ++figureIndex) {
+        const auto& centerline = recoveredCenterlines[figureIndex];
+        if (centerline.points.size() < 2) continue;
+
+        const DevicePoint start = toDevicePoint(centerline.points.front(), unitsPerMm);
+        const DevicePoint next = toDevicePoint(centerline.points[1], unitsPerMm);
+        const DevicePoint finish = toDevicePoint(centerline.points.back(), unitsPerMm);
+        const DevicePoint previous =
+            toDevicePoint(centerline.points[centerline.points.size() - 2], unitsPerMm);
+        endpoints.push_back({
+            figureIndex, start, {next.x - start.x, next.y - start.y}});
+        endpoints.push_back({
+            figureIndex, finish, {previous.x - finish.x, previous.y - finish.y}});
+    }
+
+    const double endpointTolerance = (std::max)(2.0, unitsPerMm * 0.05);
+    for (std::size_t i = 0; i < endpoints.size(); ++i) {
+        for (std::size_t j = i + 1; j < endpoints.size(); ++j) {
+            const auto& first = endpoints[i];
+            const auto& second = endpoints[j];
+            if (first.figureIndex == second.figureIndex ||
+                distanceUnits(first.point, second.point) > endpointTolerance ||
+                parallelError(first.tangent, second.tangent) < 0.30)
+                continue;
+
+            const double x = static_cast<double>(first.point.x);
+            const double y = static_cast<double>(first.point.y);
+            if (x >= static_cast<double>(minX) - endpointTolerance &&
+                x <= static_cast<double>(maxX) + endpointTolerance &&
+                y >= static_cast<double>(minY) - endpointTolerance &&
+                y <= static_cast<double>(maxY) + endpointTolerance)
+                return true;
+        }
+    }
+    return false;
+}
+
 std::vector<Figure> normalizeFilledOutlineStrips(
     const std::vector<Figure>& figures, double unitsPerMm) {
+    std::vector<Figure> replacements(figures.size());
+    std::vector<bool> replacedByCenterline(figures.size(), false);
+    std::vector<Figure> recoveredCenterlines;
+    recoveredCenterlines.reserve(figures.size());
+
+    // Recover all long strips first. Join-patch classification needs to see
+    // both adjacent centerlines, independent of their order in the XPS page.
+    for (std::size_t i = 0; i < figures.size(); ++i) {
+        if (!figures[i].visible) continue;
+        Figure centerline;
+        if (makeFilledOutlineCenterline(figures[i], unitsPerMm, centerline)) {
+            replacements[i] = centerline;
+            recoveredCenterlines.push_back(std::move(centerline));
+            replacedByCenterline[i] = true;
+        }
+    }
+
     std::vector<Figure> normalized;
     normalized.reserve(figures.size());
-    for (const auto& figure : figures) {
+    for (std::size_t i = 0; i < figures.size(); ++i) {
+        const auto& figure = figures[i];
         if (!figure.visible) continue;
-        Figure centerline;
-        if (makeFilledOutlineCenterline(figure, unitsPerMm, centerline))
-            normalized.push_back(std::move(centerline));
-        else
+        if (replacedByCenterline[i]) {
+            normalized.push_back(std::move(replacements[i]));
+        } else if (!isSmallFilledJoinPatch(figure, recoveredCenterlines, unitsPerMm)) {
             normalized.push_back(figure);
+        }
     }
     return normalized;
 }
