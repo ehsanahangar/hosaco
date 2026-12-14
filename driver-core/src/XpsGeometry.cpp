@@ -375,6 +375,7 @@ void applyPathFillSemantics(std::vector<Figure>& figures, bool hasFill, bool has
     const bool fillOnlyPath = hasFill && !hasStroke;
     for (std::size_t i = 0; i < figures.size(); ++i) {
         const bool isFilled = figureFilled.empty() || figureFilled[i];
+        figures[i].visible = hasStroke || (hasFill && isFilled);
         figures[i].filledOnly = fillOnlyPath && isFilled;
     }
 }
@@ -511,6 +512,7 @@ std::vector<Figure> clipFigures(const std::vector<Figure>& figures,
     }
     std::vector<Figure> result;
     for (const auto& figure : figures) {
+        if (!figure.visible) continue;
         Figure run;
         run.filledOnly = figure.filledOnly;
         for (size_t i = 1; i < figure.points.size(); ++i) {
