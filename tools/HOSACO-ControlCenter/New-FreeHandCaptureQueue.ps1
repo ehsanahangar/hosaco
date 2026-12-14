@@ -499,7 +499,9 @@ if ($Action -eq 'Check') {
         foreach ($expectedName in $expectedNames) {
             $sourceFile = Join-Path $spoolDirectory $expectedName
             if (Test-Path -LiteralPath $sourceFile -PathType Leaf) {
-                $destination = Join-Path $rawSpoolDirectory ("Job-" + $baseId + [IO.Path]::GetExtension($expectedName).ToUpperInvariant())
+                $prefix = if ($expectedName.StartsWith('FP', [StringComparison]::OrdinalIgnoreCase)) { 'Job-' + $baseId + '-FP' } else { 'Job-' + $baseId }
+                $extension = [IO.Path]::GetExtension($expectedName).ToUpperInvariant()
+                $destination = Join-Path $rawSpoolDirectory ($prefix + $extension)
                 Copy-Item -LiteralPath $sourceFile -Destination $destination -Force
                 $rawSpoolCopies += [pscustomobject]@{
                     JobId = $jobId
