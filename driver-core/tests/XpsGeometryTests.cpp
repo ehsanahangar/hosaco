@@ -583,14 +583,13 @@ int main() {
 
         // Replay all seven narrow closed strips measured from the user's
         // actual 959-byte FreeHand HP-GL capture: four edges of the square and
-        // three diagonal strokes. The test deliberately marks the paths as
-        // fill-only because the XPS filter must establish that style from the
-        // raw FreeHand EMF/XPS capture before centerline normalization is safe.
+        // three diagonal strokes. Start with unclassified geometry, then run
+        // the same per-PathFigure Fill/Stroke classifier used by the XPS filter.
         const auto makeCapturedFreeHandStrip =
             [&fromDevice](std::initializer_list<Point> devicePoints) {
                 Figure strip;
                 strip.closed = true;
-                strip.filledOnly = true;
+                strip.filledOnly = false;
                 for (const auto& point : devicePoints)
                     strip.points.push_back(fromDevice(point.x, point.y));
                 return strip;
@@ -616,19 +615,30 @@ int main() {
         capturedFreeHandOptions.mediaLengthMm = 100.0;
         const double capturedPageWidthDip = toDip(120.0);
         const double capturedPageLengthDip = toDip(100.0);
+        auto capturedFilledStrips = capturedFreeHandStrips;
+        hosaco::xps::applyPathFillSemantics(
+            capturedFilledStrips, true, false, std::vector<bool>(capturedFilledStrips.size(), true));
         const auto capturedFreeHandPdl = hosaco::xps::buildPageJob(
-            capturedFreeHandStrips, capturedPageWidthDip, capturedPageLengthDip,
+            capturedFilledStrips, capturedPageWidthDip, capturedPageLengthDip,
             capturedFreeHandOptions);
         require(countPenDownSegments(capturedFreeHandPdl) == 7,
-                "all seven thin square/diagonal outlines from the real FreeHand capture reduce to seven centerline strokes");
+                "seven real FreeHand strip figures classified as Fill-only reduce to seven centerline strokes");
 
-        auto capturedUnclassifiedStrips = capturedFreeHandStrips;
-        for (auto& strip : capturedUnclassifiedStrips) strip.filledOnly = false;
+        auto mixedCapturedStrips = capturedFreeHandStrips;
+        hosaco::xps::applyPathFillSemantics(
+            mixedCapturedStrips, true, false,
+            std::vector<bool>{true, true, true, true, true, true, false});
+        const auto mixedCapturedPdl = hosaco::xps::buildPageJob(
+            mixedCapturedStrips, capturedPageWidthDip, capturedPageLengthDip,
+            capturedFreeHandOptions);
+        require(countPenDownSegments(mixedCapturedPdl) == 10,
+                "one unfilled FreeHand subfigure must not disable centerline recovery for the other six filled strips");
+
         const auto unclassifiedFreeHandPdl = hosaco::xps::buildPageJob(
-            capturedUnclassifiedStrips, capturedPageWidthDip, capturedPageLengthDip,
+            capturedFreeHandStrips, capturedPageWidthDip, capturedPageLengthDip,
             capturedFreeHandOptions);
         require(countPenDownSegments(unclassifiedFreeHandPdl) == 28,
-                "real FreeHand strip geometry must not be collapsed unless XPS Fill-only semantics are confirmed");
+                "real FreeHand strip geometry remains an outline until XPS Fill-only semantics are confirmed");
 
         Figure normalFilledRectangle;
         normalFilledRectangle.closed = true;
