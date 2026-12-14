@@ -17,6 +17,23 @@ $nativeUiText = Get-Content -LiteralPath $nativeUiSource -Raw
 if (-not $nativeUiText.Contains('kLongRollFormVersion[] = L"V163"')) {
   throw 'Native OEM UI long-roll Windows form identity is not versioned as V163.'
 }
+$pipelineSmokeSource = Join-Path $root 'driver-core\tests\XpsPipelineSmoke\Program.cs'
+$printerPropertiesVerifier = Join-Path $root 'tools\HOSACO-ControlCenter\Verify-PrinterProperties.ps1'
+foreach ($sourcePath in @($pipelineSmokeSource, $printerPropertiesVerifier)) {
+  if (-not (Test-Path -LiteralPath $sourcePath -PathType Leaf)) {
+    throw "Long-roll validation source is missing: $sourcePath"
+  }
+}
+$pipelineSmokeText = Get-Content -LiteralPath $pipelineSmokeSource -Raw
+$printerPropertiesText = Get-Content -LiteralPath $printerPropertiesVerifier -Raw
+if (-not $pipelineSmokeText.Contains('HC630_{widthMm}x{heightMm}_V163') -or
+    $pipelineSmokeText.Contains('HC630_{widthMm}x{heightMm}_V162')) {
+  throw 'Native GDI smoke tool long-roll form identity does not match V1.6.3.'
+}
+if (-not $printerPropertiesText.Contains('HC630_{0}x{1}_V163') -or
+    $printerPropertiesText.Contains('HC630_{0}x{1}_V162')) {
+  throw 'Windows Printer Properties verifier long-roll form identity does not match V1.6.3.'
+}
 $requiredMainFormMarkers = @(
   'HOSACO HC-630 (Independent V1.6.3)',
   'HOSACO HC-630 (File Output Test V1.6.3)',
