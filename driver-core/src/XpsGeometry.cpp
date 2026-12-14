@@ -367,6 +367,18 @@ std::vector<Figure> applyTransform(const std::vector<Figure>& figures, const Mat
     return result;
 }
 
+void applyPathFillSemantics(std::vector<Figure>& figures, bool hasFill, bool hasStroke,
+                            const std::vector<bool>& figureFilled) {
+    if (!figureFilled.empty() && figureFilled.size() != figures.size())
+        throw std::invalid_argument("XPS PathFigure IsFilled flags do not match parsed figures");
+
+    const bool fillOnlyPath = hasFill && !hasStroke;
+    for (std::size_t i = 0; i < figures.size(); ++i) {
+        const bool isFilled = figureFilled.empty() || figureFilled[i];
+        figures[i].filledOnly = fillOnlyPath && isFilled;
+    }
+}
+
 namespace {
 bool nearClipCoordinate(double a, double b) {
     const double scale = std::max({1.0, std::abs(a), std::abs(b)});
