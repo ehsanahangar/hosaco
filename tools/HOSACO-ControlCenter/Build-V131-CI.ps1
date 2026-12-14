@@ -1,6 +1,32 @@
 $ErrorActionPreference = 'Stop'
 $root = (Get-Location).Path
 
+# Prevent an installer source/package identity mismatch. The Control Center
+# must use the same queue, driver and package-cache generation as the V1.6.3
+# signed INF/GPD that this script stages and embeds.
+$mainFormSource = Join-Path $root 'tools\\HOSACO-ControlCenter\\MainForm.cs'
+if (-not (Test-Path -LiteralPath $mainFormSource -PathType Leaf)) {
+  throw "Control Center source is missing: $mainFormSource"
+}
+$mainFormText = Get-Content -LiteralPath $mainFormSource -Raw
+$requiredMainFormMarkers = @(
+  'HOSACO HC-630 (Independent V1.6.3)',
+  'HOSACO HC-630 (File Output Test V1.6.3)',
+  'HOSACO HC-630 Independent V1.6.3',
+  '1.6.3-independent-v1.6.3',
+  'HOSACOUI-V163.dll'
+)
+foreach ($marker in $requiredMainFormMarkers) {
+  if (-not $mainFormText.Contains($marker)) {
+    throw "Control Center source identity mismatch: required V1.6.3 marker is missing: $marker"
+  }
+}
+if ($mainFormText.Contains('HOSACO HC-630 Independent V1.6.2') -or
+    $mainFormText.Contains('1.6.2-independent-v1.6.2')) {
+  throw 'Control Center still contains a V1.6.2 queue/driver/package-cache identity while building the V1.6.3 driver.'
+}
+Write-Host 'PASS: Control Center queue/driver/package-cache identity matches the V1.6.3 driver package.'
+
 # Parse the native Windows UI verification script before spending time on the
 # driver build/installation pipeline. Syntax errors must fail with their source
 # location, not after the upgraded driver has already been installed.
