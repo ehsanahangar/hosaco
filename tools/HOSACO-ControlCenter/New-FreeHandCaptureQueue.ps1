@@ -403,8 +403,9 @@ if ($Action -eq 'Check') {
     } else { (Get-Date).AddHours(-1) }
     Save-PrintServiceSnapshot -Directory (Split-Path -Parent $SessionFile) -StartTime $sessionStart -CaptureQueueName ([string]$sessionData.CaptureQueueName)
 
-    if (-not (Test-Path -LiteralPath ([string]$sessionData.OutputFile) -PathType Leaf)) {
-        # Even when the final PDL is missing, preserve a raw EMF spool job if
+    $finalOutput = Get-Item -LiteralPath ([string]$sessionData.OutputFile) -ErrorAction SilentlyContinue
+    if ($null -eq $finalOutput -or $finalOutput.Length -le 0) {
+        # Even when the final PDL is missing or empty, preserve a raw EMF spool job if
         # the application reached WinPrint before the downstream render failed.
         $noOutputJobs = @(Get-PrintJob -PrinterName ([string]$sessionData.CaptureQueueName) -ErrorAction SilentlyContinue)
         $noOutputSpoolDirectory = if (-not [string]::IsNullOrWhiteSpace([string]$sessionData.SpoolDirectory)) {
@@ -417,13 +418,20 @@ if ($Action -eq 'Check') {
             $jobId = 0
             if (-not [int]::TryParse([string]$job.ID, [ref]$jobId)) { continue }
             $baseId = $jobId.ToString('D5', [Globalization.CultureInfo]::InvariantCulture)
-            foreach ($extension in @('.SPL', '.SHD')) {
-                $sourceSpool = Join-Path $noOutputSpoolDirectory ($baseId + $extension)
+            $expectedSpoolNames = @(
+                ($baseId + '.SPL'), ($baseId + '.SHD'),
+                ('FP' + $baseId + '.SPL'), ('FP' + $baseId + '.SHD')
+            )
+            foreach ($expectedName in $expectedSpoolNames) {
+                $sourceSpool = Join-Path $noOutputSpoolDirectory $expectedName
                 if (Test-Path -LiteralPath $sourceSpool -PathType Leaf) {
-                    $destinationSpool = Join-Path $noOutputRawDirectory ('Job-' + $baseId + $extension)
+                    $prefix = if ($expectedName.StartsWith('FP', [StringComparison]::OrdinalIgnoreCase)) { 'Job-' + $baseId + '-FP' } else { 'Job-' + $baseId }
+                    $extension = [IO.Path]::GetExtension($expectedName).ToUpperInvariant()
+                    $destinationSpool = Join-Path $noOutputRawDirectory ($prefix + $extension)
                     Copy-Item -LiteralPath $sourceSpool -Destination $destinationSpool -Force
                     $noOutputCopies += [pscustomobject]@{
                         JobId = $jobId
+                        SourceName = $expectedName
                         FileName = [IO.Path]::GetFileName($destinationSpool)
                         Bytes = (Get-Item -LiteralPath $destinationSpool).Length
                         SHA256 = (Get-FileHash -LiteralPath $destinationSpool -Algorithm SHA256).Hash
@@ -435,7 +443,11 @@ if ($Action -eq 'Check') {
             $noOutputCopies | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $noOutputRawDirectory 'Raw-Spool-Manifest.json') -Encoding UTF8
             Write-Host ('Raw spool files preserved despite missing final output: ' + $noOutputCopies.Count)
         }
-        Write-Warning ("No captured print file exists for $($sessionData.ApplicationName). If the app did not create a queue job, the saved PrintService report helps distinguish application/driver enumeration failure from a spooler failure.")
+        if ($null -ne $finalOutput) {
+            Write-Warning 'The final Local File Port output exists but is empty. Raw spool and PrintService evidence were collected.'
+        } else {
+            Write-Warning ("No final PRN exists for $($sessionData.ApplicationName). If the app did not create a queue job, the saved PrintService report helps distinguish application/driver enumeration failure from a spooler failure.")
+        }
         Write-Host ("Expected output: " + $sessionData.OutputFile)
         Write-Host ("Diagnostics: " + (Join-Path (Split-Path -Parent $SessionFile) 'PrintService-Diagnostics.txt'))
         Write-Host ("Raw spool directory: " + $noOutputRawDirectory)
