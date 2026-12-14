@@ -5192,6 +5192,90 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
+      - name: Verify Illustrator-compatible native EMF file-capture queue
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $captureScript = '.\tools\HOSACO-ControlCenter\New-FreeHandCaptureQueue.ps1'
+          $smoke = '.\artifacts\HOSACO-XpsPipelineSmoke\HOSACO-XpsPipelineSmoke.exe'
+          $driverName = 'HOSACO HC-630 Independent V1.6.3'
+          $sourceQueue = "HOSACO HC-630 (Illustrator Capture Source Test $PID)"
+          $sourcePort = Join-Path $env:RUNNER_TEMP ("HOSACO-CI-Illustrator-Source-" + $PID + '.prn')
+          $outputDirectory = Join-Path $env:RUNNER_TEMP ("HOSACO-CI-Illustrator-Capture-" + $PID)
+          $sessionFile = Join-Path $outputDirectory 'Illustrator-Capture-Session.json'
+          if (-not (Test-Path -LiteralPath $captureScript -PathType Leaf)) { throw "Capture helper is missing: $captureScript" }
+          if (-not (Test-Path -LiteralPath $smoke -PathType Leaf)) { throw "XPS/GDI smoke utility is missing: $smoke" }
+
+          $sourcePortCreated = $false
+          $sourceQueueCreated = $false
+          $setupCompleted = $false
+          try {
+            $registeredDriver = Get-PrinterDriver -Name $driverName -PrinterEnvironment 'Windows x64' -ErrorAction Stop
+            if ($registeredDriver.MajorVersion -ne 3) { throw "Expected V3 source driver; MajorVersion=$($registeredDriver.MajorVersion)" }
+            Add-PrinterPort -Name $sourcePort -ErrorAction Stop
+            $sourcePortCreated = $true
+            Add-Printer -Name $sourceQueue -DriverName $driverName -PortName $sourcePort -PrintProcessor 'WinPrint' -Datatype 'NT EMF 1.008' -ErrorAction Stop
+            $sourceQueueCreated = $true
+
+            & $captureScript -Action Setup -ApplicationName Illustrator -SourceQueueName $sourceQueue -OutputDirectory $outputDirectory
+            $setupCompleted = $true
+            $session = Get-Content -LiteralPath $sessionFile -Raw | ConvertFrom-Json
+            if ($session.ApplicationName -ne 'Illustrator' -or
+                -not $session.CaptureQueueName.StartsWith('HOSACO HC-630 (Illustrator Capture ') -or
+                $session.Datatype -ne 'NT EMF 1.008' -or
+                $session.PrintProcessor -ne 'WinPrint' -or
+                [IO.Path]::GetFileName($session.OutputFile) -ne 'Illustrator-Job.prn') {
+              throw "Illustrator capture session identity/path mismatch: $($session | ConvertTo-Json -Compress)"
+            }
+
+            # This validates capture queue mechanics with a GDI diagnostic job.
+            # Adobe Illustrator itself is not launched by the hosted CI runner.
+            & $smoke --gdi-native-pdl-smoke $session.CaptureQueueName $session.OutputFile
+            if ($LASTEXITCODE -ne 0) { throw "Native GDI/HP-GL smoke on the Illustrator capture queue failed: $LASTEXITCODE" }
+            & $captureScript -Action Check -SessionFile $sessionFile
+
+            $pdl = $session.OutputFile
+            if (-not (Test-Path -LiteralPath $pdl -PathType Leaf) -or (Get-Item -LiteralPath $pdl).Length -le 0) {
+              throw "Illustrator capture queue did not preserve a non-empty rendered PDL file: $pdl"
+            }
+            $rawDirectory = Join-Path $outputDirectory 'Raw-Spool'
+            $rawSpl = @(Get-ChildItem -LiteralPath $rawDirectory -Filter '*.SPL' -File -ErrorAction SilentlyContinue)
+            if ($rawSpl.Count -eq 0) { throw 'Illustrator capture queue did not preserve a raw .SPL spool file.' }
+
+            $evidence = '.\artifacts\HOSACO-Illustrator-EMF-Capture-Queue'
+            New-Item -ItemType Directory -Force -Path $evidence | Out-Null
+            Copy-Item -LiteralPath $pdl -Destination (Join-Path $evidence 'GDI-Rendered-HPGL.pdl') -Force
+            Copy-Item -LiteralPath $sessionFile -Destination (Join-Path $evidence 'Capture-Session.json') -Force
+            New-Item -ItemType Directory -Force -Path (Join-Path $evidence 'Raw-Spool') | Out-Null
+            Copy-Item -LiteralPath $rawSpl.FullName -Destination (Join-Path $evidence 'Raw-Spool') -Force
+            $rawShd = @(Get-ChildItem -LiteralPath $rawDirectory -Filter '*.SHD' -File -ErrorAction SilentlyContinue)
+            if ($rawShd.Count -gt 0) { Copy-Item -LiteralPath $rawShd.FullName -Destination (Join-Path $evidence 'Raw-Spool') -Force }
+            Copy-Item -LiteralPath (Join-Path $outputDirectory 'PrintService-Diagnostics.txt') -Destination $evidence -ErrorAction SilentlyContinue
+            if (Test-Path -LiteralPath (Join-Path $outputDirectory 'HOSACO-Logs')) {
+              Copy-Item -LiteralPath (Join-Path $outputDirectory 'HOSACO-Logs') -Destination $evidence -Recurse -Force
+            }
+            @(
+              'PASS: Illustrator-specific capture queue identity, WinPrint/NT EMF mode, raw SPL retention and rendered PDL were verified.'
+              'SCOPE: diagnostic GDI job only; Adobe Illustrator itself was not launched by hosted CI.'
+            ) | Set-Content -LiteralPath (Join-Path $evidence 'Illustrator-Capture-Queue-Proof.txt') -Encoding UTF8
+          }
+          finally {
+            if ($setupCompleted -and (Test-Path -LiteralPath $sessionFile -PathType Leaf)) {
+              & $captureScript -Action Cleanup -SessionFile $sessionFile
+            }
+            if ($sourceQueueCreated) { Remove-Printer -Name $sourceQueue -ErrorAction SilentlyContinue }
+            if ($sourcePortCreated) { & $captureScript -Action RemovePort -PortName $sourcePort }
+          }
+
+      - name: Upload Illustrator-compatible EMF capture queue proof
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: HOSACO-Illustrator-EMF-Capture-Queue-Proof
+          path: artifacts/HOSACO-Illustrator-EMF-Capture-Queue/**
+          if-no-files-found: warn
+          retention-days: 30
+
       - name: Verify schematic media preview in installed Printer Properties
         shell: pwsh
         run: |
