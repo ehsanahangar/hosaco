@@ -439,45 +439,53 @@ if ($Action -eq 'Check') {
                 }
             }
         }
-        if ($noOutputCopies.Count -eq 0 -and $noOutputJobs.Count -eq 1 -and
+        if ($noOutputCopies.Count -eq 0 -and
             $sessionData.PSObject.Properties['SpoolFilesBefore'] -and
             $sessionData.PSObject.Properties['CreatedUtc']) {
-            # Some Windows spooler states keep the .SPL on disk after Get-PrintJob
-            # has stopped returning the completed/failed job. Use a strict delta
-            # from this session: exactly one newly-created SPL after Setup.
+            # A failed/completed spool job may disappear from Get-PrintJob before
+            # Check runs. With this dedicated temporary queue, preserve a raw
+            # input when exactly one new SPL appeared after this session's Setup,
+            # even when Windows no longer exposes a readable job ID.
             $beforeNames = @($sessionData.SpoolFilesBefore)
             $createdUtc = ([datetime]::Parse([string]$sessionData.CreatedUtc)).ToUniversalTime()
             $newSplFiles = @(Get-ChildItem -LiteralPath $noOutputSpoolDirectory -Filter '*.SPL' -File -ErrorAction SilentlyContinue |
                 Where-Object { $_.Name -notin $beforeNames -and $_.LastWriteTimeUtc -ge $createdUtc })
             if ($newSplFiles.Count -eq 1) {
+                $sourceSpl = $newSplFiles[0]
                 $jobId = 0
-                if ([int]::TryParse([string]$noOutputJobs[0].ID, [ref]$jobId)) {
-                    $sourceSpl = $newSplFiles[0]
-                    $isFpName = $sourceSpl.Name.StartsWith('FP', [StringComparison]::OrdinalIgnoreCase)
+                $hasJobId = $noOutputJobs.Count -eq 1 -and
+                    [int]::TryParse([string]$noOutputJobs[0].ID, [ref]$jobId)
+                $isFpName = $sourceSpl.Name.StartsWith('FP', [StringComparison]::OrdinalIgnoreCase)
+                if ($hasJobId) {
                     $prefix = if ($isFpName) { 'Job-' + $jobId.ToString('D5') + '-FP' } else { 'Job-' + $jobId.ToString('D5') }
-                    $destinationSpl = Join-Path $noOutputRawDirectory ($prefix + '.SPL')
-                    Copy-Item -LiteralPath $sourceSpl.FullName -Destination $destinationSpl -Force
+                } else {
+                    $prefix = 'Unmapped-' + [IO.Path]::GetFileNameWithoutExtension($sourceSpl.Name)
+                }
+                $jobIdValue = if ($hasJobId) { $jobId } else { $null }
+                $destinationSpl = Join-Path $noOutputRawDirectory ($prefix + '.SPL')
+                Copy-Item -LiteralPath $sourceSpl.FullName -Destination $destinationSpl -Force
+                $noOutputCopies += [pscustomobject]@{
+                    JobId = $jobIdValue
+                    SourceName = $sourceSpl.Name
+                    FileName = [IO.Path]::GetFileName($destinationSpl)
+                    Bytes = (Get-Item -LiteralPath $destinationSpl).Length
+                    SHA256 = (Get-FileHash -LiteralPath $destinationSpl -Algorithm SHA256).Hash
+                }
+                $relatedShdName = [IO.Path]::ChangeExtension($sourceSpl.Name, '.SHD')
+                $relatedShd = Join-Path $noOutputSpoolDirectory $relatedShdName
+                if (Test-Path -LiteralPath $relatedShd -PathType Leaf) {
+                    $destinationShd = Join-Path $noOutputRawDirectory ($prefix + '.SHD')
+                    Copy-Item -LiteralPath $relatedShd -Destination $destinationShd -Force
                     $noOutputCopies += [pscustomobject]@{
-                        JobId = $jobId
-                        SourceName = $sourceSpl.Name
-                        FileName = [IO.Path]::GetFileName($destinationSpl)
-                        Bytes = (Get-Item -LiteralPath $destinationSpl).Length
-                        SHA256 = (Get-FileHash -LiteralPath $destinationSpl -Algorithm SHA256).Hash
-                    }
-                    $relatedShdName = [IO.Path]::ChangeExtension($sourceSpl.Name, '.SHD')
-                    $relatedShd = Join-Path $noOutputSpoolDirectory $relatedShdName
-                    if (Test-Path -LiteralPath $relatedShd -PathType Leaf) {
-                        $destinationShd = Join-Path $noOutputRawDirectory ($prefix + '.SHD')
-                        Copy-Item -LiteralPath $relatedShd -Destination $destinationShd -Force
-                        $noOutputCopies += [pscustomobject]@{
-                            JobId = $jobId
-                            SourceName = $relatedShdName
-                            FileName = [IO.Path]::GetFileName($destinationShd)
-                            Bytes = (Get-Item -LiteralPath $destinationShd).Length
-                            SHA256 = (Get-FileHash -LiteralPath $destinationShd -Algorithm SHA256).Hash
-                        }
+                        JobId = $jobIdValue
+                        SourceName = $relatedShdName
+                        FileName = [IO.Path]::GetFileName($destinationShd)
+                        Bytes = (Get-Item -LiteralPath $destinationShd).Length
+                        SHA256 = (Get-FileHash -LiteralPath $destinationShd -Algorithm SHA256).Hash
                     }
                 }
+            } elseif ($newSplFiles.Count -gt 1) {
+                Write-Warning ("Found $($newSplFiles.Count) new SPL files since Capture Setup; refusing to copy an ambiguous global spool delta.")
             }
         }
         if ($noOutputCopies.Count -gt 0) {
