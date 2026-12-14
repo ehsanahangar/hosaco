@@ -20,14 +20,16 @@ if (-not $nativeUiText.Contains('kLongRollFormVersion[] = L"V163"')) {
 $pipelineSmokeSource = Join-Path $root 'driver-core\tests\XpsPipelineSmoke\Program.cs'
 $printerPropertiesVerifier = Join-Path $root 'tools\HOSACO-ControlCenter\Verify-PrinterProperties.ps1'
 $windows11RuntimeHelper = Join-Path $root 'tools\HOSACO-ControlCenter\Run-PrinterProperties-Windows11.ps1'
-foreach ($sourcePath in @($pipelineSmokeSource, $printerPropertiesVerifier, $windows11RuntimeHelper)) {
+$livePreviewHelper = Join-Path $root 'tools\HOSACO-ControlCenter\Verify-LivePreviewCanvas.ps1'
+foreach ($sourcePath in @($pipelineSmokeSource, $printerPropertiesVerifier, $windows11RuntimeHelper, $livePreviewHelper)) {
   if (-not (Test-Path -LiteralPath $sourcePath -PathType Leaf)) {
-    throw "Long-roll validation source is missing: $sourcePath"
+    throw "Long-roll/preview validation source is missing: $sourcePath"
   }
 }
 $pipelineSmokeText = Get-Content -LiteralPath $pipelineSmokeSource -Raw
 $printerPropertiesText = Get-Content -LiteralPath $printerPropertiesVerifier -Raw
 $windows11RuntimeText = Get-Content -LiteralPath $windows11RuntimeHelper -Raw
+$livePreviewText = Get-Content -LiteralPath $livePreviewHelper -Raw
 if (-not $pipelineSmokeText.Contains('HC630_{widthMm}x{heightMm}_V163') -or
     $pipelineSmokeText.Contains('HC630_{widthMm}x{heightMm}_V162')) {
   throw 'Native GDI smoke tool long-roll form identity does not match V1.6.3.'
@@ -41,6 +43,11 @@ if (-not $printerPropertiesText.Contains("DriverName = 'HOSACO HC-630 Independen
     $printerPropertiesText.Contains("DriverName = 'HOSACO HC-630 Independent V1.6.2'") -or
     $windows11RuntimeText.Contains("DriverName = 'HOSACO HC-630 Independent V1.6.2'")) {
   throw 'Windows Printer Properties runtime helpers still default to a stale V1.6.2 driver identity.'
+}
+if (-not $livePreviewText.Contains("QueueName = 'HOSACO HC-630 (Preview Evidence V1.6.3)'") -or
+    -not $livePreviewText.Contains("DriverName = 'HOSACO HC-630 Independent V1.6.3'") -or
+    $livePreviewText.Contains("HOSACO HC-630 Independent V1.6.2")) {
+  throw 'Live Preview runtime helper still targets a stale V1.6.2 queue/driver identity.'
 }
 $requiredMainFormMarkers = @(
   'HOSACO HC-630 (Independent V1.6.3)',
