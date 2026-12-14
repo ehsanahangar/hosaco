@@ -353,8 +353,8 @@ if ($Action -eq 'Setup') {
         Write-Host ("Source queue:  " + $source.Name)
         Write-Host ("Capture queue: " + $captureQueue.Name)
         Write-Host ("Driver:        " + $captureQueue.DriverName)
-        Write-Host 'Spool type:    WinPrint / NT EMF 1.008'
-        Write-Host 'KeepPrintedJobs: enabled (the raw EMF spool file will be copied before cleanup)'
+        Write-Host 'Queue mode:    WinPrint / NT EMF 1.008 (queue configuration)'
+        Write-Host 'KeepPrintedJobs: enabled (raw Windows .SPL/.SHD spool files will be copied before cleanup)'
         Write-Host ("Output file:   " + $captureFile)
         Write-Host ("Session file:  " + $sessionPath)
         Write-Host ''
@@ -395,7 +395,7 @@ if ($Action -eq 'Check') {
     }
     $keepJobsSetting = $sessionData.PSObject.Properties['KeepPrintedJobs']
     if ($keepJobsSetting -and [bool]$keepJobsSetting.Value -and $queue.KeepPrintedJobs -ne $true) {
-        throw 'The capture queue no longer retains printed jobs; raw EMF spool capture cannot be trusted.'
+        throw 'The capture queue no longer retains printed jobs; raw Windows spool-file capture cannot be trusted.'
     }
 
     $sessionStart = if ($sessionData.PSObject.Properties['CreatedLocal']) {
@@ -405,7 +405,7 @@ if ($Action -eq 'Check') {
 
     $finalOutput = Get-Item -LiteralPath ([string]$sessionData.OutputFile) -ErrorAction SilentlyContinue
     if ($null -eq $finalOutput -or $finalOutput.Length -le 0) {
-        # Even when the final PDL is missing or empty, preserve a raw EMF spool job if
+        # Even when the final PDL is missing or empty, preserve a raw Windows spool job if
         # the application reached WinPrint before the downstream render failed.
         $noOutputJobs = @(Get-PrintJob -PrinterName ([string]$sessionData.CaptureQueueName) -ErrorAction SilentlyContinue)
         $noOutputSpoolDirectory = if (-not [string]::IsNullOrWhiteSpace([string]$sessionData.SpoolDirectory)) {
@@ -619,7 +619,10 @@ if ($Action -eq 'Check') {
     $sessionData | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $SessionFile -Encoding UTF8
 
     if ($rawSpoolCopies.Count -gt 0) {
-        Write-Host ("PASS: raw Windows EMF spool file(s) retained and copied: " + $rawSpoolCopies.Count) -ForegroundColor Green
+        Write-Host ("PASS: raw Windows spool file(s) retained and copied: " + $rawSpoolCopies.Count) -ForegroundColor Green
+        if ($rawSpoolJobs.Count -gt 1) {
+            Write-Warning ("This session contains $($rawSpoolJobs.Count) captured print jobs. The single PRN output path may represent only the last render; use each Raw-Spool job and its SHD metadata when correlating multiple submissions.")
+        }
         foreach ($copy in $rawSpoolCopies) {
             Write-Host ("Raw spool: " + $copy.FileName + "; bytes=" + $copy.Bytes + "; SHA256=" + $copy.SHA256)
         }
