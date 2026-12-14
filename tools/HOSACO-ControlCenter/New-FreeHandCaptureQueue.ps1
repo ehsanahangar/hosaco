@@ -566,28 +566,51 @@ if ($Action -eq 'Check') {
     $hasSpoolSnapshot = $null -ne $sessionData.PSObject.Properties['SpoolFilesBefore']
     $createdUtcProperty = $sessionData.PSObject.Properties['CreatedUtc']
     if ($rawSpoolCopies.Count -eq 0 -and $hasSpoolSnapshot -and $createdUtcProperty) {
-        # Fallback only when the temporary capture queue has exactly one retained
-        # job and exactly one newly-created SPL exists. Do not accidentally copy
-        # another application's unrelated spool data.
-        if ($jobs.Count -eq 1) {
-            $before = @($sessionData.SpoolFilesBefore)
-            $createdUtc = ([datetime]::Parse([string]$createdUtcProperty.Value)).ToUniversalTime()
-            $newSpl = @(Get-ChildItem -LiteralPath $spoolDirectory -Filter '*.SPL' -File -ErrorAction SilentlyContinue |
-                Where-Object {
-                    $_.Name -notin $before -and $_.LastWriteTimeUtc -ge $createdUtc
-                })
-            if ($newSpl.Count -eq 1) {
-                $jobId = [int]$jobs[0].ID
-                $destination = Join-Path $rawSpoolDirectory ("Job-" + $jobId.ToString('D5') + '.SPL')
-                Copy-Item -LiteralPath $newSpl[0].FullName -Destination $destination -Force
+        # A completed WinPrint job can disappear from Get-PrintJob before Check
+        # runs, even when the Local File Port successfully rendered the final
+        # PDL. Preserve a raw input only when exactly one new SPL exists since
+        # this dedicated Capture queue was set up; refuse ambiguous global deltas.
+        $before = @($sessionData.SpoolFilesBefore)
+        $createdUtc = ([datetime]::Parse([string]$createdUtcProperty.Value)).ToUniversalTime()
+        $newSpl = @(Get-ChildItem -LiteralPath $spoolDirectory -Filter '*.SPL' -File -ErrorAction SilentlyContinue |
+            Where-Object {
+                $_.Name -notin $before -and $_.LastWriteTimeUtc -ge $createdUtc
+            })
+        if ($newSpl.Count -eq 1) {
+            $jobId = 0
+            $hasJobId = $jobs.Count -eq 1 -and
+                [int]::TryParse([string]$jobs[0].ID, [ref]$jobId)
+            $isFpName = $newSpl[0].Name.StartsWith('FP', [StringComparison]::OrdinalIgnoreCase)
+            if ($hasJobId) {
+                $prefix = if ($isFpName) { 'Job-' + $jobId.ToString('D5') + '-FP' } else { 'Job-' + $jobId.ToString('D5') }
+            } else {
+                $prefix = 'Unmapped-' + [IO.Path]::GetFileNameWithoutExtension($newSpl[0].Name)
+            }
+            $jobIdValue = if ($hasJobId) { $jobId } else { $null }
+            $destination = Join-Path $rawSpoolDirectory ($prefix + '.SPL')
+            Copy-Item -LiteralPath $newSpl[0].FullName -Destination $destination -Force
+            $rawSpoolCopies += [pscustomobject]@{
+                JobId = $jobIdValue
+                SourceName = $newSpl[0].Name
+                FileName = [IO.Path]::GetFileName($destination)
+                Bytes = (Get-Item -LiteralPath $destination).Length
+                SHA256 = (Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash
+            }
+            $relatedShdName = [IO.Path]::ChangeExtension($newSpl[0].Name, '.SHD')
+            $relatedShd = Join-Path $spoolDirectory $relatedShdName
+            if (Test-Path -LiteralPath $relatedShd -PathType Leaf) {
+                $destinationShd = Join-Path $rawSpoolDirectory ($prefix + '.SHD')
+                Copy-Item -LiteralPath $relatedShd -Destination $destinationShd -Force
                 $rawSpoolCopies += [pscustomobject]@{
-                    JobId = $jobId
-                    SourceName = $newSpl[0].Name
-                    FileName = [IO.Path]::GetFileName($destination)
-                    Bytes = (Get-Item -LiteralPath $destination).Length
-                    SHA256 = (Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash
+                    JobId = $jobIdValue
+                    SourceName = $relatedShdName
+                    FileName = [IO.Path]::GetFileName($destinationShd)
+                    Bytes = (Get-Item -LiteralPath $destinationShd).Length
+                    SHA256 = (Get-FileHash -LiteralPath $destinationShd -Algorithm SHA256).Hash
                 }
             }
+        } elseif ($newSpl.Count -gt 1) {
+            Write-Warning ("Found $($newSpl.Count) new SPL files since Capture Setup; refusing to copy an ambiguous global spool delta.")
         }
     }
 
@@ -602,7 +625,7 @@ if ($Action -eq 'Check') {
         }
         Write-Host ("Raw spool directory: " + $rawSpoolDirectory)
     } else {
-        Write-Warning 'Windows kept the completed queue job, but its .SPL/.SHD files could not be mapped to the capture job ID. The final HP-GL .prn is still available.'
+        Write-Warning 'The final HP-GL .prn is available, but no raw .SPL/.SHD file could be safely mapped from the capture spool snapshot.'
         if ($jobs.Count -gt 0) { $jobs | Format-List ID,DocumentName,JobStatus,Size,SubmittedTime,DataType | Out-String | Write-Host }
     }
 
