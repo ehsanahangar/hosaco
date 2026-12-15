@@ -4,10 +4,10 @@
 
 ## ۱) ساخت صف Capture
 
-ZIP نسخهٔ V1.6.4 را Extract کنید. PowerShell را با گزینه Run as Administrator باز کنید و وارد پوشهٔ `Capture-Tools` شوید (مسیر نمونه زیر را در صورت تفاوت محل استخراج اصلاح کنید):
+ZIP نسخهٔ V1.6.5 را Extract کنید. PowerShell را با گزینه Run as Administrator باز کنید و وارد پوشهٔ `Capture-Tools` شوید (مسیر نمونه زیر را در صورت تفاوت محل استخراج اصلاح کنید):
 
 ```powershell
-Set-Location "$env:USERPROFILE\Downloads\HOSACO-HC630-V1.6.4-Windows-x64\Capture-Tools"
+Set-Location "$env:USERPROFILE\Downloads\HOSACO-HC630-V1.6.5-Windows-x64\Capture-Tools"
 ```
 
 سپس سیاست اجرای اسکریپت را فقط برای همین پنجرهٔ PowerShell تنظیم کنید:
@@ -48,7 +48,7 @@ $queue = 'HOSACO HC-630 (FreeHand Capture 20261214-080541)' # نام واقعی 
 - `HOSACO HC-630 (FreeHand Capture`
 - `HOSACO HC-630 (Illustrator Capture`
 
-در Properties > HOSACO Paper/Quality ابعاد X و Y را برای همان Job تنظیم کنید. **اندازهٔ رسانهٔ چاپگر با اندازهٔ صفحهٔ سند یکی نیست:** در FreeHand اندازهٔ Page و در Illustrator اندازهٔ Artboard را نیز با رسانهٔ مورد آزمون (برای تست پایه ۶۳×۱۰۰ میلی‌متر) هماهنگ کنید؛ یا فقط در صورتی از Fit to Page استفاده کنید که خود برنامه آن را در Print ارائه می‌دهد. انتخاب Custom Size در درایور به‌تنهایی تضمین نمی‌کند که صفحهٔ XPS برنامه هم مقیاس شود. اگر Page/Artboard را هم‌اندازهٔ رسانه نکرده‌اید، در تب `HOSACO Layout` و بخش `Placement` گزینهٔ `Fit to sheet` را انتخاب کنید؛ این انتخاب باید در PrintTicket به‌صورت `JobHC630PlacementMode=2` دیده شود. حالت پیش‌فرض `Start edge` (مقدار ۰) طرح را در مقیاس واقعی از مبدأ قرار می‌دهد و خودکار Fit نمی‌کند؛ صفحه‌ای با ابعاد Letter ممکن است روی رول ۶۳×۱۰۰ بریده شود. در FreeHand یک مربع، دایره و خط مورب چاپ کنید. در Illustrator یک صفحهٔ برداری کوچک با مربع، دایره و خط مورب چاپ کنید.
+در Properties > HOSACO Paper/Quality ابعاد X و Y را برای همان Job تنظیم کنید. **اندازهٔ رسانهٔ چاپگر با اندازهٔ صفحهٔ سند یکی نیست:** در FreeHand اندازهٔ Page و در Illustrator اندازهٔ Artboard را نیز با رسانهٔ مورد آزمون (برای تست پایه ۶۳×۱۰۰ میلی‌متر) هماهنگ کنید؛ یا فقط در صورتی از Fit to Page استفاده کنید که خود برنامه آن را در Print ارائه می‌دهد. انتخاب Custom Size در درایور به‌تنهایی تضمین نمی‌کند که صفحهٔ XPS برنامه هم مقیاس شود. اگر Page/Artboard را هم‌اندازهٔ رسانه نکرده‌اید و رسانه کوتاه است (مانند ۶۳×۱۰۰)، در تب `HOSACO Layout` و بخش `Placement` گزینهٔ `Fit to sheet` را انتخاب کنید؛ این انتخاب باید در PrintTicket به‌صورت `JobHC630PlacementMode=2` دیده شود. **استثنای رول بلند ۱۲۳×۴۵۶۷:** اگر صفحهٔ آزمایشی کوتاه است، عرض Page/Artboard را ۱۲۳ میلی‌متر تنظیم کنید و `Start edge` (مقدار ۰) را نگه دارید؛ `Fit to sheet` صفحهٔ کوتاه را در طول کل رول وسط‌چین می‌کند و محل چاپ را بسیار دور از سر رول می‌برد. Fit فقط وقتی برای رول بلند مناسب است که Page/Artboard خودش اندازهٔ کل رسانه را داشته باشد. حالت `Start edge` طرح را در مقیاس واقعی از مبدأ قرار می‌دهد و خودکار Fit نمی‌کند؛ صفحه‌ای با ابعاد Letter ممکن است روی رول ۶۳×۱۰۰ بریده شود. در FreeHand یک مربع، دایره و خط مورب چاپ کنید. در Illustrator یک صفحهٔ برداری کوچک با مربع، دایره و خط مورب چاپ کنید.
 
 برای هر برنامه فقط یک بار Print را اجرا کنید. این صف فایل محلی می‌سازد و از COM استفاده نمی‌کند.
 

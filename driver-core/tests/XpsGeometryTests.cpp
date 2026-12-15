@@ -837,6 +837,23 @@ int main() {
         require(fitTo63x100Segments == 72,
                 "Fit-to-sheet preserves the 64-segment circle and eight FreeHand centerlines without corner-join loops");
 
+        // A short test page on a long 123x4567 mm roll must use Start edge.
+        // Fitting a short page to the full roll would center it thousands of
+        // millimetres from the head stop and is not appropriate for this test.
+        Figure longRollStartLine;
+        longRollStartLine.points = {
+            {toDip(10.0), toDip(10.0)},
+            {toDip(20.0), toDip(10.0)}
+        };
+        auto longRollStartOptions = fitTo63x100Options;
+        longRollStartOptions.mediaWidthMm = 123.0;
+        longRollStartOptions.mediaLengthMm = 4567.0;
+        longRollStartOptions.placementMode = 0;
+        const auto longRollStartPdl = hosaco::xps::buildPageJob(
+            {longRollStartLine}, toDip(123.0), toDip(100.0), longRollStartOptions);
+        require(longRollStartPdl.find("PU400,400;PD400,0;") != std::string::npos,
+                "short-page test on a 123x4567 mm roll starts at head-stop origin, not at the middle of the long roll");
+
         // A small five-vertex filled polygon by itself is legitimate artwork:
         // it must not be discarded merely because its dimensions resemble a join patch.
         std::vector<Figure> standaloneJoinShape;

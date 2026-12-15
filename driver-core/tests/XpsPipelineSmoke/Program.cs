@@ -2478,7 +2478,7 @@ static IntPtr CreatePrinterDeviceContext(
                 // A long roll cannot be expressed by DEVMODEW's SHORT axes.
                 // Register a per-user Windows form in thousandths of a mm and
                 // select it by DM_FORMNAME so GDI obtains the real page size.
-                customFormName = $"HC630_{widthMm}x{heightMm}_V164";
+                customFormName = $"HC630_{widthMm}x{heightMm}_V165";
                 var form = new NativeGdi.FORM_INFO_1W
                 {
                     Flags = 0x00000001, // FORM_USER
