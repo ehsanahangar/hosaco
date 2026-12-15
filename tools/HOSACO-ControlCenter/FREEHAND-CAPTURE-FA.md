@@ -4,7 +4,13 @@
 
 ## ۱) ساخت صف Capture
 
-فایل `New-FreeHandCaptureQueue.ps1` را روی رایانه Windows 11 ذخیره کنید. PowerShell را با گزینه Run as Administrator باز کنید:
+ZIP نسخهٔ V1.6.4 را Extract کنید. PowerShell را با گزینه Run as Administrator باز کنید و وارد پوشهٔ `Capture-Tools` شوید (مسیر نمونه زیر را در صورت تفاوت محل استخراج اصلاح کنید):
+
+```powershell
+Set-Location "$env:USERPROFILE\Downloads\HOSACO-HC630-V1.6.4-Windows-x64\Capture-Tools"
+```
+
+سپس سیاست اجرای اسکریپت را فقط برای همین پنجرهٔ PowerShell تنظیم کنید:
 
 ```powershell
 Set-ExecutionPolicy -Scope Process Bypass -Force
@@ -13,13 +19,13 @@ Set-ExecutionPolicy -Scope Process Bypass -Force
 برای FreeHand:
 
 ```powershell
-& "$env:USERPROFILE\Downloads\New-FreeHandCaptureQueue.ps1" -Action Setup -ApplicationName FreeHand
+.\New-FreeHandCaptureQueue.ps1 -Action Setup -ApplicationName FreeHand
 ```
 
 برای Illustrator:
 
 ```powershell
-& "$env:USERPROFILE\Downloads\New-FreeHandCaptureQueue.ps1" -Action Setup -ApplicationName Illustrator
+.\New-FreeHandCaptureQueue.ps1 -Action Setup -ApplicationName Illustrator
 ```
 
 ## ۲) تثبیت ابعاد صف موقت قبل از چاپ
@@ -27,7 +33,7 @@ Set-ExecutionPolicy -Scope Process Bypass -Force
 نام صف Capture را از خروجی Setup بردارید. پیش از باز کردن FreeHand یا Illustrator، اندازهٔ صف موقت را با ابزار پذیرش Windows 11 اعمال کنید. مثال برای آزمایش پایهٔ ۶۳×۱۰۰ میلی‌متر:
 
 ```powershell
-$queue = 'HOSACO HC-630 (FreeHand Capture 20261214-080541)'
+$queue = 'HOSACO HC-630 (FreeHand Capture 20261214-080541)' # نام واقعی خروجی Setup را جایگزین کنید
 .\Run-PrinterProperties-Windows11.ps1 -QueueName $queue -MediaWidthMm 63 -FeedLengthMm 100
 ```
 
@@ -46,18 +52,20 @@ $queue = 'HOSACO HC-630 (FreeHand Capture 20261214-080541)'
 
 برای هر برنامه فقط یک بار Print را اجرا کنید. این صف فایل محلی می‌سازد و از COM استفاده نمی‌کند.
 
+**محدودهٔ شواهد CI:** آزمون صف‌ها در GitHub Actions با Job تشخیصی GDI انجام می‌شود؛ برنامه‌های FreeHand و Adobe Illustrator در CI اجرا نمی‌شوند. فقط Capture واقعی که شما از داخل خود برنامه در Windows 11 می‌گیرید، می‌تواند مشکلات ارسال Job از خود برنامه را تأیید یا رد کند.
+
 ## ۴) بررسی Capture
 
 مسیر Session که هنگام Setup نمایش داده شد را به Check بدهید. نمونه برای FreeHand:
 
 ```powershell
-& "$env:USERPROFILE\Downloads\New-FreeHandCaptureQueue.ps1" -Action Check -SessionFile "$env:USERPROFILE\Desktop\HOSACO-FreeHand-Capture-YYYYMMDD-HHMMSS\FreeHand-Capture-Session.json"
+.\New-FreeHandCaptureQueue.ps1 -Action Check -SessionFile "$env:USERPROFILE\Desktop\HOSACO-FreeHand-Capture-YYYYMMDD-HHMMSS\FreeHand-Capture-Session.json"
 ```
 
 نمونه برای Illustrator:
 
 ```powershell
-& "$env:USERPROFILE\Downloads\New-FreeHandCaptureQueue.ps1" -Action Check -SessionFile "$env:USERPROFILE\Desktop\HOSACO-Illustrator-Capture-YYYYMMDD-HHMMSS\Illustrator-Capture-Session.json"
+.\New-FreeHandCaptureQueue.ps1 -Action Check -SessionFile "$env:USERPROFILE\Desktop\HOSACO-Illustrator-Capture-YYYYMMDD-HHMMSS\Illustrator-Capture-Session.json"
 ```
 
 اسکریپت فایل PRN (خروجی نهایی رندر، در صورت ایجاد)، فایل‌های خام SPL/SHD، رویدادهای PrintService و لاگ‌های تازهٔ HOSACO را ذخیره می‌کند. حتی اگر برنامه هیچ Jobی به صف نفرستد، گزارش PrintService را ذخیره می‌کند. اگر Job پیش از اجرای Check از فهرست صف حذف شده باشد، اما دقیقاً یک فایل SPL جدید از زمان Setup در پوشهٔ Spool ویندوز ایجاد شده باشد، آن فایل را با نام Unmapped نگه می‌دارد؛ اگر چند فایل جدید و مبهم باشند، از کپی‌کردن دادهٔ نامرتبط خودداری می‌کند. برای هر نشست فقط یک بار Print بزنید: چند Job ممکن است چند فایل SPL بسازد، درحالی‌که مسیر PRN یک فایل خروجی مشترک است و ممکن است فقط آخرین رندر را نگه دارد. نبودن PRN به‌تنهایی نتیجهٔ نهایی نیست و باید گزارش رویدادها و فایل خام بررسی شود.
@@ -79,7 +87,7 @@ $queue = 'HOSACO HC-630 (FreeHand Capture 20261214-080541)'
 پس از نگهداری یا ارسال فایل‌ها، با همان Session دستور Cleanup را اجرا کنید:
 
 ```powershell
-& "$env:USERPROFILE\Downloads\New-FreeHandCaptureQueue.ps1" -Action Cleanup -SessionFile "مسیر کامل فایل Session"
+.\New-FreeHandCaptureQueue.ps1 -Action Cleanup -SessionFile "مسیر کامل فایل Session"
 ```
 
 این کار فقط صف و پورت موقت Capture را حذف می‌کند و فایل‌های شواهد را نگه می‌دارد. صف اصلی و COM تغییر نمی‌کنند.
