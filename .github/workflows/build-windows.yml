@@ -5113,16 +5113,17 @@ jobs:
               throw "Capture helper created the wrong spool path: $($session.PrintProcessor) / $($session.Datatype)"
             }
 
-            # FreeHand submits GDI/EMF jobs. Exercise only the GDI renderer here;
-            # WPF/XPS is verified separately on its dedicated RAW XPS queue above.
+            # Exercise synthetic GDI output on this FreeHand-compatible WinPrint queue.
+            # The hosted runner does not launch FreeHand; real application input is captured
+            # on the target Windows 11 PC with the packaged Capture-Tools.
             & $smoke --gdi-native-pdl-smoke $session.CaptureQueueName $session.OutputFile
             $smokeExit = $LASTEXITCODE
-            if ($smokeExit -ne 0) { throw "Native GDI/HP-GL smoke on the EMF capture queue failed: $smokeExit" }
+            if ($smokeExit -ne 0) { throw "Synthetic GDI/HP-GL diagnostic on the FreeHand-compatible queue failed: $smokeExit" }
 
             & $captureScript -Action Check -SessionFile $sessionFile
             $gdiPdl = $session.OutputFile
             if (-not (Test-Path -LiteralPath $gdiPdl -PathType Leaf) -or (Get-Item -LiteralPath $gdiPdl).Length -le 0) {
-              throw "EMF capture queue did not preserve the rendered GDI PDL output: $gdiPdl"
+              throw "WinPrint diagnostic queue did not preserve the rendered GDI PDL output: $gdiPdl"
             }
             $evidence = '.\\artifacts\\HOSACO-FreeHand-Compatible-GDI-Diagnostic-Capture'
             New-Item -ItemType Directory -Force -Path $evidence | Out-Null
