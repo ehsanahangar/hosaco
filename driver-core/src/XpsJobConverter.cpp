@@ -524,12 +524,24 @@ std::string buildPageJob(const std::vector<Figure>& figures,
         originYmm += (printableLengthMm - orientedHeightMm * scale) / 2.0;
     }
 
-    // Transform into physical sheet millimetres first; clipping is then performed
-    // against the actual selected roll dimensions, not the source document page.
+    // Recover GDI-widened fill-only strokes in source-page millimetres,
+    // before Fit-to-sheet scaling and clipping. Their cap widths encode the
+    // original pen width; scaling a Letter page down to a small roll must not
+    // make a valid 0.34 mm stroke look like a sub-device hairline to classifier.
     for (auto& figure : transformed) {
         for (auto& point : figure.points) {
-            point.x = originXmm + point.x * kDipToMm * scale;
-            point.y = originYmm + point.y * kDipToMm * scale;
+            point.x *= kDipToMm;
+            point.y *= kDipToMm;
+        }
+    }
+    transformed = normalizeFilledOutlineStrips(transformed, options.unitsPerMm);
+
+    // Transform normalized geometry into physical sheet coordinates. Clipping
+    // is against the selected roll, not the source document page.
+    for (auto& figure : transformed) {
+        for (auto& point : figure.points) {
+            point.x = originXmm + point.x * scale;
+            point.y = originYmm + point.y * scale;
         }
     }
 
@@ -544,12 +556,6 @@ std::string buildPageJob(const std::vector<Figure>& figures,
             for (auto& point : figure.points) point.x = options.mediaWidthMm - point.x;
         }
     }
-
-    // GDI WidenPath/FillPath may turn a single narrow line into a filled
-    // outline. Convert only fill-only elongated strips in the measured
-    // 0.20-0.50 mm width range to their centerline; normal Stroke paths,
-    // circles, and regular filled rectangles remain unchanged.
-    clipped = normalizeFilledOutlineStrips(clipped, options.unitsPerMm);
 
     // Some XPS exporters serialize the same vector edge more than once in
     // separate Path elements. Plotter strokes are physical passes, so an exact

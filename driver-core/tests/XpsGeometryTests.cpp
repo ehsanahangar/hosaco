@@ -818,6 +818,25 @@ int main() {
         require(capturedXpsSegmentCount == 72,
                 "the captured FreeHand XPS emits 64 circle segments plus eight centerline strokes, without four corner-join loops");
 
+        // The same captured artwork must preserve the recovered strokes when a
+        // Letter-sized source page is fitted onto the user's 63x100 mm roll.
+        // Fit-to-sheet scales the page to roughly 29.2%; classifying the widened
+        // strips after that scale would incorrectly shrink their 0.34 mm caps
+        // below the classifier's device-width range and redraw outline edges.
+        auto fitTo63x100Options = capturedXpsOptions;
+        fitTo63x100Options.mediaWidthMm = 63.0;
+        fitTo63x100Options.mediaLengthMm = 100.0;
+        fitTo63x100Options.placementMode = 2;
+        const auto fitTo63x100Pdl = hosaco::xps::buildPageJob(
+            capturedFreeHandXps, 816.0, 1056.0, fitTo63x100Options);
+        const auto fitTo63x100Segments = countPenDownSegments(fitTo63x100Pdl);
+        if (fitTo63x100Segments != 72) {
+            std::cerr << "[CapturedFreeHandXpsFit63x100] expected=72 actual="
+                      << fitTo63x100Segments << " PDL=" << fitTo63x100Pdl << "\\n";
+        }
+        require(fitTo63x100Segments == 72,
+                "Fit-to-sheet preserves the 64-segment circle and eight FreeHand centerlines without corner-join loops");
+
         // A small five-vertex filled polygon by itself is legitimate artwork:
         // it must not be discarded merely because its dimensions resemble a join patch.
         std::vector<Figure> standaloneJoinShape;
