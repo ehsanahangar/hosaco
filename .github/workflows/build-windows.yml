@@ -5077,7 +5077,7 @@ jobs:
           & '.\tools\HOSACO-ControlCenter\Build-V131-CI.ps1'
           if ($LASTEXITCODE -ne 0) { throw "Same-commit V1.6.4 Control Center build/runtime pipeline failed: $LASTEXITCODE" }
 
-      - name: Verify FreeHand-compatible native EMF file-capture queue
+      - name: Verify FreeHand-compatible WinPrint queue with synthetic GDI diagnostic (not FreeHand itself)
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -5124,20 +5124,20 @@ jobs:
             if (-not (Test-Path -LiteralPath $gdiPdl -PathType Leaf) -or (Get-Item -LiteralPath $gdiPdl).Length -le 0) {
               throw "EMF capture queue did not preserve the rendered GDI PDL output: $gdiPdl"
             }
-            $evidence = '.\\artifacts\\HOSACO-FreeHand-EMF-Capture-Queue'
+            $evidence = '.\\artifacts\\HOSACO-FreeHand-Compatible-GDI-Diagnostic-Capture'
             New-Item -ItemType Directory -Force -Path $evidence | Out-Null
             Copy-Item -LiteralPath $gdiPdl -Destination (Join-Path $evidence 'GDI-Rendered-HPGL.pdl') -Force
             Copy-Item -LiteralPath $sessionFile -Destination (Join-Path $evidence 'Capture-Session.json') -Force
             $rawSpoolFiles = @(Get-ChildItem -LiteralPath (Join-Path $outputDirectory 'Raw-Spool') -Filter '*.SPL' -File -ErrorAction SilentlyContinue)
             if ($rawSpoolFiles.Count -eq 0) {
-              throw 'The temporary WinPrint/NT EMF 1.008 queue did not preserve a raw .SPL spool file; raw FreeHand input capture gate failed.'
+              throw 'The temporary WinPrint/NT EMF 1.008 queue did not preserve a raw Windows .SPL spool file; raw spool retention gate failed.'
             }
             $rawEvidence = Join-Path $evidence 'Raw-Spool'
             New-Item -ItemType Directory -Force -Path $rawEvidence | Out-Null
             Copy-Item -LiteralPath $rawSpoolFiles.FullName -Destination $rawEvidence -Force
             $rawShdFiles = @(Get-ChildItem -LiteralPath (Join-Path $outputDirectory 'Raw-Spool') -Filter '*.SHD' -File -ErrorAction SilentlyContinue)
             if ($rawShdFiles.Count -gt 0) { Copy-Item -LiteralPath $rawShdFiles.FullName -Destination $rawEvidence -Force }
-            Write-Host ('PASS: raw EMF spool input captured: ' + $rawSpoolFiles.Count + ' SPL file(s).') 
+            Write-Host ('PASS: raw Windows spool file(s) captured: ' + $rawSpoolFiles.Count + ' SPL file(s).') 
 
             # Preserve XPS filter diagnostics, if the EMF/WinPrint route invokes
             # the XPS filter. Absence or no new log entries is recorded rather
@@ -5171,7 +5171,13 @@ jobs:
                 Set-Content -LiteralPath $filterSummary -Encoding UTF8
             }
 
-            Write-Host 'PASS: the separate WinPrint / NT EMF 1.008 capture queue completed a native GDI print and preserved its PDL file.'
+            @(
+              'PASS: FreeHand-compatible WinPrint/NT EMF queue mechanics, raw Windows spool retention and synthetic GDI PDL rendering were verified.'
+              'SCOPE: synthetic diagnostic GDI job only; FreeHand itself was not launched by hosted CI.'
+              'The raw .SPL content is identified by its file signature; it is not assumed to be EMF.'
+            ) | Set-Content -LiteralPath (Join-Path $evidence 'FreeHand-Capture-Queue-Proof.txt') -Encoding UTF8
+
+            Write-Host 'PASS: WinPrint / NT EMF 1.008 queue mechanics completed a synthetic GDI print and preserved its PDL file.'
           }
           finally {
             if ($setupCompleted -and (Test-Path -LiteralPath $sessionFile -PathType Leaf)) {
@@ -5183,16 +5189,16 @@ jobs:
             }
           }
 
-      - name: Upload FreeHand-compatible EMF capture queue proof
+      - name: Upload FreeHand-compatible GDI diagnostic capture evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: HOSACO-FreeHand-EMF-Capture-Queue-Proof
-          path: artifacts/HOSACO-FreeHand-EMF-Capture-Queue/**
+          name: HOSACO-FreeHand-Compatible-GDI-Diagnostic-Capture
+          path: artifacts/HOSACO-FreeHand-Compatible-GDI-Diagnostic-Capture/**
           if-no-files-found: warn
           retention-days: 30
 
-      - name: Verify Illustrator-compatible native EMF file-capture queue
+      - name: Verify Illustrator-compatible WinPrint queue with synthetic GDI diagnostic (not Illustrator itself)
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -5240,9 +5246,9 @@ jobs:
             }
             $rawDirectory = Join-Path $outputDirectory 'Raw-Spool'
             $rawSpl = @(Get-ChildItem -LiteralPath $rawDirectory -Filter '*.SPL' -File -ErrorAction SilentlyContinue)
-            if ($rawSpl.Count -eq 0) { throw 'Illustrator capture queue did not preserve a raw .SPL spool file.' }
+            if ($rawSpl.Count -eq 0) { throw 'Illustrator capture queue did not preserve a raw Windows .SPL spool file.' }
 
-            $evidence = '.\artifacts\HOSACO-Illustrator-EMF-Capture-Queue'
+            $evidence = '.\artifacts\HOSACO-Illustrator-Compatible-GDI-Diagnostic-Capture'
             New-Item -ItemType Directory -Force -Path $evidence | Out-Null
             Copy-Item -LiteralPath $pdl -Destination (Join-Path $evidence 'GDI-Rendered-HPGL.pdl') -Force
             Copy-Item -LiteralPath $sessionFile -Destination (Join-Path $evidence 'Capture-Session.json') -Force
@@ -5255,7 +5261,7 @@ jobs:
               Copy-Item -LiteralPath (Join-Path $outputDirectory 'HOSACO-Logs') -Destination $evidence -Recurse -Force
             }
             @(
-              'PASS: Illustrator-specific capture queue identity, WinPrint/NT EMF mode, raw SPL retention and rendered PDL were verified.'
+              'PASS: Illustrator-compatible WinPrint/NT EMF queue mechanics, raw Windows spool retention and synthetic GDI PDL rendering were verified.'
               'SCOPE: diagnostic GDI job only; Adobe Illustrator itself was not launched by hosted CI.'
             ) | Set-Content -LiteralPath (Join-Path $evidence 'Illustrator-Capture-Queue-Proof.txt') -Encoding UTF8
           }
@@ -5267,12 +5273,12 @@ jobs:
             if ($sourcePortCreated) { & $captureScript -Action RemovePort -PortName $sourcePort }
           }
 
-      - name: Upload Illustrator-compatible EMF capture queue proof
+      - name: Upload Illustrator-compatible GDI diagnostic capture evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: HOSACO-Illustrator-EMF-Capture-Queue-Proof
-          path: artifacts/HOSACO-Illustrator-EMF-Capture-Queue/**
+          name: HOSACO-Illustrator-Compatible-GDI-Diagnostic-Capture
+          path: artifacts/HOSACO-Illustrator-Compatible-GDI-Diagnostic-Capture/**
           if-no-files-found: warn
           retention-days: 30
 
