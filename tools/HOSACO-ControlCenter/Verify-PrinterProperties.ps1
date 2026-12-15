@@ -48,14 +48,15 @@ namespace HOSACO
 
         private static IntPtr Open(string name)
         {
-            if (!OpenPrinter(name, out var printer, IntPtr.Zero))
+            IntPtr printer;
+            if (!OpenPrinter(name, out printer, IntPtr.Zero))
                 throw new Win32Exception(Marshal.GetLastWin32Error(), "OpenPrinterW failed for " + name);
             return printer;
         }
 
         private static byte[] CopyMode(IntPtr mode)
         {
-            if (mode == IntPtr.Zero) return Array.Empty<byte>();
+            if (mode == IntPtr.Zero) return new byte[0];
             var publicSize = unchecked((ushort)Marshal.ReadInt16(mode, 68));
             var privateSize = unchecked((ushort)Marshal.ReadInt16(mode, 70));
             var total = (int)publicSize + privateSize;
@@ -73,20 +74,22 @@ namespace HOSACO
         public static byte[] GetPrinterDevMode(string printerName, uint level)
         {
             if (level != 2 && level != 8 && level != 9)
-                throw new ArgumentOutOfRangeException(nameof(level), "Only PRINTER_INFO_2/8/9 are supported.");
+                throw new ArgumentOutOfRangeException("level", "Only PRINTER_INFO_2/8/9 are supported.");
             var printer = Open(printerName);
             try
             {
-                var success = GetPrinter(printer, level, IntPtr.Zero, 0, out var needed);
+                uint needed;
+                bool success = GetPrinter(printer, level, IntPtr.Zero, 0, out needed);
                 var firstError = Marshal.GetLastWin32Error();
                 if (needed == 0) {
-                    if (success || firstError == 0) return Array.Empty<byte>();
+                    if (success || firstError == 0) return new byte[0];
                     throw new Win32Exception(firstError, "GetPrinterW size query failed for level " + level);
                 }
                 var buffer = Marshal.AllocHGlobal(checked((int)needed));
                 try
                 {
-                    if (!GetPrinter(printer, level, buffer, needed, out var returned))
+                    uint returned;
+                    if (!GetPrinter(printer, level, buffer, needed, out returned))
                         throw new Win32Exception(Marshal.GetLastWin32Error(), "GetPrinterW failed for level " + level);
                     // PRINTER_INFO_2W begins with seven pointer fields before pDevMode.
                     // PRINTER_INFO_8/9 begin directly with pDevMode.
@@ -498,7 +501,6 @@ function Test-NativePropertyPageReflow {
     }
     Add-Content -LiteralPath $reportPath -Value "[$PageName] PASS: native page controls reflowed with the resized page and the original size was restored."
 }
-
 function Test-PropertySheet {
     param(
         [ValidateSet('Device','Document')][string]$Mode,
