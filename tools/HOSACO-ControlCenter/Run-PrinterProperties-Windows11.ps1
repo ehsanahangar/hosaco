@@ -122,7 +122,43 @@ if (Test-Path -LiteralPath $zipPath) {
     Write-Host ("Evidence ZIP: " + $zipPath)
 }
 if ($runFailed) {
-    throw "Windows 11 Printer Properties acceptance failed. See $launchReport and the runtime failure report."
+    # Print a compact, actionable failure summary to the console so the user
+    # does not need to upload the evidence ZIP. Keep the full diagnostics in
+    # the evidence directory for developers, but surface only decisive lines.
+    Write-Host ''
+    Write-Host '--- HOSACO Windows 11 failure summary (copy/paste; no ZIP needed) ---' -ForegroundColor Yellow
+    if (Test-Path -LiteralPath $launchReport -PathType Leaf) {
+        Write-Host '[Launch]'
+        Get-Content -LiteralPath $launchReport -Tail 2 | ForEach-Object { Write-Host $_ }
+    }
+
+    $runtimeReport = Join-Path $OutputDirectory 'printer-properties-runtime-test.txt'
+    if (Test-Path -LiteralPath $runtimeReport -PathType Leaf) {
+        Write-Host '[Runtime test]'
+        $runtimeLines = @(Get-Content -LiteralPath $runtimeReport)
+        $runtimeSignals = @($runtimeLines | Where-Object {
+            $_ -match '^(RESULT:|FAILURE:|GENERAL PREFERENCES INTERACTION FAILURE:|\\[Custom media Apply\\]|\\[Custom media readback\\])' -or
+            $_ -match 'PSN_APPLY|DEVMODE readback|Exception|failed:|did not|not found|timed out'
+        })
+        if ($runtimeSignals.Count -gt 0) {
+            $runtimeSignals | Select-Object -Last 14 | ForEach-Object { Write-Host $_ }
+        } else {
+            $runtimeLines | Select-Object -Last 8 | ForEach-Object { Write-Host $_ }
+        }
+    }
+
+    $failureReport = Join-Path $OutputDirectory 'printer-properties-runtime-failure.txt'
+    if (Test-Path -LiteralPath $failureReport -PathType Leaf) {
+        Write-Host '[Failure diagnostics]'
+        $failureLines = @(Get-Content -LiteralPath $failureReport)
+        $failureLines | Select-Object -First 7 | ForEach-Object { Write-Host $_ }
+        $failureSignals = @($failureLines | Where-Object {
+            $_ -match 'MISSING|not found|failed|Exception|Error|PrintService|OEM UI|window|dialog|queue|driver'
+        })
+        $failureSignals | Select-Object -Last 8 | ForEach-Object { Write-Host $_ }
+    }
+    Write-Host '--- End failure summary ---' -ForegroundColor Yellow
+    throw "Windows 11 Printer Properties acceptance failed. Copy the summary above; no evidence ZIP upload is required."
 }
 Write-Host ("PASS: Windows 11 saved {0} x {1} mm DEVMODE was verified for queue '{2}'." -f
     $MediaWidthMm, $FeedLengthMm, $queue.Name) -ForegroundColor Green
