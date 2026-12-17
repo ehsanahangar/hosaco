@@ -137,7 +137,7 @@ if ($runFailed) {
         Write-Host '[Runtime test]'
         $runtimeLines = @(Get-Content -LiteralPath $runtimeReport)
         $runtimeSignals = @($runtimeLines | Where-Object {
-            $_ -match '^(RESULT:|FAILURE:|GENERAL PREFERENCES INTERACTION FAILURE:|\\[Custom media Apply\\]|\\[Custom media readback\\])' -or
+            $_ -match '^(RESULT:|FAILURE:|GENERAL PREFERENCES INTERACTION FAILURE:|\[Custom media Apply\]|\[Custom media readback\])' -or
             $_ -match 'PSN_APPLY|DEVMODE readback|Exception|failed:|did not|not found|timed out'
         })
         if ($runtimeSignals.Count -gt 0) {
