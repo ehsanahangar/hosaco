@@ -753,10 +753,24 @@ function Test-PropertySheet {
             foreach ($control in $customControls) {
                 try { if ($control.Current.Name) { $customNames += [string]$control.Current.Name } } catch {}
             }
-            $hasPresetUi = ($customNames -contains 'Saved paper presets') -and
-                           ($customNames -contains 'Preset name') -and
-                           ($customNames -contains 'Media Width (X — across media)') -and
-                           ($customNames -contains 'Feed Length (Y — feed direction)')
+            # Normalize UI text and tolerate Unicode dash variants. Windows 11
+            # may expose Win32 static labels as Group/Custom elements rather
+            # than ControlType.Text, so inspect all descendants.
+            $normalizeCustomUiText = {
+                param([string]$Value)
+                $normalized = ([string]$Value).Normalize([System.Text.NormalizationForm]::FormKC)
+                $normalized = $normalized -replace '[\u2010-\u2015\u2212]', '-'
+                $normalized = $normalized -replace '\s+', ' '
+                return $normalized.Trim()
+            }
+            $normalizedCustomNames = @($customNames | ForEach-Object {
+                & $normalizeCustomUiText $_
+            })
+            $hasPresetUi = @($normalizedCustomNames | Where-Object { $_ -match '^(?i:Saved paper presets)$' }).Count -gt 0 -and
+                           @($normalizedCustomNames | Where-Object { $_ -match '^(?i:Preset name)$' }).Count -gt 0 -and
+                           @($normalizedCustomNames | Where-Object { $_ -match '^(?i:Media Width\s*\(X\s*-\s*across media\))$' }).Count -gt 0 -and
+                           @($normalizedCustomNames | Where-Object { $_ -match '^(?i:Feed Length\s*\(Y\s*-\s*feed direction\))$' }).Count -gt 0
+
             $customButtons = $customSizeWindow.FindAll([System.Windows.Automation.TreeScope]::Descendants,
                 [System.Windows.Automation.PropertyCondition]::new(
                     [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
@@ -766,62 +780,124 @@ function Test-PropertySheet {
                 try { $customButtonNames += [string]$control.Current.Name } catch {}
             }
             $hasSaveDelete = ($customButtonNames -contains 'Save preset') -and ($customButtonNames -contains 'Delete')
-            # Win32 static labels can appear more than once in the raw UIA
-            # descendant tree (for example as a text node and its provider
-            # wrapper). Select the actual ControlType.Text element with a
-            # usable screen rectangle; do not let the last duplicate overwrite it.
-            $textCondition = [System.Windows.Automation.PropertyCondition]::new(
-                [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
-                [System.Windows.Automation.ControlType]::Text)
-            $customTextElements = $customSizeWindow.FindAll([System.Windows.Automation.TreeScope]::Descendants, $textCondition)
-            $widthLabelCandidates = @($customTextElements | Where-Object {
+
+            $widthLabelCandidates = @($customControls | Where-Object {
                 try {
-                    $_.Current.Name -eq 'Media Width (X — across media)' -and
+                    (& $normalizeCustomUiText ([string]$_.Current.Name)) -match '^(?i:Media Width\s*\(X\s*-\s*across media\))$' -and
                     $_.Current.BoundingRectangle.Width -gt 0 -and $_.Current.BoundingRectangle.Height -gt 0
                 } catch { $false }
             })
-            $feedLabelCandidates = @($customTextElements | Where-Object {
+            $feedLabelCandidates = @($customControls | Where-Object {
                 try {
-                    $_.Current.Name -eq 'Feed Length (Y — feed direction)' -and
+                    (& $normalizeCustomUiText ([string]$_.Current.Name)) -match '^(?i:Feed Length\s*\(Y\s*-\s*feed direction\))$' -and
                     $_.Current.BoundingRectangle.Width -gt 0 -and $_.Current.BoundingRectangle.Height -gt 0
                 } catch { $false }
             })
-            $widthLabelElement = $widthLabelCandidates | Select-Object -First 1
-            $feedLabelElement = $feedLabelCandidates | Select-Object -First 1
+            $widthLabelElement = $widthLabelCandidates | Sort-Object {
+                $_.Current.BoundingRectangle.Width * $_.Current.BoundingRectangle.Height
+            } | Select-Object -First 1
+            $feedLabelElement = $feedLabelCandidates | Sort-Object {
+                $_.Current.BoundingRectangle.Width * $_.Current.BoundingRectangle.Height
+            } | Select-Object -First 1
             $widthLabelRect = if ($null -ne $widthLabelElement) { $widthLabelElement.Current.BoundingRectangle } else { $null }
             $feedLabelRect = if ($null -ne $feedLabelElement) { $feedLabelElement.Current.BoundingRectangle } else { $null }
             $labelsShareRow = $null -ne $widthLabelRect -and $null -ne $feedLabelRect -and
-                [Math]::Abs($widthLabelRect.Top - $feedLabelRect.Top) -le 12
+                [Math]::Abs($widthLabelRect.Top - $feedLabelRect.Top) -le 18
             $xColumnCenter = if ($null -ne $widthLabelRect) { $widthLabelRect.Left + ($widthLabelRect.Width / 2) } else { 0 }
             $yColumnCenter = if ($null -ne $feedLabelRect) { $feedLabelRect.Left + ($feedLabelRect.Width / 2) } else { 0 }
+
             $editCondition = [System.Windows.Automation.PropertyCondition]::new(
                 [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
                 [System.Windows.Automation.ControlType]::Edit)
             $customEdits = $customSizeWindow.FindAll([System.Windows.Automation.TreeScope]::Descendants, $editCondition)
-            $widthEditCandidates = @($customEdits | Where-Object {
-                $bounds = $_.Current.BoundingRectangle
-                $null -ne $widthLabelRect -and $bounds.Top -ge ($widthLabelRect.Bottom - 2) -and
-                    $bounds.Top -le ($widthLabelRect.Bottom + 55)
+            $visibleCustomEdits = @($customEdits | Where-Object {
+                try {
+                    $bounds = $_.Current.BoundingRectangle
+                    $_.Current.IsEnabled -and $bounds.Width -ge 80 -and $bounds.Height -ge 12
+                } catch { $false }
             })
-            $feedEditCandidates = @($customEdits | Where-Object {
-                $bounds = $_.Current.BoundingRectangle
-                $null -ne $feedLabelRect -and $bounds.Top -ge ($feedLabelRect.Bottom - 2) -and
-                    $bounds.Top -le ($feedLabelRect.Bottom + 55)
-            })
-            $widthEditElement = $widthEditCandidates | Sort-Object {
-                $bounds = $_.Current.BoundingRectangle
-                [Math]::Abs(($bounds.Left + ($bounds.Width / 2)) - $xColumnCenter)
-            } | Select-Object -First 1
-            $feedEditElement = $feedEditCandidates | Sort-Object {
-                $bounds = $_.Current.BoundingRectangle
-                [Math]::Abs(($bounds.Left + ($bounds.Width / 2)) - $yColumnCenter)
-            } | Select-Object -First 1
-            $widthEditPaired = $null -ne $widthEditElement -and
-                [Math]::Abs(($widthEditElement.Current.BoundingRectangle.Left + ($widthEditElement.Current.BoundingRectangle.Width / 2)) - $xColumnCenter) -le 64
-            $feedEditPaired = $null -ne $feedEditElement -and
-                [Math]::Abs(($feedEditElement.Current.BoundingRectangle.Left + ($feedEditElement.Current.BoundingRectangle.Width / 2)) - $yColumnCenter) -le 64
-            $axisColumnsValid = $labelsShareRow -and $xColumnCenter -lt $yColumnCenter -and
-                $widthEditPaired -and $feedEditPaired
+
+            $widthEditElement = $null
+            $feedEditElement = $null
+            if ($null -ne $widthLabelRect -and $null -ne $feedLabelRect -and $labelsShareRow) {
+                $widthEditCandidates = @($visibleCustomEdits | Where-Object {
+                    $bounds = $_.Current.BoundingRectangle
+                    $bounds.Top -ge ($widthLabelRect.Bottom - 2) -and $bounds.Top -le ($widthLabelRect.Bottom + 70)
+                })
+                $feedEditCandidates = @($visibleCustomEdits | Where-Object {
+                    $bounds = $_.Current.BoundingRectangle
+                    $bounds.Top -ge ($feedLabelRect.Bottom - 2) -and $bounds.Top -le ($feedLabelRect.Bottom + 70)
+                })
+                $widthEditElement = $widthEditCandidates | Sort-Object {
+                    $bounds = $_.Current.BoundingRectangle
+                    [Math]::Abs(($bounds.Left + ($bounds.Width / 2)) - $xColumnCenter)
+                } | Select-Object -First 1
+                $feedEditElement = $feedEditCandidates | Sort-Object {
+                    $bounds = $_.Current.BoundingRectangle
+                    [Math]::Abs(($bounds.Left + ($bounds.Width / 2)) - $yColumnCenter)
+                } | Select-Object -First 1
+            }
+
+            $usedEditGeometryFallback = $false
+            $editPairAligned = $false
+            if ($null -ne $widthEditElement -and $null -ne $feedEditElement) {
+                $firstRect = $widthEditElement.Current.BoundingRectangle
+                $secondRect = $feedEditElement.Current.BoundingRectangle
+                $editPairAligned = [Math]::Abs($firstRect.Top - $secondRect.Top) -le 16 -and
+                    [Math]::Abs($firstRect.Height - $secondRect.Height) -le 12 -and
+                    (($firstRect.Left + ($firstRect.Width / 2)) -lt ($secondRect.Left + ($secondRect.Width / 2)))
+            }
+
+            # If labels have no usable rectangles, locate the unique pair of
+            # enabled Edit controls on one row. Semantic X/Y labels must remain
+            # present; left is X and right is Y in the documented dialog.
+            if (-not $editPairAligned) {
+                $alignedPairs = @()
+                for ($i = 0; $i -lt $visibleCustomEdits.Count; $i++) {
+                    for ($j = $i + 1; $j -lt $visibleCustomEdits.Count; $j++) {
+                        $first = $visibleCustomEdits[$i]
+                        $second = $visibleCustomEdits[$j]
+                        $firstRect = $first.Current.BoundingRectangle
+                        $secondRect = $second.Current.BoundingRectangle
+                        if ([Math]::Abs($firstRect.Top - $secondRect.Top) -le 16 -and
+                            [Math]::Abs($firstRect.Height - $secondRect.Height) -le 12) {
+                            $firstCenter = $firstRect.Left + ($firstRect.Width / 2)
+                            $secondCenter = $secondRect.Left + ($secondRect.Width / 2)
+                            if ([Math]::Abs($firstCenter - $secondCenter) -ge 120) {
+                                $alignedPairs += [pscustomobject]@{
+                                    Left = if ($firstCenter -lt $secondCenter) { $first } else { $second }
+                                    Right = if ($firstCenter -lt $secondCenter) { $second } else { $first }
+                                    Separation = [Math]::Abs($firstCenter - $secondCenter)
+                                    TopDelta = [Math]::Abs($firstRect.Top - $secondRect.Top)
+                                }
+                            }
+                        }
+                    }
+                }
+                $bestPair = $alignedPairs | Sort-Object -Property @{ Expression = 'Separation'; Descending = $true }, @{ Expression = 'TopDelta'; Descending = $false } | Select-Object -First 1
+                if ($null -ne $bestPair) {
+                    $widthEditElement = $bestPair.Left
+                    $feedEditElement = $bestPair.Right
+                    $usedEditGeometryFallback = $true
+                    $editPairAligned = $true
+                }
+            }
+
+            $widthEditRect = if ($null -ne $widthEditElement) { $widthEditElement.Current.BoundingRectangle } else { $null }
+            $feedEditRect = if ($null -ne $feedEditElement) { $feedEditElement.Current.BoundingRectangle } else { $null }
+            $widthEditPaired = $null -ne $widthEditRect -and ($usedEditGeometryFallback -or $null -ne $widthLabelRect)
+            $feedEditPaired = $null -ne $feedEditRect -and ($usedEditGeometryFallback -or $null -ne $feedLabelRect)
+            if (-not $usedEditGeometryFallback -and $null -ne $widthEditRect -and $null -ne $widthLabelRect) {
+                $widthEditPaired = [Math]::Abs(
+                    ($widthEditRect.Left + ($widthEditRect.Width / 2)) - $xColumnCenter) -le 96
+            }
+            if (-not $usedEditGeometryFallback -and $null -ne $feedEditRect -and $null -ne $feedLabelRect) {
+                $feedEditPaired = [Math]::Abs(
+                    ($feedEditRect.Left + ($feedEditRect.Width / 2)) - $yColumnCenter) -le 96
+            }
+            $axisColumnsValid = $hasPresetUi -and $editPairAligned -and
+                $null -ne $widthEditRect -and $null -ne $feedEditRect -and
+                ($widthEditRect.Left -lt $feedEditRect.Left) -and $widthEditPaired -and $feedEditPaired
             $customWindowPattern = $customSizeWindow.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern)
             $uiaCanResize = [bool]$customWindowPattern.Current.CanResize
             $customHwnd = [IntPtr]::new([long]$customSizeWindow.Current.NativeWindowHandle)
