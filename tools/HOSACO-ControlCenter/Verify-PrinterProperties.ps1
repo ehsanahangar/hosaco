@@ -864,9 +864,11 @@ function Test-PropertySheet {
                             $firstCenter = $firstRect.Left + ($firstRect.Width / 2)
                             $secondCenter = $secondRect.Left + ($secondRect.Width / 2)
                             if ([Math]::Abs($firstCenter - $secondCenter) -ge 120) {
+                                $leftElement = if ($firstCenter -lt $secondCenter) { $first } else { $second }
+                                $rightElement = if ($firstCenter -lt $secondCenter) { $second } else { $first }
                                 $alignedPairs += [pscustomobject]@{
-                                    Left = if ($firstCenter -lt $secondCenter) { $first } else { $second }
-                                    Right = if ($firstCenter -lt $secondCenter) { $second } else { $first }
+                                    Left = $leftElement
+                                    Right = $rightElement
                                     Separation = [Math]::Abs($firstCenter - $secondCenter)
                                     TopDelta = [Math]::Abs($firstRect.Top - $secondRect.Top)
                                 }
