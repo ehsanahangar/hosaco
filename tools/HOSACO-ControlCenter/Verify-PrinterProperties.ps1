@@ -1024,13 +1024,30 @@ function Test-PropertySheet {
             # property page is disabled behind the modal window.
             Start-Sleep -Milliseconds 250
             $parentMediaSummaryFound = $false
+            $matchedParentMediaName = $null
             $parentControlsAfterCustom = $preferencesWindow.FindAll(
                 [System.Windows.Automation.TreeScope]::Descendants,
                 [System.Windows.Automation.Condition]::TrueCondition)
+
+            # UI Automation providers can return non-breaking spaces, narrow
+            # spaces, compatibility characters, or trailing invisible spacing.
+            # Match the exact X and Y values while normalizing only presentation
+            # differences; never accept a different dimension or a partial number.
+            $mediaWidthToken = [regex]::Escape($testWidthMm.ToString())
+            $mediaLengthToken = [regex]::Escape($testFeedLengthMm.ToString())
+            $mediaSummaryPattern = '(?<!\d)' + $mediaWidthToken +
+                '\s*[×xX]\s*' + $mediaLengthToken + '\s*mm(?!\p{L})'
             foreach ($parentControl in $parentControlsAfterCustom) {
                 try {
-                    if ([string]$parentControl.Current.Name -eq ($testWidthMm.ToString() + ' × ' + $testFeedLengthMm.ToString() + ' mm')) {
+                    $parentName = [string]$parentControl.Current.Name
+                    if ([string]::IsNullOrWhiteSpace($parentName)) { continue }
+                    $normalizedParentName = $parentName.Normalize(
+                        [System.Text.NormalizationForm]::FormKC)
+                    $normalizedParentName = $normalizedParentName -replace '[\u00A0\u2007\u202F]', ' '
+                    if ([regex]::IsMatch($normalizedParentName, $mediaSummaryPattern,
+                        [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)) {
                         $parentMediaSummaryFound = $true
+                        $matchedParentMediaName = $normalizedParentName.Trim()
                         break
                     }
                 } catch {}
@@ -1039,8 +1056,11 @@ function Test-PropertySheet {
                 (($parentControlsAfterCustom | ForEach-Object {
                     try { [string]$_.Current.Name } catch { '' }
                 } | Where-Object { $_ -match ($testWidthMm.ToString() + '|' + $testFeedLengthMm.ToString() + '|media|Media|mm') } | Select-Object -Unique) -join ' | '))
+            if ($parentMediaSummaryFound) {
+                Add-Content -LiteralPath $reportPath -Value ('[Custom media Apply] exact X/Y summary matched after normalization: ' + $matchedParentMediaName)
+            }
             if (-not $parentMediaSummaryFound) {
-                throw ('After closing Custom Media Size, the parent Paper/Quality page did not expose the pending ' + $testWidthMm + ' × ' + $testFeedLengthMm + ' mm summary.')
+                throw ('After closing Custom Media Size, the parent Paper/Quality page did not expose the requested ' + $testWidthMm + ' × ' + $testFeedLengthMm + ' mm summary. UIA names are listed above.')
             }
 
             $sheetButtons = $preferencesWindow.FindAll([System.Windows.Automation.TreeScope]::Descendants,
