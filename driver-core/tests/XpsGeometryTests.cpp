@@ -404,6 +404,27 @@ int main() {
         require(outsideResult.empty(),
                 "fully outside convex fill is removed without zero-area fragments");
 
+        // The conservative non-convex fallback must still honor XPS Fill's
+        // implicit final edge. Here the first three edges miss the clip box;
+        // only the implicit closing edge crosses it.
+        Figure nonConvexImplicitFill;
+        nonConvexImplicitFill.filledOnly = true;
+        nonConvexImplicitFill.points = {
+            {-10.0, 0.0}, {-10.0, 10.0}, {-5.0, 15.0}, {10.0, 0.0}
+        };
+        const auto nonConvexClosingEdge = hosaco::xps::clipFigures(
+            std::vector<Figure>{nonConvexImplicitFill}, 0.0, 0.0, 2.0, 2.0);
+        require(nonConvexClosingEdge.size() == 1 &&
+                nonConvexClosingEdge[0].filledOnly &&
+                nonConvexClosingEdge[0].points.size() == 2 &&
+                near(nonConvexClosingEdge[0].points[0].y, 0.0) &&
+                near(nonConvexClosingEdge[0].points[1].y, 0.0) &&
+                near(std::min(nonConvexClosingEdge[0].points[0].x,
+                              nonConvexClosingEdge[0].points[1].x), 0.0) &&
+                near(std::max(nonConvexClosingEdge[0].points[0].x,
+                              nonConvexClosingEdge[0].points[1].x), 2.0),
+                "non-convex fill fallback clips the implicit closing edge");
+
         // Stroke semantics must retain the legacy open-segment clipping behavior.
         auto clippedStrokedFigures = std::vector<Figure>{clippedFilledStrip};
         clippedStrokedFigures[0].filledOnly = false;
