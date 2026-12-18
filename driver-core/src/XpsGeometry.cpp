@@ -503,21 +503,120 @@ bool applyAxisAlignedRectClip(std::vector<Figure>& figures,
     return true;
 }
 
+namespace {
+bool isConvexFilledPolygon(const std::vector<Point>& points) {
+    if (points.size() < 3) return false;
+    double sign = 0.0;
+    for (size_t i = 0; i < points.size(); ++i) {
+        const Point a = points[i], b = points[(i + 1) % points.size()],
+                    c = points[(i + 2) % points.size()];
+        const double cross = (b.x-a.x)*(c.y-b.y) - (b.y-a.y)*(c.x-b.x);
+        if (std::abs(cross) <= 1e-10) continue;
+        if (sign == 0.0) sign = cross;
+        else if ((sign > 0.0) != (cross > 0.0)) return false;
+    }
+    return sign != 0.0;
+}
+
+bool clipConvexPolygonToRect(const std::vector<Point>& source,
+                             double xmin, double ymin, double xmax, double ymax,
+                             std::vector<Point>& output) {
+    std::vector<Point> polygon = source;
+    if (polygon.size() > 1 && distance(polygon.front(), polygon.back()) <= 1e-8)
+        polygon.pop_back();
+    if (!isConvexFilledPolygon(polygon)) return false;
+
+    enum class Edge { Left, Right, Top, Bottom };
+    const auto inside = [=](Point p, Edge e) {
+        switch (e) {
+        case Edge::Left: return p.x >= xmin;
+        case Edge::Right: return p.x <= xmax;
+        case Edge::Top: return p.y >= ymin;
+        case Edge::Bottom: return p.y <= ymax;
+        }
+        return false;
+    };
+    const auto intersect = [=](Point a, Point b, Edge e) {
+        if (e == Edge::Left || e == Edge::Right) {
+            const double x = e == Edge::Left ? xmin : xmax;
+            const double dx = b.x-a.x;
+            const double t = std::abs(dx) <= 1e-15 ? 0.0 : (x-a.x)/dx;
+            return Point{x, a.y+t*(b.y-a.y)};
+        }
+        const double y = e == Edge::Top ? ymin : ymax;
+        const double dy = b.y-a.y;
+        const double t = std::abs(dy) <= 1e-15 ? 0.0 : (y-a.y)/dy;
+        return Point{a.x+t*(b.x-a.x), y};
+    };
+    const Edge edges[] = {Edge::Left, Edge::Right, Edge::Top, Edge::Bottom};
+    for (Edge edge : edges) {
+        if (polygon.empty()) break;
+        std::vector<Point> next;
+        next.reserve(polygon.size()+4);
+        Point previous = polygon.back();
+        bool previousInside = inside(previous, edge);
+        for (Point current : polygon) {
+            const bool currentInside = inside(current, edge);
+            if (currentInside != previousInside) next.push_back(intersect(previous,current,edge));
+            if (currentInside) next.push_back(current);
+            previous = current;
+            previousInside = currentInside;
+        }
+        polygon.clear();
+        for (Point p : next)
+            if (polygon.empty() || distance(polygon.back(),p) > 1e-8) polygon.push_back(p);
+        if (polygon.size()>1 && distance(polygon.front(),polygon.back())<=1e-8)
+            polygon.pop_back();
+    }
+    if (polygon.size()<3) { output.clear(); return true; }
+    double area2=0.0;
+    for(size_t k=0;k<polygon.size();++k) {
+        const Point a=polygon[k], b=polygon[(k+1)%polygon.size()];
+        area2 += a.x*b.y-b.x*a.y;
+    }
+    if(std::abs(area2)<=1e-10) { output.clear(); return true; }
+    polygon.push_back(polygon.front());
+    output=std::move(polygon);
+    return true;
+}
+} // namespace
+
 std::vector<Figure> clipFigures(const std::vector<Figure>& figures,
                                 double xmin, double ymin, double xmax, double ymax) {
     if (!std::isfinite(xmin) || !std::isfinite(ymin) ||
         !std::isfinite(xmax) || !std::isfinite(ymax) ||
-        xmin > xmax || ymin > ymax) {
+        xmin > xmax || ymin > ymax)
         throw std::invalid_argument("Invalid XPS clipping rectangle");
-    }
+
     std::vector<Figure> result;
     for (const auto& figure : figures) {
         if (!figure.visible) continue;
+
+        // XPS Fill implicitly closes a PathFigure even when IsClosed is false.
+        // Clipping a convex fill-only polygon as an area creates the new clip
+        // boundary edges; segment clipping alone loses those edges and turns
+        // a clipped narrow stroke outline into unrelated open line fragments.
+        // Non-convex fills and stroked paths retain the conservative legacy path.
+        if (figure.filledOnly) {
+            std::vector<Point> polygon;
+            if (clipConvexPolygonToRect(
+                    figure.points, xmin, ymin, xmax, ymax, polygon)) {
+                if (polygon.size() >= 4) {
+                    Figure clipped = figure;
+                    clipped.points = std::move(polygon);
+                    clipped.closed = true;
+                    result.push_back(std::move(clipped));
+                }
+                continue;
+            }
+        }
+
         Figure run;
         run.filledOnly = figure.filledOnly;
         for (size_t i = 1; i < figure.points.size(); ++i) {
             Point c1{}, c2{};
-            if (!clipLine(figure.points[i - 1], figure.points[i], xmin, ymin, xmax, ymax, c1, c2)) {
+            if (!clipLine(figure.points[i - 1], figure.points[i],
+                          xmin, ymin, xmax, ymax, c1, c2)) {
                 if (run.points.size() > 1) result.push_back(std::move(run));
                 run = Figure{};
                 run.filledOnly = figure.filledOnly;
