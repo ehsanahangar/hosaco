@@ -763,3 +763,5 @@ Run جدید با diagnostic patch بررسی شود؛ ExitCode فرایند و 
 - وضعیت آزمون این commit: هنوز اجرا نشده؛ هیچ artifact نصب‌پذیر 1.6.6 تأیید نشده است. Run #786 فقط baseline قبلی 1.6.5 و اصلاح PrintTicket در commit پیشین را پوشش می‌دهد.
 - ریسک باز: باید workflow ویندوزی پس از این تغییر، تمام identity checks، ساخت/امضا، نصب پاک، upgrade، PrintTicket و XPS smoke را دوباره اجرا کند. سپس بستهٔ 1.6.6 در Windows 11 کاربر با دو اندازهٔ `63×100` و `123×4567 mm` آزموده شود؛ FreeHand/Illustrator و چاپ فیزیکی همچنان gateهای جداگانه‌اند.
 - اقدام بعدی: اجرای `.github/workflows/build-windows.yml` روی همین commit و بررسی artifactها و تمام Jobها؛ تا پیش از PASS، نصب روی سیستم کاربر توصیه نمی‌شود.
+
+- به‌روزرسانی نهایی شناسهٔ workflow: commit `d109fe33b0e1ffb30c6b064ce92c5cfaa6a9c79a`؛ شناسهٔ Job و تاریخ DriverVer نیز با V1.6.6 همگام شدند. این commit آخرین HEAD شناخته‌شدهٔ شاخه است.
