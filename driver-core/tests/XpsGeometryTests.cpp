@@ -426,6 +426,46 @@ int main() {
                               nonConvexClosingEdge[0].points[1].x), 2.0),
                 "non-convex fill fallback clips the implicit closing edge");
 
+        // Concave fill clipping must preserve area topology, not merely clip
+        // contour segments. The U-shape intersects this horizontal band in two
+        // disconnected rectangles; each component must be a closed fill contour.
+        Figure uShape;
+        uShape.filledOnly = true;
+        uShape.points = {
+            {0.0, 0.0}, {10.0, 0.0}, {10.0, 10.0}, {7.0, 10.0},
+            {7.0, 3.0}, {3.0, 3.0}, {3.0, 10.0}, {0.0, 10.0}
+        };
+        const auto clippedU = hosaco::xps::clipFigures(
+            std::vector<Figure>{uShape}, -1.0, 5.0, 11.0, 9.0);
+        require(clippedU.size() == 2,
+                "U-shaped concave fill clipped across its arms yields two components");
+        for (const auto& component : clippedU) {
+            require(component.filledOnly && component.closed &&
+                    component.points.size() == 5,
+                    "each clipped U component remains a closed rectangular fill");
+        }
+
+        // An L-shaped concave fill remains one connected component after clipping.
+        Figure lShape;
+        lShape.filledOnly = true;
+        lShape.points = {
+            {0.0, 0.0}, {10.0, 0.0}, {10.0, 3.0},
+            {3.0, 3.0}, {3.0, 10.0}, {0.0, 10.0}
+        };
+        const auto clippedL = hosaco::xps::clipFigures(
+            std::vector<Figure>{lShape}, 2.0, 2.0, 8.0, 8.0);
+        require(clippedL.size() == 1 && clippedL[0].filledOnly &&
+                clippedL[0].closed && clippedL[0].points.size() == 7,
+                "L-shaped concave fill remains one closed component after clipping");
+        double clippedLArea2 = 0.0;
+        for (size_t i = 0; i + 1 < clippedL[0].points.size(); ++i) {
+            const Point a = clippedL[0].points[i];
+            const Point b = clippedL[0].points[i + 1];
+            clippedLArea2 += a.x * b.y - b.x * a.y;
+        }
+        require(near(std::abs(clippedLArea2) * 0.5, 11.0),
+                "L-shaped clipped fill preserves the expected 11 square-unit area");
+
         // Stroke semantics must retain the legacy open-segment clipping behavior.
         auto clippedStrokedFigures = std::vector<Figure>{clippedFilledStrip};
         clippedStrokedFigures[0].filledOnly = false;
