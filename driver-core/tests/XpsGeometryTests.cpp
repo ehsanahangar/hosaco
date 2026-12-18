@@ -374,6 +374,36 @@ int main() {
         require(clippedStripPdl == "\r\n;PR;PU;PU1200,2000;PD1600,0;PU;!PG;",
                 "clipped 0.34 mm fill-only outline still reduces to one centerline");
 
+        // XPS Fill closes a PathFigure implicitly even when IsClosed is false.
+        // The clipper must add the implicit final edge before clipping the area.
+        Figure implicitlyClosedStrip = clippedFilledStrip;
+        implicitlyClosedStrip.closed = false;
+        implicitlyClosedStrip.points.pop_back();
+        auto implicitFillResult = std::vector<Figure>{implicitlyClosedStrip};
+        require(hosaco::xps::applyAxisAlignedRectClip(
+                    implicitFillResult, clipPathDip, Matrix{}),
+                "implicitly closed fill-only PathFigure Clip accepted");
+        require(implicitFillResult.size() == 1 &&
+                implicitFillResult[0].closed && implicitFillResult[0].filledOnly &&
+                implicitFillResult[0].points.size() == 5,
+                "implicitly closed XPS fill gains explicit closed topology after clipping");
+
+        // A convex fill entirely outside the clip rectangle must disappear,
+        // not leak open fragments or a zero-area contour.
+        Figure outsideFilled;
+        outsideFilled.filledOnly = true;
+        outsideFilled.points = {
+            {clipToDip(110.0), clipToDip(10.0)},
+            {clipToDip(120.0), clipToDip(10.0)},
+            {clipToDip(120.0), clipToDip(20.0)},
+            {clipToDip(110.0), clipToDip(20.0)}
+        };
+        const auto outsideResult = hosaco::xps::clipFigures(
+            std::vector<Figure>{outsideFilled}, 0.0, 0.0,
+            clipToDip(100.0), clipToDip(100.0));
+        require(outsideResult.empty(),
+                "fully outside convex fill is removed without zero-area fragments");
+
         // Stroke semantics must retain the legacy open-segment clipping behavior.
         auto clippedStrokedFigures = std::vector<Figure>{clippedFilledStrip};
         clippedStrokedFigures[0].filledOnly = false;
