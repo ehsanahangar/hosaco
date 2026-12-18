@@ -28,6 +28,7 @@
 #include "XpsFontResourceReader.hpp"
 
 #pragma comment(lib, "ole32.lib")
+#pragma comment(lib, "oleaut32.lib")
 #pragma comment(lib, "xmllite.lib")
 
 using Microsoft::WRL::ComPtr;
@@ -522,15 +523,12 @@ bool ReadConfiguredDefaultMirror() noexcept {
     }
 }
 
-HRESULT ReadPageJobSettings(IPartPrintTicket* ticket, bool& specified,
-                           hosaco::xps::PageOptions& settings) {
+HRESULT ReadPageJobSettingsStream(IPrintReadStream* input, bool& specified,
+                                 hosaco::xps::PageOptions& settings) {
     specified = false;
-    if (!ticket) return S_FALSE;
+    if (!input) return S_FALSE;
 
-    ComPtr<IPrintReadStream> input;
-    HRESULT hr = ticket->GetStream(input.GetAddressOf());
-    if (FAILED(hr) || !input) return FAILED(hr) ? hr : E_NOINTERFACE;
-
+    HRESULT hr = S_OK;
     std::string markup;
     hr = ReadMarkup(input.Get(), markup);
     if (FAILED(hr)) return hr;
@@ -684,6 +682,16 @@ HRESULT ReadPageJobSettings(IPartPrintTicket* ticket, bool& specified,
         specified = true;
     }
     return specified ? S_OK : S_FALSE;
+}
+
+HRESULT ReadPageJobSettings(IPartPrintTicket* ticket, bool& specified,
+                            hosaco::xps::PageOptions& settings) {
+    specified = false;
+    if (!ticket) return S_FALSE;
+    ComPtr<IPrintReadStream> input;
+    const HRESULT hr = ticket->GetStream(input.GetAddressOf());
+    if (FAILED(hr) || !input) return FAILED(hr) ? hr : E_NOINTERFACE;
+    return ReadPageJobSettingsStream(input.Get(), specified, settings);
 }
 
 void ApplyPageJobSettings(IPartPrintTicket* ticket,
@@ -1436,9 +1444,33 @@ public:
     }
 
     HRESULT STDMETHODCALLTYPE InitializeFilter(IInterFilterCommunicator* ifc,
-        IPrintPipelinePropertyBag*, IPrintPipelineManagerControl* control) override {
-        if (!ifc || !control) return E_POINTER;
+        IPrintPipelinePropertyBag* propertyBag, IPrintPipelineManagerControl* control) override {
+        if (!ifc || !propertyBag || !control) return E_POINTER;
         pipeline_ = control;
+
+        // Windows 8.1+ exposes the merged user-default + job-level PrintTicket
+        // through the pipeline property bag. Do not call GetStream here:
+        // the stream factory may block until the pipeline starts.
+        VARIANT jobTicket;
+        VariantInit(&jobTicket);
+        const HRESULT propertyHr = propertyBag->GetProperty(L"JobPrintTicket", &jobTicket);
+        if (SUCCEEDED(propertyHr) && jobTicket.vt == VT_UNKNOWN && jobTicket.punkVal) {
+            const HRESULT queryHr = jobTicket.punkVal->QueryInterface(
+                __uuidof(IPrintReadStreamFactory),
+                reinterpret_cast<void**>(jobPrintTicketFactory_.GetAddressOf()));
+            if (SUCCEEDED(queryHr) && jobPrintTicketFactory_) {
+                Trace("JobPrintTicket stream factory retained from pipeline property bag.");
+            } else {
+                Trace("JobPrintTicket property was present but did not expose IPrintReadStreamFactory.");
+            }
+        } else {
+            char diagnostic[160]{};
+            sprintf_s(diagnostic, sizeof(diagnostic),
+                "JobPrintTicket property unavailable in pipeline property bag (HRESULT 0x%08X, VARTYPE %u).",
+                static_cast<unsigned>(propertyHr), static_cast<unsigned>(jobTicket.vt));
+            Trace(diagnostic);
+        }
+        VariantClear(&jobTicket);
         void* in = nullptr;
         HRESULT hr = ifc->RequestReader(&in);
         if (FAILED(hr)) return FilterStageFailure(hr, 1, "InitializeFilter.RequestReader");
@@ -1463,6 +1495,43 @@ public:
         defaultJobSettings.marginMm = 0.0; // page coordinates are relative to the operator-set current head.
         defaultJobSettings.mirrorWidth = ReadConfiguredDefaultMirror();
         hosaco::xps::PageOptions sequenceSettings = defaultJobSettings;
+
+        // The job-level ticket is not guaranteed to be attached to the XPS
+        // FixedDocumentSequence/FixedDocument/FixedPage parts. Read the merged
+        // pipeline ticket here (not in InitializeFilter, which can deadlock).
+        if (jobPrintTicketFactory_) {
+            ComPtr<IPrintReadStream> jobTicketStream;
+            const HRESULT streamHr = jobPrintTicketFactory_->GetStream(
+                jobTicketStream.GetAddressOf());
+            if (SUCCEEDED(streamHr) && jobTicketStream) {
+                bool jobTicketSpecified = false;
+                const HRESULT parseHr = ReadPageJobSettingsStream(
+                    jobTicketStream.Get(), jobTicketSpecified, sequenceSettings);
+                if (SUCCEEDED(parseHr) && jobTicketSpecified) {
+                    char summary[256]{};
+                    sprintf_s(summary, sizeof(summary),
+                        "Applied merged JobPrintTicket settings: media=%.3fx%.3fmm margin=%.3fmm offset=%.3f,%.3fmm rotation=%u placement=%u mirror=%u",
+                        sequenceSettings.mediaWidthMm, sequenceSettings.mediaLengthMm,
+                        sequenceSettings.marginMm, sequenceSettings.offsetXmm,
+                        sequenceSettings.offsetYmm, sequenceSettings.rotationDegrees,
+                        sequenceSettings.placementMode, sequenceSettings.mirrorWidth ? 1u : 0u);
+                    Trace(summary);
+                } else {
+                    char diagnostic[192]{};
+                    sprintf_s(diagnostic, sizeof(diagnostic),
+                        "JobPrintTicket stream parsed without settings or failed (HRESULT 0x%08X).",
+                        static_cast<unsigned>(parseHr));
+                    Trace(diagnostic);
+                }
+            } else {
+                char diagnostic[160]{};
+                sprintf_s(diagnostic, sizeof(diagnostic),
+                    "JobPrintTicket GetStream failed (HRESULT 0x%08X).",
+                    static_cast<unsigned>(streamHr));
+                Trace(diagnostic);
+            }
+        }
+
         hosaco::xps::PageOptions documentSettings = sequenceSettings;
         while (!shutdown_.load()) {
             ComPtr<IUnknown> part;
@@ -1604,6 +1673,7 @@ private:
     ComPtr<IXpsDocumentProvider> provider_;
     ComPtr<IPrintWriteStream> writer_;
     ComPtr<IPrintPipelineManagerControl> pipeline_;
+    ComPtr<IPrintReadStreamFactory> jobPrintTicketFactory_;
 };
 
 class HosacoClassFactory final : public IClassFactory {
