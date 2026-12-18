@@ -327,6 +327,46 @@ int main() {
         require(insideLibreCadClip.size() == libreCadRectangle.size(),
                 "LibreCAD paths fully inside the Canvas.Clip remain present");
 
+        // A clipped fill-only stroke outline must remain a closed polygon:
+        // the clip boundary supplies the new end caps needed by centerline recovery.
+        Figure clippedFilledStrip;
+        clippedFilledStrip.closed = true;
+        clippedFilledStrip.filledOnly = true;
+        clippedFilledStrip.points = {
+            {10.0, 49.83}, {10.0, 50.17}, {90.0, 50.17},
+            {90.0, 49.83}, {10.0, 49.83}
+        };
+        auto clippedFilledFigures = std::vector<Figure>{clippedFilledStrip};
+        require(hosaco::xps::applyAxisAlignedRectClip(
+                    clippedFilledFigures, "M30,0 L70,0 70,100 30,100 z", Matrix{}),
+                "fill-only outline Path.Clip rectangle accepted");
+        require(clippedFilledFigures.size() == 1 &&
+                clippedFilledFigures[0].closed && clippedFilledFigures[0].filledOnly &&
+                clippedFilledFigures[0].points.size() == 5,
+                "clipped fill-only rectangle retains closed topology and fill semantics");
+        require(near(clippedFilledFigures[0].points.front().x, 30.0) &&
+                near(clippedFilledFigures[0].points[1].x, 30.0) &&
+                near(clippedFilledFigures[0].points[2].x, 70.0) &&
+                near(clippedFilledFigures[0].points[3].x, 70.0),
+                "polygon clip adds both clip-boundary end caps");
+        hosaco::xps::PageOptions clippedStripOptions;
+        clippedStripOptions.mediaWidthMm = 100.0;
+        clippedStripOptions.mediaLengthMm = 100.0;
+        const double clippedStripDip = 100.0 * 96.0 / 25.4;
+        const auto clippedStripPdl = hosaco::xps::buildPageJob(
+            clippedFilledFigures, clippedStripDip, clippedStripDip, clippedStripOptions);
+        require(clippedStripPdl == "\r\n;PR;PU;PU1200,2000;PD1600,0;PU;!PG;",
+                "clipped 0.34 mm fill-only outline still reduces to one centerline");
+
+        // Stroke semantics must retain the legacy open-segment clipping behavior.
+        auto clippedStrokedFigures = std::vector<Figure>{clippedFilledStrip};
+        clippedStrokedFigures[0].filledOnly = false;
+        const auto clippedStroked = hosaco::xps::clipFigures(
+            clippedStrokedFigures, 30.0, 0.0, 70.0, 100.0);
+        require(clippedStroked.size() == 2 &&
+                !clippedStroked[0].closed && !clippedStroked[1].closed,
+                "ordinary stroked paths keep legacy open-segment clipping behavior");
+
         // FixedPage DIP -> HC-630 command conversion. The default head-stop origin is
         // the selected media edge: no hidden 10 mm insertion is added.
         const double dip40 = 40.0 * 96.0 / 25.4;
