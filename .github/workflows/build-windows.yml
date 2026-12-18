@@ -1033,7 +1033,7 @@ jobs:
           Class=Printer
           ClassGUID={4D36E979-E325-11CE-BFC1-08002BE10318}
           CatalogFile=HOSACO-HC630-V3.cat
-          DriverVer=12/15/2026,1.6.6.0
+          DriverVer=12/18/2026,1.6.6.0
           PnpLockdown=1
 
           [Manufacturer]
@@ -5007,7 +5007,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
-  build-v165-controlcenter-upgrade:
+  build-v166-controlcenter-upgrade:
     name: Build and upgrade-test V1.6.6 Control Center from the same driver commit
     needs: [native-driver-package, clean-standalone-install]
     runs-on: windows-2022
