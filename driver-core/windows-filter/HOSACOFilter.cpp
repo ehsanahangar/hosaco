@@ -530,7 +530,7 @@ HRESULT ReadPageJobSettingsStream(IPrintReadStream* input, bool& specified,
 
     HRESULT hr = S_OK;
     std::string markup;
-    hr = ReadMarkup(input.Get(), markup);
+    hr = ReadMarkup(input, markup);
     if (FAILED(hr)) return hr;
 
     ComPtr<IStream> memory;
