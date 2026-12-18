@@ -1506,10 +1506,12 @@ public:
                 jobTicketStream.GetAddressOf());
             if (SUCCEEDED(streamHr) && jobTicketStream) {
                 bool jobTicketSpecified = false;
+                hosaco::xps::PageOptions parsedJobSettings = jobLevelSettings;
                 const HRESULT parseHr = ReadPageJobSettingsStream(
-                    jobTicketStream.Get(), jobTicketSpecified, jobLevelSettings);
-                sequenceSettings = jobLevelSettings;
+                    jobTicketStream.Get(), jobTicketSpecified, parsedJobSettings);
                 if (SUCCEEDED(parseHr) && jobTicketSpecified) {
+                    jobLevelSettings = parsedJobSettings;
+                    sequenceSettings = jobLevelSettings;
                     char summary[256]{};
                     sprintf_s(summary, sizeof(summary),
                         "Applied merged JobPrintTicket settings: media=%.3fx%.3fmm margin=%.3fmm offset=%.3f,%.3fmm rotation=%u placement=%u mirror=%u",
