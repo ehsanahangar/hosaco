@@ -344,10 +344,15 @@ int main() {
                 clippedFilledFigures[0].closed && clippedFilledFigures[0].filledOnly &&
                 clippedFilledFigures[0].points.size() == 5,
                 "clipped fill-only rectangle retains closed topology and fill semantics");
-        require(near(clippedFilledFigures[0].points.front().x, 30.0) &&
-                near(clippedFilledFigures[0].points[1].x, 30.0) &&
-                near(clippedFilledFigures[0].points[2].x, 70.0) &&
-                near(clippedFilledFigures[0].points[3].x, 70.0),
+        bool hasLeftClipCap = false, hasRightClipCap = false;
+        for (size_t i = 1; i < clippedFilledFigures[0].points.size(); ++i) {
+            const Point a = clippedFilledFigures[0].points[i - 1];
+            const Point b = clippedFilledFigures[0].points[i];
+            const bool spansStrip = std::abs(std::abs(a.y - b.y) - 0.34) < 1e-6;
+            if (spansStrip && near(a.x, 30.0) && near(b.x, 30.0)) hasLeftClipCap = true;
+            if (spansStrip && near(a.x, 70.0) && near(b.x, 70.0)) hasRightClipCap = true;
+        }
+        require(hasLeftClipCap && hasRightClipCap,
                 "polygon clip adds both clip-boundary end caps");
         hosaco::xps::PageOptions clippedStripOptions;
         clippedStripOptions.mediaWidthMm = 100.0;
