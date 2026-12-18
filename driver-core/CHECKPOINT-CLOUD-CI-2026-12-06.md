@@ -752,3 +752,14 @@ Run جدید با diagnostic patch بررسی شود؛ ExitCode فرایند و 
 - بازبینی مستقل فایل پس از commit `3f2bc4564e0e2caf462cb0e8aba44a2a6e091012` یک خرابی در خط regex مربوط به استخراج نام DLL نشان داد؛ بنابراین پیش از اعتبارسنجی نهایی، فایل GDI از نسخهٔ سالم قبلی بازسازی و با splice امن متنی اصلاح شد.
 - کنترل ایستای این نسخه: طول فایل در محدودهٔ نسخهٔ سالم است، خط استخراج `DependentFiles` کامل است، و مسیرهای OEM-On/OEM-Off به basename استخراج‌شده از INF متکی هستند. CI تازه برای تأیید اجرایی این اصلاح الزامی است.
 - هیچ schema تولیدی یا gate سخت‌افزاری تغییر نکرده است.
+
+
+## آماده‌سازی نسخهٔ مستقل Control Center V1.6.6 — 2026-12-18
+- مبنا: Windows CI Run #786 روی commit `b78e6212ff6396838730a950ceaf770e8c56f5fb`؛ چهار Job اصلی موفق بودند، اما gateهای OEM UI/DEVMODE و مسیر نهایی چاپ XPS در سطح workflow به‌صورت `Skipped` گزارش شدند. تست‌های مستقل V3/XPS و duplicate-line که در log همان run اجرا شدند، PASS بودند؛ این نتایج جایگزین آزمون Windows 11 کاربر یا چاپ فیزیکی نیستند.
+- هدف این تغییر: ایجاد نسل مستقل `1.6.6` برای جلوگیری از تداخل با نصب‌های قبلی؛ بدون تغییر قرارداد حرکتی plotter یا پروتکل.
+- فایل‌های تغییر‌یافته: `.github/workflows/build-windows.yml`, `tools/HOSACO-ControlCenter/HOSACO.ControlCenter.csproj`, `MainForm.cs`, `Build-V131-CI.ps1`, `Verify-PrinterProperties.ps1`, `Run-PrinterProperties-Windows11.ps1`, `Verify-LivePreviewCanvas.ps1`, `New-FreeHandCaptureQueue.ps1`, `Collect-PrintDiagnostics.ps1`, `driver-core/windows-ui/HOSACOUI.cpp`, و `driver-core/tests/XpsPipelineSmoke/Program.cs`.
+- هماهنگ‌سازی نسخه شامل Assembly/File/Product version، صف و DriverName مستقل، پوشهٔ package cache، نام منبع DLL با نسل V166، شناسهٔ long-roll form، نام بسته/Artifact، و DriverVer بستهٔ V3 است.
+- تغییرات روی شاخهٔ `hc630-standalone-driver-v1` ثبت شده‌اند؛ آخرین commit پیش از ثبت این checkpoint: `6f82a1c43905c8f7ed08eba6133a2a634c84e078`.
+- وضعیت آزمون این commit: هنوز اجرا نشده؛ هیچ artifact نصب‌پذیر 1.6.6 تأیید نشده است. Run #786 فقط baseline قبلی 1.6.5 و اصلاح PrintTicket در commit پیشین را پوشش می‌دهد.
+- ریسک باز: باید workflow ویندوزی پس از این تغییر، تمام identity checks، ساخت/امضا، نصب پاک، upgrade، PrintTicket و XPS smoke را دوباره اجرا کند. سپس بستهٔ 1.6.6 در Windows 11 کاربر با دو اندازهٔ `63×100` و `123×4567 mm` آزموده شود؛ FreeHand/Illustrator و چاپ فیزیکی همچنان gateهای جداگانه‌اند.
+- اقدام بعدی: اجرای `.github/workflows/build-windows.yml` روی همین commit و بررسی artifactها و تمام Jobها؛ تا پیش از PASS، نصب روی سیستم کاربر توصیه نمی‌شود.
