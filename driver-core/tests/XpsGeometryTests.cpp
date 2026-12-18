@@ -329,16 +329,24 @@ int main() {
 
         // A clipped fill-only stroke outline must remain a closed polygon:
         // the clip boundary supplies the new end caps needed by centerline recovery.
+        const double clipDipPerMm = 96.0 / 25.4;
+        const auto clipToDip = [clipDipPerMm](double mm) { return mm * clipDipPerMm; };
         Figure clippedFilledStrip;
         clippedFilledStrip.closed = true;
         clippedFilledStrip.filledOnly = true;
         clippedFilledStrip.points = {
-            {10.0, 49.83}, {10.0, 50.17}, {90.0, 50.17},
-            {90.0, 49.83}, {10.0, 49.83}
+            {clipToDip(10.0), clipToDip(49.83)},
+            {clipToDip(10.0), clipToDip(50.17)},
+            {clipToDip(90.0), clipToDip(50.17)},
+            {clipToDip(90.0), clipToDip(49.83)},
+            {clipToDip(10.0), clipToDip(49.83)}
         };
         auto clippedFilledFigures = std::vector<Figure>{clippedFilledStrip};
+        const std::string clipPathDip =
+            "M113.3858267717,0 L264.5669291339,0 264.5669291339,377.9527559055 "
+            "113.3858267717,377.9527559055 z";
         require(hosaco::xps::applyAxisAlignedRectClip(
-                    clippedFilledFigures, "M30,0 L70,0 70,100 30,100 z", Matrix{}),
+                    clippedFilledFigures, clipPathDip, Matrix{}),
                 "fill-only outline Path.Clip rectangle accepted");
         require(clippedFilledFigures.size() == 1 &&
                 clippedFilledFigures[0].closed && clippedFilledFigures[0].filledOnly &&
@@ -348,16 +356,19 @@ int main() {
         for (size_t i = 1; i < clippedFilledFigures[0].points.size(); ++i) {
             const Point a = clippedFilledFigures[0].points[i - 1];
             const Point b = clippedFilledFigures[0].points[i];
-            const bool spansStrip = std::abs(std::abs(a.y - b.y) - 0.34) < 1e-6;
-            if (spansStrip && near(a.x, 30.0) && near(b.x, 30.0)) hasLeftClipCap = true;
-            if (spansStrip && near(a.x, 70.0) && near(b.x, 70.0)) hasRightClipCap = true;
+            const bool spansStrip =
+                std::abs(std::abs(a.y - b.y) - clipToDip(0.34)) < 1e-6;
+            if (spansStrip && near(a.x, clipToDip(30.0)) &&
+                near(b.x, clipToDip(30.0))) hasLeftClipCap = true;
+            if (spansStrip && near(a.x, clipToDip(70.0)) &&
+                near(b.x, clipToDip(70.0))) hasRightClipCap = true;
         }
         require(hasLeftClipCap && hasRightClipCap,
                 "polygon clip adds both clip-boundary end caps");
         hosaco::xps::PageOptions clippedStripOptions;
         clippedStripOptions.mediaWidthMm = 100.0;
         clippedStripOptions.mediaLengthMm = 100.0;
-        const double clippedStripDip = 100.0 * 96.0 / 25.4;
+        const double clippedStripDip = clipToDip(100.0);
         const auto clippedStripPdl = hosaco::xps::buildPageJob(
             clippedFilledFigures, clippedStripDip, clippedStripDip, clippedStripOptions);
         require(clippedStripPdl == "\r\n;PR;PU;PU1200,2000;PD1600,0;PU;!PG;",
@@ -367,7 +378,8 @@ int main() {
         auto clippedStrokedFigures = std::vector<Figure>{clippedFilledStrip};
         clippedStrokedFigures[0].filledOnly = false;
         const auto clippedStroked = hosaco::xps::clipFigures(
-            clippedStrokedFigures, 30.0, 0.0, 70.0, 100.0);
+            clippedStrokedFigures, clipToDip(30.0), 0.0,
+            clipToDip(70.0), clipToDip(100.0));
         require(clippedStroked.size() == 2 &&
                 !clippedStroked[0].closed && !clippedStroked[1].closed,
                 "ordinary stroked paths keep legacy open-segment clipping behavior");
