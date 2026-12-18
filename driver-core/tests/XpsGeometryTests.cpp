@@ -410,7 +410,8 @@ int main() {
         Figure nonConvexImplicitFill;
         nonConvexImplicitFill.filledOnly = true;
         nonConvexImplicitFill.points = {
-            {-10.0, 0.0}, {-10.0, 10.0}, {-5.0, 15.0}, {10.0, 0.0}
+            {-10.0, 0.0}, {-10.0, 10.0}, {-5.0, 15.0},
+            {-4.0, 8.0}, {-3.0, 15.0}, {10.0, 0.0}
         };
         const auto nonConvexClosingEdge = hosaco::xps::clipFigures(
             std::vector<Figure>{nonConvexImplicitFill}, 0.0, 0.0, 2.0, 2.0);
