@@ -613,9 +613,21 @@ std::vector<Figure> clipFigures(const std::vector<Figure>& figures,
 
         Figure run;
         run.filledOnly = figure.filledOnly;
-        for (size_t i = 1; i < figure.points.size(); ++i) {
+        // A filled XPS PathFigure is implicitly closed even when its source
+        // omits the repeated first point. The convex area clipper above handles
+        // this for convex contours; include the closing edge in the conservative
+        // segment fallback as well so a non-convex fill does not silently lose it.
+        const bool needsImplicitFillClose =
+            figure.filledOnly && figure.points.size() > 2 &&
+            distance(figure.points.front(), figure.points.back()) > 1e-7;
+        const size_t segmentCount = figure.points.size() > 1
+            ? figure.points.size() - 1 + (needsImplicitFillClose ? 1 : 0) : 0;
+        for (size_t i = 0; i < segmentCount; ++i) {
+            const Point segmentStart = figure.points[i];
+            const Point segmentEnd = i + 1 < figure.points.size()
+                ? figure.points[i + 1] : figure.points.front();
             Point c1{}, c2{};
-            if (!clipLine(figure.points[i - 1], figure.points[i],
+            if (!clipLine(segmentStart, segmentEnd,
                           xmin, ymin, xmax, ymax, c1, c2)) {
                 if (run.points.size() > 1) result.push_back(std::move(run));
                 run = Figure{};
