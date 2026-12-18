@@ -1,7 +1,7 @@
 param(
     [Parameter(Mandatory=$true)][string]$QueueName,
     [Parameter(Mandatory=$true)][string]$OutputDirectory,
-    [string]$DriverName = 'HOSACO HC-630 Independent V1.6.5',
+    [string]$DriverName = 'HOSACO HC-630 Independent V1.6.6',
     [ValidateRange(30,630)][int]$MediaWidthMm = 63,
     [ValidateRange(30,4980)][int]$FeedLengthMm = 100
 )
