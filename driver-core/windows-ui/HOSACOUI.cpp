@@ -565,7 +565,7 @@ bool ValidateSettings(const HOSACO_PRIVATE_DEVMODE& s) {
 // of a millimetre (maximum 3276 mm). Long HC-630 rolls use a named Windows
 // printer form instead; FORM_INFO_1 stores the exact SIZEL in thousandths-mm.
 constexpr DWORD kMaximumPublicDevmodeDimensionMm = 3276;
-constexpr wchar_t kLongRollFormVersion[] = L"V165";
+constexpr wchar_t kLongRollFormVersion[] = L"V166";
 
 std::wstring BuildLongRollFormName(DWORD widthMm, DWORD lengthMm) {
     return L"HC630_" + std::to_wstring(widthMm) + L"x" +
