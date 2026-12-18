@@ -4,6 +4,8 @@ name: HOSACO HC-630 Windows x64 validation
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [ hc630-standalone-driver-v1 ]
   push:
     branches: [ main, master, hosaco-standalone-driver-v0.5, hc630-standalone-driver-v1, fix/hc630-filled-outline-clipping ]
     paths:
