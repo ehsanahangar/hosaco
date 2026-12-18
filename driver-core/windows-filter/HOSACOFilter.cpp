@@ -1494,7 +1494,8 @@ public:
         defaultJobSettings.mediaLengthMm = 1000.0;
         defaultJobSettings.marginMm = 0.0; // page coordinates are relative to the operator-set current head.
         defaultJobSettings.mirrorWidth = ReadConfiguredDefaultMirror();
-        hosaco::xps::PageOptions sequenceSettings = defaultJobSettings;
+        hosaco::xps::PageOptions jobLevelSettings = defaultJobSettings;
+        hosaco::xps::PageOptions sequenceSettings = jobLevelSettings;
 
         // The job-level ticket is not guaranteed to be attached to the XPS
         // FixedDocumentSequence/FixedDocument/FixedPage parts. Read the merged
@@ -1506,15 +1507,16 @@ public:
             if (SUCCEEDED(streamHr) && jobTicketStream) {
                 bool jobTicketSpecified = false;
                 const HRESULT parseHr = ReadPageJobSettingsStream(
-                    jobTicketStream.Get(), jobTicketSpecified, sequenceSettings);
+                    jobTicketStream.Get(), jobTicketSpecified, jobLevelSettings);
+                sequenceSettings = jobLevelSettings;
                 if (SUCCEEDED(parseHr) && jobTicketSpecified) {
                     char summary[256]{};
                     sprintf_s(summary, sizeof(summary),
                         "Applied merged JobPrintTicket settings: media=%.3fx%.3fmm margin=%.3fmm offset=%.3f,%.3fmm rotation=%u placement=%u mirror=%u",
-                        sequenceSettings.mediaWidthMm, sequenceSettings.mediaLengthMm,
-                        sequenceSettings.marginMm, sequenceSettings.offsetXmm,
-                        sequenceSettings.offsetYmm, sequenceSettings.rotationDegrees,
-                        sequenceSettings.placementMode, sequenceSettings.mirrorWidth ? 1u : 0u);
+                        jobLevelSettings.mediaWidthMm, jobLevelSettings.mediaLengthMm,
+                        jobLevelSettings.marginMm, jobLevelSettings.offsetXmm,
+                        jobLevelSettings.offsetYmm, jobLevelSettings.rotationDegrees,
+                        jobLevelSettings.placementMode, jobLevelSettings.mirrorWidth ? 1u : 0u);
                     Trace(summary);
                 } else {
                     char diagnostic[192]{};
@@ -1548,7 +1550,9 @@ public:
             ComPtr<IFixedDocumentSequence> fixedSequence;
             if (SUCCEEDED(part.As(&fixedSequence))) {
                 Trace("XPS part: FixedDocumentSequence.");
-                sequenceSettings = defaultJobSettings;
+                // A new sequence inherits the merged job-level ticket; resetting
+                // to defaults here would silently discard the user's custom media.
+                sequenceSettings = jobLevelSettings;
                 ComPtr<IPartPrintTicket> ticket;
                 if (SUCCEEDED(fixedSequence->GetPrintTicket(ticket.GetAddressOf())) && ticket)
                     ApplyPageJobSettings(ticket.Get(), sequenceSettings);
