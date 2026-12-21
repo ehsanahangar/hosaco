@@ -591,6 +591,25 @@ bool clipConcavePolygonToRect(const std::vector<Point>& source,
         polygon.pop_back();
     if (polygon.size() < 3) return false;
 
+    // The boundary-cycle reconstruction below assumes a simple contour.
+    // Self-intersecting figures keep the established segment fallback.
+    const auto cross = [](Point a, Point b, Point c) {
+        return (b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
+    };
+    for (size_t i=0;i<polygon.size();++i) {
+        const Point a=polygon[i], b=polygon[(i+1)%polygon.size()];
+        for (size_t j=i+1;j<polygon.size();++j) {
+            if (j==i || j==(i+1)%polygon.size() || (j+1)%polygon.size()==i)
+                continue;
+            const Point c=polygon[j], d=polygon[(j+1)%polygon.size()];
+            const double abC=cross(a,b,c), abD=cross(a,b,d);
+            const double cdA=cross(c,d,a), cdB=cross(c,d,b);
+            if (((abC>1e-10 && abD< -1e-10)||(abC< -1e-10 && abD>1e-10)) &&
+                ((cdA>1e-10 && cdB< -1e-10)||(cdA< -1e-10 && cdB>1e-10)))
+                return false;
+        }
+    }
+
     double area2 = 0.0;
     for (size_t i=0;i<polygon.size();++i) {
         const Point a=polygon[i], b=polygon[(i+1)%polygon.size()];
