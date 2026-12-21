@@ -710,7 +710,8 @@ std::vector<Figure> clipFigures(const std::vector<Figure>& figures,
             }
             std::vector<std::vector<Point>> components;
             if (clipConcavePolygonToRect(
-                    figure.points, xmin, ymin, xmax, ymax, components)) {
+                    figure.points, xmin, ymin, xmax, ymax, components) &&
+                !components.empty()) {
                 for (auto& component : components) {
                     Figure clipped = figure;
                     clipped.points = std::move(component);
