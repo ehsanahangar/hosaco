@@ -579,6 +579,105 @@ bool clipConvexPolygonToRect(const std::vector<Point>& source,
     output=std::move(polygon);
     return true;
 }
+
+// Intersect a simple filled contour with a rectangle while retaining every
+// connected component. Source-edge fragments and the portions of the clip
+// boundary inside the contour form directed boundary cycles.
+bool clipConcavePolygonToRect(const std::vector<Point>& source,
+                              double xmin, double ymin, double xmax, double ymax,
+                              std::vector<std::vector<Point>>& output) {
+    std::vector<Point> polygon = source;
+    if (polygon.size() > 1 && distance(polygon.front(), polygon.back()) <= 1e-8)
+        polygon.pop_back();
+    if (polygon.size() < 3) return false;
+
+    double area2 = 0.0;
+    for (size_t i=0;i<polygon.size();++i) {
+        const Point a=polygon[i], b=polygon[(i+1)%polygon.size()];
+        area2 += a.x*b.y-b.x*a.y;
+    }
+    if (std::abs(area2) <= 1e-10) return false;
+    const bool ccw = area2 > 0.0;
+
+    const auto pointInside = [&polygon](Point p) {
+        bool inside = false;
+        for (size_t i=0,j=polygon.size()-1;i<polygon.size();j=i++) {
+            const Point a=polygon[i], b=polygon[j];
+            if (((a.y>p.y)!=(b.y>p.y)) &&
+                p.x < (b.x-a.x)*(p.y-a.y)/(b.y-a.y)+a.x)
+                inside = !inside;
+        }
+        return inside;
+    };
+
+    struct Segment { Point a; Point b; };
+    std::vector<Segment> segments;
+    segments.reserve(polygon.size()+16);
+    for (size_t i=0;i<polygon.size();++i) {
+        Point a{}, b{};
+        if (clipLine(polygon[i],polygon[(i+1)%polygon.size()],
+                     xmin,ymin,xmax,ymax,a,b) && distance(a,b)>1e-8)
+            segments.push_back({a,b});
+    }
+
+    // Rectangle boundary in counter-clockwise order; reverse it for a
+    // clockwise source contour so all emitted edges keep the same winding.
+    std::vector<Point> corners{{xmin,ymin},{xmax,ymin},{xmax,ymax},{xmin,ymax}};
+    if (!ccw) std::reverse(corners.begin(),corners.end());
+    for (size_t side=0;side<4;++side) {
+        const Point a=corners[side], b=corners[(side+1)%4];
+        std::vector<double> ts{0.0,1.0};
+        const double dx=b.x-a.x, dy=b.y-a.y;
+        for (size_t i=0;i<polygon.size();++i) {
+            const Point p=polygon[i], q=polygon[(i+1)%polygon.size()];
+            const double ex=q.x-p.x, ey=q.y-p.y;
+            const double denom=dx*ey-dy*ex;
+            if (std::abs(denom)<=1e-12) continue;
+            const double t=((p.x-a.x)*ey-(p.y-a.y)*ex)/denom;
+            const double u=((p.x-a.x)*dy-(p.y-a.y)*dx)/denom;
+            if (t>1e-9 && t<1.0-1e-9 && u>=-1e-9 && u<=1.0+1e-9)
+                ts.push_back(t);
+        }
+        std::sort(ts.begin(),ts.end());
+        ts.erase(std::unique(ts.begin(),ts.end(),[](double x,double y){return std::abs(x-y)<=1e-9;}),ts.end());
+        for (size_t i=1;i<ts.size();++i) {
+            const double t0=ts[i-1], t1=ts[i], mid=(t0+t1)*0.5;
+            const Point m{a.x+mid*dx,a.y+mid*dy};
+            if (pointInside(m)) {
+                const Point p0{a.x+t0*dx,a.y+t0*dy};
+                const Point p1{a.x+t1*dx,a.y+t1*dy};
+                if (distance(p0,p1)>1e-8) segments.push_back({p0,p1});
+            }
+        }
+    }
+
+    const auto same = [](Point a,Point b){return distance(a,b)<=1e-6;};
+    std::vector<bool> used(segments.size(),false);
+    output.clear();
+    for (size_t seed=0;seed<segments.size();++seed) {
+        if (used[seed]) continue;
+        std::vector<Point> ring{segments[seed].a,segments[seed].b};
+        used[seed]=true;
+        for (size_t guard=0;guard<=segments.size();++guard) {
+            if (same(ring.back(),ring.front())) break;
+            size_t next=segments.size();
+            for (size_t j=0;j<segments.size();++j) {
+                if (!used[j] && same(segments[j].a,ring.back())) { next=j; break; }
+            }
+            if (next==segments.size()) break;
+            used[next]=true;
+            ring.push_back(segments[next].b);
+        }
+        if (ring.size()>=4 && same(ring.front(),ring.back())) {
+            ring.back()=ring.front();
+            double ringArea=0.0;
+            for(size_t i=1;i<ring.size();++i)
+                ringArea += ring[i-1].x*ring[i].y-ring[i].x*ring[i-1].y;
+            if(std::abs(ringArea)>1e-10) output.push_back(std::move(ring));
+        }
+    }
+    return true;
+}
 } // namespace
 
 std::vector<Figure> clipFigures(const std::vector<Figure>& figures,
@@ -604,6 +703,17 @@ std::vector<Figure> clipFigures(const std::vector<Figure>& figures,
                 if (polygon.size() >= 4) {
                     Figure clipped = figure;
                     clipped.points = std::move(polygon);
+                    clipped.closed = true;
+                    result.push_back(std::move(clipped));
+                }
+                continue;
+            }
+            std::vector<std::vector<Point>> components;
+            if (clipConcavePolygonToRect(
+                    figure.points, xmin, ymin, xmax, ymax, components)) {
+                for (auto& component : components) {
+                    Figure clipped = figure;
+                    clipped.points = std::move(component);
                     clipped.closed = true;
                     result.push_back(std::move(clipped));
                 }
