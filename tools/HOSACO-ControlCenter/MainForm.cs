@@ -1942,11 +1942,26 @@ internal sealed class MainForm : Form
 
             var loaded = LoadPlotPreviewFilePath(captureOutputFile, isCapture: true, showErrorDialog: true);
             if (!loaded) return;
-            SetCaptureStatus(
-                "Actual driver output loaded from " + Path.GetFileName(captureOutputFile) +
-                ". The sheet scale uses the current Control Center X/Y reference; verify it matches the submitted job.",
-                "خروجی واقعی درایور بارگذاری شد: " + Path.GetFileName(captureOutputFile) +
-                ". مقیاس صفحه بر اساس X/Y فعلی Control Center است؛ تطبیق آن با اندازهٔ Job ارسالی را بررسی کنید.");
+            if (plotPreviewJobMetadata != null)
+            {
+                SetCaptureStatus(
+                    "Actual driver output loaded. Preview uses this spool job's DEVMODE media size (" +
+                    plotPreviewJobMetadata.MediaWidthMm.ToString(CultureInfo.InvariantCulture) + " x " +
+                    plotPreviewJobMetadata.MediaLengthMm.ToString(CultureInfo.InvariantCulture) +
+                    " mm) and captured offsets X=" + plotPreviewJobMetadata.OffsetXmm +
+                    ", Y=" + plotPreviewJobMetadata.OffsetYmm + " mm.",
+                    "خروجی واقعی درایور بارگذاری شد. پیش‌نمایش از ابعاد DEVMODE همان Job (" +
+                    plotPreviewJobMetadata.MediaWidthMm.ToString(CultureInfo.InvariantCulture) + " × " +
+                    plotPreviewJobMetadata.MediaLengthMm.ToString(CultureInfo.InvariantCulture) +
+                    " میلی‌متر) و آفست ثبت‌شدهٔ X=" + plotPreviewJobMetadata.OffsetXmm +
+                    " و Y=" + plotPreviewJobMetadata.OffsetYmm + " میلی‌متر استفاده می‌کند.");
+            }
+            else
+            {
+                SetCaptureStatus(
+                    "Actual driver output loaded, but its job DEVMODE sidecar is unavailable. Preview is using the current Control Center X/Y reference.",
+                    "خروجی واقعی درایور بارگذاری شد، اما فرادادهٔ DEVMODE همان Job موجود نیست؛ مقیاس پیش‌نمایش از X/Y فعلی Control Center استفاده می‌کند.");
+            }
         }
         catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)
         {
