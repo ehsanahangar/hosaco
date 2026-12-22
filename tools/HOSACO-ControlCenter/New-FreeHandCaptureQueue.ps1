@@ -23,6 +23,7 @@ function Read-HosacoCapturedJobMetadata {
     $readerSource = @'
 using System;
 using System.ComponentModel;
+using System.IO;
 using System.Runtime.InteropServices;
 
 [StructLayout(LayoutKind.Sequential)]
