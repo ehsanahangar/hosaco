@@ -3,7 +3,7 @@
 آخرین به‌روزرسانی: ۲۲ دسامبر ۲۰۲۶  
 مخزن: `ehsanahangar/hosaco`  
 شاخهٔ کاری فعلی: `hc630-standalone-driver-v1`  
-HEAD فعلی پس از بازیابی baseline: `3491ff0241358e8f585cf3dfd821d449d974eedf`
+آخرین commit کد در حال بررسی: `7b6d5b694737828e033084af8c5de68eee6f5b0f`
 
 این فایل فهرست کار زندهٔ پروژه است. فقط پس از اجرای واقعی معیارهای پذیرش هر مرحله، چک‌باکس همان مرحله تیک می‌خورد. موفقیت Build یا CI به‌تنهایی معادل موفقیت چاپ واقعی نیست.
 
@@ -60,7 +60,8 @@ HEAD فعلی پس از بازیابی baseline: `3491ff0241358e8f585cf3dfd821d4
 
 - [x] زنجیرهٔ Properties → DEVMODE → PrintTicket → XPS/GDI → Filter → PDL ردیابی شد.
 - [x] X=عرض رول و Y=طول تغذیه مستقل‌اند؛ طول‌های بیش از محدودهٔ SHORT با فرم نام‌دار versioned منتقل می‌شوند.
-- [x] round-trip واقعی Windows برای 63×100 و 123×4567 mm موفق شد؛ آزمون Provider حد بالای 630×4980 mm را نیز در DEVMODE پوشش می‌دهد.
+- [x] round-trip واقعی Windows برای 63×100 و 123×4567 mm موفق شد؛ PrintCapabilities و اعتبارسنجی DEVMODE سقف‌های مجاز 630×4980 mm را اعلام/اعمال می‌کنند.
+- [ ] round-trip دقیقِ خودِ 630×4980 mm از DEVMODE به Job PrintTicket و مختصات نهایی PDL هنوز جداگانه اجرا و اثبات نشده است.
 - [x] overlay سطح Document/Page اتمیک شد؛ ticket ناقص نمی‌تواند بخشی از تنظیمات Job را تغییر دهد. تست معتبر/نامعتبر در CTest اجرا شد.
 - [x] Job PrintTicket واقعی از MergeAndValidate و WPF/XPS به فیلتر بومی و Local File Port رفت؛ Offset (5,7) mm دقیقاً به `PU200,280;PD800,0;` تبدیل شد.
 - [x] GDI بومی در صف WinPrint/NT EMF 1.008 نیز Offset (5,7) mm را از private DEVMODE و Job PrintTicket به PDL رساند؛ فایل `PT-IID-ON-GDI-Offset-X5-Y7.prn` دقیقاً `PU1216,1296;PD1016,0;` داشت.
@@ -107,10 +108,14 @@ HEAD فعلی پس از بازیابی baseline: `3491ff0241358e8f585cf3dfd821d4
 - [x] Control Center می‌تواند فایل واقعی PLT/HPGL/PRN تولیدشده را بخواند، فرمان‌های Pen-up/Pen-down را decode کند و در صورت فرمان نامعتبر/پشتیبانی‌نشده preview ناقص را اعلام کند.
 - [x] خود UI صریحاً نمونهٔ شماتیک را از artwork واقعی جدا کرده و راهنمای FreeHand کاربر را به Print Preview خود برنامه هدایت می‌کند.
 - [ ] نمایش مستقیم سند بازِ FreeHand/HyCAD پیش از Submit هنوز وجود ندارد؛ این قابلیت بدون integration با CAD یا منبع spool/XPS قابل ادعا نیست.
-- [ ] پس از تولید PDL، یکسانی preview فایل با همان Job و PrintTicket باید با fixtureهای Offset و Clip بررسی شود.
+- [ ] تست Decoder داخل Control Center برای سه capture واقعی Run #851 (GDI/EMF Offset، WPF/XPS Offset و Filled-Clip) در commit `a09c97c7` اضافه شد؛ CI Run #853 هنوز نتیجهٔ نهایی ندارد، بنابراین این مورد تیک نخورده است.
+- [ ] دکمه‌های Safe FreeHand Capture در commit `7b6d5b69` فعلاً ناتمام‌اند: چهار handler فراخوانی‌شده تعریف نشده‌اند و `New-FreeHandCaptureQueue.ps1` موجود در مخزن متن راهنماست، نه اسکریپت PowerShell اجرایی؛ تا تکمیل و Build موفق، این قابلیت قابل استفاده نیست.
+- [ ] پس از تولید PDL، یکسانی preview فایل با همان Job و PrintTicket باید با fixtureهای Offset و Clip در اجرای کامل Control Center تأیید شود.
 - [ ] label و captionهای شماتیک حفظ شوند تا نمونهٔ رسانه به‌عنوان artwork preview جا زده نشود.
 
 **دروازهٔ عبور:** preview مستنداً از دادهٔ واقعی همان Job/PDL تغذیه شود و حدود آن با خروجی capture تطبیق عددی داشته باشد. **باز است؛ preview زندهٔ سند جاری هنوز پیاده‌سازی نشده است.**
+
+**وضعیت CI:** Run #853 روی commit `a09c97c7` و Run #854 روی commit `7b6d5b69` هنگام آخرین بررسی هنوز در حال اجرا بودند؛ تا پایان موفق job مربوط به Control Center، نتیجهٔ تست Decoder یا Capture قطعی نیست.
 
 ### مرحلهٔ ۵ — نسخه و Installer
 
