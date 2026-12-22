@@ -3,7 +3,8 @@
 آخرین به‌روزرسانی: ۲۲ دسامبر ۲۰۲۶  
 مخزن: `ehsanahangar/hosaco`  
 شاخهٔ کاری فعلی: `hc630-standalone-driver-v1`  
-آخرین commit کد در حال بررسی: `7b6d5b694737828e033084af8c5de68eee6f5b0f`
+آخرین commit اجرایی در حال اعتبارسنجی: `793ebd50cae9d2d234771fcf1367c26dd2724766`  
+آخرین commit اصلاح CI پاک‌سازی: `a07f39230303146cff48eb53d1b4a28128a85a3b`
 
 این فایل فهرست کار زندهٔ پروژه است. فقط پس از اجرای واقعی معیارهای پذیرش هر مرحله، چک‌باکس همان مرحله تیک می‌خورد. موفقیت Build یا CI به‌تنهایی معادل موفقیت چاپ واقعی نیست.
 
@@ -110,7 +111,9 @@
 - [x] session صف در `%LocalAppData%\HOSACO\HC-630\PreviewCaptures` نگهداری و پس از بازکردن دوبارهٔ Control Center بازیابی می‌شود.
 - [x] دکمهٔ Refresh، Job چاپ‌شده را از spooler بررسی می‌کند و همان PRN تولیدشده توسط درایور را به decoder فعلی می‌دهد؛ Cleanup صف/پورت را حذف می‌کند ولی PRN و SPL/SHD را نگه می‌دارد.
 - [x] وضعیت UI به‌صراحت می‌گوید این پیش‌نمایش خروجی واقعیِ Job ارسال‌شده به صف فایل‌محور است؛ سند بازِ ارسال‌نشدهٔ CAD را نشان نمی‌دهد.
-- [ ] Windows CI باید build/upgrade Control Center و وجود Capture-Tools در بسته را روی همین commit تأیید کند.
+- [x] اعتبارسنجی Session فقط صف HOSACO V3 با WinPrint/NT EMF و فایل `.PRN` داخل پوشهٔ همان Session را می‌پذیرد؛ نام/مسیر پورت باید با فایل خروجی یکی باشد.
+- [x] پاک‌سازی در Control Center دیگر حذف پورت Busy را موفق اعلام نمی‌کند و Session را حفظ می‌کند؛ CI روی Runner دورریختنی گزینهٔ جداگانهٔ `-AllowBusyPortRetention` دارد. حذف اجباری پورت ممنوع است.
+- [ ] Windows CI باید build/upgrade Control Center، اجرای Setup/Check/Cleanup صف Capture و حذف/حفظ درست Local File Port را روی commitهای اخیر تأیید کند؛ Run #855، #856 و #857 تا پایان job مربوطه هنوز نهایی نبودند.
 - [ ] چاپ واقعی از خود FreeHand/HyCAD روی Windows 11 کاربر به صف امن و تطبیق preview با ابعاد واقعی Job باقی است.
 - [ ] پس از تأیید Job واقعی، preview باید با PDL همان Job و مختصات Offset/Clip مقایسه شود.
 
