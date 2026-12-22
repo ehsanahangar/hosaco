@@ -42,3 +42,15 @@
 - تصمیم پذیرش: تصاویر قبلی مردودند. مرحله فقط با screenshot جدیدی پذیرفته می‌شود که Canvas واقعی، ابعاد زنده و هندسه decodeشده را نمایش دهد و CI در نبود Canvas شکست بخورد.
 - محدودیت: هیچ ادعایی درباره چاپ واقعی، Pressure/Speed، PrintTicket Merge، COM یا دستگاه HC-630 مطرح نیست.
 - اقدام دقیق بعدی: ابتدا نتیجه دو Run بالا بررسی شود؛ در صورت PASS، Artifact جدید Properties بازبینی و حضور بصری Canvas تأیید شود؛ در صورت FAIL، فقط علت load/register/host از لاگ همان Run اصلاح شود.
+
+
+## 2026-12-22 — Baseline Recovery completed
+
+- Accepted ordinary vector-print behavior was traced to the Independent V1 package built from source commit `d39c2db3f9fdcefecb1c2cceb0c86e3c26bd4dbd`, Run #294 (`47052371093`).
+- GitHub artifact `15694250238` was downloaded again. ZIP SHA-256 matched `66893510d6dbc6987ba8ba98f0c231d2cabaf6594e20571190edada0ec5577c6`; archive integrity passed; extracted Setup EXE hash matched `3e306f267326a2e7020ef84f46e41832dbbdbbe3bb4c927e299febb9767a6369`.
+- Run #294 passed Win32 GDI (76-byte PDL), WPF/XPS (1310-byte PDL), direct Path.Data/PathGeometry (1283 bytes), and PathFigure segments (706 bytes). It failed only the separately exercised embedded-font Glyphs case with an empty capture and PrintService Event 824 / `0x8007000D`; this limitation is preserved in the baseline record.
+- Historical user acceptance follows the Independent V1 delivery entry in `driver-core/PROJECT-CHECKPOINT-FA.md`: the user installed the package and reported ordinary use in FreeHand/HYCAD as successful, with print accuracy accepted.
+- Current development HEAD at recovery was `3491ff0241358e8f585cf3dfd821d449d974eedf`, 904 commits ahead of the accepted source commit. V1.6.5 CI was synthetic-only for FreeHand; V1.6.6 was later reported by the user as producing no visible change, so neither replaces the accepted baseline.
+- Evidence and use constraints are recorded in `driver-core/CHECKPOINT-BASELINE-RECOVERY-FA-2026-12-22.md`.
+- Status: Stage 0 COMPLETE. No production source code, driver settings, queue, COM port or physical device was changed.
+- Next action: Stage 1 — trace custom media X/Y and Offset X/Y from Windows Properties through DEVMODE/PrintTicket to final PDL, then add/assert exact translation and round-trip tests.
