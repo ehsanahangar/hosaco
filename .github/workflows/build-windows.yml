@@ -4277,6 +4277,16 @@ jobs:
             Copy-Item -LiteralPath $captureFile -Destination (Join-Path $evidenceDir 'Job-Offset-Final-PDL.prn') -Force
             Write-Host 'PASS: Job-scoped PrintTicket media and non-zero X/Y offsets reached final XPS-generated HC-630 PDL.'
 
+            # End-to-end filled-only Path.Clip regression: the XPS outline
+            # crosses both horizontal clip boundaries. The filter must retain
+            # the new caps and recover exactly one 40 mm centerline.
+            & $smoke --wpf-filled-clip-smoke $printer $captureFile
+            if ($LASTEXITCODE -ne 0) {
+              throw 'WPF/XPS filled-only Path.Clip did not preserve the clipped outline centerline.'
+            }
+            Copy-Item -LiteralPath $captureFile -Destination (Join-Path $evidenceDir 'Filled-Clip-Final-PDL.prn') -Force
+            Write-Host 'PASS: WPF/XPS filled-only Path.Clip reached final HC-630 PDL with both clip caps preserved.'
+
             Get-ChildItem -LiteralPath $traceDir -Filter 'PrintCapabilities-*.xml' -ErrorAction SilentlyContinue |
               Copy-Item -Destination $evidenceDir -Force
             $runtimeLog = Join-Path $traceDir 'OEMUI-runtime.log'
