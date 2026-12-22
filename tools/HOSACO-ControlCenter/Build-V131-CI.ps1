@@ -285,6 +285,11 @@ if ($LASTEXITCODE -ne 0) { throw 'Control Center restore failed.' }
 dotnet publish '.\tools\HOSACO-ControlCenter\HOSACO.ControlCenter.csproj' -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:DebugSymbols=false "-p:HosacoUiPackageFile=$uiFileName" -o '.\artifacts\HOSACO-ControlCenter'
 if ($LASTEXITCODE -ne 0) { throw 'Control Center publish failed.' }
 $exe = (Resolve-Path '.\artifacts\HOSACO-ControlCenter\HOSACO-ControlCenter.exe').Path
+$exeVersion = (Get-Item -LiteralPath $exe).VersionInfo
+if ($exeVersion.FileVersion -ne '1.6.7.0' -or $exeVersion.ProductVersion -notlike '1.6.7*') {
+  throw "Expected Control Center 1.6.7.0, got FileVersion=$($exeVersion.FileVersion); ProductVersion=$($exeVersion.ProductVersion)."
+}
+Write-Host "PASS: release executable version verified: FileVersion=$($exeVersion.FileVersion); ProductVersion=$($exeVersion.ProductVersion)"
 foreach ($arg in @('--verify-package','--verify-installer-ui','--verify-powershell-error-decoder')) {
   $p = Start-Process $exe -ArgumentList $arg -Wait -PassThru
   if ($arg -eq '--verify-installer-ui') {
