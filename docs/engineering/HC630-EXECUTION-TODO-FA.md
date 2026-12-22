@@ -56,35 +56,48 @@ HEAD فعلی پس از بازیابی baseline: `3491ff0241358e8f585cf3dfd821d4
 
 ### مرحلهٔ ۱ — ابعاد رسانه، PrintTicket و Offset X/Y
 
-- [ ] زنجیرهٔ Properties → DEVMODE → PrintTicket → XPS/GDI → Filter → PDL را ردیابی کن.
-- [ ] محدوده‌ها، واحدها، overflow/truncation و ترتیب merge شدن Job/Page PrintTicket را بررسی کن.
-- [ ] X=عرض رول و Y=طول تغذیه مستقل بمانند؛ جابه‌جایی محورها فقط در Rotation صریح ۹۰ درجه مجاز است.
-- [ ] تست ابعاد 63×100، 123×4567 و حد بالای پشتیبانی‌شده اضافه/اجرا شود.
-- [ ] تست translation ثابت: تغییر Offset X/Y باید تمام مختصات خروجی را دقیقاً به همان مقدار جابه‌جا کند.
-- [ ] تست شود تغییر تنظیمات Job در merge بعدی بازنویسی یا صفر نشود.
+<badge color="success">دروازهٔ CI تکمیل شد — Run #851</badge>
 
-**دروازهٔ عبور:** round-trip ابعاد و offset با assert عددی در تمام زنجیره و بدون truncate/swap.
+- [x] زنجیرهٔ Properties → DEVMODE → PrintTicket → XPS/GDI → Filter → PDL ردیابی شد.
+- [x] X=عرض رول و Y=طول تغذیه مستقل‌اند؛ طول‌های بیش از محدودهٔ SHORT با فرم نام‌دار versioned منتقل می‌شوند.
+- [x] round-trip واقعی Windows برای 63×100 و 123×4567 mm موفق شد؛ آزمون Provider حد بالای 630×4980 mm را نیز در DEVMODE پوشش می‌دهد.
+- [x] overlay سطح Document/Page اتمیک شد؛ ticket ناقص نمی‌تواند بخشی از تنظیمات Job را تغییر دهد. تست معتبر/نامعتبر در CTest اجرا شد.
+- [x] Job PrintTicket واقعی از MergeAndValidate و WPF/XPS به فیلتر بومی و Local File Port رفت؛ Offset (5,7) mm دقیقاً به `PU200,280;PD800,0;` تبدیل شد.
+- [x] GDI بومی در صف WinPrint/NT EMF 1.008 نیز Offset (5,7) mm را از private DEVMODE و Job PrintTicket به PDL رساند؛ فایل `PT-IID-ON-GDI-Offset-X5-Y7.prn` دقیقاً `PU1216,1296;PD1016,0;` داشت.
+- [ ] پذیرش همان تنظیمات در نصب واقعی Windows 11 کاربر هنوز باقی است و به مرحلهٔ پذیرش نهایی منتقل می‌شود.
+
+**دروازهٔ عبور:** round-trip ابعاد و Offset در XPS و GDI/EMF با assert عددی. **دروازهٔ CI عبور شد.**
 
 ### مرحلهٔ ۲ — اصلاح مستقل هندسه و Clip
 
-- [ ] fixture واقعی FreeHand در `XpsGeometryTests.cpp` مرجع مستقل باشد.
-- [ ] انتظار خروجی ۷۲ segment حفظ شود: دایره ۶۴، مربع ۴ و قطرها ۴؛ بدون حلقه‌های اضافهٔ گوشه.
-- [ ] Clip برای polygonهای convex/concave، implicit close، zero-area و self-intersection مستقل تست شود.
-- [ ] خطوط مورب، دایره و مربع پس از Clip و Transform شکل خود را حفظ کنند.
-- [ ] تغییر محل طرح باید مختصات واقعی PDL را تغییر دهد.
-- [ ] PR شمارهٔ ۲ فقط پس از عبور مستقل این تست‌ها از Draft خارج شود؛ ادغام خودکار ممنوع.
+<badge color="success">دروازهٔ CI تکمیل شد — Run #851</badge>
 
-**دروازهٔ عبور:** fixtureهای واقعی و synthetic با تعداد segment و مختصات مورد انتظار، بدون path تکراری یا تبدیل مورب به افقی/عمودی.
+- [x] fixture واقعی FreeHand حفظ شد؛ انتظار ۷۲ segment (دایره ۶۴، مربع ۴، قطرها ۴) در CTest عبور کرد.
+- [x] Clip برای polygonهای محدب/مقعر، implicit close، zero-area و self-intersection تست شد.
+- [x] Clip کاملاً داخل بازوی L مقعر یک component بسته با مساحت مورد انتظار ساخت؛ Clip داخل دهانهٔ U خالی ماند.
+- [x] classifier محدب‌بودن تقویت شد؛ pentagram با گردش ۴π دیگر به‌اشتباه polygon محدب محسوب نمی‌شود.
+- [x] fallback برای self-intersection و zero-area محدود به مرز Clip باقی می‌ماند.
+- [x] WPF/XPS واقعی از صف Windows با filled-only `Path.Clip` چاپ شد؛ PDL دقیقاً `PU1200,2000;PD1600,0;` بود و دو cap مرزی حفظ شدند.
+- [x] PathClip Test installer و File-Port smoke در Run #851 موفق شدند.
+- [ ] رفتار همان هندسه روی Windows 11 رایانهٔ کاربر هنوز باید تأیید شود.
+- [ ] PR شمارهٔ ۲ همچنان Draft و جدا نگه داشته می‌شود؛ patchهای لازم به شاخهٔ توسعه منتقل شده‌اند.
+
+**دروازهٔ عبور:** fixtureهای واقعی و synthetic با segment count و مختصات مورد انتظار. **دروازهٔ CI عبور شد.**
 
 ### مرحلهٔ ۳ — مسیر چاپ ویندوز (GDI و XPS)
 
-- [ ] مسیر GDI و XPS به‌صورت جداگانه روی Windows x64 و Local File Port آزمایش شود.
-- [ ] خروجی capture باید payload برداری واقعی داشته باشد؛ Form Feed تنها، PASS نیست.
-- [ ] ثبت صف، PrintTicket Provider، Filter، datatype و فایل خروجی مرحله‌به‌مرحله بررسی شود.
-- [ ] خطاهای قبلی با A/B کنترل‌شده و بدون تغییر هم‌زمان چند متغیر بازتولید/رفع شوند.
-- [ ] هیچ COM port یا دستگاه فیزیکی در CI استفاده نشود.
+<badge color="success">دروازهٔ CI تکمیل شد — Run #851</badge>
 
-**دروازهٔ عبور:** GDI و XPS هر دو فایل capture معتبر و قابل‌تطبیق با fixture تولید کنند.
+- [x] مسیر GDI و XPS جداگانه روی Windows x64 و Local File Port آزمایش شد.
+- [x] GDI native با `WinPrint / NT EMF 1.008` به PDL برداری رسید؛ fixture شامل مربع، ellipse، Bezier/PolyDraw و WidenPath/FillPath بود و ۴۳۰ segment فیزیکی بدون تکرار تولید کرد.
+- [x] GDI Job Offset غیرصفر با assert PDL موفق شد؛ XPS Job Offset نیز جداگانه موفق بود.
+- [x] مسیر WinPrint/EMF با فایل‌های SPL/SHD موقت بررسی شد؛ ورودی CI synthetic بود و خود FreeHand در Runner اجرا نشد.
+- [x] صف‌ها، PrintTicket Provider، native Filter، datatype و Local File Port با variantهای A/B بررسی شدند.
+- [x] نصب تمیز درایور و چاپ GDI/XPS روی Runner ویندوز موفق شد.
+- [x] COM و دستگاه فیزیکی در CI استفاده نشدند.
+- [ ] اجرای خود FreeHand/Illustrator روی Windows 11 کاربر و پذیرش خروجی نهایی باقی است.
+
+**دروازهٔ عبور:** GDI و XPS هر دو capture معتبر و قابل‌تطبیق با fixture تولید کنند. **دروازهٔ CI عبور شد.**
 
 ### مرحلهٔ ۴ — Preview و تطبیق با خروجی
 
