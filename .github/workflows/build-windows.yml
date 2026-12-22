@@ -4277,6 +4277,17 @@ jobs:
             Copy-Item -LiteralPath $captureFile -Destination (Join-Path $evidenceDir 'Job-Offset-Final-PDL.prn') -Force
             Write-Host 'PASS: Job-scoped PrintTicket media and non-zero X/Y offsets reached final XPS-generated HC-630 PDL.'
 
+            # The release boundary is a separate acceptance fixture: assert
+            # the exact maximum 630x4980 mm dimensions after Windows Job-scope
+            # MergeAndValidatePrintTicket and verify a non-zero offset in final
+            # filter PDL. This closes the max-length path, not just capability bounds.
+            & $smoke --wpf-printticket-layout-smoke $printer $captureFile 630 4980 17 23
+            if ($LASTEXITCODE -ne 0) {
+              throw 'Maximum 630x4980 mm Job PrintTicket and exact final PDL offset failed end-to-end.'
+            }
+            Copy-Item -LiteralPath $captureFile -Destination (Join-Path $evidenceDir 'Maximum-Media-630x4980-Final-PDL.prn') -Force
+            Write-Host 'PASS: maximum 630x4980 mm Job PrintTicket and non-zero X/Y offsets reached final HC-630 PDL exactly.'
+
             # End-to-end filled-only Path.Clip regression: the XPS outline
             # crosses both horizontal clip boundaries. The filter must retain
             # the new caps and recover exactly one 40 mm centerline.
