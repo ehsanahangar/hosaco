@@ -5205,11 +5205,11 @@ jobs:
           }
           finally {
             if ($setupCompleted -and (Test-Path -LiteralPath $sessionFile -PathType Leaf)) {
-              & $captureScript -Action Cleanup -SessionFile $sessionFile -AllowBusyPortRetention
+              & $captureScript -Action Cleanup -SessionFile $sessionFile -AllowBusyPortRetention -AllowBusyPortRetention
             }
             if ($sourceQueueCreated) { Remove-Printer -Name $sourceQueue -ErrorAction SilentlyContinue }
             if ($sourcePortCreated) {
-              & $captureScript -Action RemovePort -PortName $sourcePort -AllowBusyPortRetention
+              & $captureScript -Action RemovePort -PortName $sourcePort -AllowBusyPortRetention -AllowBusyPortRetention
             }
           }
 
@@ -5291,10 +5291,10 @@ jobs:
           }
           finally {
             if ($setupCompleted -and (Test-Path -LiteralPath $sessionFile -PathType Leaf)) {
-              & $captureScript -Action Cleanup -SessionFile $sessionFile
+              & $captureScript -Action Cleanup -SessionFile $sessionFile -AllowBusyPortRetention
             }
             if ($sourceQueueCreated) { Remove-Printer -Name $sourceQueue -ErrorAction SilentlyContinue }
-            if ($sourcePortCreated) { & $captureScript -Action RemovePort -PortName $sourcePort }
+            if ($sourcePortCreated) { & $captureScript -Action RemovePort -PortName $sourcePort -AllowBusyPortRetention }
           }
 
       - name: Upload Illustrator-compatible GDI diagnostic capture evidence
