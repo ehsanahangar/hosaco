@@ -5150,6 +5150,22 @@ jobs:
             if (-not (Test-Path -LiteralPath $gdiPdl -PathType Leaf) -or (Get-Item -LiteralPath $gdiPdl).Length -le 0) {
               throw "WinPrint diagnostic queue did not preserve the rendered GDI PDL output: $gdiPdl"
             }
+            $jobMetadataPath = $gdiPdl + '.preview-metadata.json'
+            if (-not (Test-Path -LiteralPath $jobMetadataPath -PathType Leaf)) {
+              throw "FreeHand-compatible capture did not preserve the actual job DEVMODE sidecar: $jobMetadataPath"
+            }
+            $jobMetadata = Get-Content -LiteralPath $jobMetadataPath -Raw | ConvertFrom-Json
+            if ($jobMetadata.MediaSource -ne 'HOSACO_PRIVATE_DEVMODE' -or
+                $jobMetadata.OffsetsAvailable -ne $true -or
+                [double]$jobMetadata.MediaWidthMm -lt 30 -or [double]$jobMetadata.MediaWidthMm -gt 630 -or
+                [double]$jobMetadata.MediaLengthMm -lt 30 -or [double]$jobMetadata.MediaLengthMm -gt 4980 -or
+                [int]$jobMetadata.OffsetXmm -lt -1000 -or [int]$jobMetadata.OffsetXmm -gt 1000 -or
+                [int]$jobMetadata.OffsetYmm -lt -1000 -or [int]$jobMetadata.OffsetYmm -gt 1000) {
+              throw "FreeHand-compatible capture returned invalid job media/offset metadata: $($jobMetadata | ConvertTo-Json -Compress)"
+            }
+            Write-Host ("PASS: captured job DEVMODE media " + $jobMetadata.MediaWidthMm + " x " +
+              $jobMetadata.MediaLengthMm + " mm; offsets X=" + $jobMetadata.OffsetXmm +
+              " mm, Y=" + $jobMetadata.OffsetYmm + " mm.")
             $controlCenterExe = (Resolve-Path '.\\artifacts\\HOSACO-ControlCenter\\HOSACO-ControlCenter.exe').Path
             # The Control Center is a WinExe. Wait for the GUI-subsystem process
             # explicitly and check its real exit code before inspecting its report.
@@ -5167,6 +5183,7 @@ jobs:
             New-Item -ItemType Directory -Force -Path $evidence | Out-Null
             Copy-Item -LiteralPath $previewReport -Destination (Join-Path $evidence 'ControlCenter-Preview-Verification.txt') -Force
             Copy-Item -LiteralPath $gdiPdl -Destination (Join-Path $evidence 'GDI-Rendered-HPGL.pdl') -Force
+            Copy-Item -LiteralPath $jobMetadataPath -Destination (Join-Path $evidence 'Captured-Job-DEVMODE-Metadata.json') -Force
             Copy-Item -LiteralPath $sessionFile -Destination (Join-Path $evidence 'Capture-Session.json') -Force
             $rawSpoolFiles = @(Get-ChildItem -LiteralPath (Join-Path $outputDirectory 'Raw-Spool') -Filter '*.SPL' -File -ErrorAction SilentlyContinue)
             if ($rawSpoolFiles.Count -eq 0) {
@@ -5345,6 +5362,22 @@ jobs:
             if (-not (Test-Path -LiteralPath $pdl -PathType Leaf) -or (Get-Item -LiteralPath $pdl).Length -le 0) {
               throw "Illustrator capture queue did not preserve a non-empty rendered PDL file: $pdl"
             }
+            $jobMetadataPath = $pdl + '.preview-metadata.json'
+            if (-not (Test-Path -LiteralPath $jobMetadataPath -PathType Leaf)) {
+              throw "Illustrator-compatible capture did not preserve the actual job DEVMODE sidecar: $jobMetadataPath"
+            }
+            $jobMetadata = Get-Content -LiteralPath $jobMetadataPath -Raw | ConvertFrom-Json
+            if ($jobMetadata.MediaSource -ne 'HOSACO_PRIVATE_DEVMODE' -or
+                $jobMetadata.OffsetsAvailable -ne $true -or
+                [double]$jobMetadata.MediaWidthMm -lt 30 -or [double]$jobMetadata.MediaWidthMm -gt 630 -or
+                [double]$jobMetadata.MediaLengthMm -lt 30 -or [double]$jobMetadata.MediaLengthMm -gt 4980 -or
+                [int]$jobMetadata.OffsetXmm -lt -1000 -or [int]$jobMetadata.OffsetXmm -gt 1000 -or
+                [int]$jobMetadata.OffsetYmm -lt -1000 -or [int]$jobMetadata.OffsetYmm -gt 1000) {
+              throw "Illustrator-compatible capture returned invalid job media/offset metadata: $($jobMetadata | ConvertTo-Json -Compress)"
+            }
+            Write-Host ("PASS: Illustrator-compatible job DEVMODE media " + $jobMetadata.MediaWidthMm + " x " +
+              $jobMetadata.MediaLengthMm + " mm; offsets X=" + $jobMetadata.OffsetXmm +
+              " mm, Y=" + $jobMetadata.OffsetYmm + " mm.")
             $controlCenterExe = (Resolve-Path '.\\artifacts\\HOSACO-ControlCenter\\HOSACO-ControlCenter.exe').Path
             # The Control Center is a WinExe; wait for its real process exit before reading the report.
             $previewVerify = Start-Process -FilePath $controlCenterExe `
@@ -5363,6 +5396,7 @@ jobs:
             $evidence = '.\artifacts\HOSACO-Illustrator-Compatible-GDI-Diagnostic-Capture'
             New-Item -ItemType Directory -Force -Path $evidence | Out-Null
             Copy-Item -LiteralPath $pdl -Destination (Join-Path $evidence 'GDI-Rendered-HPGL.pdl') -Force
+            Copy-Item -LiteralPath $jobMetadataPath -Destination (Join-Path $evidence 'Captured-Job-DEVMODE-Metadata.json') -Force
             Copy-Item -LiteralPath $sessionFile -Destination (Join-Path $evidence 'Capture-Session.json') -Force
             New-Item -ItemType Directory -Force -Path (Join-Path $evidence 'Raw-Spool') | Out-Null
             Copy-Item -LiteralPath $rawSpl.FullName -Destination (Join-Path $evidence 'Raw-Spool') -Force
