@@ -40,8 +40,14 @@ internal struct HosacoJobInfo2
     public IntPtr MachineName;
     public IntPtr UserName;
     public IntPtr DocumentName;
+    public IntPtr NotifyName;
     public IntPtr DataType;
+    public IntPtr PrintProcessor;
+    public IntPtr Parameters;
+    public IntPtr DriverName;
+    public IntPtr DevMode;
     public IntPtr StatusText;
+    public IntPtr SecurityDescriptor;
     public uint Status;
     public uint Priority;
     public uint Position;
@@ -52,8 +58,6 @@ internal struct HosacoJobInfo2
     public HosacoSystemTime Submitted;
     public uint Time;
     public uint PagesPrinted;
-    public IntPtr DevMode;
-    public IntPtr SecurityDescriptor;
 }
 
 public sealed class HosacoCapturedJobMetadata
