@@ -116,6 +116,13 @@ public static class HosacoCapturedJobMetadataReader
         if (String.IsNullOrWhiteSpace(printerName) || jobId <= 0)
             throw new ArgumentException("A capture queue name and positive spool job ID are required.");
 
+        long expectedDevModeOffset = IntPtr.Size == 8 ? 80L : 40L;
+        long actualDevModeOffset = Marshal.OffsetOf(typeof(HosacoJobInfo2), "DevMode").ToInt64();
+        if (actualDevModeOffset != expectedDevModeOffset)
+            throw new InvalidOperationException(
+                "JOB_INFO_2 ABI layout mismatch: expected pDevMode at " +
+                expectedDevModeOffset + ", got " + actualDevModeOffset + ".");
+
         IntPtr printer;
         if (!OpenPrinter(printerName, out printer, IntPtr.Zero))
             throw new Win32Exception(Marshal.GetLastWin32Error(), "OpenPrinterW failed for the capture queue.");
