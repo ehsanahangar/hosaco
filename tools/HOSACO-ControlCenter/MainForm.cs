@@ -708,6 +708,28 @@ internal sealed class MainForm : Form
                 }
                 finally { Close(); }
             }
+            else if (args.Contains("--verify-plot-preview-file", StringComparer.OrdinalIgnoreCase))
+            {
+                var flagIndex = Array.FindIndex(args, argument =>
+                    string.Equals(argument, "--verify-plot-preview-file", StringComparison.OrdinalIgnoreCase));
+                var inputPath = flagIndex >= 0 && flagIndex + 1 < args.Length ? args[flagIndex + 1] : "";
+                var reportPath = Path.Combine(AppContext.BaseDirectory, "plot-preview-file-verification.txt");
+                try
+                {
+                    var report = VerifyPlotPreviewFile(inputPath);
+                    File.WriteAllText(reportPath, report, Encoding.UTF8);
+                    WriteLog(report);
+                    Environment.ExitCode = 0;
+                }
+                catch (Exception ex)
+                {
+                    var report = "Captured PDL preview verification: FAIL" + Environment.NewLine + ex;
+                    try { File.WriteAllText(reportPath, report, Encoding.UTF8); } catch { }
+                    WriteLog(report);
+                    Environment.ExitCode = 1;
+                }
+                Close();
+            }
             else if (args.Contains("--verify-powershell-error-decoder", StringComparer.OrdinalIgnoreCase))
             {
                 var valid = VerifyPowerShellErrorDecoder();
@@ -2138,6 +2160,73 @@ internal sealed class MainForm : Form
             Math.Abs(clippedDraw.Y1 - 50.0) < tolerance &&
             Math.Abs(clippedDraw.X2 - 70.0) < tolerance &&
             Math.Abs(clippedDraw.Y2 - 50.0) < tolerance;
+    }
+
+    private static string VerifyPlotPreviewFile(string filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath))
+            throw new ArgumentException("Pass the captured .PRN path after --verify-plot-preview-file.");
+
+        var fullPath = Path.GetFullPath(filePath);
+        var info = new FileInfo(fullPath);
+        if (!info.Exists || info.Length == 0 || info.Length > 64L * 1024 * 1024)
+            throw new InvalidDataException("Captured PDL must be a non-empty file no larger than 64 MB.");
+
+        var source = File.ReadAllText(fullPath).TrimStart('\uFEFF').Trim();
+        var hasFinalPageTerminator =
+            source.EndsWith("!PG;", StringComparison.OrdinalIgnoreCase) ||
+            source.EndsWith("!PG", StringComparison.OrdinalIgnoreCase);
+        var parsed = DecodePlotPreview(source);
+        var penDownCount = parsed.Segments.Count(segment => segment.PenDown);
+        var penUpCount = parsed.Segments.Count - penDownCount;
+
+        if (!hasFinalPageTerminator || !parsed.Completed ||
+            parsed.InvalidCommands != 0 || parsed.UnsupportedCommands.Count != 0 ||
+            parsed.Segments.Count == 0 || penDownCount == 0)
+        {
+            throw new InvalidDataException(
+                "Captured PDL is not fully supported by the Control Center preview decoder. " +
+                "Final !PG=" + hasFinalPageTerminator +
+                "; segments=" + parsed.Segments.Count +
+                "; pen-down=" + penDownCount +
+                "; pen-up=" + penUpCount +
+                "; invalid=" + parsed.InvalidCommands +
+                "; unsupported=" + string.Join(",", parsed.UnsupportedCommands.OrderBy(value => value)) + ".");
+        }
+
+        var minX = double.PositiveInfinity;
+        var minY = double.PositiveInfinity;
+        var maxX = double.NegativeInfinity;
+        var maxY = double.NegativeInfinity;
+        foreach (var segment in parsed.Segments)
+        {
+            if (!double.IsFinite(segment.X1) || !double.IsFinite(segment.Y1) ||
+                !double.IsFinite(segment.X2) || !double.IsFinite(segment.Y2))
+                throw new InvalidDataException("Captured PDL produced a non-finite preview coordinate.");
+
+            minX = Math.Min(minX, Math.Min(segment.X1, segment.X2));
+            minY = Math.Min(minY, Math.Min(segment.Y1, segment.Y2));
+            maxX = Math.Max(maxX, Math.Max(segment.X1, segment.X2));
+            maxY = Math.Max(maxY, Math.Max(segment.Y1, segment.Y2));
+        }
+
+        using var sha = SHA256.Create();
+        var hash = Convert.ToHexString(sha.ComputeHash(File.ReadAllBytes(fullPath)));
+        return new StringBuilder()
+            .AppendLine("Captured PDL preview verification: PASS")
+            .AppendLine("File: " + fullPath)
+            .AppendLine("Bytes: " + info.Length)
+            .AppendLine("SHA256: " + hash)
+            .AppendLine("Segments: " + parsed.Segments.Count)
+            .AppendLine("Pen-down segments: " + penDownCount)
+            .AppendLine("Pen-up segments: " + penUpCount)
+            .AppendLine("Invalid commands: " + parsed.InvalidCommands)
+            .AppendLine("Unsupported commands: " + parsed.UnsupportedCommands.Count)
+            .AppendLine("Final !PG terminator: PASS")
+            .AppendLine(string.Format(CultureInfo.InvariantCulture,
+                "Geometry bounds (mm): X={0:0.###}..{1:0.###}, Y={2:0.###}..{3:0.###}",
+                minX, maxX, minY, maxY))
+            .ToString();
     }
 
     private static PlotPreviewDocument DecodePlotPreview(string source)

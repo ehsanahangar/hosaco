@@ -5150,7 +5150,13 @@ jobs:
             if (-not (Test-Path -LiteralPath $gdiPdl -PathType Leaf) -or (Get-Item -LiteralPath $gdiPdl).Length -le 0) {
               throw "WinPrint diagnostic queue did not preserve the rendered GDI PDL output: $gdiPdl"
             }
+            $controlCenterExe = (Resolve-Path '.\\artifacts\\HOSACO-ControlCenter\\HOSACO-ControlCenter.exe').Path
+            & $controlCenterExe '--verify-plot-preview-file' $gdiPdl
+            if ($LASTEXITCODE -ne 0) { throw "Control Center could not decode the actual captured FreeHand-compatible GDI PDL: $LASTEXITCODE" }
+            $previewReport = Join-Path (Split-Path -Parent $controlCenterExe) 'plot-preview-file-verification.txt'
+            if (-not (Test-Path -LiteralPath $previewReport -PathType Leaf)) { throw 'Control Center actual PDL preview report was not created.' }
             $evidence = '.\\artifacts\\HOSACO-FreeHand-Compatible-GDI-Diagnostic-Capture'
+            Copy-Item -LiteralPath $previewReport -Destination (Join-Path $evidence 'ControlCenter-Preview-Verification.txt') -Force
             New-Item -ItemType Directory -Force -Path $evidence | Out-Null
             Copy-Item -LiteralPath $gdiPdl -Destination (Join-Path $evidence 'GDI-Rendered-HPGL.pdl') -Force
             Copy-Item -LiteralPath $sessionFile -Destination (Join-Path $evidence 'Capture-Session.json') -Force
@@ -5331,6 +5337,11 @@ jobs:
             if (-not (Test-Path -LiteralPath $pdl -PathType Leaf) -or (Get-Item -LiteralPath $pdl).Length -le 0) {
               throw "Illustrator capture queue did not preserve a non-empty rendered PDL file: $pdl"
             }
+            $controlCenterExe = (Resolve-Path '.\\artifacts\\HOSACO-ControlCenter\\HOSACO-ControlCenter.exe').Path
+            & $controlCenterExe '--verify-plot-preview-file' $pdl
+            if ($LASTEXITCODE -ne 0) { throw "Control Center could not decode the actual captured Illustrator-compatible GDI PDL: $LASTEXITCODE" }
+            $previewReport = Join-Path (Split-Path -Parent $controlCenterExe) 'plot-preview-file-verification.txt'
+            if (-not (Test-Path -LiteralPath $previewReport -PathType Leaf)) { throw 'Control Center actual PDL preview report was not created.' }
             $rawDirectory = Join-Path $outputDirectory 'Raw-Spool'
             $rawSpl = @(Get-ChildItem -LiteralPath $rawDirectory -Filter '*.SPL' -File -ErrorAction SilentlyContinue)
             if ($rawSpl.Count -eq 0) { throw 'Illustrator capture queue did not preserve a raw Windows .SPL spool file.' }
