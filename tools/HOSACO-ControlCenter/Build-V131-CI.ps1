@@ -499,10 +499,10 @@ $images = @(Get-ChildItem $shots -Filter '*.png' -File)
 if ($images.Count -ne 16 -or ($images | Where-Object Length -lt 10000)) { throw "Expected 16 valid English/Persian and compact UI images; found $($images.Count)." }
 Compress-Archive -Path (Join-Path $shots '*') -DestinationPath '.\artifacts\HOSACO-ControlCenter-Screenshots.zip' -Force
 
-$dist = '.\artifacts\HOSACO-HC630-V1.6.6-Windows-x64'
+$dist = '.\artifacts\HOSACO-HC630-V1.6.7-Windows-x64'
 if (Test-Path -LiteralPath $dist) { Remove-Item -LiteralPath $dist -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $dist | Out-Null
-Copy-Item $exe (Join-Path $dist 'HOSACO-HC630-V1.6.6-Setup.exe') -Force
+Copy-Item $exe (Join-Path $dist 'HOSACO-HC630-V1.6.7-Setup.exe') -Force
 
 # Ship the same safe, offline capture helpers used by CI so the target Windows
 # 11 machine can produce genuine FreeHand and Illustrator SPL/SHD evidence.
@@ -523,8 +523,8 @@ foreach ($captureTool in @(
 }
 
 @(
-  'HOSACO HC-630 Control Center 1.6.6 — Windows x64'
-  'OEM printer preferences package: 1.6.6.0'
+  'HOSACO HC-630 Control Center 1.6.7 — Windows x64'
+  'Driver/OEM preferences package: V1.6.6 / 1.6.6.0'
   ''
   'VISIBLE CHANGES'
   '- Material & Size now presents media width X and feed length Y in a dedicated two-column workspace.'
@@ -534,11 +534,11 @@ foreach ($captureTool in @(
   '- The production printer queue uses WinPrint / NT EMF 1.008 for GDI applications such as FreeHand. The hidden offline File Output Test queue remains RAW for diagnostics only.'
   ''
   'PRINTER QUEUE IDENTITY'
-  'The installer creates a distinct queue named HOSACO HC-630 (Independent V1.6.6). It does not replace the previous V1.2 queue or silently reuse its old settings.'
-  'After installation, select the new V1.6.6 queue in FreeHand or the application print dialog before printing.'
+  'The combined installer is Control Center 1.6.7 and includes the unchanged HOSACO HC-630 Independent V1.6.6 driver package. It creates a distinct queue named HOSACO HC-630 (Independent V1.6.6) and does not replace the previous V1.2 queue or silently reuse its old settings.'
+  'After installation, select the new V1.6.6 driver queue in FreeHand or the application print dialog before printing. Control Center itself is version 1.6.7.'
   ''
   'PREVIEW SCOPE'
-  'The Control Center file preview displays a supplied HOSACO PLT/HPGL/PRN plot file. It is not a live capture of the active FreeHand document. Use FreeHand Print Preview for the current document before sending the job.'
+  'The Control Center can open supplied HOSACO PLT/HPGL/PRN files. For a captured print job, the matching PRN.preview-metadata.json sidecar carries the retained Windows job DEVMODE media dimensions, offsets, rotation and mirror settings; the preview uses that job media size and shows the captured offsets. The PDL coordinates already contain the driver transforms. This is a preview of submitted driver output, not a live preview of an unsent CAD document.'
   ''
   'APPLYING CUSTOM DIMENSIONS TO A PRINT JOB'
   '1. Open Windows Printer Properties for the HOSACO HC-630 queue.'
@@ -556,7 +556,7 @@ foreach ($captureTool in @(
   'FreeHand capture: .\\Capture-Tools\\New-FreeHandCaptureQueue.ps1 -Action Setup -ApplicationName FreeHand'
   'Illustrator capture: .\\Capture-Tools\\New-FreeHandCaptureQueue.ps1 -Action Setup -ApplicationName Illustrator'
   'After printing once to the named temporary Capture queue, run -Action Check with the Session JSON path shown by Setup. The helper does not use or change the physical COM port.'
-  'The ZIP should contain PRN (if rendered), Raw-Spool SPL/SHD, PrintService-Diagnostics.txt, HOSACO-Logs and the Session JSON. Print content may be confidential; inspect files before sharing.'
+  'The ZIP should contain PRN (if rendered), its .preview-metadata.json sidecar when one unambiguous retained job exposes valid OEM DEVMODE data, Raw-Spool SPL/SHD, PrintService-Diagnostics.txt, HOSACO-Logs and the Session JSON. CI capture gates require a valid job metadata sidecar for synthetic GDI jobs. Print content may be confidential; inspect files before sharing.'
   ''
   'WINDOWS 11 CUSTOM MEDIA ACCEPTANCE'
   'Run PowerShell as Administrator in the signed-in Windows 11 desktop session. The acceptance helper opens Printer Properties, applies the requested X/Y, and reads back the saved DEVMODE; it does not submit a print job or send data to COM.'
@@ -632,8 +632,8 @@ foreach ($scriptName in @(
   }
 }
 
-Compress-Archive -Path (Join-Path $dist '*') -DestinationPath '.\artifacts\HOSACO-HC630-V1.6.6-Windows-x64.zip' -Force
-Get-FileHash '.\artifacts\HOSACO-HC630-V1.6.6-Windows-x64.zip' -Algorithm SHA256
+Compress-Archive -Path (Join-Path $dist '*') -DestinationPath '.\artifacts\HOSACO-HC630-V1.6.7-Windows-x64.zip' -Force
+Get-FileHash '.\artifacts\HOSACO-HC630-V1.6.7-Windows-x64.zip' -Algorithm SHA256
 Remove-Printer -Name $queue -ErrorAction SilentlyContinue
 Remove-Printer -Name $legacyQueue -ErrorAction SilentlyContinue
 Remove-PrinterPort -Name $port -ErrorAction SilentlyContinue
