@@ -632,21 +632,16 @@ bool clipConcavePolygonToRect(const std::vector<Point>& source,
     struct Segment { Point a; Point b; };
     std::vector<Segment> segments;
     segments.reserve(polygon.size()+16);
-    bool hasContourInsideClip = false;
     for (size_t i=0;i<polygon.size();++i) {
         Point a{}, b{};
         if (clipLine(polygon[i],polygon[(i+1)%polygon.size()],
-                     xmin,ymin,xmax,ymax,a,b) && distance(a,b)>1e-8) {
+                     xmin,ymin,xmax,ymax,a,b) && distance(a,b)>1e-8)
             segments.push_back({a,b});
-            const Point mid{(a.x+b.x)*0.5,(a.y+b.y)*0.5};
-            if (mid.x>xmin+1e-8 && mid.x<xmax-1e-8 &&
-                mid.y>ymin+1e-8 && mid.y<ymax-1e-8)
-                hasContourInsideClip = true;
-        }
     }
-    // A contour that only touches the clip rectangle along its boundary has
-    // no filled area to reconstruct; preserve the historical clipped segment.
-    if (!hasContourInsideClip) return false;
+
+    // Do not return early when no source edge crosses the clip interior.
+    // A concave polygon may fully contain the clip rectangle, in which case
+    // the four clip-boundary sides themselves form the complete output ring.
 
     // Rectangle boundary in counter-clockwise order; reverse it for a
     // clockwise source contour so all emitted edges keep the same winding.
