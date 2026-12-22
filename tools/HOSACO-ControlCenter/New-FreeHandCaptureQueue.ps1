@@ -14,6 +14,235 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
+function Read-HosacoCapturedJobMetadata {
+    param(
+        [Parameter(Mandatory = $true)][string]$PrinterName,
+        [Parameter(Mandatory = $true)][int]$JobId
+    )
+
+    $readerSource = @'
+using System;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct HosacoSystemTime
+{
+    public ushort Year, Month, DayOfWeek, Day;
+    public ushort Hour, Minute, Second, Milliseconds;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct HosacoJobInfo2
+{
+    public uint JobId;
+    public IntPtr PrinterName;
+    public IntPtr MachineName;
+    public IntPtr UserName;
+    public IntPtr DocumentName;
+    public IntPtr DataType;
+    public IntPtr StatusText;
+    public uint Status;
+    public uint Priority;
+    public uint Position;
+    public uint StartTime;
+    public uint UntilTime;
+    public uint TotalPages;
+    public uint Size;
+    public HosacoSystemTime Submitted;
+    public uint Time;
+    public uint PagesPrinted;
+    public IntPtr DevMode;
+    public IntPtr SecurityDescriptor;
+}
+
+public sealed class HosacoCapturedJobMetadata
+{
+    public int JobId { get; set; }
+    public string DocumentName { get; set; }
+    public bool DevmodeAvailable { get; set; }
+    public bool PrivateDevmodeValid { get; set; }
+    public bool OffsetsAvailable { get; set; }
+    public double MediaWidthMm { get; set; }
+    public double MediaLengthMm { get; set; }
+    public int OffsetXmm { get; set; }
+    public int OffsetYmm { get; set; }
+    public int MarginMm { get; set; }
+    public int RotationDegrees { get; set; }
+    public int PlacementMode { get; set; }
+    public int MaterialProfile { get; set; }
+    public bool MirrorWidth { get; set; }
+    public string MediaSource { get; set; }
+    public string FormName { get; set; }
+    public int DevmodeSize { get; set; }
+    public int DriverExtraBytes { get; set; }
+    public int DevmodeFields { get; set; }
+}
+
+public static class HosacoCapturedJobMetadataReader
+{
+    private const uint HosacoSignature = 0x41434F48; // H O C A signature used by the HC-630 OEM DEVMODE.
+    private const int MinimumPrivateSize = 44;
+    private const int MinimumWidthMm = 30;
+    private const int MaximumWidthMm = 630;
+    private const int MinimumLengthMm = 30;
+    private const int MaximumLengthMm = 4980;
+    private const int DmPaperWidth = 0x00000008;
+    private const int DmPaperLength = 0x00000004;
+
+    [DllImport("winspool.drv", EntryPoint = "OpenPrinterW", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool OpenPrinter(string printerName, out IntPtr printer, IntPtr defaults);
+
+    [DllImport("winspool.drv", EntryPoint = "GetJobW", SetLastError = true)]
+    private static extern bool GetJob(IntPtr printer, uint jobId, uint level, IntPtr buffer, uint bufferBytes, out uint needed);
+
+    [DllImport("winspool.drv", EntryPoint = "ClosePrinter", SetLastError = true)]
+    private static extern bool ClosePrinter(IntPtr printer);
+
+    private static string ReadString(IntPtr pointer)
+    {
+        return pointer == IntPtr.Zero ? String.Empty : (Marshal.PtrToStringUni(pointer) ?? String.Empty);
+    }
+
+    public static HosacoCapturedJobMetadata Read(string printerName, int jobId)
+    {
+        if (String.IsNullOrWhiteSpace(printerName) || jobId <= 0)
+            throw new ArgumentException("A capture queue name and positive spool job ID are required.");
+
+        IntPtr printer;
+        if (!OpenPrinter(printerName, out printer, IntPtr.Zero))
+            throw new Win32Exception(Marshal.GetLastWin32Error(), "OpenPrinterW failed for the capture queue.");
+
+        IntPtr buffer = IntPtr.Zero;
+        try
+        {
+            uint needed;
+            GetJob(printer, (uint)jobId, 2, IntPtr.Zero, 0, out needed);
+            int firstError = Marshal.GetLastWin32Error();
+            if (needed == 0)
+                throw new Win32Exception(firstError, "GetJobW did not return a JOB_INFO_2 buffer size.");
+
+            buffer = Marshal.AllocHGlobal(checked((int)needed));
+            if (!GetJob(printer, (uint)jobId, 2, buffer, needed, out needed))
+                throw new Win32Exception(Marshal.GetLastWin32Error(), "GetJobW could not read the retained print job.");
+
+            HosacoJobInfo2 info = (HosacoJobInfo2)Marshal.PtrToStructure(buffer, typeof(HosacoJobInfo2));
+            var result = new HosacoCapturedJobMetadata
+            {
+                JobId = jobId,
+                DocumentName = ReadString(info.DocumentName),
+                DevmodeAvailable = info.DevMode != IntPtr.Zero,
+                PrivateDevmodeValid = false,
+                OffsetsAvailable = false,
+                MediaWidthMm = 0,
+                MediaLengthMm = 0,
+                OffsetXmm = 0,
+                OffsetYmm = 0,
+                MarginMm = 0,
+                RotationDegrees = 0,
+                PlacementMode = 0,
+                MaterialProfile = 0,
+                MirrorWidth = false,
+                MediaSource = "unavailable",
+                FormName = String.Empty,
+                DevmodeSize = 0,
+                DriverExtraBytes = 0,
+                DevmodeFields = 0
+            };
+
+            if (info.DevMode == IntPtr.Zero)
+                return result;
+
+            // DEVMODEW fixed layout: dmSize at byte 68, dmDriverExtra at 70,
+            // dmFields at 72, dmOrientation at 76, paper length/width at 80/82,
+            // and the fixed dmFormName WCHAR[32] at byte 102.
+            int dmSize = (ushort)Marshal.ReadInt16(info.DevMode, 68);
+            int driverExtra = (ushort)Marshal.ReadInt16(info.DevMode, 70);
+            int fields = Marshal.ReadInt32(info.DevMode, 72);
+            result.DevmodeSize = dmSize;
+            result.DriverExtraBytes = driverExtra;
+            result.DevmodeFields = fields;
+            result.FormName = (Marshal.PtrToStringUni(IntPtr.Add(info.DevMode, 102), 32) ?? String.Empty).TrimEnd('\0');
+
+            bool privateValid = false;
+            if (dmSize >= 220 && driverExtra >= MinimumPrivateSize)
+            {
+                IntPtr extra = IntPtr.Add(info.DevMode, dmSize);
+                int privateSize = Marshal.ReadInt32(extra, 0);
+                uint signature = unchecked((uint)Marshal.ReadInt32(extra, 4));
+                if (privateSize >= MinimumPrivateSize && signature == HosacoSignature)
+                {
+                    uint width = unchecked((uint)Marshal.ReadInt32(extra, 8));
+                    uint length = unchecked((uint)Marshal.ReadInt32(extra, 12));
+                    uint margin = unchecked((uint)Marshal.ReadInt32(extra, 16));
+                    int offsetX = Marshal.ReadInt32(extra, 20);
+                    int offsetY = Marshal.ReadInt32(extra, 24);
+                    uint rotation = unchecked((uint)Marshal.ReadInt32(extra, 28));
+                    uint placement = unchecked((uint)Marshal.ReadInt32(extra, 32));
+                    uint profile = unchecked((uint)Marshal.ReadInt32(extra, 36));
+                    uint mirror = unchecked((uint)Marshal.ReadInt32(extra, 40));
+
+                    if (width >= MinimumWidthMm && width <= MaximumWidthMm &&
+                        length >= MinimumLengthMm && length <= MaximumLengthMm &&
+                        rotation <= 90 && (rotation == 0 || rotation == 90) &&
+                        placement <= 2 && profile <= 4 &&
+                        offsetX >= -1000 && offsetX <= 1000 &&
+                        offsetY >= -1000 && offsetY <= 1000)
+                    {
+                        result.MediaWidthMm = width;
+                        result.MediaLengthMm = length;
+                        result.MarginMm = checked((int)margin);
+                        result.OffsetXmm = offsetX;
+                        result.OffsetYmm = offsetY;
+                        result.RotationDegrees = (int)rotation;
+                        result.PlacementMode = (int)placement;
+                        result.MaterialProfile = (int)profile;
+                        result.MirrorWidth = mirror != 0;
+                        result.PrivateDevmodeValid = true;
+                        result.OffsetsAvailable = true;
+                        result.MediaSource = "HOSACO_PRIVATE_DEVMODE";
+                        privateValid = true;
+                    }
+                }
+            }
+
+            if (!privateValid)
+            {
+                short paperWidth = Marshal.ReadInt16(info.DevMode, 82);
+                short paperLength = Marshal.ReadInt16(info.DevMode, 80);
+                if ((fields & DmPaperWidth) != 0 && (fields & DmPaperLength) != 0 &&
+                    paperWidth > 0 && paperLength > 0)
+                {
+                    result.MediaWidthMm = paperWidth / 10.0;
+                    result.MediaLengthMm = paperLength / 10.0;
+                    result.MediaSource = "PUBLIC_DEVMODE";
+                }
+            }
+
+            if (result.MediaWidthMm < MinimumWidthMm || result.MediaWidthMm > MaximumWidthMm ||
+                result.MediaLengthMm < MinimumLengthMm || result.MediaLengthMm > MaximumLengthMm)
+                throw new InvalidOperationException(
+                    "The captured job DEVMODE did not expose valid HC-630 media dimensions. " +
+                    "dmSize=" + dmSize + "; dmDriverExtra=" + driverExtra + "; dmFields=0x" + fields.ToString("X8") +
+                    "; form='" + result.FormName + "'.");
+
+            return result;
+        }
+        finally
+        {
+            if (buffer != IntPtr.Zero) Marshal.FreeHGlobal(buffer);
+            ClosePrinter(printer);
+        }
+    }
+}
+'@
+
+    if (-not ('HosacoCapturedJobMetadataReader' -as [type])) {
+        Add-Type -TypeDefinition $readerSource -Language CSharp -ErrorAction Stop
+    }
+    return [HosacoCapturedJobMetadataReader]::Read($PrinterName, $JobId)
+}
+
 function Assert-Administrator {
     $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
     $principal = New-Object Security.Principal.WindowsPrincipal($identity)
