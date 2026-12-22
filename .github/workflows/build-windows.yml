@@ -551,7 +551,7 @@ jobs:
           Native filter build baseline: Windows 8 API (_WIN32_WINNT=0x0602); this is not, by itself, OS installation validation.
           V3 catalog: Inf2Cat checks Windows 10 and Windows 11 x64 targets listed in the workflow; Windows 8/8.1 are not validated targets for Control Center 1.6.7.
           Signing: ephemeral self-signed CI test certificate; not WHQL / not commercial publisher trust.
-          Installer: Setup Wizard / Control Center 1.6.6 installs the native HOSACO Print Studio preferences UI and per-job PrintTicket layout settings; Speed/Pressure remain locked pending controller-protocol verification., detects and safely reuses a matching existing HOSACO V3 queue without changing its port or settings, and creates a separate Add-only queue only when one is absent. Existing non-HOSACO queues are never changed; COM1-COM256 names, including COM9, are accepted manually; Auto-detect lists present Windows COM ports.
+          Installer: Setup Wizard / Control Center 1.6.7 installs the native HOSACO Print Studio preferences UI and per-job PrintTicket layout settings; Speed/Pressure remain locked pending controller-protocol verification., detects and safely reuses a matching existing HOSACO V3 queue without changing its port or settings, and creates a separate Add-only queue only when one is absent. Existing non-HOSACO queues are never changed; COM1-COM256 names, including COM9, are accepted manually; Auto-detect lists present Windows COM ports.
           Installer errors are displayed as concise localized messages; full technical details are written to the local Control Center log instead of being dumped into the UI.
           Filter: vector XPS Path/PathGeometry, PathFigure segments, tested rectangular clipping, and embedded-font XPS Glyphs-to-vector contours. Run #340 passed a simple BMP/LTR fixture with an embedded OpenType font; complex shaping, cluster mappings, surrogate-pair/non-BMP text are not validated and fail closed. Raster images, brush-resource rendering and resource-based Path.Data are not validated.
           Physical HC-630/COM hardware validation is NOT performed by this CI workflow. Local Port file captures validate software packaging and generated PDL only; actual device motion and output must be recorded separately after a real hardware test.
@@ -1653,7 +1653,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "PowerShell error-output decoder verification failed: $LASTEXITCODE" }
           Write-Host 'Standalone setup embeds the production V3 package; its six-page wizard and PowerShell error decoder passed verification.' -ForegroundColor Green
           $deliveryInfo = @'
-          HOSACO HC-630 Independent V1.6.6 — Windows x64 driver with Setup Wizard / Control Center 1.6.6
+          HOSACO HC-630 Independent V1.6.6 — Windows x64 driver with Control Center 1.6.7
           Developer: Ehsan Ahangar
           Website: https://ashkghalam.ir
           Interface: English (Latin) by default; Persian language toggle available
