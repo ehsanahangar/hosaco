@@ -169,12 +169,22 @@ public static class HosacoCapturedJobMetadataReader
             if (info.DevMode == IntPtr.Zero)
                 return result;
 
+            long bufferStart = buffer.ToInt64();
+            long bufferEnd = checked(bufferStart + (long)needed);
+            long devModeStart = info.DevMode.ToInt64();
+            if (devModeStart < bufferStart || devModeStart > bufferEnd - 220)
+                throw new InvalidDataException("JOB_INFO_2 pDevMode does not point inside the returned GetJobW buffer.");
+
             // DEVMODEW fixed layout: dmSize at byte 68, dmDriverExtra at 70,
             // dmFields at 72, dmOrientation at 76, paper length/width at 80/82,
             // and the fixed dmFormName WCHAR[32] at byte 102.
             int dmSize = (ushort)Marshal.ReadInt16(info.DevMode, 68);
             int driverExtra = (ushort)Marshal.ReadInt16(info.DevMode, 70);
             int fields = Marshal.ReadInt32(info.DevMode, 72);
+            if (dmSize < 220 || checked(devModeStart + (long)dmSize + (long)driverExtra) > bufferEnd)
+                throw new InvalidDataException(
+                    "The captured job DEVMODE size exceeds the GetJobW buffer. dmSize=" +
+                    dmSize + "; dmDriverExtra=" + driverExtra + ".");
             result.DevmodeSize = dmSize;
             result.DriverExtraBytes = driverExtra;
             result.DevmodeFields = fields;
