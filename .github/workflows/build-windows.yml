@@ -5117,6 +5117,8 @@ jobs:
           $sourcePortCreated = $false
           $sourceQueueCreated = $false
           $setupCompleted = $false
+          $portGuardQueue = "HOSACO-CI-CAPTURE-PORT-GUARD-$PID"
+          $portGuardQueueCreated = $false
           $filterLog = Join-Path $env:ProgramData 'HOSACO\HC-630\Logs\XPSFilter.log'
           $filterLogLengthBefore = if (Test-Path -LiteralPath $filterLog -PathType Leaf) {
             (Get-Item -LiteralPath $filterLog).Length
@@ -5202,14 +5204,59 @@ jobs:
             ) | Set-Content -LiteralPath (Join-Path $evidence 'FreeHand-Capture-Queue-Proof.txt') -Encoding UTF8
 
             Write-Host 'PASS: WinPrint / NT EMF 1.008 queue mechanics completed a synthetic GDI print and preserved its PDL file.'
+
+            # Exercise the destructive-operation guard: another queue deliberately
+            # shares the capture Local File Port. Neither RemovePort nor Cleanup may
+            # delete the shared port or discard the session until that queue is gone.
+            Add-Printer -Name $portGuardQueue -DriverName $driverName -PortName $session.OutputFile -PrintProcessor 'WinPrint' -Datatype 'NT EMF 1.008' -ErrorAction Stop
+            $portGuardQueueCreated = $true
+
+            $removePortError = $null
+            try {
+              & $captureScript -Action RemovePort -PortName $session.OutputFile
+            } catch {
+              $removePortError = $_.Exception.Message
+            }
+            if (-not $removePortError -or $removePortError -notmatch 'used by another queue') {
+              throw 'Capture RemovePort did not refuse deletion while a second queue still referenced the port.'
+            }
+            if (-not (Get-PrinterPort -Name $session.OutputFile -ErrorAction SilentlyContinue)) {
+              throw 'The shared Local File Port was removed even though the guard queue still referenced it.'
+            }
+
+            $cleanupPortError = $null
+            try {
+              & $captureScript -Action Cleanup -SessionFile $sessionFile
+            } catch {
+              $cleanupPortError = $_.Exception.Message
+            }
+            if (-not $cleanupPortError -or $cleanupPortError -notmatch 'still registered or busy') {
+              throw 'Capture Cleanup did not report the still-referenced Local File Port as incomplete.'
+            }
+            if (-not (Test-Path -LiteralPath $sessionFile -PathType Leaf) -or
+                -not (Get-PrinterPort -Name $session.OutputFile -ErrorAction SilentlyContinue)) {
+              throw 'Capture Cleanup discarded its session or the shared Local File Port while another queue still used it.'
+            }
+            if (Get-Printer -Name $session.CaptureQueueName -ErrorAction SilentlyContinue) {
+              throw 'Capture Cleanup did not remove its own temporary queue before reporting the shared-port guard.'
+            }
+
+            Remove-Printer -Name $portGuardQueue -ErrorAction Stop
+            $portGuardQueueCreated = $false
+            & $captureScript -Action Cleanup -SessionFile $sessionFile
+            if (Get-PrinterPort -Name $session.OutputFile -ErrorAction SilentlyContinue) {
+              throw 'Capture Cleanup still left the Local File Port registered after the last queue released it.'
+            }
+            Write-Host 'PASS: shared-port guard preserved the Local File Port and Session; a retry removed it after the guard queue was deleted.'
           }
           finally {
+            if ($portGuardQueueCreated) { Remove-Printer -Name $portGuardQueue -ErrorAction SilentlyContinue }
             if ($setupCompleted -and (Test-Path -LiteralPath $sessionFile -PathType Leaf)) {
-              & $captureScript -Action Cleanup -SessionFile $sessionFile -AllowBusyPortRetention -AllowBusyPortRetention
+              & $captureScript -Action Cleanup -SessionFile $sessionFile -AllowBusyPortRetention
             }
             if ($sourceQueueCreated) { Remove-Printer -Name $sourceQueue -ErrorAction SilentlyContinue }
             if ($sourcePortCreated) {
-              & $captureScript -Action RemovePort -PortName $sourcePort -AllowBusyPortRetention -AllowBusyPortRetention
+              & $captureScript -Action RemovePort -PortName $sourcePort -AllowBusyPortRetention
             }
           }
 

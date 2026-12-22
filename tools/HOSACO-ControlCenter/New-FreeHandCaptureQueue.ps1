@@ -276,6 +276,9 @@ if ($Action -eq 'RemovePort') {
     if ([string]::IsNullOrWhiteSpace($PortName) -or -not [IO.Path]::IsPathFullyQualified($PortName)) {
         throw 'Specify -PortName as the full path of the temporary Local File Port created by this test.'
     }
+    if (-not [string]::Equals([IO.Path]::GetExtension($PortName), '.prn', [StringComparison]::OrdinalIgnoreCase)) {
+        throw 'Only a .PRN Local File Port created by this capture workflow may be removed.'
+    }
     $removed = Remove-TemporaryLocalFilePort -PortName ([IO.Path]::GetFullPath($PortName))
     if (-not $removed -and -not $AllowBusyPortRetention) {
         throw "The temporary Local File Port is still registered or used by another queue: $PortName. The capture session was left intact; retry Cleanup after Windows releases the port."
