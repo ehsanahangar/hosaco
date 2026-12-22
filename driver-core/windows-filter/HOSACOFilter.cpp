@@ -697,29 +697,28 @@ HRESULT ReadPageJobSettings(IPartPrintTicket* ticket, bool& specified,
 void ApplyPageJobSettings(IPartPrintTicket* ticket,
                           hosaco::xps::PageOptions& inherited) noexcept {
     try {
-        // Document/sequence/page tickets are overlays on the inherited JobPrintTicket.
-        // Parse into a snapshot first: ReadPageJobSettingsStream can discover an invalid
-        // later parameter after it has already parsed earlier values. Never let a
-        // malformed child ticket partially overwrite a valid job-level configuration.
-        hosaco::xps::PageOptions candidate = inherited;
         bool specified = false;
-        const HRESULT hr = ReadPageJobSettings(ticket, specified, candidate);
-        if (FAILED(hr)) {
-            Trace("Could not read the HOSACO per-job PrintTicket; retaining inherited settings.");
+        HRESULT parseResult = S_OK;
+        const bool committed = hosaco::xps::applyPageOptionsAtomically(
+            inherited, [&](hosaco::xps::PageOptions& candidate) {
+                parseResult = ReadPageJobSettings(ticket, specified, candidate);
+                return SUCCEEDED(parseResult);
+            });
+        if (!committed || FAILED(parseResult)) {
+            Trace("Could not read the HOSACO scoped PrintTicket; retaining inherited settings atomically.");
             return;
         }
-        if (hr == S_OK && specified) {
-            inherited = candidate;
+        if (parseResult == S_OK && specified) {
             char summary[256]{};
             sprintf_s(summary, sizeof(summary),
-                "Applied PrintTicket settings atomically: media=%.3fx%.3fmm margin=%.3fmm offset=%.3f,%.3fmm rotation=%u placement=%u mirror=%u",
+                "Applied scoped PrintTicket settings atomically: media=%.3fx%.3fmm margin=%.3fmm offset=%.3f,%.3fmm rotation=%u placement=%u mirror=%u",
                 inherited.mediaWidthMm, inherited.mediaLengthMm, inherited.marginMm,
                 inherited.offsetXmm, inherited.offsetYmm, inherited.rotationDegrees,
                 inherited.placementMode, inherited.mirrorWidth ? 1u : 0u);
             Trace(summary);
         }
     } catch (...) {
-        Trace("Unexpected error while reading HOSACO per-job PrintTicket; retaining inherited settings.");
+        Trace("Unexpected error while reading HOSACO scoped PrintTicket; retaining inherited settings.");
     }
 }
 
