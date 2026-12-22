@@ -3,7 +3,7 @@
 آخرین به‌روزرسانی: ۲۲ دسامبر ۲۰۲۶  
 مخزن: `ehsanahangar/hosaco`  
 شاخهٔ کاری فعلی: `hc630-standalone-driver-v1`  
-HEAD پس از پاک‌سازی فایل‌ها: `6540b40b830804013adda7d9876d0ee1c15164dc`
+HEAD فعلی پس از بازیابی baseline: `3491ff0241358e8f585cf3dfd821d449d974eedf`
 
 این فایل فهرست کار زندهٔ پروژه است. فقط پس از اجرای واقعی معیارهای پذیرش هر مرحله، چک‌باکس همان مرحله تیک می‌خورد. موفقیت Build یا CI به‌تنهایی معادل موفقیت چاپ واقعی نیست.
 
@@ -42,12 +42,17 @@ HEAD پس از پاک‌سازی فایل‌ها: `6540b40b830804013adda7d9876d0
 
 ### مرحلهٔ ۰ — بازیابی مبنای صحیح (Baseline Recovery)
 
-- [ ] آخرین commit و installerای را که رفتار FreeHand آن قبلاً توسط کاربر پذیرفته شده، با شواهد checkpoint و package/hash دقیقاً مشخص کن.
-- [ ] تفاوت baseline پذیرفته‌شده با HEAD شاخهٔ توسعه و PRهای باز را ثبت کن.
-- [ ] یک نقطهٔ بازگشت تغییرناپذیر و قابل بازتولید تعیین کن؛ حدس‌زدن از روی شمارهٔ نسخه ممنوع.
-- [ ] رفتار تأییدشدهٔ FreeHand و چهار صفحهٔ تأییدشدهٔ Properties بدون تغییر حفظ شوند.
+<badge color="success">تکمیل شد — ۲۲ دسامبر ۲۰۲۶</badge>
 
-**دروازهٔ عبور:** commit و installer مبنا مشخص باشند و مسیر بازیابی مستند شده باشد.
+- [x] آخرین commit و installer دارای سابقهٔ پذیرش کاربر برای چاپ برداری عادی FreeHand بازیابی شد: source commit `d39c2db3f9fdcefecb1c2cceb0c86e3c26bd4dbd`؛ Independent V1؛ Run #294.
+- [x] تفاوت baseline با HEAD ثبت شد: HEAD بازیابی‌شده `3491ff0241358e8f585cf3dfd821d449d974eedf`، تعداد ۹۰۴ commit جلوتر از baseline؛ بدون commit عقب‌تر.
+- [x] نقطهٔ بازگشت immutable ثبت شد: artifact `15694250238`، ZIP SHA-256 `66893510d6dbc6987ba8ba98f0c231d2cabaf6594e20571190edada0ec5577c6`؛ Setup EXE SHA-256 `3e306f267326a2e7020ef84f46e41832dbbdbbe3bb4c927e299febb9767a6369`. فایل دوباره از GitHub دریافت و hash و سلامت ZIP آن تأیید شد.
+- [x] قرارداد رفتاری و صفحات Properties تأییدشده برای حفظ در مراحل بعد ثبت شد؛ هیچ‌یک از کدهای چاپ یا تنظیمات فعلی در مرحلهٔ بازیابی تغییر نکردند.
+- [x] محدودیت‌های baseline ثبت شد: GDI و مسیرهای برداری XPS PASS؛ embedded-font Glyphs در Run #294 با Event 824 / `0x8007000D` شکست خورده بود. این baseline تأیید متن/Raster/Brush یا نصب فعلی روی PC نیست.
+
+جزئیات کامل و شواهد: [چک‌پوینت بازیابی baseline](../../driver-core/CHECKPOINT-BASELINE-RECOVERY-FA-2026-12-22.md).
+
+**دروازهٔ عبور:** commit و installer مبنا مشخص باشند و مسیر بازیابی مستند شده باشد. **عبور شد؛ مرحلهٔ صفر بسته شد.**
 
 ### مرحلهٔ ۱ — ابعاد رسانه، PrintTicket و Offset X/Y
 
