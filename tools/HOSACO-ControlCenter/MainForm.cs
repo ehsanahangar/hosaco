@@ -12,6 +12,7 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Security.Principal;
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -68,9 +69,14 @@ internal sealed class MainForm : Form
     private readonly Button quickMaterialAction = new(), quickPreviewAction = new(), quickDeviceAction = new();
     private readonly Button previewPreferencesAction = new(), previewGuideAction = new();
     private readonly Button loadPlotPreview = new();
-    private readonly Label plotPreviewStatus = new();
+    private readonly Button createSafeCaptureQueue = new(), refreshCapturedPreview = new(), cleanupCaptureQueue = new();
+    private readonly Label plotPreviewStatus = new(), captureQueueStatus = new(), previewCaption = new();
     private readonly List<PlotPreviewSegment> plotPreviewSegments = new();
     private string plotPreviewFileName = "", plotPreviewWarning = "";
+    private string captureSessionFile = "", captureOutputFile = "", captureQueueName = "", captureOutputDirectory = "";
+    private string captureStatusEnglish = "No safe capture queue is active.";
+    private string captureStatusPersian = "صف امن ضبط خروجی فعال نیست.";
+    private bool captureOperationRunning, plotPreviewIsCapture;
     private readonly Label appTitle = new(), appSubtitle = new(), designBadge = new();
     private readonly Label sidebarDeviceTitle = new(), sidebarDeviceStatus = new();
     private Panel dashboardSideStack = new(), dashboardSidebarDivider = new();
@@ -105,6 +111,9 @@ internal sealed class MainForm : Form
     private const decimal MaximumMediaLengthMm = 4980m;
     private static readonly string SettingsDirectory = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "HOSACO", "HC-630");
+    private static readonly string CaptureWorkspaceRoot = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HOSACO", "HC-630", "PreviewCaptures");
+    private static string CaptureSessionIndexPath => Path.Combine(CaptureWorkspaceRoot, "active-session.txt");
     private static readonly string SettingsFile = Path.Combine(SettingsDirectory, "settings.ini");
     private static readonly string[] MaterialKeys = { "General", "Vinyl", "Paper", "HeatTransfer", "Other" };
     private const string MediaPresetsRegistryPath = @"Software\HOSACO\HC-630\MediaPresets";
@@ -413,6 +422,7 @@ internal sealed class MainForm : Form
         Translate();
         packageReady = ExtractEmbeddedPackage();
         LoadSettings();
+        RestoreCaptureSessionState();
         RefreshSavedMediaPresets();
         if (!IsClipTestBuild)
             AutoDetectPort(false);
@@ -1366,12 +1376,12 @@ internal sealed class MainForm : Form
         previewSurface.Margin = new Padding(14);
         previewSurface.Paint -= PreviewSurfacePaint;
         previewSurface.Paint += PreviewSurfacePaint;
-        var previewCaption = new Label
-        {
-            Dock = DockStyle.Bottom, Height = 42, Padding = new Padding(12, 8, 12, 4),
-            Text = "Schematic sample only — the actual artwork remains in FreeHand.",
-            ForeColor = Color.FromArgb(106, 123, 145), Font = new Font("Segoe UI", 8.5F)
-        };
+        previewCaption.Dock = DockStyle.Bottom;
+        previewCaption.Height = 42;
+        previewCaption.Padding = new Padding(12, 8, 12, 4);
+        previewCaption.Text = "Schematic sample only — the actual artwork remains in FreeHand.";
+        previewCaption.ForeColor = Color.FromArgb(106, 123, 145);
+        previewCaption.Font = new Font("Segoe UI", 8.5F);
         RegisterDashboardTranslation(previewCaption,
             "Schematic sample only — the actual artwork remains in FreeHand.",
             "این فقط نمونه‌ای شماتیک است؛ طرح واقعی در FreeHand باقی می‌ماند.");
@@ -1420,6 +1430,27 @@ internal sealed class MainForm : Form
         plotPreviewStatus.ForeColor = Color.FromArgb(92, 105, 121);
         plotPreviewStatus.Font = new Font("Segoe UI", 8F);
         jobStack.Controls.Add(plotPreviewStatus);
+
+        ConfigurePreviewCaptureButton(createSafeCaptureQueue);
+        ConfigurePreviewCaptureButton(refreshCapturedPreview);
+        ConfigurePreviewCaptureButton(cleanupCaptureQueue);
+        createSafeCaptureQueue.Click += async (_, _) => await CreateSafeCaptureQueueAsync();
+        refreshCapturedPreview.Click += async (_, _) => await RefreshCapturedPreviewAsync();
+        cleanupCaptureQueue.Click += async (_, _) => await CleanupSafeCaptureQueueAsync();
+        jobStack.Controls.Add(createSafeCaptureQueue);
+        jobStack.Controls.Add(refreshCapturedPreview);
+        jobStack.Controls.Add(cleanupCaptureQueue);
+        captureQueueStatus.AutoSize = true;
+        captureQueueStatus.MaximumSize = new Size(300, 0);
+        captureQueueStatus.ForeColor = Color.FromArgb(92, 105, 121);
+        captureQueueStatus.Font = new Font("Segoe UI", 8F);
+        jobStack.Controls.Add(captureQueueStatus);
+        if (IsClipTestBuild)
+        {
+            createSafeCaptureQueue.Enabled = false;
+            refreshCapturedPreview.Enabled = false;
+            cleanupCaptureQueue.Enabled = false;
+        }
         foreach (var action in new[] { previewPreferencesAction, previewGuideAction })
         {
             action.AutoSize = false;
@@ -1439,6 +1470,9 @@ internal sealed class MainForm : Form
             var actionWidth = Math.Max(170, jobStack.ClientSize.Width - jobStack.Padding.Horizontal - 4);
             previewPreferencesAction.Width = actionWidth;
             previewGuideAction.Width = actionWidth;
+            createSafeCaptureQueue.Width = actionWidth;
+            refreshCapturedPreview.Width = actionWidth;
+            cleanupCaptureQueue.Width = actionWidth;
         }
         jobStack.SizeChanged += (_, _) => ResizeJobActions();
         ResizeJobActions();
@@ -1614,20 +1648,26 @@ internal sealed class MainForm : Form
             Multiselect = false
         };
         if (picker.ShowDialog(this) != DialogResult.OK) return;
+        LoadPlotPreviewFilePath(picker.FileName, isCapture: false, showErrorDialog: true);
+    }
 
+    private bool LoadPlotPreviewFilePath(string filePath, bool isCapture, bool showErrorDialog)
+    {
         try
         {
-            var info = new FileInfo(picker.FileName);
+            var fullPath = Path.GetFullPath(filePath);
+            var info = new FileInfo(fullPath);
             if (info.Length == 0 || info.Length > 64L * 1024 * 1024)
                 throw new InvalidDataException("Plot-data file must be between 1 byte and 64 MB.");
-            var source = File.ReadAllText(picker.FileName).TrimStart('\uFEFF');
+            var source = File.ReadAllText(fullPath).TrimStart('\uFEFF');
             var document = DecodePlotPreview(source);
             if (document.Segments.Count == 0)
                 throw new InvalidDataException("No supported HOSACO plot segments were found. The file may use a different command set.");
 
             plotPreviewSegments.Clear();
             plotPreviewSegments.AddRange(document.Segments);
-            plotPreviewFileName = Path.GetFileName(picker.FileName);
+            plotPreviewFileName = Path.GetFileName(fullPath);
+            plotPreviewIsCapture = isCapture;
             var warnings = new List<string>();
             if (!document.Completed) warnings.Add(fa ? "پایان !PG یافت نشد" : "missing !PG terminator");
             if (document.InvalidCommands > 0) warnings.Add((fa ? "فرمان نامعتبر: " : "invalid commands: ") + document.InvalidCommands);
@@ -1637,19 +1677,40 @@ internal sealed class MainForm : Form
             plotPreviewWarning = warnings.Count == 0
                 ? (fa ? "پیش‌نمایش کامل فرمان‌های شناخته‌شده." : "All parsed plot commands are supported.")
                 : (fa ? "پیش‌نمایش ناقص — " : "Partial preview — ") + string.Join("; ", warnings);
+            UpdatePlotPreviewCaption();
             UpdateDashboardSummaries();
             previewSurface.Invalidate();
             SetWizardPage(2);
             SetStatus(fa
                 ? $"فایل {plotPreviewFileName} بارگذاری شد؛ {plotPreviewSegments.Count:N0} قطعهٔ مسیر رسم شد."
                 : $"Loaded {plotPreviewFileName}; rendered {plotPreviewSegments.Count:N0} plot segments.");
+            return true;
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, ex.Message,
-                fa ? "پیش‌نمایش فایل رسم" : "Plot-file preview",
-                MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            if (showErrorDialog)
+                MessageBox.Show(this, ex.Message,
+                    fa ? "پیش‌نمایش فایل رسم" : "Plot-file preview",
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            else
+                SetStatus(fa ? "نمایش فایل ضبط‌شده ناموفق بود: " + ex.Message : "Captured plot preview failed: " + ex.Message);
+            return false;
         }
+    }
+
+    private void UpdatePlotPreviewCaption()
+    {
+        previewCaption.Text = plotPreviewIsCapture
+            ? (fa
+                ? "خروجی واقعی درایور از صف فایل‌محور • مقیاس صفحه بر اساس X/Y فعلی Control Center است."
+                : "Actual driver-output capture • sheet scale uses the current Control Center X/Y reference.")
+            : plotPreviewSegments.Count > 0
+                ? (fa
+                    ? "پیش‌نمایش فایل واقعی PLT/HPGL/PRN • سند ارسال‌نشدهٔ CAD را نشان نمی‌دهد."
+                    : "Actual PLT/HPGL/PRN file preview • not a live view of an unsent CAD document.")
+                : (fa
+                    ? "نمونهٔ شماتیک فقط برای مرجع صفحه است؛ طرح واقعی هنوز در FreeHand قرار دارد."
+                    : "Schematic sheet reference only — the actual artwork remains in FreeHand.");
     }
 
     private static bool VerifyPlotPreviewDecoder()
@@ -2428,6 +2489,11 @@ internal sealed class MainForm : Form
         previewPreferencesAction.Text = fa ? "باز کردن تنظیمات چاپگر" : "Open Printer Preferences";
         previewGuideAction.Text = fa ? "راهنمای پیش‌نمایش FreeHand" : "FreeHand Preview Guide";
         loadPlotPreview.Text = fa ? "بارگذاری فایل رسم PLT / HPGL / PRN" : "Load plot file (PLT / HPGL / PRN)";
+        createSafeCaptureQueue.Text = fa ? "ساخت صف امن ضبط FreeHand (بدون دستگاه)" : "Create safe FreeHand capture queue (no hardware)";
+        refreshCapturedPreview.Text = fa ? "بررسی Job و نمایش پیش‌نمایش واقعی" : "Check captured job and show actual preview";
+        cleanupCaptureQueue.Text = fa ? "حذف صف موقت ضبط" : "Remove temporary capture queue";
+        captureQueueStatus.Text = fa ? captureStatusPersian : captureStatusEnglish;
+        UpdatePlotPreviewCaption();
         quickMaterialAction.Text = fa ? "  متریال و اندازهٔ صفحه     ←" : "  Material & Size                 OPEN";
         quickPreviewAction.Text = fa ? "  پیش‌نمایش چاپ               ←" : "  Print Preview                    OPEN";
         quickDeviceAction.Text = fa ? "  دستگاه و پورت               ←" : "  Device & Port                    OPEN";
