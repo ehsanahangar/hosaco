@@ -3,8 +3,9 @@
 آخرین به‌روزرسانی: ۲۲ دسامبر ۲۰۲۶  
 مخزن: `ehsanahangar/hosaco`  
 شاخهٔ کاری فعلی: `hc630-standalone-driver-v1`  
-آخرین commit کد Capture: `793ebd50cae9d2d234771fcf1367c26dd2724766`  
-آخرین commit آزمون ایمنی پورت مشترک: `c2140193b7422db98e7572c95e3833b397d9155e`
+آخرین commit کد/آزمون Preview واقعی: `7f0f3f19ea066f2f5b57c920f33addbdcd1aa6f1`  
+آخرین commit اصلاح خواندن پایدار GDI Capture: `b84ea8ef5e75960a52de6da2b458adc1c76017f8`  
+آخرین commit آزمون پورت مشترک: `c2140193b7422db98e7572c95e3833b397d9155e`
 
 این فایل فهرست کار زندهٔ پروژه است. فقط پس از اجرای واقعی معیارهای پذیرش هر مرحله، چک‌باکس همان مرحله تیک می‌خورد. موفقیت Build یا CI به‌تنهایی معادل موفقیت چاپ واقعی نیست.
 
@@ -114,9 +115,12 @@
 - [x] اعتبارسنجی Session فقط صف HOSACO V3 با WinPrint/NT EMF و فایل `.PRN` داخل پوشهٔ همان Session را می‌پذیرد؛ نام/مسیر پورت باید با فایل خروجی یکی باشد.
 - [x] پاک‌سازی در Control Center دیگر حذف پورت Busy را موفق اعلام نمی‌کند و Session را حفظ می‌کند؛ CI روی Runner دورریختنی گزینهٔ جداگانهٔ `-AllowBusyPortRetention` دارد. حذف اجباری پورت ممنوع است.
 - [x] Run #855 روی commit `53addad3`: build/upgrade Control Center، بسته‌بندی `Capture-Tools`، اجرای Setup/Check/Cleanup صف WinPrint/NT EMF 1.008، تولید PDL مصنوعی GDI و حفظ فایل خام SPL برای صف FreeHand-compatible و Illustrator-compatible موفق شد؛ خود برنامه‌های FreeHand/Illustrator در Runner اجرا نشدند.
-- [ ] آزمون جدیدِ اعتبارسنجی مسیر Session و رفتار پورت Busy (عدم حذف پورت مشترک، حفظ Session و retry پس از آزادشدن) در Runهای #856 تا #859 در حال اجراست؛ این دروازه تا نتیجهٔ Run #859 تیک نمی‌خورد.
-- [ ] چاپ واقعی از خود FreeHand/HyCAD روی Windows 11 کاربر به صف امن و تطبیق preview با ابعاد واقعی Job باقی است.
-- [ ] پس از تأیید Job واقعی، preview باید با PDL همان Job و مختصات Offset/Clip مقایسه شود.
+- [x] ابزار GDI A/B در commit `b84ea8ef` خواندن Capture را با اشتراک فایل، retry محدود، تشخیص تغییر اندازه و هشِ بایت‌های پایدار انجام می‌دهد؛ علت شکست قبلی Run #857 قفل لحظه‌ای Print Spooler بر فایل PRN بود، نه شکست rendering.
+- [ ] آزمون پورت مشترک (صف دوم روی همان Local Port، رد RemovePort/Cleanup و حفظ Session) در Run #859 اضافه شده؛ Job کنترل‌سنتر هنوز در مرحلهٔ Restore/Download بسته قرار دارد و نتیجهٔ خود این آزمون هنوز ثبت نشده است.
+- [ ] اعتبارسنجی مستقیم فایل PDL توسط خود Control Center در commit `7f0f3f19` اضافه شده؛ Run #860 آن را روی PDL واقعی هر دو صف synthetic اجرا می‌کند و Run #861 همین تست را همراه با اصلاح خواندن پایدار تکرار می‌کند. هر دو هنوز نتیجهٔ نهایی ندارند.
+- [ ] چاپ واقعی از خود FreeHand/HyCAD روی Windows 11 کاربر به صف امن و تطبیق preview با ابعاد واقعی Job باقی است؛ CI فقط GDI مصنوعی را به صف‌های سازگار فرستاده و خود برنامه‌های CAD را اجرا نمی‌کند.
+- [ ] Preview فایل PDL هنوز از X/Y مرجع فعلی Control Center برای قاب صفحه استفاده می‌کند؛ MediaWidth/Length و Offset واقعی Job از PrintTicket/SPL به مدل Preview منتقل نشده و باید به‌صورت مستقل متصل/تأیید شود.
+- [ ] پس از تأیید Job واقعی، Preview باید با PDL همان Job و مختصات Offset/Clip مقایسه شود.
 
 **دروازهٔ عبور:** preview از PDL واقعی همان Job تغذیه شود؛ حد و مرز Preview شماتیک/فایل capture/سند CAD روشن و بدون ادعای نادرست بماند. **پیاده‌سازی اولیه انجام شد؛ CI و پذیرش واقعی هنوز باز است.**
 
