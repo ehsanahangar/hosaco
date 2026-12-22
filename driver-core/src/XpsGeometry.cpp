@@ -503,21 +503,271 @@ bool applyAxisAlignedRectClip(std::vector<Figure>& figures,
     return true;
 }
 
+namespace {
+bool isConvexFilledPolygon(const std::vector<Point>& points) {
+    if (points.size() < 3) return false;
+    double sign = 0.0;
+    for (size_t i = 0; i < points.size(); ++i) {
+        const Point a = points[i], b = points[(i + 1) % points.size()],
+                    c = points[(i + 2) % points.size()];
+        const double cross = (b.x-a.x)*(c.y-b.y) - (b.y-a.y)*(c.x-b.x);
+        if (std::abs(cross) <= 1e-10) continue;
+        if (sign == 0.0) sign = cross;
+        else if ((sign > 0.0) != (cross > 0.0)) return false;
+    }
+    return sign != 0.0;
+}
+
+bool clipConvexPolygonToRect(const std::vector<Point>& source,
+                             double xmin, double ymin, double xmax, double ymax,
+                             std::vector<Point>& output) {
+    std::vector<Point> polygon = source;
+    if (polygon.size() > 1 && distance(polygon.front(), polygon.back()) <= 1e-8)
+        polygon.pop_back();
+    if (!isConvexFilledPolygon(polygon)) return false;
+
+    enum class Edge { Left, Right, Top, Bottom };
+    const auto inside = [=](Point p, Edge e) {
+        switch (e) {
+        case Edge::Left: return p.x >= xmin;
+        case Edge::Right: return p.x <= xmax;
+        case Edge::Top: return p.y >= ymin;
+        case Edge::Bottom: return p.y <= ymax;
+        }
+        return false;
+    };
+    const auto intersect = [=](Point a, Point b, Edge e) {
+        if (e == Edge::Left || e == Edge::Right) {
+            const double x = e == Edge::Left ? xmin : xmax;
+            const double dx = b.x-a.x;
+            const double t = std::abs(dx) <= 1e-15 ? 0.0 : (x-a.x)/dx;
+            return Point{x, a.y+t*(b.y-a.y)};
+        }
+        const double y = e == Edge::Top ? ymin : ymax;
+        const double dy = b.y-a.y;
+        const double t = std::abs(dy) <= 1e-15 ? 0.0 : (y-a.y)/dy;
+        return Point{a.x+t*(b.x-a.x), y};
+    };
+    const Edge edges[] = {Edge::Left, Edge::Right, Edge::Top, Edge::Bottom};
+    for (Edge edge : edges) {
+        if (polygon.empty()) break;
+        std::vector<Point> next;
+        next.reserve(polygon.size()+4);
+        Point previous = polygon.back();
+        bool previousInside = inside(previous, edge);
+        for (Point current : polygon) {
+            const bool currentInside = inside(current, edge);
+            if (currentInside != previousInside) next.push_back(intersect(previous,current,edge));
+            if (currentInside) next.push_back(current);
+            previous = current;
+            previousInside = currentInside;
+        }
+        polygon.clear();
+        for (Point p : next)
+            if (polygon.empty() || distance(polygon.back(),p) > 1e-8) polygon.push_back(p);
+        if (polygon.size()>1 && distance(polygon.front(),polygon.back())<=1e-8)
+            polygon.pop_back();
+    }
+    if (polygon.size()<3) { output.clear(); return true; }
+    double area2=0.0;
+    for(size_t k=0;k<polygon.size();++k) {
+        const Point a=polygon[k], b=polygon[(k+1)%polygon.size()];
+        area2 += a.x*b.y-b.x*a.y;
+    }
+    if(std::abs(area2)<=1e-10) { output.clear(); return true; }
+    polygon.push_back(polygon.front());
+    output=std::move(polygon);
+    return true;
+}
+
+// Intersect a simple filled contour with a rectangle while retaining every
+// connected component. Source-edge fragments and the portions of the clip
+// boundary inside the contour form directed boundary cycles.
+bool clipConcavePolygonToRect(const std::vector<Point>& source,
+                              double xmin, double ymin, double xmax, double ymax,
+                              std::vector<std::vector<Point>>& output) {
+    std::vector<Point> polygon = source;
+    if (polygon.size() > 1 && distance(polygon.front(), polygon.back()) <= 1e-8)
+        polygon.pop_back();
+    if (polygon.size() < 3) return false;
+
+    // The boundary-cycle reconstruction below assumes a simple contour.
+    // Self-intersecting figures keep the established segment fallback.
+    const auto cross = [](Point a, Point b, Point c) {
+        return (b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
+    };
+    for (size_t i=0;i<polygon.size();++i) {
+        const Point a=polygon[i], b=polygon[(i+1)%polygon.size()];
+        for (size_t j=i+1;j<polygon.size();++j) {
+            if (j==i || j==(i+1)%polygon.size() || (j+1)%polygon.size()==i)
+                continue;
+            const Point c=polygon[j], d=polygon[(j+1)%polygon.size()];
+            const double abC=cross(a,b,c), abD=cross(a,b,d);
+            const double cdA=cross(c,d,a), cdB=cross(c,d,b);
+            if (((abC>1e-10 && abD< -1e-10)||(abC< -1e-10 && abD>1e-10)) &&
+                ((cdA>1e-10 && cdB< -1e-10)||(cdA< -1e-10 && cdB>1e-10)))
+                return false;
+        }
+    }
+
+    double area2 = 0.0;
+    for (size_t i=0;i<polygon.size();++i) {
+        const Point a=polygon[i], b=polygon[(i+1)%polygon.size()];
+        area2 += a.x*b.y-b.x*a.y;
+    }
+    if (std::abs(area2) <= 1e-10) return false;
+    const bool ccw = area2 > 0.0;
+
+    const auto pointInside = [&polygon](Point p) {
+        bool inside = false;
+        for (size_t i=0,j=polygon.size()-1;i<polygon.size();j=i++) {
+            const Point a=polygon[i], b=polygon[j];
+            if (((a.y>p.y)!=(b.y>p.y)) &&
+                p.x < (b.x-a.x)*(p.y-a.y)/(b.y-a.y)+a.x)
+                inside = !inside;
+        }
+        return inside;
+    };
+
+    struct Segment { Point a; Point b; };
+    std::vector<Segment> segments;
+    segments.reserve(polygon.size()+16);
+    bool hasContourInsideClip = false;
+    for (size_t i=0;i<polygon.size();++i) {
+        Point a{}, b{};
+        if (clipLine(polygon[i],polygon[(i+1)%polygon.size()],
+                     xmin,ymin,xmax,ymax,a,b) && distance(a,b)>1e-8) {
+            segments.push_back({a,b});
+            const Point mid{(a.x+b.x)*0.5,(a.y+b.y)*0.5};
+            if (mid.x>xmin+1e-8 && mid.x<xmax-1e-8 &&
+                mid.y>ymin+1e-8 && mid.y<ymax-1e-8)
+                hasContourInsideClip = true;
+        }
+    }
+    // A contour that only touches the clip rectangle along its boundary has
+    // no filled area to reconstruct; preserve the historical clipped segment.
+    if (!hasContourInsideClip) return false;
+
+    // Rectangle boundary in counter-clockwise order; reverse it for a
+    // clockwise source contour so all emitted edges keep the same winding.
+    std::vector<Point> corners{{xmin,ymin},{xmax,ymin},{xmax,ymax},{xmin,ymax}};
+    if (!ccw) std::reverse(corners.begin(),corners.end());
+    for (size_t side=0;side<4;++side) {
+        const Point a=corners[side], b=corners[(side+1)%4];
+        std::vector<double> ts{0.0,1.0};
+        const double dx=b.x-a.x, dy=b.y-a.y;
+        for (size_t i=0;i<polygon.size();++i) {
+            const Point p=polygon[i], q=polygon[(i+1)%polygon.size()];
+            const double ex=q.x-p.x, ey=q.y-p.y;
+            const double denom=dx*ey-dy*ex;
+            if (std::abs(denom)<=1e-12) continue;
+            const double t=((p.x-a.x)*ey-(p.y-a.y)*ex)/denom;
+            const double u=((p.x-a.x)*dy-(p.y-a.y)*dx)/denom;
+            if (t>1e-9 && t<1.0-1e-9 && u>=-1e-9 && u<=1.0+1e-9)
+                ts.push_back(t);
+        }
+        std::sort(ts.begin(),ts.end());
+        ts.erase(std::unique(ts.begin(),ts.end(),[](double x,double y){return std::abs(x-y)<=1e-9;}),ts.end());
+        for (size_t i=1;i<ts.size();++i) {
+            const double t0=ts[i-1], t1=ts[i], mid=(t0+t1)*0.5;
+            const Point m{a.x+mid*dx,a.y+mid*dy};
+            if (pointInside(m)) {
+                const Point p0{a.x+t0*dx,a.y+t0*dy};
+                const Point p1{a.x+t1*dx,a.y+t1*dy};
+                if (distance(p0,p1)>1e-8) segments.push_back({p0,p1});
+            }
+        }
+    }
+
+    const auto same = [](Point a,Point b){return distance(a,b)<=1e-6;};
+    std::vector<bool> used(segments.size(),false);
+    output.clear();
+    for (size_t seed=0;seed<segments.size();++seed) {
+        if (used[seed]) continue;
+        std::vector<Point> ring{segments[seed].a,segments[seed].b};
+        used[seed]=true;
+        for (size_t guard=0;guard<=segments.size();++guard) {
+            if (same(ring.back(),ring.front())) break;
+            size_t next=segments.size();
+            for (size_t j=0;j<segments.size();++j) {
+                if (!used[j] && same(segments[j].a,ring.back())) { next=j; break; }
+            }
+            if (next==segments.size()) break;
+            used[next]=true;
+            ring.push_back(segments[next].b);
+        }
+        if (ring.size()>=4 && same(ring.front(),ring.back())) {
+            ring.back()=ring.front();
+            double ringArea=0.0;
+            for(size_t i=1;i<ring.size();++i)
+                ringArea += ring[i-1].x*ring[i].y-ring[i].x*ring[i-1].y;
+            if(std::abs(ringArea)>1e-10) output.push_back(std::move(ring));
+        }
+    }
+    return true;
+}
+} // namespace
+
 std::vector<Figure> clipFigures(const std::vector<Figure>& figures,
                                 double xmin, double ymin, double xmax, double ymax) {
     if (!std::isfinite(xmin) || !std::isfinite(ymin) ||
         !std::isfinite(xmax) || !std::isfinite(ymax) ||
-        xmin > xmax || ymin > ymax) {
+        xmin > xmax || ymin > ymax)
         throw std::invalid_argument("Invalid XPS clipping rectangle");
-    }
+
     std::vector<Figure> result;
     for (const auto& figure : figures) {
         if (!figure.visible) continue;
+
+        // XPS Fill implicitly closes a PathFigure even when IsClosed is false.
+        // Clipping a convex fill-only polygon as an area creates the new clip
+        // boundary edges; segment clipping alone loses those edges and turns
+        // a clipped narrow stroke outline into unrelated open line fragments.
+        // Non-convex fills and stroked paths retain the conservative legacy path.
+        if (figure.filledOnly) {
+            std::vector<Point> polygon;
+            if (clipConvexPolygonToRect(
+                    figure.points, xmin, ymin, xmax, ymax, polygon)) {
+                if (polygon.size() >= 4) {
+                    Figure clipped = figure;
+                    clipped.points = std::move(polygon);
+                    clipped.closed = true;
+                    result.push_back(std::move(clipped));
+                }
+                continue;
+            }
+            std::vector<std::vector<Point>> components;
+            if (clipConcavePolygonToRect(
+                    figure.points, xmin, ymin, xmax, ymax, components) &&
+                !components.empty()) {
+                for (auto& component : components) {
+                    Figure clipped = figure;
+                    clipped.points = std::move(component);
+                    clipped.closed = true;
+                    result.push_back(std::move(clipped));
+                }
+                continue;
+            }
+        }
+
         Figure run;
         run.filledOnly = figure.filledOnly;
-        for (size_t i = 1; i < figure.points.size(); ++i) {
+        // A filled XPS PathFigure is implicitly closed even when its source
+        // omits the repeated first point. The convex area clipper above handles
+        // this for convex contours; include the closing edge in the conservative
+        // segment fallback as well so a non-convex fill does not silently lose it.
+        const bool needsImplicitFillClose =
+            figure.filledOnly && figure.points.size() > 2 &&
+            distance(figure.points.front(), figure.points.back()) > 1e-7;
+        const size_t segmentCount = figure.points.size() > 1
+            ? figure.points.size() - 1 + (needsImplicitFillClose ? 1 : 0) : 0;
+        for (size_t i = 0; i < segmentCount; ++i) {
+            const Point segmentStart = figure.points[i];
+            const Point segmentEnd = i + 1 < figure.points.size()
+                ? figure.points[i + 1] : figure.points.front();
             Point c1{}, c2{};
-            if (!clipLine(figure.points[i - 1], figure.points[i], xmin, ymin, xmax, ymax, c1, c2)) {
+            if (!clipLine(segmentStart, segmentEnd,
+                          xmin, ymin, xmax, ymax, c1, c2)) {
                 if (run.points.size() > 1) result.push_back(std::move(run));
                 run = Figure{};
                 run.filledOnly = figure.filledOnly;
