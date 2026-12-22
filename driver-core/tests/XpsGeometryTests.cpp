@@ -482,6 +482,10 @@ int main() {
                     component.points.size() == 5,
                     "each clipped U component remains a closed rectangular fill");
         }
+        const auto clippedUOpening = hosaco::xps::clipFigures(
+            std::vector<Figure>{uShape}, 4.0, 5.0, 6.0, 9.0);
+        require(clippedUOpening.empty(),
+                "a clip rectangle wholly inside the unfilled U opening stays empty");
 
         // An L-shaped concave fill remains one connected component after clipping.
         Figure lShape;
