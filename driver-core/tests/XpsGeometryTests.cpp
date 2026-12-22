@@ -50,6 +50,43 @@ std::size_t countPenDownSegments(const std::string& pdl) {
     }
     return count;
 }
+
+void testPageOptionsOverlayIsAtomic() {
+    hosaco::xps::PageOptions inherited;
+    inherited.mediaWidthMm = 123.0;
+    inherited.mediaLengthMm = 4567.0;
+    inherited.marginMm = 4.0;
+    inherited.offsetXmm = 5.0;
+    inherited.offsetYmm = -7.0;
+    inherited.rotationDegrees = 90;
+    inherited.placementMode = 2;
+
+    // Simulate a malformed scoped ticket that has already yielded some valid
+    // fields before a later parameter fails. None of its partial values may leak.
+    const bool malformedCommitted = hosaco::xps::applyPageOptionsAtomically(
+        inherited, [](hosaco::xps::PageOptions& candidate) {
+            candidate.mediaWidthMm = 630.0;
+            candidate.offsetXmm = 99.0;
+            candidate.offsetYmm = 88.0;
+            return false;
+        });
+    require(!malformedCommitted, "malformed child PrintTicket must not commit");
+    require(inherited.mediaWidthMm == 123.0 && inherited.mediaLengthMm == 4567.0 &&
+            inherited.marginMm == 4.0 && inherited.offsetXmm == 5.0 &&
+            inherited.offsetYmm == -7.0 && inherited.rotationDegrees == 90 &&
+            inherited.placementMode == 2,
+            "malformed child PrintTicket must leave all inherited job settings unchanged");
+
+    const bool validCommitted = hosaco::xps::applyPageOptionsAtomically(
+        inherited, [](hosaco::xps::PageOptions& candidate) {
+            candidate.offsetXmm = -12.0;
+            candidate.offsetYmm = 31.0;
+            return true;
+        });
+    require(validCommitted && inherited.offsetXmm == -12.0 && inherited.offsetYmm == 31.0 &&
+            inherited.mediaWidthMm == 123.0 && inherited.mediaLengthMm == 4567.0,
+            "valid child PrintTicket overlays only the parsed fields");
+}
 }
 
 
@@ -142,6 +179,7 @@ void testXpsFontResourceHelpers() {
 
 int main() {
     try {
+        testPageOptionsOverlayIsAtomic();
         testXpsFontResourceHelpers();
 
         // Basic closed rectangle and implicit repeated line coordinates.
