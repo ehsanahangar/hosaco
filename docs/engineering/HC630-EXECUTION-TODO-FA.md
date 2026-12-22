@@ -101,12 +101,16 @@ HEAD فعلی پس از بازیابی baseline: `3491ff0241358e8f585cf3dfd821d4
 
 ### مرحلهٔ ۴ — Preview و تطبیق با خروجی
 
-- [ ] نوع Preview فعلی به‌درستی شماتیک رسانه/جانمایی معرفی شود؛ به‌عنوان artwork preview جا زده نشود.
-- [ ] مسیر Preview از دادهٔ واقعی job/PDL تغذیه شود و ابعاد، offset و Clip آن با خروجی capture تطبیق داده شود.
-- [ ] Preview در صورت نبود دادهٔ معتبر fail-closed باشد و تصویر ساختگی تولید نکند.
-- [ ] صفحات تأییدشدهٔ Paper/Quality، Layout، Advanced و Device حفظ شوند.
+<badge color="warning">محدودهٔ فعلی شناسایی شد؛ Preview زندهٔ سند باز هنوز حل نشده</badge>
 
-**دروازهٔ عبور:** مختصات و حدود Preview با PDL همان Job تطبیق عددی داشته باشند و محدودیت‌های آن روشن باشند.
+- [x] `PdlPreviewCanvas.cpp` در Printer Properties فقط مرز رسانه و printable area را از تنظیمات صفحه ترسیم می‌کند؛ artwork سند جاری را دریافت نمی‌کند.
+- [x] Control Center می‌تواند فایل واقعی PLT/HPGL/PRN تولیدشده را بخواند، فرمان‌های Pen-up/Pen-down را decode کند و در صورت فرمان نامعتبر/پشتیبانی‌نشده preview ناقص را اعلام کند.
+- [x] خود UI صریحاً نمونهٔ شماتیک را از artwork واقعی جدا کرده و راهنمای FreeHand کاربر را به Print Preview خود برنامه هدایت می‌کند.
+- [ ] نمایش مستقیم سند بازِ FreeHand/HyCAD پیش از Submit هنوز وجود ندارد؛ این قابلیت بدون integration با CAD یا منبع spool/XPS قابل ادعا نیست.
+- [ ] پس از تولید PDL، یکسانی preview فایل با همان Job و PrintTicket باید با fixtureهای Offset و Clip بررسی شود.
+- [ ] label و captionهای شماتیک حفظ شوند تا نمونهٔ رسانه به‌عنوان artwork preview جا زده نشود.
+
+**دروازهٔ عبور:** preview مستنداً از دادهٔ واقعی همان Job/PDL تغذیه شود و حدود آن با خروجی capture تطبیق عددی داشته باشد. **باز است؛ preview زندهٔ سند جاری هنوز پیاده‌سازی نشده است.**
 
 ### مرحلهٔ ۵ — نسخه و Installer
 
