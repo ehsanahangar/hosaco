@@ -1,5 +1,5 @@
 name: HOSACO HC-630 Windows x64 validation
-# Canonical Windows validation builds the matching V1.6.6 V3 package, Control Center and native print pipeline from one exact commit.
+# Canonical Windows validation builds the V1.6.6 V3 driver package, Control Center 1.6.7 and native print pipeline from one exact commit.
 # XPS geometry gates cover partial retraces; the GDI smoke exercises square, ellipse and split duplicate edges.
 
 on:
@@ -545,11 +545,11 @@ jobs:
           $report = @"
           HOSACO HC-630 — x64 driver source/test bundle (V4 template plus generated V3 package)
           Commit: $env:GITHUB_SHA
-          Primary standalone printer driver: HOSACO HC-630 Independent V1.6.6, .NET 8; Setup Wizard / Control Center: 1.6.6; Windows 10/11 x64 validation target.
+          Primary standalone printer driver: HOSACO HC-630 Independent V1.6.6, .NET 8; Setup Wizard / Control Center: 1.6.7; Windows 10/11 x64 validation target.
           Legacy V4 template files in this bundle are diagnostic/development inputs and are not embedded by the production V3 installer.
           Build host: Windows Server 2025 x64; toolchain: Visual Studio 2022 + WDK/SDK NuGet 10.0.26100.6584
           Native filter build baseline: Windows 8 API (_WIN32_WINNT=0x0602); this is not, by itself, OS installation validation.
-          V3 catalog: Inf2Cat checks Windows 10 and Windows 11 x64 targets listed in the workflow; Windows 8/8.1 are not validated targets for Setup V1.6.6.
+          V3 catalog: Inf2Cat checks Windows 10 and Windows 11 x64 targets listed in the workflow; Windows 8/8.1 are not validated targets for Control Center 1.6.7.
           Signing: ephemeral self-signed CI test certificate; not WHQL / not commercial publisher trust.
           Installer: Setup Wizard / Control Center 1.6.6 installs the native HOSACO Print Studio preferences UI and per-job PrintTicket layout settings; Speed/Pressure remain locked pending controller-protocol verification., detects and safely reuses a matching existing HOSACO V3 queue without changing its port or settings, and creates a separate Add-only queue only when one is absent. Existing non-HOSACO queues are never changed; COM1-COM256 names, including COM9, are accepted manually; Auto-detect lists present Windows COM ports.
           Installer errors are displayed as concise localized messages; full technical details are written to the local Control Center log instead of being dumped into the UI.
@@ -5031,7 +5031,7 @@ jobs:
           retention-days: 30
 
   build-v166-controlcenter-upgrade:
-    name: Build and upgrade-test V1.6.6 Control Center from the same driver commit
+    name: Build and upgrade-test V1.6.7 Control Center with the V1.6.6 driver commit
     needs: [native-driver-package, clean-standalone-install]
     runs-on: windows-2022
     timeout-minutes: 60
@@ -5519,20 +5519,20 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Upload clean end-user V1.6.6 package
+      - name: Upload clean end-user V1.6.7 package
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: HOSACO-HC630-ControlCenter-1.6.6-Clean-Installer
-          path: artifacts/HOSACO-HC630-V1.6.6-Windows-x64.zip
+          name: HOSACO-HC630-ControlCenter-1.6.7-Clean-Installer
+          path: artifacts/HOSACO-HC630-V1.6.7-Windows-x64.zip
           if-no-files-found: error
           retention-days: 30
 
-      - name: Upload V1.6.6 Control Center CI evidence separately
+      - name: Upload V1.6.7 Control Center CI evidence separately
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: HOSACO-HC630-ControlCenter-1.6.6-CI-Evidence
+          name: HOSACO-HC630-ControlCenter-1.6.7-CI-Evidence
           path: |
             artifacts/HOSACO-ControlCenter-Screenshots.zip
             artifacts/PrinterPropertiesRuntime/
