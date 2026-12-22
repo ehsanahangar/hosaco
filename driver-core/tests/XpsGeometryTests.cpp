@@ -504,6 +504,46 @@ int main() {
         require(near(std::abs(clippedLArea2) * 0.5, 11.0),
                 "L-shaped clipped fill preserves the expected 11 square-unit area");
 
+        // Self-intersecting filled figures use the conservative segment fallback.
+        // Preserve the visible crossing fragments without inventing a closed area.
+        Figure selfIntersectingFill;
+        selfIntersectingFill.filledOnly = true;
+        selfIntersectingFill.points = {
+            {-5.0, -5.0}, {15.0, 15.0}, {-5.0, 15.0}, {15.0, -5.0}
+        };
+        const auto clippedSelfIntersecting = hosaco::xps::clipFigures(
+            std::vector<Figure>{selfIntersectingFill}, 0.0, 0.0, 10.0, 10.0);
+        require(!clippedSelfIntersecting.empty(),
+                "self-intersecting fill retains its conservative visible segment fallback");
+        for (const auto& fragment : clippedSelfIntersecting) {
+            require(fragment.filledOnly && !fragment.closed,
+                    "self-intersecting fill fallback does not invent a closed polygon");
+            for (const auto& point : fragment.points) {
+                require(point.x >= -1e-8 && point.x <= 10.0 + 1e-8 &&
+                        point.y >= -1e-8 && point.y <= 10.0 + 1e-8,
+                        "self-intersecting fill fallback remains inside the clip rectangle");
+            }
+        }
+
+        // A zero-area filled contour also falls back to clipped segments; it must
+        // not be promoted to a closed fill polygon or emit coordinates outside Clip.
+        Figure zeroAreaFill;
+        zeroAreaFill.filledOnly = true;
+        zeroAreaFill.points = {{-5.0, 5.0}, {5.0, 5.0}, {15.0, 5.0}};
+        const auto clippedZeroArea = hosaco::xps::clipFigures(
+            std::vector<Figure>{zeroAreaFill}, 0.0, 0.0, 10.0, 10.0);
+        require(!clippedZeroArea.empty(),
+                "zero-area fill preserves visible fallback segments");
+        for (const auto& fragment : clippedZeroArea) {
+            require(fragment.filledOnly && !fragment.closed,
+                    "zero-area fill is not emitted as a closed area contour");
+            for (const auto& point : fragment.points) {
+                require(point.x >= -1e-8 && point.x <= 10.0 + 1e-8 &&
+                        point.y >= -1e-8 && point.y <= 10.0 + 1e-8,
+                        "zero-area fill fallback remains inside the clip rectangle");
+            }
+        }
+
         // Stroke semantics must retain the legacy open-segment clipping behavior.
         auto clippedStrokedFigures = std::vector<Figure>{clippedFilledStrip};
         clippedStrokedFigures[0].filledOnly = false;
