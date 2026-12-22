@@ -102,20 +102,19 @@
 
 ### مرحلهٔ ۴ — Preview و تطبیق با خروجی
 
-<badge color="warning">محدودهٔ فعلی شناسایی شد؛ Preview زندهٔ سند باز هنوز حل نشده</badge>
+<badge color="warning">Preview امنِ Job واقعی پیاده‌سازی شد؛ CI و پذیرش Windows 11 در حال بررسی</badge>
 
-- [x] `PdlPreviewCanvas.cpp` در Printer Properties فقط مرز رسانه و printable area را از تنظیمات صفحه ترسیم می‌کند؛ artwork سند جاری را دریافت نمی‌کند.
-- [x] Control Center می‌تواند فایل واقعی PLT/HPGL/PRN تولیدشده را بخواند، فرمان‌های Pen-up/Pen-down را decode کند و در صورت فرمان نامعتبر/پشتیبانی‌نشده preview ناقص را اعلام کند.
-- [x] خود UI صریحاً نمونهٔ شماتیک را از artwork واقعی جدا کرده و راهنمای FreeHand کاربر را به Print Preview خود برنامه هدایت می‌کند.
-- [ ] نمایش مستقیم سند بازِ FreeHand/HyCAD پیش از Submit هنوز وجود ندارد؛ این قابلیت بدون integration با CAD یا منبع spool/XPS قابل ادعا نیست.
-- [ ] تست Decoder داخل Control Center برای سه capture واقعی Run #851 (GDI/EMF Offset، WPF/XPS Offset و Filled-Clip) در commit `a09c97c7` اضافه شد؛ CI Run #853 هنوز نتیجهٔ نهایی ندارد، بنابراین این مورد تیک نخورده است.
-- [ ] دکمه‌های Safe FreeHand Capture در commit `7b6d5b69` فعلاً ناتمام‌اند: چهار handler فراخوانی‌شده تعریف نشده‌اند و `New-FreeHandCaptureQueue.ps1` موجود در مخزن متن راهنماست، نه اسکریپت PowerShell اجرایی؛ تا تکمیل و Build موفق، این قابلیت قابل استفاده نیست.
-- [ ] پس از تولید PDL، یکسانی preview فایل با همان Job و PrintTicket باید با fixtureهای Offset و Clip در اجرای کامل Control Center تأیید شود.
-- [ ] label و captionهای شماتیک حفظ شوند تا نمونهٔ رسانه به‌عنوان artwork preview جا زده نشود.
+- [x] `PdlPreviewCanvas.cpp` فقط مرز رسانه و printable area را شماتیک نشان می‌دهد؛ به‌عنوان artwork preview معرفی نمی‌شود.
+- [x] Control Center فایل واقعی PLT/HPGL/PRN را decode و مسیرهای Pen-up/Pen-down را ترسیم می‌کند.
+- [x] صف امن FreeHand در Control Center اضافه شد: با ابزار موجود `Capture-Tools/New-FreeHandCaptureQueue.ps1` یک صف موقت `WinPrint / NT EMF 1.008` و Local File Port ساخته می‌شود.
+- [x] session صف در `%LocalAppData%\HOSACO\HC-630\PreviewCaptures` نگهداری و پس از بازکردن دوبارهٔ Control Center بازیابی می‌شود.
+- [x] دکمهٔ Refresh، Job چاپ‌شده را از spooler بررسی می‌کند و همان PRN تولیدشده توسط درایور را به decoder فعلی می‌دهد؛ Cleanup صف/پورت را حذف می‌کند ولی PRN و SPL/SHD را نگه می‌دارد.
+- [x] وضعیت UI به‌صراحت می‌گوید این پیش‌نمایش خروجی واقعیِ Job ارسال‌شده به صف فایل‌محور است؛ سند بازِ ارسال‌نشدهٔ CAD را نشان نمی‌دهد.
+- [ ] Windows CI باید build/upgrade Control Center و وجود Capture-Tools در بسته را روی همین commit تأیید کند.
+- [ ] چاپ واقعی از خود FreeHand/HyCAD روی Windows 11 کاربر به صف امن و تطبیق preview با ابعاد واقعی Job باقی است.
+- [ ] پس از تأیید Job واقعی، preview باید با PDL همان Job و مختصات Offset/Clip مقایسه شود.
 
-**دروازهٔ عبور:** preview مستنداً از دادهٔ واقعی همان Job/PDL تغذیه شود و حدود آن با خروجی capture تطبیق عددی داشته باشد. **باز است؛ preview زندهٔ سند جاری هنوز پیاده‌سازی نشده است.**
-
-**وضعیت CI:** Run #853 روی commit `a09c97c7` و Run #854 روی commit `7b6d5b69` هنگام آخرین بررسی هنوز در حال اجرا بودند؛ تا پایان موفق job مربوط به Control Center، نتیجهٔ تست Decoder یا Capture قطعی نیست.
+**دروازهٔ عبور:** preview از PDL واقعی همان Job تغذیه شود؛ حد و مرز Preview شماتیک/فایل capture/سند CAD روشن و بدون ادعای نادرست بماند. **پیاده‌سازی اولیه انجام شد؛ CI و پذیرش واقعی هنوز باز است.**
 
 ### مرحلهٔ ۵ — نسخه و Installer
 
