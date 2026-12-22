@@ -2329,14 +2329,12 @@ internal sealed class MainForm : Form
                 .AppendLine("Preview caption: " + form.previewCaption.Text)
                 .ToString();
             File.WriteAllText(reportPath, report, Encoding.UTF8);
-            WriteLog(report);
             return 0;
         }
         catch (Exception ex)
         {
             var report = "Captured PDL visible-preview render: FAIL" + Environment.NewLine + ex;
             try { File.WriteAllText(reportPath, report, Encoding.UTF8); } catch { }
-            WriteLog(report);
             return 1;
         }
     }
