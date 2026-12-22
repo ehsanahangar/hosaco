@@ -504,6 +504,25 @@ int main() {
         require(near(std::abs(clippedLArea2) * 0.5, 11.0),
                 "L-shaped clipped fill preserves the expected 11 square-unit area");
 
+        // A clip rectangle may sit wholly inside one arm of a concave fill.
+        // No source edge crosses the clip interior in this case; the clipper
+        // must still emit the four clip-boundary edges as one closed component.
+        const auto clippedInsideConcaveArm = hosaco::xps::clipFigures(
+            std::vector<Figure>{lShape}, 0.5, 4.0, 2.5, 8.0);
+        require(clippedInsideConcaveArm.size() == 1 &&
+                clippedInsideConcaveArm[0].filledOnly &&
+                clippedInsideConcaveArm[0].closed &&
+                clippedInsideConcaveArm[0].points.size() == 5,
+                "clip rectangle fully contained in a concave fill remains a closed component");
+        double containedClipArea2 = 0.0;
+        for (size_t i = 0; i + 1 < clippedInsideConcaveArm[0].points.size(); ++i) {
+            const Point a = clippedInsideConcaveArm[0].points[i];
+            const Point b = clippedInsideConcaveArm[0].points[i + 1];
+            containedClipArea2 += a.x * b.y - b.x * a.y;
+        }
+        require(near(std::abs(containedClipArea2) * 0.5, 8.0),
+                "contained concave clip preserves the entire 2x4 rectangle area");
+
         // Self-intersecting filled figures use the conservative segment fallback.
         // Preserve the visible crossing fragments without inventing a closed area.
         Figure selfIntersectingFill;
