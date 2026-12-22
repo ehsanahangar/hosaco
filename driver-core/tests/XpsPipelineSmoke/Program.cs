@@ -176,6 +176,39 @@ if (args.Length == 3 && args[0].Equals("--wpf-xps-shapes-smoke", StringCompariso
     }
 }
 
+if (args.Length == 7 && args[0].Equals("--wpf-printticket-layout-smoke", StringComparison.OrdinalIgnoreCase))
+{
+    if (!int.TryParse(args[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out var mediaWidthMm) ||
+        !int.TryParse(args[4], NumberStyles.Integer, CultureInfo.InvariantCulture, out var mediaLengthMm) ||
+        !int.TryParse(args[5], NumberStyles.Integer, CultureInfo.InvariantCulture, out var offsetXmm) ||
+        !int.TryParse(args[6], NumberStyles.Integer, CultureInfo.InvariantCulture, out var offsetYmm) ||
+        mediaWidthMm < 30 || mediaWidthMm > 630 ||
+        mediaLengthMm < 30 || mediaLengthMm > 4980 ||
+        offsetXmm < -1000 || offsetXmm > 1000 ||
+        offsetYmm < -1000 || offsetYmm > 1000)
+    {
+        Console.Error.WriteLine("Usage: HOSACO-XpsPipelineSmoke.exe --wpf-printticket-layout-smoke <queue> <capture-file> <media-width-mm> <feed-length-mm> <offset-x-mm> <offset-y-mm>");
+        return 2;
+    }
+
+    try
+    {
+        RunSta(() => PrintWpfPrintTicketLayoutSmoke(
+            args[1], args[2], mediaWidthMm, mediaLengthMm, offsetXmm, offsetYmm));
+        VerifyPdl(args[2], "WPF/XPS Job PrintTicket media and offsets");
+        Console.WriteLine("WPF/XPS Job PrintTicket layout: PASS (" +
+            mediaWidthMm + "x" + mediaLengthMm + " mm; offset " +
+            offsetXmm + "," + offsetYmm + " mm; exact HP-GL translation verified).");
+        return 0;
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine("WPF/XPS Job PrintTicket layout: FAIL");
+        Console.Error.WriteLine(ex);
+        return 1;
+    }
+}
+
 if (args.Length == 5 && args[0].Equals("--gdi-native-pdl-mm", StringComparison.OrdinalIgnoreCase))
 {
     if (!int.TryParse(args[3], out var customWidthMm) ||
@@ -1012,12 +1045,21 @@ static string BuildHc630PrivateDeltaTicketXml(
     bool includeFeature = true,
     bool includePageMediaSize = true,
     int mediaWidthMm = 300,
-    int mediaLengthMm = 400)
+    int mediaLengthMm = 400,
+    int marginMm = 0,
+    int offsetXmm = 0,
+    int offsetYmm = 0)
 {
     if (mediaWidthMm < 30 || mediaWidthMm > 630)
         throw new ArgumentOutOfRangeException(nameof(mediaWidthMm));
     if (mediaLengthMm < 30 || mediaLengthMm > 4980)
         throw new ArgumentOutOfRangeException(nameof(mediaLengthMm));
+    if (marginMm < 0 || marginMm > 100)
+        throw new ArgumentOutOfRangeException(nameof(marginMm));
+    if (offsetXmm < -1000 || offsetXmm > 1000)
+        throw new ArgumentOutOfRangeException(nameof(offsetXmm));
+    if (offsetYmm < -1000 || offsetYmm > 1000)
+        throw new ArgumentOutOfRangeException(nameof(offsetYmm));
 
     const string psf = "http://schemas.microsoft.com/windows/2003/08/printing/printschemaframework";
     const string psk = "http://schemas.microsoft.com/windows/2003/08/printing/printschemakeywords";
@@ -1026,9 +1068,9 @@ static string BuildHc630PrivateDeltaTicketXml(
     {
         ("MediaWidthMm", mediaWidthMm),
         ("MediaLengthMm", mediaLengthMm),
-        ("MarginMm", 0),
-        ("OffsetXmm", 0),
-        ("OffsetYmm", 0),
+        ("MarginMm", marginMm),
+        ("OffsetXmm", offsetXmm),
+        ("OffsetYmm", offsetYmm),
         ("RotationDegrees", 0),
         ("PlacementMode", 0),
         ("MaterialProfile", 0),
@@ -1201,6 +1243,128 @@ static void PrintWpfXpsShapes(string printerName, string outputPath)
 
     document.Pages.Add(new PageContent { Child = page });
     PrintQueue.CreateXpsDocumentWriter(queue).Write(document);
+}
+
+
+static void PrintWpfPrintTicketLayoutSmoke(
+    string printerName, string outputPath, int mediaWidthMm, int mediaLengthMm,
+    int offsetXmm, int offsetYmm)
+{
+    var capturePath = System.IO.Path.GetFullPath(outputPath);
+    PrepareCapturePath(capturePath);
+
+    using var server = new LocalPrintServer();
+    using var queue = server.GetPrintQueue(printerName);
+    queue.Refresh();
+    if (!string.Equals(queue.Name, printerName, StringComparison.Ordinal))
+        throw new InvalidOperationException("The selected Job PrintTicket queue could not be opened: " + printerName);
+
+    var queuePort = System.IO.Path.GetFullPath(queue.QueuePort.Name);
+    if (!string.Equals(queuePort, capturePath, StringComparison.OrdinalIgnoreCase))
+        throw new InvalidOperationException(
+            "The Job PrintTicket capture path must match the queue's existing Local File Port. Queue port: " +
+            queuePort + "; requested capture: " + capturePath);
+
+    // Submit the settings as a genuine Job-scoped PrintTicket through WPF/XPS.
+    // This forces Windows to pass the merged JobPrintTicket to HOSACOFilter;
+    // it does not call XpsJobConverter directly and does not bypass the spooler.
+    var deltaBytes = Encoding.UTF8.GetBytes(BuildHc630PrivateDeltaTicketXml(
+        "Job",
+        includeParameterInits: true,
+        includeFeature: true,
+        includePageMediaSize: true,
+        mediaWidthMm: mediaWidthMm,
+        mediaLengthMm: mediaLengthMm,
+        marginMm: 0,
+        offsetXmm: offsetXmm,
+        offsetYmm: offsetYmm));
+    var deltaTicket = new PrintTicket(new MemoryStream(deltaBytes, writable: false));
+    var baseTicket = queue.DefaultPrintTicket ?? new PrintTicket();
+    var validation = queue.MergeAndValidatePrintTicket(
+        baseTicket, deltaTicket, PrintTicketScope.JobScope);
+    var jobTicket = validation.ValidatedPrintTicket ??
+        throw new InvalidOperationException("Windows returned no validated Job PrintTicket.");
+
+    var mergedBytes = SerializePrintTicket(jobTicket);
+    var mergedXml = XDocument.Load(new MemoryStream(mergedBytes, writable: false));
+    var mergedWidth = ReadPrintTicketParameter(mergedXml, "PageMediaSizeMediaSizeWidth");
+    var mergedLength = ReadPrintTicketParameter(mergedXml, "PageMediaSizeMediaSizeHeight");
+    var mergedPrivateWidth = ReadPrintTicketParameter(mergedXml, "JobHC630MediaWidthMm");
+    var mergedPrivateLength = ReadPrintTicketParameter(mergedXml, "JobHC630MediaLengthMm");
+    var mergedOffsetX = ReadPrintTicketParameter(mergedXml, "JobHC630OffsetXmm");
+    var mergedOffsetY = ReadPrintTicketParameter(mergedXml, "JobHC630OffsetYmm");
+    if (mergedWidth != (mediaWidthMm * 1000L).ToString(CultureInfo.InvariantCulture) ||
+        mergedLength != (mediaLengthMm * 1000L).ToString(CultureInfo.InvariantCulture) ||
+        mergedPrivateWidth != mediaWidthMm.ToString(CultureInfo.InvariantCulture) ||
+        mergedPrivateLength != mediaLengthMm.ToString(CultureInfo.InvariantCulture) ||
+        mergedOffsetX != offsetXmm.ToString(CultureInfo.InvariantCulture) ||
+        mergedOffsetY != offsetYmm.ToString(CultureInfo.InvariantCulture))
+    {
+        throw new InvalidOperationException(
+            "Windows did not preserve the exact media/offset values in the merged Job PrintTicket. " +
+            "Expected media=" + mediaWidthMm + "x" + mediaLengthMm + " mm, offset=" +
+            offsetXmm + "," + offsetYmm + " mm; actual page=" + (mergedWidth ?? "missing") +
+            "x" + (mergedLength ?? "missing") + " microns, private=" +
+            (mergedPrivateWidth ?? "missing") + "x" + (mergedPrivateLength ?? "missing") +
+            " mm, offset=" + (mergedOffsetX ?? "missing") + "," + (mergedOffsetY ?? "missing") + " mm.");
+    }
+
+    const double dipPerMm = 96.0 / 25.4;
+    var pageWidthDip = mediaWidthMm * dipPerMm;
+    var pageLengthDip = mediaLengthMm * dipPerMm;
+    var document = new FixedDocument();
+    document.DocumentPaginator.PageSize = new System.Windows.Size(pageWidthDip, pageLengthDip);
+    var page = new FixedPage { Width = pageWidthDip, Height = pageLengthDip };
+    page.Children.Add(new System.Windows.Shapes.Path
+    {
+        // 75.590551... DIPs = 20 mm. With offsets 5,7 the first PDL pen-up
+        // must be exactly PU200,280 and the line must remain exactly 800 units.
+        Data = System.Windows.Media.Geometry.Parse("M 0,0 L 75.5905511811,0"),
+        Stroke = System.Windows.Media.Brushes.Black,
+        StrokeThickness = 0.96,
+        Fill = System.Windows.Media.Brushes.Transparent
+    });
+    document.Pages.Add(new PageContent { Child = page });
+
+    Console.WriteLine(
+        "Submitting WPF/XPS Job PrintTicket: media=" + mediaWidthMm + "x" + mediaLengthMm +
+        " mm; offset=" + offsetXmm + "," + offsetYmm + " mm; mergedTicketBytes=" + mergedBytes.Length + ".");
+    PrintQueue.CreateXpsDocumentWriter(queue).Write(document, jobTicket);
+
+    long previousLength = -1;
+    var stableReads = 0;
+    for (var attempt = 0; attempt < 100; attempt++)
+    {
+        if (File.Exists(capturePath))
+        {
+            var length = new FileInfo(capturePath).Length;
+            if (length > 0 && length == previousLength) stableReads++;
+            else stableReads = 0;
+            if (stableReads >= 3) break;
+            previousLength = length;
+        }
+        Thread.Sleep(200);
+    }
+    if (!File.Exists(capturePath) || stableReads < 3)
+        throw new IOException("WPF/XPS Job PrintTicket did not produce stable output on the selected Local File Port.");
+
+    var pdl = File.ReadAllText(capturePath, Encoding.ASCII);
+    var expectedPenUp = "PU" +
+        (offsetXmm * 40).ToString(CultureInfo.InvariantCulture) + "," +
+        (offsetYmm * 40).ToString(CultureInfo.InvariantCulture) + ";";
+    const string expectedPenDown = "PD800,0;";
+    if (!pdl.Contains(expectedPenUp, StringComparison.Ordinal) ||
+        !pdl.Contains(expectedPenDown, StringComparison.Ordinal) ||
+        !pdl.Contains("!PG;", StringComparison.Ordinal))
+    {
+        throw new InvalidDataException(
+            "The XPS filter did not apply the Job PrintTicket offsets to the final HC-630 PDL. " +
+            "Expected [" + expectedPenUp + expectedPenDown + "]; actual PDL: " + pdl);
+    }
+
+    Console.WriteLine(
+        "PASS: Job PrintTicket media and offset reached final HC-630 PDL exactly. " +
+        "Expected translation=" + expectedPenUp + "; line=" + expectedPenDown + ".");
 }
 
 
