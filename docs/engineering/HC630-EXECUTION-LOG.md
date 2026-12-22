@@ -54,3 +54,22 @@
 - Evidence and use constraints are recorded in `driver-core/CHECKPOINT-BASELINE-RECOVERY-FA-2026-12-22.md`.
 - Status: Stage 0 COMPLETE. No production source code, driver settings, queue, COM port or physical device was changed.
 - Next action: Stage 1 — trace custom media X/Y and Offset X/Y from Windows Properties through DEVMODE/PrintTicket to final PDL, then add/assert exact translation and round-trip tests.
+
+
+## 2026-12-22 — Windows GDI/EMF Offset, filled Clip and clean install gates
+
+- Source commit: `3482b591dbb70aaf58559a80b477dd762f871abc`.
+- Windows validation Run #851: [51051697222](https://github.com/ehsanahangar/hosaco/actions/runs/51051697222).
+- Core Windows build and CTest completed successfully (5/5). XPS filter and native OEM UI built/signed; provider-isolation checks completed; PrintTicket API, XPS, filled Clip, GDI A/B and clean-install jobs completed without a failed step.
+- Job-scoped WPF/XPS PrintTicket + non-zero Offset (5,7) mm produced exact Local File Port PDL `PU200,280;PD800,0;`.
+- Filled-only WPF/XPS Path.Clip produced exact PDL `PU1200,2000;PD1600,0;`; clipping caps survived and centerline recovery remained exact.
+- New native GDI/EMF Job Offset probe ran only on the `PT-IID-ON` A/B variant in a dedicated `WinPrint / NT EMF 1.008` Local File Port queue. The private DEVMODE offsets were verified through `DocumentProperties` and `PTConvertDevModeToPrintTicket`, then a real HDC StartDoc/StartPage/EndDoc line job passed the final PDL assertion. The captured artifact `PT-IID-ON-GDI-Offset-X5-Y7.prn` contains exactly `PU1216,1296;PD1016,0;` (media 100x100 mm; Offset 5,7 mm; 1-inch line). This verifies the synthetic NT EMF/GDI route, not an actual FreeHand process.
+- The same GDI evidence confirms the wider vector fixture: square, ellipse, Bezier/PolyDraw curves, WidenPath/FillPath centerline normalization; 430 unique pen-down segments and 13 continuous curved contours, with no repeated physical segments.
+- Windows clean-host installer job passed on the hosted Windows Server 2022 runner: registration, new queue, Local File Port and GDI/XPS output capture. This does not certify the user's Windows 11 desktop installation.
+- Artifacts from Run #851:
+  - `HOSACO-GDI-Vector-Diagnostics`: artifact `17543918950`, SHA-256 `1168385cfcc433e157aaac9ba21e8108c6167df98e3813a3fdb7093c801e830c`.
+  - `HOSACO-PrintTicket-API-Diagnostics`: artifact `17543079372`, SHA-256 `2d2469a0b6c4332f5be8a508fe5015f01d72c57d339dc4759752e5b2647e3399`.
+  - `HOSACO-HC630-Clean-Standalone-Install-Evidence`: artifact `17545405073`, SHA-256 `9192b05a08c4afdfa950a77d053b085e91e8c8b60817c2abbeb96902414cd09c`.
+  - `HOSACO-HC630-Setup-Windows-x64`: artifact `17542664935`, SHA-256 `7a9ad52abd394cc4bdf74d21942131529eb69ff0d979a71e8ae1d54fb47b419c`.
+- Run #851 Control Center upgrade/package job (same source commit) remained in progress at log update time. Its result is still required before closing the same-commit packaging gate. The generated V1.6.6 identity is CI validation only and is not being presented as a fix; the user previously reported no visible improvement from V1.6.6.
+- Stages 1–3 CI gates are now marked PASS in the execution TODO. Remaining: Control Center same-commit upgrade/package result; truthful artwork-preview scope; target Windows 11 installation and actual FreeHand/Illustrator acceptance. Hardware/COM remains untouched.
