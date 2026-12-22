@@ -3,9 +3,9 @@
 آخرین به‌روزرسانی: ۲۲ دسامبر ۲۰۲۶  
 مخزن: `ehsanahangar/hosaco`  
 شاخهٔ کاری فعلی: `fix/preview-cli-synchronous-winexe-20261222`  
-آخرین commit کد/آزمون Preview واقعی: `0534da115a123caa0d3dc24468d1b5a20e09d608`  
-آخرین commit اصلاح خواندن پایدار GDI Capture: `b84ea8ef5e75960a52de6da2b458adc1c76017f8`  
-آخرین commit آزمون پورت مشترک: `c2140193b7422db98e7572c95e3833b397d9155e`
+آخرین commit کد/آزمون رندر تصویری Preview: `16c7a754b5d515d4d15a9658d73a7904779981fd`  
+آخرین commit اجرای کامل موفق CI قبلی: `2cbed4d684ed738429d732d095699f7f7e37b6cb`  
+آخرین commit اصلاحات workflow و تولید شواهد: `538e5d81cee799ad6b859afcef8fdb2b24b9d7a8`
 
 این فایل فهرست کار زندهٔ پروژه است. فقط پس از اجرای واقعی معیارهای پذیرش هر مرحله، چک‌باکس همان مرحله تیک می‌خورد. موفقیت Build یا CI به‌تنهایی معادل موفقیت چاپ واقعی نیست.
 
@@ -58,12 +58,12 @@
 
 ### مرحلهٔ ۱ — ابعاد رسانه، PrintTicket و Offset X/Y
 
-<badge color="success">دروازهٔ CI تکمیل شد — Run #851</badge>
+<badge color="success">دروازهٔ CI تکمیل شد — Run #872</badge>
 
 - [x] زنجیرهٔ Properties → DEVMODE → PrintTicket → XPS/GDI → Filter → PDL ردیابی شد.
 - [x] X=عرض رول و Y=طول تغذیه مستقل‌اند؛ طول‌های بیش از محدودهٔ SHORT با فرم نام‌دار versioned منتقل می‌شوند.
 - [x] round-trip واقعی Windows برای 63×100 و 123×4567 mm موفق شد؛ PrintCapabilities و اعتبارسنجی DEVMODE سقف‌های مجاز 630×4980 mm را اعلام/اعمال می‌کنند.
-- [ ] round-trip دقیقِ خودِ 630×4980 mm از DEVMODE به Job PrintTicket و مختصات نهایی PDL هنوز جداگانه اجرا و اثبات نشده است.
+- [ ] round-trip دقیقِ خودِ 630×4980 mm از DEVMODE به Job PrintTicket و مختصات نهایی PDL هنوز جداگانه اجرا و اثبات نشده است؛ تست اندازه‌های 63×100 و 123×4567 و سقف‌های اعلام‌شده، جایگزین assert کامل در اندازهٔ حداکثر نیست.
 - [x] overlay سطح Document/Page اتمیک شد؛ ticket ناقص نمی‌تواند بخشی از تنظیمات Job را تغییر دهد. تست معتبر/نامعتبر در CTest اجرا شد.
 - [x] Job PrintTicket واقعی از MergeAndValidate و WPF/XPS به فیلتر بومی و Local File Port رفت؛ Offset (5,7) mm دقیقاً به `PU200,280;PD800,0;` تبدیل شد.
 - [x] GDI بومی در صف WinPrint/NT EMF 1.008 نیز Offset (5,7) mm را از private DEVMODE و Job PrintTicket به PDL رساند؛ فایل `PT-IID-ON-GDI-Offset-X5-Y7.prn` دقیقاً `PU1216,1296;PD1016,0;` داشت.
@@ -73,7 +73,7 @@
 
 ### مرحلهٔ ۲ — اصلاح مستقل هندسه و Clip
 
-<badge color="success">دروازهٔ CI تکمیل شد — Run #851</badge>
+<badge color="success">دروازهٔ CI تکمیل شد — Run #872</badge>
 
 - [x] fixture واقعی FreeHand حفظ شد؛ انتظار ۷۲ segment (دایره ۶۴، مربع ۴، قطرها ۴) در CTest عبور کرد.
 - [x] Clip برای polygonهای محدب/مقعر، implicit close، zero-area و self-intersection تست شد.
@@ -116,9 +116,10 @@
 - [x] ساختار C# مربوط به `JOB_INFO_2` با ترتیب فیلدهای Windows اصلاح و محل `pDevMode` با assertion زمان اجرا کنترل شد؛ ساختار اشتباه قبلی باعث دسترسی به حافظهٔ نامعتبر شده بود.
 - [x] Control Center فایل کنار PRN با پسوند `.preview-metadata.json` را می‌خواند؛ قاب صفحه را از ابعاد همان Job می‌سازد و Offset واقعی همان Job را نشان می‌دهد. آفست/Clip دوباره روی PDL اعمال نمی‌شود، چون مختصات خروجی رندرشده از قبل حاصل transform درایور است.
 - [x] برای PRNهای captureشدهٔ FreeHand/Illustrator، CI وجود فرادادهٔ معتبر OEM_DEVMODE و حدود ابعاد/Offset را اجباری می‌کند؛ نبودن sidecar دیگر به‌صورت خاموش با X/Y عمومی جایگزین نمی‌شود.
-- [x] Run #866 پوشهٔ شواهد را پیش از Copy-Item ایجاد کرد؛ Run #867 اجرای هم‌زمان و بررسی ExitCode واقعی هر دو Preview CLI را PASS کرد.
+- [x] Run #866 پوشهٔ شواهد را پیش از Copy-Item ایجاد کرد؛ Run #872 اجرای هم‌زمان و بررسی ExitCode واقعی Preview CLI را PASS کرد و PRNهای synthetic FreeHand/Illustrator را decode نمود.
 - [x] علت شکست Run #868 و #869 ثبت شد: ترتیب فیلدهای `JOB_INFO_2` ناقص بود و `pDevMode` به آدرس نامعتبر اشاره می‌کرد؛ اصلاح ABI در commitهای بعدی انجام شد.
-- [ ] Run #870 باید خواندن واقعی DEVMODE از Job، ساخت sidecar، Preview مبتنی بر ابعاد Job، و نسخهٔ 1.6.7 را end-to-end تأیید کند؛ در صورت نیاز، Run بعدی اصلاح bounds-check نهایی را نیز باید پاس کند.
+- [x] Run #872 ساخت sidecar از DEVMODE همان Job، ثبت رسانهٔ 630×1000 mm در capture synthetic، محدودیت/اعتبارسنجی metadata، ساخت 1.6.7 و نصب/ارتقای همان commit را end-to-end با موفقیت اجرا کرد.
+- [ ] آزمون جدید رندر PNG از PRN واقعیِ captureشده با همان تابع `DrawPagePreview` به CI افزوده شد؛ Run #873/#874 باید پیکسل‌های واقعی مسیر را ثابت کند و تصویر خروجی بازبینی شود.
 - [ ] چاپ واقعی از خود FreeHand/Illustrator/HyCAD روی Windows 11 کاربر و تطبیق طرح ارسالی با Preview هنوز انجام نشده است؛ CI فقط ورودی synthetic را به صف‌های سازگار فرستاده و خود برنامه‌های CAD را اجرا نمی‌کند.
 - [ ] سند CAD باز و ارسال‌نشده به‌عنوان live preview در Control Center نمایش داده نمی‌شود؛ پیش‌نمایش CAD پیش از ارسال در خود FreeHand/HyCAD است. Control Center پیش‌نمایش خروجی واقعیِ Job ارسال‌شده را نشان می‌دهد.
 
@@ -126,15 +127,20 @@
 
 ### مرحلهٔ ۵ — نسخه و Installer
 
+<badge color="success">بستهٔ 1.6.7 ساخته و سلامت آن تأیید شد — Run #872</badge>
+
 - [x] نسخهٔ برنامهٔ Control Center به `1.6.7` ارتقا یافت تا build اصلاح‌شده با بسته‌های قبلی تداخل نکند.
 - [x] درایور مستقل و شناسهٔ صف عمداً `V1.6.6` باقی ماند؛ تغییر جدید در این مرحله مربوط به Control Center و ابزار capture/Preview است و هویت درایور بی‌دلیل عوض نشد.
 - [x] نام ZIP و Setup به `HOSACO-HC630-V1.6.7-Windows-x64.zip` و `HOSACO-HC630-V1.6.7-Setup.exe` تغییر داده شد.
 - [x] Build script نسخهٔ فایل اجرایی را دقیقاً `1.6.7.0` کنترل می‌کند و در صورت mismatch، ساخت را متوقف می‌کند.
-- [ ] CI نهایی باید بستهٔ 1.6.7 را build کند، تست‌های runtime/upgrade را پاس کند، و artifact/شواهد همان commit را منتشر کند.
-- [ ] ZIP و Setup نهایی از artifact دریافت، سلامت ZIP بررسی و SHA-256 هر دو ثبت شود.
-- [ ] نصب تمیز/ارتقا روی Windows 11 کاربر و ثبت صف مستقل 1.6.6 تأیید شود.
+- [x] CI شمارهٔ 872 هر چهار job را با موفقیت گذراند: build/test هسته، build/sign درایور، نصب تمیز روی Runner Windows Server 2022 x64 و build/upgrade Control Center 1.6.7 با درایور V1.6.6.
+- [x] artifact نهایی `HOSACO-HC630-ControlCenter-1.6.7-Clean-Installer` دریافت شد؛ ZIP محصول `HOSACO-HC630-V1.6.7-Windows-x64.zip` سلامت کامل دارد.
+- [x] SHA-256 محصول ZIP: `113aa0d6af5ccd619295f39969ac663932df4cdb4b1157176c875eb0e0210fbd`.
+- [x] SHA-256 فایل Setup داخل ZIP: `80287abba7a8f9c5359aa26280321389d7ff5b448f998c62bef09edc36a5c9be`؛ فایل اجرایی `1.6.7.0` است.
+- [x] hashها در فایل `HOSACO-HC630-V1.6.7-SHA256.txt` و گزارش Run #872 ثبت شدند.
+- [ ] نصب تمیز/ارتقا روی دسکتاپ Windows 11 کاربر و ثبت صف مستقل 1.6.6 تأیید شود.
 
-**دروازهٔ عبور:** Installer بازتولیدپذیر با SHA مشخص، نصب/ارتقای موفق و smoke test کامل. هنوز تا عبور CI نهایی و پذیرش Windows 11 بسته نمی‌شود.
+**دروازهٔ عبور:** بستهٔ تولیدی، integrity، install و upgrade در CI تأیید شد؛ مرحلهٔ ۵ تا پذیرش محلی Windows 11 به‌طور کامل بسته نمی‌شود.
 
 ### مرحلهٔ ۶ — پذیرش Windows 11 و دستگاه واقعی
 
