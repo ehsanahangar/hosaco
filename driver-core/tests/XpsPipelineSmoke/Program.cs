@@ -1281,7 +1281,7 @@ static void PrintWpfFilledClipSmoke(string printerName, string outputPath)
             queuePort + "; requested capture: " + capturePath);
 
     const double dipPerMm = 96.0 / 25.4;
-    static double Dip(double mm) => mm * dipPerMm;
+    double Dip(double mm) => mm * dipPerMm;
     var pageDip = Dip(100.0);
     var document = new FixedDocument();
     document.DocumentPaginator.PageSize = new System.Windows.Size(pageDip, pageDip);
@@ -1290,14 +1290,15 @@ static void PrintWpfFilledClipSmoke(string printerName, string outputPath)
     // A 0.34 mm wide filled-only outline from X=10 to 90 mm. The rectangular
     // Path.Clip keeps only X=30..70 mm. The filter must retain the two clip
     // boundary caps, then recover the 40 mm centerline at Y=50 mm.
-    var data = FormattableString.Invariant(
-        $"M {Dip(10.0):R},{Dip(49.83):R} " +
-        $"L {Dip(10.0):R},{Dip(50.17):R} " +
-        $"{Dip(90.0):R},{Dip(50.17):R} " +
-        $"{Dip(90.0):R},{Dip(49.83):R} Z");
-    var clip = FormattableString.Invariant(
-        $"M {Dip(30.0):R},0 L {Dip(70.0):R},0 " +
-        $"{Dip(70.0):R},{pageDip:R} {Dip(30.0):R},{pageDip:R} Z");
+    var data = string.Format(
+        CultureInfo.InvariantCulture,
+        "M {0:R},{1:R} L {2:R},{3:R} {4:R},{5:R} {6:R},{7:R} Z",
+        Dip(10.0), Dip(49.83), Dip(10.0), Dip(50.17),
+        Dip(90.0), Dip(50.17), Dip(90.0), Dip(49.83));
+    var clip = string.Format(
+        CultureInfo.InvariantCulture,
+        "M {0:R},0 L {1:R},0 {1:R},{2:R} {0:R},{2:R} Z",
+        Dip(30.0), Dip(70.0), pageDip);
     page.Children.Add(new System.Windows.Shapes.Path
     {
         Data = System.Windows.Media.Geometry.Parse(data),
