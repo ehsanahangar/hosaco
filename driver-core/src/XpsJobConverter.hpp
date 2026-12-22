@@ -21,6 +21,17 @@ struct PageOptions {
     hosaco::OriginMode originMode{hosaco::OriginMode::CurrentHeadRelative};
 };
 
+// Applies a parsed Document/Page PrintTicket as an overlay on inherited job
+// settings. A reader may mutate several fields before discovering malformed
+// data; commit only when it reports a complete, successful parse.
+template <typename Reader>
+bool applyPageOptionsAtomically(PageOptions& inherited, Reader&& reader) {
+    PageOptions candidate = inherited;
+    if (!reader(candidate)) return false;
+    inherited = candidate;
+    return true;
+}
+
 // Converts flattened FixedPage coordinates (96-DPI DIPs) to one HC-630 page job.
 // X is roll width; Y is feed length. By default, page (0,0) is the operator-set
 // current head position at the start of the job; no absolute home/return is commanded.
