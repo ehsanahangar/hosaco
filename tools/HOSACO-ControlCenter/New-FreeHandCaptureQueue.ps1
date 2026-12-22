@@ -82,7 +82,9 @@ public sealed class HosacoCapturedJobMetadata
 public static class HosacoCapturedJobMetadataReader
 {
     private const uint HosacoSignature = 0x41434F48; // H O C A signature used by the HC-630 OEM DEVMODE.
-    private const int MinimumPrivateSize = 44;
+    // OEM_DMEXTRAHEADER contains dwSize, dwSignature and dwVersion (12 bytes).
+    // HOSACO_PRIVATE_DEVMODE then stores nine DWORD/LONG values (36 bytes).
+    private const int MinimumPrivateSize = 48;
     private const int MinimumWidthMm = 30;
     private const int MaximumWidthMm = 630;
     private const int MinimumLengthMm = 30;
@@ -172,15 +174,15 @@ public static class HosacoCapturedJobMetadataReader
                 uint signature = unchecked((uint)Marshal.ReadInt32(extra, 4));
                 if (privateSize >= MinimumPrivateSize && signature == HosacoSignature)
                 {
-                    uint width = unchecked((uint)Marshal.ReadInt32(extra, 8));
-                    uint length = unchecked((uint)Marshal.ReadInt32(extra, 12));
-                    uint margin = unchecked((uint)Marshal.ReadInt32(extra, 16));
-                    int offsetX = Marshal.ReadInt32(extra, 20);
-                    int offsetY = Marshal.ReadInt32(extra, 24);
-                    uint rotation = unchecked((uint)Marshal.ReadInt32(extra, 28));
-                    uint placement = unchecked((uint)Marshal.ReadInt32(extra, 32));
-                    uint profile = unchecked((uint)Marshal.ReadInt32(extra, 36));
-                    uint mirror = unchecked((uint)Marshal.ReadInt32(extra, 40));
+                    uint width = unchecked((uint)Marshal.ReadInt32(extra, 12));
+                    uint length = unchecked((uint)Marshal.ReadInt32(extra, 16));
+                    uint margin = unchecked((uint)Marshal.ReadInt32(extra, 20));
+                    int offsetX = Marshal.ReadInt32(extra, 24);
+                    int offsetY = Marshal.ReadInt32(extra, 28);
+                    uint rotation = unchecked((uint)Marshal.ReadInt32(extra, 32));
+                    uint placement = unchecked((uint)Marshal.ReadInt32(extra, 36));
+                    uint profile = unchecked((uint)Marshal.ReadInt32(extra, 40));
+                    uint mirror = unchecked((uint)Marshal.ReadInt32(extra, 44));
 
                     if (width >= MinimumWidthMm && width <= MaximumWidthMm &&
                         length >= MinimumLengthMm && length <= MaximumLengthMm &&
