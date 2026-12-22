@@ -73,3 +73,12 @@
   - `HOSACO-HC630-Setup-Windows-x64`: artifact `17542664935`, SHA-256 `7a9ad52abd394cc4bdf74d21942131529eb69ff0d979a71e8ae1d54fb47b419c`.
 - Run #851 Control Center upgrade/package job (same source commit) remained in progress at log update time. Its result is still required before closing the same-commit packaging gate. The generated V1.6.6 identity is CI validation only and is not being presented as a fix; the user previously reported no visible improvement from V1.6.6.
 - Stages 1–3 CI gates are now marked PASS in the execution TODO. Remaining: Control Center same-commit upgrade/package result; truthful artwork-preview scope; target Windows 11 installation and actual FreeHand/Illustrator acceptance. Hardware/COM remains untouched.
+
+
+## 2026-12-22 — Preview scope audit
+
+- Inspected `driver-core/windows-ui/PdlPreviewCanvas.cpp` and the Control Center preview flow in `tools/HOSACO-ControlCenter/MainForm.cs`.
+- The native Printer Properties canvas draws schematic media boundaries/printable area; it is not a renderer of the active CAD document.
+- Control Center can load an existing PLT/HPGL/PRN file and decode the actual pen-up/pen-down plot paths, reporting invalid/unsupported commands as partial preview. It does not capture the current unsent FreeHand/HyCAD document.
+- Current UI and installer documentation explicitly tell users to use the source CAD application's own Print Preview before submitting. The file preview is useful only after a HOSACO plot-data file exists.
+- Stage 4 remains OPEN. No synthetic artwork was substituted for a live document preview and no claim of current-document preview is made.
