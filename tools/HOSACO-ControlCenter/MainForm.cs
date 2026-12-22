@@ -2162,6 +2162,23 @@ internal sealed class MainForm : Form
             Math.Abs(clippedDraw.Y2 - 50.0) < tolerance;
     }
 
+    internal static int RunPlotPreviewFileVerification(string filePath)
+    {
+        var reportPath = Path.Combine(AppContext.BaseDirectory, "plot-preview-file-verification.txt");
+        try
+        {
+            var report = VerifyPlotPreviewFile(filePath);
+            File.WriteAllText(reportPath, report, Encoding.UTF8);
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            var report = "Captured PDL preview verification: FAIL" + Environment.NewLine + ex;
+            try { File.WriteAllText(reportPath, report, Encoding.UTF8); } catch { }
+            return 1;
+        }
+    }
+
     private static string VerifyPlotPreviewFile(string filePath)
     {
         if (string.IsNullOrWhiteSpace(filePath))
