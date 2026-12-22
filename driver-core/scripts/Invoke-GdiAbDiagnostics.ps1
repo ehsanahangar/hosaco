@@ -228,6 +228,71 @@ function New-AbPackage {
     }
 }
 
+function Read-CaptureBytesWithRetry {
+    param(
+        [Parameter(Mandatory = $true)][string]$Path,
+        [int]$MaximumAttempts = 12,
+        [int]$RetryDelayMilliseconds = 250
+    )
+
+    $lastError = $null
+    for ($attempt = 1; $attempt -le $MaximumAttempts; $attempt++) {
+        $stream = $null
+        try {
+            $stream = [System.IO.File]::Open(
+                $Path,
+                [System.IO.FileMode]::Open,
+                [System.IO.FileAccess]::Read,
+                ([System.IO.FileShare]::ReadWrite -bor [System.IO.FileShare]::Delete))
+            $length = $stream.Length
+            if ($length -le 0 -or $length -gt 64MB) {
+                throw [System.IO.InvalidDataException]::new("Capture file has an invalid size: $length bytes.")
+            }
+
+            $bytes = [byte[]]::new([int]$length)
+            $offset = 0
+            while ($offset -lt $bytes.Length) {
+                $read = $stream.Read($bytes, $offset, $bytes.Length - $offset)
+                if ($read -le 0) { break }
+                $offset += $read
+            }
+            if ($offset -ne $bytes.Length -or $stream.Length -ne $length) {
+                throw [System.IO.IOException]::new('Capture file changed while the diagnostic read was in progress.')
+            }
+            $stream.Dispose()
+            $stream = $null
+
+            # Require the file length to remain unchanged after releasing our
+            # read handle. The spooler/Local Port must have finished publishing
+            # the capture before it is treated as stable diagnostic evidence.
+            $lengthAfterRelease = (Get-Item -LiteralPath $Path -ErrorAction Stop).Length
+            Start-Sleep -Milliseconds 150
+            $lengthAfterSettle = (Get-Item -LiteralPath $Path -ErrorAction Stop).Length
+            if ($lengthAfterRelease -eq $length -and $lengthAfterSettle -eq $length) {
+                return $bytes
+            }
+            throw [System.IO.IOException]::new(
+                "Capture file is still changing (read=$length, after-release=$lengthAfterRelease, settled=$lengthAfterSettle).")
+        }
+        catch [System.IO.IOException] {
+            $lastError = $_.Exception.Message
+        }
+        catch [System.UnauthorizedAccessException] {
+            $lastError = $_.Exception.Message
+        }
+        finally {
+            if ($null -ne $stream) { $stream.Dispose() }
+        }
+
+        if ($attempt -lt $MaximumAttempts) {
+            Start-Sleep -Milliseconds $RetryDelayMilliseconds
+        }
+    }
+
+    throw ("Capture file did not become readable and stable after " + $MaximumAttempts +
+        " attempts: " + $Path + ". Last error: " + $lastError)
+}
+
 function Invoke-AbProbe {
     param([string]$Tag,[string]$Label,[string[]]$Arguments,[string]$CapturePath)
     if (Test-Path -LiteralPath $CapturePath) { Remove-Item -LiteralPath $CapturePath -Force }
@@ -237,12 +302,15 @@ function Invoke-AbProbe {
     foreach ($line in $output) { Add-Report ("  " + [string]$line) }
     Add-Report ("  ExitCode=" + $exitCode)
     if (Test-Path -LiteralPath $CapturePath) {
-        $bytes = [System.IO.File]::ReadAllBytes($CapturePath)
+        $bytes = Read-CaptureBytesWithRetry -Path $CapturePath
         $previewCount = [Math]::Min(48, $bytes.Length)
         $hexPreview = if ($previewCount -gt 0) { [Convert]::ToHexString($bytes[0..($previewCount - 1)]) } else { '' }
         $evidencePath = Join-Path $EvidenceDirectory ($Tag + '-' + $Label + '.prn')
-        Copy-Item -LiteralPath $CapturePath -Destination $evidencePath -Force
-        Add-Report ("  CaptureBytes=" + $bytes.Length + "; SHA256=" + (Get-FileHash -LiteralPath $CapturePath -Algorithm SHA256).Hash + "; Hex=" + $hexPreview + "; Saved=" + $evidencePath)
+        [System.IO.File]::WriteAllBytes($evidencePath, $bytes)
+        $sha = [System.Security.Cryptography.SHA256]::Create()
+        try { $captureHash = [Convert]::ToHexString($sha.ComputeHash($bytes)) }
+        finally { $sha.Dispose() }
+        Add-Report ("  CaptureBytes=" + $bytes.Length + "; SHA256=" + $captureHash + "; Hex=" + $hexPreview + "; Saved=" + $evidencePath)
     } else {
         Add-Report '  Capture file not created.'
     }
