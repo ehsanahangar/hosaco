@@ -82,6 +82,7 @@ public sealed class HosacoCapturedJobMetadata
 public static class HosacoCapturedJobMetadataReader
 {
     private const uint HosacoSignature = 0x41434F48; // H O C A signature used by the HC-630 OEM DEVMODE.
+    private const uint HosacoVersion = 1;
     // OEM_DMEXTRAHEADER contains dwSize, dwSignature and dwVersion (12 bytes).
     // HOSACO_PRIVATE_DEVMODE then stores nine DWORD/LONG values (36 bytes).
     private const int MinimumPrivateSize = 48;
@@ -172,7 +173,9 @@ public static class HosacoCapturedJobMetadataReader
                 IntPtr extra = IntPtr.Add(info.DevMode, dmSize);
                 int privateSize = Marshal.ReadInt32(extra, 0);
                 uint signature = unchecked((uint)Marshal.ReadInt32(extra, 4));
-                if (privateSize >= MinimumPrivateSize && signature == HosacoSignature)
+                uint version = unchecked((uint)Marshal.ReadInt32(extra, 8));
+                if (privateSize >= MinimumPrivateSize && signature == HosacoSignature &&
+                    version == HosacoVersion)
                 {
                     uint width = unchecked((uint)Marshal.ReadInt32(extra, 12));
                     uint length = unchecked((uint)Marshal.ReadInt32(extra, 16));
@@ -186,8 +189,8 @@ public static class HosacoCapturedJobMetadataReader
 
                     if (width >= MinimumWidthMm && width <= MaximumWidthMm &&
                         length >= MinimumLengthMm && length <= MaximumLengthMm &&
-                        rotation <= 90 && (rotation == 0 || rotation == 90) &&
-                        placement <= 2 && profile <= 4 &&
+                        margin <= 100 && rotation <= 90 && (rotation == 0 || rotation == 90) &&
+                        placement <= 2 && profile <= 4 && mirror <= 1 &&
                         offsetX >= -1000 && offsetX <= 1000 &&
                         offsetY >= -1000 && offsetY <= 1000)
                     {
