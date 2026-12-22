@@ -209,6 +209,23 @@ if (args.Length == 7 && args[0].Equals("--wpf-printticket-layout-smoke", StringC
     }
 }
 
+if (args.Length == 3 && args[0].Equals("--wpf-filled-clip-smoke", StringComparison.OrdinalIgnoreCase))
+{
+    try
+    {
+        RunSta(() => PrintWpfFilledClipSmoke(args[1], args[2]));
+        VerifyPdl(args[2], "WPF/XPS filled-outline Path.Clip");
+        Console.WriteLine("WPF/XPS filled-outline Path.Clip: PASS (clip-boundary caps preserved; one 40 mm centerline asserted).");
+        return 0;
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine("WPF/XPS filled-outline Path.Clip: FAIL");
+        Console.Error.WriteLine(ex);
+        return 1;
+    }
+}
+
 if (args.Length == 5 && args[0].Equals("--gdi-native-pdl-mm", StringComparison.OrdinalIgnoreCase))
 {
     if (!int.TryParse(args[3], out var customWidthMm) ||
@@ -1243,6 +1260,84 @@ static void PrintWpfXpsShapes(string printerName, string outputPath)
 
     document.Pages.Add(new PageContent { Child = page });
     PrintQueue.CreateXpsDocumentWriter(queue).Write(document);
+}
+
+
+static void PrintWpfFilledClipSmoke(string printerName, string outputPath)
+{
+    var capturePath = System.IO.Path.GetFullPath(outputPath);
+    PrepareCapturePath(capturePath);
+
+    using var server = new LocalPrintServer();
+    using var queue = server.GetPrintQueue(printerName);
+    queue.Refresh();
+    if (!string.Equals(queue.Name, printerName, StringComparison.Ordinal))
+        throw new InvalidOperationException("The selected filled-outline Clip queue could not be opened: " + printerName);
+
+    var queuePort = System.IO.Path.GetFullPath(queue.QueuePort.Name);
+    if (!string.Equals(queuePort, capturePath, StringComparison.OrdinalIgnoreCase))
+        throw new InvalidOperationException(
+            "The filled-outline Clip capture path must match the queue's existing Local File Port. Queue port: " +
+            queuePort + "; requested capture: " + capturePath);
+
+    const double dipPerMm = 96.0 / 25.4;
+    static double Dip(double mm) => mm * dipPerMm;
+    var pageDip = Dip(100.0);
+    var document = new FixedDocument();
+    document.DocumentPaginator.PageSize = new System.Windows.Size(pageDip, pageDip);
+    var page = new FixedPage { Width = pageDip, Height = pageDip };
+
+    // A 0.34 mm wide filled-only outline from X=10 to 90 mm. The rectangular
+    // Path.Clip keeps only X=30..70 mm. The filter must retain the two clip
+    // boundary caps, then recover the 40 mm centerline at Y=50 mm.
+    var data = FormattableString.Invariant(
+        $"M {Dip(10.0):R},{Dip(49.83):R} " +
+        $"L {Dip(10.0):R},{Dip(50.17):R} " +
+        $"{Dip(90.0):R},{Dip(50.17):R} " +
+        $"{Dip(90.0):R},{Dip(49.83):R} Z");
+    var clip = FormattableString.Invariant(
+        $"M {Dip(30.0):R},0 L {Dip(70.0):R},0 " +
+        $"{Dip(70.0):R},{pageDip:R} {Dip(30.0):R},{pageDip:R} Z");
+    page.Children.Add(new System.Windows.Shapes.Path
+    {
+        Data = System.Windows.Media.Geometry.Parse(data),
+        Fill = System.Windows.Media.Brushes.Black,
+        Clip = System.Windows.Media.Geometry.Parse(clip)
+        // No Stroke attribute: the source is an actual filled-only outline.
+    });
+    document.Pages.Add(new PageContent { Child = page });
+
+    PrintQueue.CreateXpsDocumentWriter(queue).Write(document);
+
+    long previousLength = -1;
+    var stableReads = 0;
+    for (var attempt = 0; attempt < 100; attempt++)
+    {
+        if (File.Exists(capturePath))
+        {
+            var length = new FileInfo(capturePath).Length;
+            if (length > 0 && length == previousLength) stableReads++;
+            else stableReads = 0;
+            if (stableReads >= 3) break;
+            previousLength = length;
+        }
+        Thread.Sleep(200);
+    }
+    if (!File.Exists(capturePath) || stableReads < 3)
+        throw new IOException("WPF/XPS filled-outline Clip did not produce stable output on the selected Local File Port.");
+
+    var pdl = File.ReadAllText(capturePath, Encoding.ASCII);
+    const string expected = "PU1200,2000;PD1600,0;";
+    if (!pdl.Contains(expected, StringComparison.Ordinal) ||
+        !pdl.Contains("!PG;", StringComparison.Ordinal))
+    {
+        throw new InvalidDataException(
+            "The XPS filter did not preserve the clipped fill polygon caps and centerline. " +
+            "Expected [" + expected + "]; actual PDL: " + pdl);
+    }
+
+    Console.WriteLine(
+        "PASS: WPF/XPS filled-only Path.Clip produced the exact clipped centerline PDL " + expected);
 }
 
 
