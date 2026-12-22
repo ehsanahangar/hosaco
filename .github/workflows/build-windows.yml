@@ -4264,6 +4264,19 @@ jobs:
               Get-Content -LiteralPath $apiReport -Raw | Write-Host
               Write-Host '--- End independent PrintTicket API report ---'
             }
+            if ($diagnosticExit -ne 0) { throw "PrintTicket API diagnostic exited with code $diagnosticExit." }
+
+            # End-to-end regression: send a normal WPF/XPS job with a merged
+            # Job-scoped HOSACO PrintTicket. Non-zero X/Y offsets must survive
+            # Windows merge, the XPS pipeline property bag and HOSACOFilter,
+            # then appear as exact HP-GL coordinates in the Local File Port PDL.
+            & $smoke --wpf-printticket-layout-smoke $printer $captureFile 40 40 5 7
+            if ($LASTEXITCODE -ne 0) {
+              throw "Job-scoped PrintTicket 40x40 mm with X/Y offsets 5,7 failed end-to-end."
+            }
+            Copy-Item -LiteralPath $captureFile -Destination (Join-Path $evidenceDir 'Job-Offset-Final-PDL.prn') -Force
+            Write-Host 'PASS: Job-scoped PrintTicket media and non-zero X/Y offsets reached final XPS-generated HC-630 PDL.'
+
             Get-ChildItem -LiteralPath $traceDir -Filter 'PrintCapabilities-*.xml' -ErrorAction SilentlyContinue |
               Copy-Item -Destination $evidenceDir -Force
             $runtimeLog = Join-Path $traceDir 'OEMUI-runtime.log'
