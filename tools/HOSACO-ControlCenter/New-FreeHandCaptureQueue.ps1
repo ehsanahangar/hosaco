@@ -194,44 +194,82 @@ public static class HosacoCapturedJobMetadataReader
             bool privateValid = false;
             if (dmSize >= 220 && driverExtra >= MinimumPrivateSize)
             {
+                // Unidrv may place its own private bytes before the OEM plug-in
+                // DEVMODE payload. Locate the unique, aligned HOSACO block by its
+                // size/signature/version rather than assuming it starts at offset 0.
                 IntPtr extra = IntPtr.Add(info.DevMode, dmSize);
-                int privateSize = Marshal.ReadInt32(extra, 0);
-                uint signature = unchecked((uint)Marshal.ReadInt32(extra, 4));
-                uint version = unchecked((uint)Marshal.ReadInt32(extra, 8));
-                if (privateSize >= MinimumPrivateSize && privateSize <= driverExtra &&
-                    signature == HosacoSignature && version == HosacoVersion)
-                {
-                    uint width = unchecked((uint)Marshal.ReadInt32(extra, 12));
-                    uint length = unchecked((uint)Marshal.ReadInt32(extra, 16));
-                    uint margin = unchecked((uint)Marshal.ReadInt32(extra, 20));
-                    int offsetX = Marshal.ReadInt32(extra, 24);
-                    int offsetY = Marshal.ReadInt32(extra, 28);
-                    uint rotation = unchecked((uint)Marshal.ReadInt32(extra, 32));
-                    uint placement = unchecked((uint)Marshal.ReadInt32(extra, 36));
-                    uint profile = unchecked((uint)Marshal.ReadInt32(extra, 40));
-                    uint mirror = unchecked((uint)Marshal.ReadInt32(extra, 44));
+                int candidateCount = 0;
+                uint mediaWidth = 0, mediaLength = 0, margin = 0, rotation = 0;
+                int offsetX = 0, offsetY = 0;
+                uint placement = 0, profile = 0, mirror = 0;
 
-                    if (width >= MinimumWidthMm && width <= MaximumWidthMm &&
-                        length >= MinimumLengthMm && length <= MaximumLengthMm &&
-                        margin <= 100 && rotation <= 90 && (rotation == 0 || rotation == 90) &&
-                        placement <= 2 && profile <= 4 && mirror <= 1 &&
-                        offsetX >= -1000 && offsetX <= 1000 &&
-                        offsetY >= -1000 && offsetY <= 1000)
-                    {
-                        result.MediaWidthMm = width;
-                        result.MediaLengthMm = length;
-                        result.MarginMm = checked((int)margin);
-                        result.OffsetXmm = offsetX;
-                        result.OffsetYmm = offsetY;
-                        result.RotationDegrees = (int)rotation;
-                        result.PlacementMode = (int)placement;
-                        result.MaterialProfile = (int)profile;
-                        result.MirrorWidth = mirror != 0;
-                        result.PrivateDevmodeValid = true;
-                        result.OffsetsAvailable = true;
-                        result.MediaSource = "HOSACO_PRIVATE_DEVMODE";
-                        privateValid = true;
-                    }
+                for (int candidateOffset = 0;
+                     candidateOffset <= driverExtra - MinimumPrivateSize;
+                     candidateOffset += 4)
+                {
+                    IntPtr candidate = IntPtr.Add(extra, candidateOffset);
+                    int privateSize = Marshal.ReadInt32(candidate, 0);
+                    if (privateSize < MinimumPrivateSize ||
+                        privateSize > driverExtra - candidateOffset)
+                        continue;
+
+                    uint signature = unchecked((uint)Marshal.ReadInt32(candidate, 4));
+                    uint version = unchecked((uint)Marshal.ReadInt32(candidate, 8));
+                    if (signature != HosacoSignature || version != HosacoVersion)
+                        continue;
+
+                    uint widthValue = unchecked((uint)Marshal.ReadInt32(candidate, 12));
+                    uint lengthValue = unchecked((uint)Marshal.ReadInt32(candidate, 16));
+                    uint marginValue = unchecked((uint)Marshal.ReadInt32(candidate, 20));
+                    int offsetXValue = Marshal.ReadInt32(candidate, 24);
+                    int offsetYValue = Marshal.ReadInt32(candidate, 28);
+                    uint rotationValue = unchecked((uint)Marshal.ReadInt32(candidate, 32));
+                    uint placementValue = unchecked((uint)Marshal.ReadInt32(candidate, 36));
+                    uint profileValue = unchecked((uint)Marshal.ReadInt32(candidate, 40));
+                    uint mirrorValue = unchecked((uint)Marshal.ReadInt32(candidate, 44));
+
+                    bool valuesValid =
+                        widthValue >= MinimumWidthMm && widthValue <= MaximumWidthMm &&
+                        lengthValue >= MinimumLengthMm && lengthValue <= MaximumLengthMm &&
+                        marginValue <= 100 &&
+                        (rotationValue == 0 || rotationValue == 90) &&
+                        placementValue <= 2 && profileValue <= 4 && mirrorValue <= 1 &&
+                        offsetXValue >= -1000 && offsetXValue <= 1000 &&
+                        offsetYValue >= -1000 && offsetYValue <= 1000;
+
+                    if (!valuesValid) continue;
+
+                    candidateCount++;
+                    mediaWidth = widthValue;
+                    mediaLength = lengthValue;
+                    margin = marginValue;
+                    offsetX = offsetXValue;
+                    offsetY = offsetYValue;
+                    rotation = rotationValue;
+                    placement = placementValue;
+                    profile = profileValue;
+                    mirror = mirrorValue;
+                }
+
+                if (candidateCount == 1)
+                {
+                    result.MediaWidthMm = mediaWidth;
+                    result.MediaLengthMm = mediaLength;
+                    result.MarginMm = checked((int)margin);
+                    result.OffsetXmm = offsetX;
+                    result.OffsetYmm = offsetY;
+                    result.RotationDegrees = (int)rotation;
+                    result.PlacementMode = (int)placement;
+                    result.MaterialProfile = (int)profile;
+                    result.MirrorWidth = mirror != 0;
+                    result.PrivateDevmodeValid = true;
+                    result.OffsetsAvailable = true;
+                    result.MediaSource = "HOSACO_PRIVATE_DEVMODE";
+                    privateValid = true;
+                }
+                else if (candidateCount > 1)
+                {
+                    throw new InvalidDataException("The captured DEVMODE contains multiple valid HOSACO private blocks; refusing an ambiguous preview.");
                 }
             }
 
