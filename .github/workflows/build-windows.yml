@@ -5191,7 +5191,7 @@ jobs:
             if (-not (Test-Path -LiteralPath $previewReport -PathType Leaf)) { throw 'Control Center actual PDL preview report was not created.' }
             $evidence = '.\\artifacts\\HOSACO-FreeHand-Compatible-GDI-Diagnostic-Capture'
             New-Item -ItemType Directory -Force -Path $evidence | Out-Null
-            $previewImage = Join-Path $evidence 'Actual-FreeHand-PDL-Preview.png'
+            $previewImage = Join-Path (Resolve-Path -LiteralPath $evidence).Path 'Actual-FreeHand-PDL-Preview.png'
             $previewRender = Start-Process -FilePath $controlCenterExe `
               -ArgumentList @('--render-plot-preview-file', $gdiPdl, $previewImage) `
               -WorkingDirectory (Split-Path -Parent $controlCenterExe) `
@@ -5416,7 +5416,7 @@ jobs:
             if (-not (Test-Path -LiteralPath $previewReport -PathType Leaf)) { throw 'Control Center actual PDL preview report was not created.' }
             $evidence = '.\\artifacts\\HOSACO-Illustrator-Compatible-GDI-Diagnostic-Capture'
             New-Item -ItemType Directory -Force -Path $evidence | Out-Null
-            $previewImage = Join-Path $evidence 'Actual-Illustrator-PDL-Preview.png'
+            $previewImage = Join-Path (Resolve-Path -LiteralPath $evidence).Path 'Actual-Illustrator-PDL-Preview.png'
             $previewRender = Start-Process -FilePath $controlCenterExe `
               -ArgumentList @('--render-plot-preview-file', $pdl, $previewImage) `
               -WorkingDirectory (Split-Path -Parent $controlCenterExe) `
