@@ -3,8 +3,8 @@
 آخرین به‌روزرسانی: ۲۲ دسامبر ۲۰۲۶  
 مخزن: `ehsanahangar/hosaco`  
 شاخهٔ کاری فعلی: `hc630-standalone-driver-v1`  
-آخرین commit اجرایی در حال اعتبارسنجی: `793ebd50cae9d2d234771fcf1367c26dd2724766`  
-آخرین commit اصلاح CI پاک‌سازی: `a07f39230303146cff48eb53d1b4a28128a85a3b`
+آخرین commit کد Capture: `793ebd50cae9d2d234771fcf1367c26dd2724766`  
+آخرین commit آزمون ایمنی پورت مشترک: `c2140193b7422db98e7572c95e3833b397d9155e`
 
 این فایل فهرست کار زندهٔ پروژه است. فقط پس از اجرای واقعی معیارهای پذیرش هر مرحله، چک‌باکس همان مرحله تیک می‌خورد. موفقیت Build یا CI به‌تنهایی معادل موفقیت چاپ واقعی نیست.
 
@@ -113,7 +113,8 @@
 - [x] وضعیت UI به‌صراحت می‌گوید این پیش‌نمایش خروجی واقعیِ Job ارسال‌شده به صف فایل‌محور است؛ سند بازِ ارسال‌نشدهٔ CAD را نشان نمی‌دهد.
 - [x] اعتبارسنجی Session فقط صف HOSACO V3 با WinPrint/NT EMF و فایل `.PRN` داخل پوشهٔ همان Session را می‌پذیرد؛ نام/مسیر پورت باید با فایل خروجی یکی باشد.
 - [x] پاک‌سازی در Control Center دیگر حذف پورت Busy را موفق اعلام نمی‌کند و Session را حفظ می‌کند؛ CI روی Runner دورریختنی گزینهٔ جداگانهٔ `-AllowBusyPortRetention` دارد. حذف اجباری پورت ممنوع است.
-- [ ] Windows CI باید build/upgrade Control Center، اجرای Setup/Check/Cleanup صف Capture و حذف/حفظ درست Local File Port را روی commitهای اخیر تأیید کند؛ Run #855، #856 و #857 تا پایان job مربوطه هنوز نهایی نبودند.
+- [x] Run #855 روی commit `53addad3`: build/upgrade Control Center، بسته‌بندی `Capture-Tools`، اجرای Setup/Check/Cleanup صف WinPrint/NT EMF 1.008، تولید PDL مصنوعی GDI و حفظ فایل خام SPL برای صف FreeHand-compatible و Illustrator-compatible موفق شد؛ خود برنامه‌های FreeHand/Illustrator در Runner اجرا نشدند.
+- [ ] آزمون جدیدِ اعتبارسنجی مسیر Session و رفتار پورت Busy (عدم حذف پورت مشترک، حفظ Session و retry پس از آزادشدن) در Runهای #856 تا #859 در حال اجراست؛ این دروازه تا نتیجهٔ Run #859 تیک نمی‌خورد.
 - [ ] چاپ واقعی از خود FreeHand/HyCAD روی Windows 11 کاربر به صف امن و تطبیق preview با ابعاد واقعی Job باقی است.
 - [ ] پس از تأیید Job واقعی، preview باید با PDL همان Job و مختصات Offset/Clip مقایسه شود.
 
