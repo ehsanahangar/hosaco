@@ -5,7 +5,7 @@ name: HOSACO HC-630 Windows x64 validation
 on:
   workflow_dispatch:
   push:
-    branches: [ main, master, hosaco-standalone-driver-v0.5, hc630-standalone-driver-v1 ]
+    branches: [ main, master, hosaco-standalone-driver-v0.5, hc630-standalone-driver-v1, fix/preview-cli-synchronous-winexe-20261222 ]
     paths:
       - '.github/workflows/build-windows.yml'
       - 'driver-core/**'
@@ -5163,8 +5163,9 @@ jobs:
             $previewReport = Join-Path (Split-Path -Parent $controlCenterExe) 'plot-preview-file-verification.txt'
             if (-not (Test-Path -LiteralPath $previewReport -PathType Leaf)) { throw 'Control Center actual PDL preview report was not created.' }
             $evidence = '.\\artifacts\\HOSACO-FreeHand-Compatible-GDI-Diagnostic-Capture'
-            Copy-Item -LiteralPath $previewReport -Destination (Join-Path $evidence 'ControlCenter-Preview-Verification.txt') -Force
+            # Create the evidence root before copying the report into it.
             New-Item -ItemType Directory -Force -Path $evidence | Out-Null
+            Copy-Item -LiteralPath $previewReport -Destination (Join-Path $evidence 'ControlCenter-Preview-Verification.txt') -Force
             Copy-Item -LiteralPath $gdiPdl -Destination (Join-Path $evidence 'GDI-Rendered-HPGL.pdl') -Force
             Copy-Item -LiteralPath $sessionFile -Destination (Join-Path $evidence 'Capture-Session.json') -Force
             $rawSpoolFiles = @(Get-ChildItem -LiteralPath (Join-Path $outputDirectory 'Raw-Spool') -Filter '*.SPL' -File -ErrorAction SilentlyContinue)
