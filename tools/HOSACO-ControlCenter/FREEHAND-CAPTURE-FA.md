@@ -4,10 +4,10 @@
 
 ## ۱) ساخت صف Capture
 
-ZIP نسخهٔ V1.6.5 را Extract کنید. PowerShell را با گزینه Run as Administrator باز کنید و وارد پوشهٔ `Capture-Tools` شوید (مسیر نمونه زیر را در صورت تفاوت محل استخراج اصلاح کنید):
+ZIP نصب‌کنندهٔ Control Center نسخهٔ V1.6.7 را Extract کنید. PowerShell را با گزینه Run as Administrator باز کنید و وارد پوشهٔ `Capture-Tools` شوید (مسیر نمونه زیر را در صورت تفاوت محل استخراج اصلاح کنید):
 
 ```powershell
-Set-Location "$env:USERPROFILE\Downloads\HOSACO-HC630-V1.6.5-Windows-x64\Capture-Tools"
+Set-Location "$env:USERPROFILE\Downloads\HOSACO-HC630-V1.6.7-Windows-x64\Capture-Tools"
 ```
 
 سپس سیاست اجرای اسکریپت را فقط برای همین پنجرهٔ PowerShell تنظیم کنید:
@@ -68,13 +68,14 @@ $queue = 'HOSACO HC-630 (FreeHand Capture 20261214-080541)' # نام واقعی 
 .\New-FreeHandCaptureQueue.ps1 -Action Check -SessionFile "$env:USERPROFILE\Desktop\HOSACO-Illustrator-Capture-YYYYMMDD-HHMMSS\Illustrator-Capture-Session.json"
 ```
 
-اسکریپت فایل PRN (خروجی نهایی رندر، در صورت ایجاد)، فایل‌های خام SPL/SHD، رویدادهای PrintService و لاگ‌های تازهٔ HOSACO را ذخیره می‌کند. حتی اگر برنامه هیچ Jobی به صف نفرستد، گزارش PrintService را ذخیره می‌کند. اگر Job پیش از اجرای Check از فهرست صف حذف شده باشد، اما دقیقاً یک فایل SPL جدید از زمان Setup در پوشهٔ Spool ویندوز ایجاد شده باشد، آن فایل را با نام Unmapped نگه می‌دارد؛ اگر چند فایل جدید و مبهم باشند، از کپی‌کردن دادهٔ نامرتبط خودداری می‌کند. برای هر نشست فقط یک بار Print بزنید: چند Job ممکن است چند فایل SPL بسازد، درحالی‌که مسیر PRN یک فایل خروجی مشترک است و ممکن است فقط آخرین رندر را نگه دارد. نبودن PRN به‌تنهایی نتیجهٔ نهایی نیست و باید گزارش رویدادها و فایل خام بررسی شود.
+اسکریپت فایل PRN (خروجی نهایی رندر، در صورت ایجاد)، فایل‌های خام SPL/SHD، رویدادهای PrintService و لاگ‌های تازهٔ HOSACO را ذخیره می‌کند. اگر دقیقاً یک Job نگهداری‌شده با DEVMODE خصوصی معتبر به فایل PRN متصل شود، فایل هم‌نام با پسوند `.preview-metadata.json` نیز ساخته می‌شود؛ این فایل ابعاد رسانه، آفست X/Y، دوران و Mirror همان Job را نگه می‌دارد تا Control Center پیش‌نمایش خروجی رندرشده را با ابعاد واقعی همان Job مقیاس کند. حتی اگر برنامه هیچ Jobی به صف نفرستد، گزارش PrintService را ذخیره می‌کند. اگر Job پیش از اجرای Check از فهرست صف حذف شده باشد، اما دقیقاً یک فایل SPL جدید از زمان Setup در پوشهٔ Spool ویندوز ایجاد شده باشد، آن فایل را با نام Unmapped نگه می‌دارد؛ اگر چند فایل جدید و مبهم باشند، از کپی‌کردن دادهٔ نامرتبط خودداری می‌کند. برای هر نشست فقط یک بار Print بزنید: چند Job ممکن است چند فایل SPL بسازد، درحالی‌که مسیر PRN یک فایل خروجی مشترک است و ممکن است فقط آخرین رندر را نگه دارد. نبودن PRN به‌تنهایی نتیجهٔ نهایی نیست و باید گزارش رویدادها و فایل خام بررسی شود.
 
 ## ۵) فایل‌هایی که باید ارسال شوند
 
 تمام پوشهٔ Capture برنامهٔ مربوطه را ZIP کنید یا این موارد را بارگذاری کنید:
 
 - `FreeHand-Job.prn` یا `Illustrator-Job.prn`، در صورت ایجاد شدن
+- فایل کنار PRN با پسوند `.preview-metadata.json`، در صورت ایجاد شدن؛ این فایل حاوی فرادادهٔ تنظیمات Job است و محتوای طرح را ندارد
 - پوشهٔ `Raw-Spool` شامل `Job-*.SPL` و `Job-*.SHD`، در صورت ایجاد شدن
 - `PrintService-Diagnostics.txt`
 - پوشهٔ `HOSACO-Logs`، اگر ایجاد شده باشد
