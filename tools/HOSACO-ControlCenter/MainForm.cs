@@ -1654,6 +1654,7 @@ internal sealed class MainForm : Form
 
     private static bool VerifyPlotPreviewDecoder()
     {
+        const double tolerance = 0.0001;
         const string validSample = "IN;PA;PU0,0;PD400,0,4000,4000;PR;PU40,40;!PG;";
         var parsed = DecodePlotPreview(validSample);
         if (!parsed.Completed || parsed.InvalidCommands != 0 ||
@@ -1663,12 +1664,55 @@ internal sealed class MainForm : Form
         var firstDraw = parsed.Segments[1];
         var secondDraw = parsed.Segments[2];
         var finalTravel = parsed.Segments[3];
-        return firstDraw.PenDown && secondDraw.PenDown && !finalTravel.PenDown &&
-            Math.Abs(firstDraw.X2 - 10.0) < 0.0001 &&
-            Math.Abs(secondDraw.X2 - 100.0) < 0.0001 &&
-            Math.Abs(secondDraw.Y2 - 100.0) < 0.0001 &&
-            Math.Abs(finalTravel.X2 - 101.0) < 0.0001 &&
-            Math.Abs(finalTravel.Y2 - 101.0) < 0.0001;
+        if (!firstDraw.PenDown || !secondDraw.PenDown || finalTravel.PenDown ||
+            Math.Abs(firstDraw.X2 - 10.0) >= tolerance ||
+            Math.Abs(secondDraw.X2 - 100.0) >= tolerance ||
+            Math.Abs(secondDraw.Y2 - 100.0) >= tolerance ||
+            Math.Abs(finalTravel.X2 - 101.0) >= tolerance ||
+            Math.Abs(finalTravel.Y2 - 101.0) >= tolerance)
+            return false;
+
+        // These compact captures are copied from the Windows Run #851
+        // Local File Port artifacts. Keep the file preview decoder aligned
+        // with the exact GDI/EMF offset, WPF/XPS offset and filled Clip PDL.
+        const string gdiOffsetPdl = ";PR;PU;PU1216,1296;PD1016,0;PU;!PG;";
+        const string xpsOffsetPdl = ";PR;PU;PU200,280;PD800,0;PU;!PG;";
+        const string filledClipPdl = ";PR;PU;PU1200,2000;PD1600,0;PU;!PG;";
+
+        var gdiOffset = DecodePlotPreview(gdiOffsetPdl);
+        if (!gdiOffset.Completed || gdiOffset.InvalidCommands != 0 ||
+            gdiOffset.UnsupportedCommands.Count != 0 || gdiOffset.Segments.Count != 2)
+            return false;
+        var gdiOffsetDraw = gdiOffset.Segments[1];
+        if (!gdiOffsetDraw.PenDown ||
+            Math.Abs(gdiOffsetDraw.X1 - 30.4) >= tolerance ||
+            Math.Abs(gdiOffsetDraw.Y1 - 32.4) >= tolerance ||
+            Math.Abs(gdiOffsetDraw.X2 - 55.8) >= tolerance ||
+            Math.Abs(gdiOffsetDraw.Y2 - 32.4) >= tolerance)
+            return false;
+
+        var xpsOffset = DecodePlotPreview(xpsOffsetPdl);
+        if (!xpsOffset.Completed || xpsOffset.InvalidCommands != 0 ||
+            xpsOffset.UnsupportedCommands.Count != 0 || xpsOffset.Segments.Count != 2)
+            return false;
+        var xpsOffsetDraw = xpsOffset.Segments[1];
+        if (!xpsOffsetDraw.PenDown ||
+            Math.Abs(xpsOffsetDraw.X1 - 5.0) >= tolerance ||
+            Math.Abs(xpsOffsetDraw.Y1 - 7.0) >= tolerance ||
+            Math.Abs(xpsOffsetDraw.X2 - 25.0) >= tolerance ||
+            Math.Abs(xpsOffsetDraw.Y2 - 7.0) >= tolerance)
+            return false;
+
+        var filledClip = DecodePlotPreview(filledClipPdl);
+        if (!filledClip.Completed || filledClip.InvalidCommands != 0 ||
+            filledClip.UnsupportedCommands.Count != 0 || filledClip.Segments.Count != 2)
+            return false;
+        var clippedDraw = filledClip.Segments[1];
+        return clippedDraw.PenDown &&
+            Math.Abs(clippedDraw.X1 - 30.0) < tolerance &&
+            Math.Abs(clippedDraw.Y1 - 50.0) < tolerance &&
+            Math.Abs(clippedDraw.X2 - 70.0) < tolerance &&
+            Math.Abs(clippedDraw.Y2 - 50.0) < tolerance;
     }
 
     private static PlotPreviewDocument DecodePlotPreview(string source)
