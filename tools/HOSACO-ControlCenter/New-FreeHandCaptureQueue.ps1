@@ -789,6 +789,14 @@ if ($Action -eq 'Check') {
             Write-Warning ("Could not read numeric Windows spool job ID for retained capture job: " + $job.DocumentName)
             continue
         }
+        $previewMetadata = $null
+        $previewMetadataError = ''
+        try {
+            $previewMetadata = Read-HosacoCapturedJobMetadata -PrinterName ([string]$sessionData.CaptureQueueName) -JobId $jobId
+        } catch {
+            $previewMetadataError = $_.Exception.Message
+            Write-Warning ("Could not read the retained job DEVMODE for preview metadata (job " + $jobId + "): " + $previewMetadataError)
+        }
         $rawSpoolJobs += [pscustomobject]@{
             JobId = $jobId
             DocumentName = [string]$job.DocumentName
@@ -796,6 +804,8 @@ if ($Action -eq 'Check') {
             Size = [long]$job.Size
             SubmittedTime = [string]$job.SubmittedTime
             DataType = [string]$job.DataType
+            PreviewMetadata = $previewMetadata
+            PreviewMetadataError = $previewMetadataError
         }
 
         $baseId = $jobId.ToString('D5', [Globalization.CultureInfo]::InvariantCulture)
@@ -819,6 +829,29 @@ if ($Action -eq 'Check') {
                 }
             }
         }
+    }
+
+    $metadataJobs = @($rawSpoolJobs | Where-Object { $null -ne $_.PreviewMetadata })
+    if ($metadataJobs.Count -eq 1 -and
+        $metadataJobs[0].PreviewMetadata.MediaWidthMm -ge 30 -and
+        $metadataJobs[0].PreviewMetadata.MediaLengthMm -ge 30) {
+        $previewMetadataPath = [string]$sessionData.OutputFile + '.preview-metadata.json'
+        $metadataJobs[0].PreviewMetadata |
+            ConvertTo-Json -Depth 4 |
+            Set-Content -LiteralPath $previewMetadataPath -Encoding UTF8
+        $sessionData | Add-Member -NotePropertyName PreviewMetadataFile -NotePropertyValue $previewMetadataPath -Force
+        $sessionData | Add-Member -NotePropertyName PreviewMetadata -NotePropertyValue $metadataJobs[0].PreviewMetadata -Force
+        Write-Host ("PASS: captured job media metadata: " +
+            $metadataJobs[0].PreviewMetadata.MediaWidthMm + " x " +
+            $metadataJobs[0].PreviewMetadata.MediaLengthMm + " mm; source=" +
+            $metadataJobs[0].PreviewMetadata.MediaSource +
+            "; offsets=" + $metadataJobs[0].PreviewMetadata.OffsetXmm + "," +
+            $metadataJobs[0].PreviewMetadata.OffsetYmm)
+        Write-Host ("Preview metadata: " + $previewMetadataPath)
+    } elseif ($metadataJobs.Count -gt 1) {
+        Write-Warning ("Found " + $metadataJobs.Count + " retained print jobs with DEVMODE metadata; refusing to associate multiple jobs with one PRN preview.")
+    } else {
+        Write-Warning 'The retained print job did not expose one unambiguous HC-630 DEVMODE media record; the Control Center will fall back to the current X/Y reference for preview scaling.'
     }
 
     $hasSpoolSnapshot = $null -ne $sessionData.PSObject.Properties['SpoolFilesBefore']
