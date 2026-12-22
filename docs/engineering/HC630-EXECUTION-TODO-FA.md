@@ -2,8 +2,8 @@
 
 آخرین به‌روزرسانی: ۲۲ دسامبر ۲۰۲۶  
 مخزن: `ehsanahangar/hosaco`  
-شاخهٔ کاری فعلی: `hc630-standalone-driver-v1`  
-آخرین commit کد/آزمون Preview واقعی: `7f0f3f19ea066f2f5b57c920f33addbdcd1aa6f1`  
+شاخهٔ کاری فعلی: `fix/preview-cli-synchronous-winexe-20261222`  
+آخرین commit کد/آزمون Preview واقعی: `0534da115a123caa0d3dc24468d1b5a20e09d608`  
 آخرین commit اصلاح خواندن پایدار GDI Capture: `b84ea8ef5e75960a52de6da2b458adc1c76017f8`  
 آخرین commit آزمون پورت مشترک: `c2140193b7422db98e7572c95e3833b397d9155e`
 
@@ -104,36 +104,37 @@
 
 ### مرحلهٔ ۴ — Preview و تطبیق با خروجی
 
-<badge color="warning">Preview امنِ Job واقعی پیاده‌سازی شد؛ CI و پذیرش Windows 11 در حال بررسی</badge>
+<badge color="warning">پیاده‌سازی Preview مبتنی بر Job انجام شد؛ آزمون نهایی DEVMODE و پذیرش Windows 11 باز است</badge>
 
 - [x] `PdlPreviewCanvas.cpp` فقط مرز رسانه و printable area را شماتیک نشان می‌دهد؛ به‌عنوان artwork preview معرفی نمی‌شود.
 - [x] Control Center فایل واقعی PLT/HPGL/PRN را decode و مسیرهای Pen-up/Pen-down را ترسیم می‌کند.
-- [x] صف امن FreeHand در Control Center اضافه شد: با ابزار موجود `Capture-Tools/New-FreeHandCaptureQueue.ps1` یک صف موقت `WinPrint / NT EMF 1.008` و Local File Port ساخته می‌شود.
+- [x] صف امن FreeHand و Illustrator در Control Center با `WinPrint / NT EMF 1.008` و Local File Port برای capture خروجی Job ایجاد می‌شود.
 - [x] session صف در `%LocalAppData%\HOSACO\HC-630\PreviewCaptures` نگهداری و پس از بازکردن دوبارهٔ Control Center بازیابی می‌شود.
-- [x] دکمهٔ Refresh، Job چاپ‌شده را از spooler بررسی می‌کند و همان PRN تولیدشده توسط درایور را به decoder فعلی می‌دهد؛ Cleanup صف/پورت را حذف می‌کند ولی PRN و SPL/SHD را نگه می‌دارد.
-- [x] وضعیت UI به‌صراحت می‌گوید این پیش‌نمایش خروجی واقعیِ Job ارسال‌شده به صف فایل‌محور است؛ سند بازِ ارسال‌نشدهٔ CAD را نشان نمی‌دهد.
-- [x] اعتبارسنجی Session فقط صف HOSACO V3 با WinPrint/NT EMF و فایل `.PRN` داخل پوشهٔ همان Session را می‌پذیرد؛ نام/مسیر پورت باید با فایل خروجی یکی باشد.
-- [x] پاک‌سازی در Control Center دیگر حذف پورت Busy را موفق اعلام نمی‌کند و Session را حفظ می‌کند؛ CI روی Runner دورریختنی گزینهٔ جداگانهٔ `-AllowBusyPortRetention` دارد. حذف اجباری پورت ممنوع است.
-- [x] Run #855 روی commit `53addad3`: build/upgrade Control Center، بسته‌بندی `Capture-Tools`، اجرای Setup/Check/Cleanup صف WinPrint/NT EMF 1.008، تولید PDL مصنوعی GDI و حفظ فایل خام SPL برای صف FreeHand-compatible و Illustrator-compatible موفق شد؛ خود برنامه‌های FreeHand/Illustrator در Runner اجرا نشدند.
-- [x] ابزار GDI A/B در commit `b84ea8ef` خواندن Capture را با اشتراک فایل، retry محدود، تشخیص تغییر اندازه و هشِ بایت‌های پایدار انجام می‌دهد؛ فایل‌های vector capture در Run #861 واقعاً ۳۳۴۰ بایت و قابل‌خواندن بودند. شکست همان Run ناشی از آن شد که تابع مشترک `Invoke-AbProbe` فایل صفر‌بایتیِ placeholder یک probe کنترلیِ بدون چاپ (`GDI-Empty-CUSTOM300X400`) را نیز مانند PDL اجباری می‌خواند. commit `62892dc1` capture غیرتهی را فقط برای probeهای واقعی Vector/Offset اجباری کرد؛ probe کنترلی دیگر خروجی صفر‌بایتی را به‌عنوان PDL تفسیر نمی‌کند. اجرای مجدد CI هنوز لازم است.
-- [x] آزمون پورت مشترک در Run #859 (صف دوم روی همان Local Port، رد RemovePort/Cleanup و حفظ Session) موفق شد؛ لاگ صریح PASS ثبت کرد و cleanup یا پورت آزادشده را حذف کرد یا Busy بودن آن را بدون حذف اجباری به‌درستی به تعویق انداخت.
-- [x] اجرای اولیهٔ اعتبارسنجی مستقیم PDL در Run #860 به مرحلهٔ build و capture صف رسید، اما دروازهٔ job شکست خورد: فرمان با کد خروج موفق بازگشت ولی فایل گزارش `plot-preview-file-verification.txt` در مسیر مورد انتظار ایجاد نشد. علت به وابستگی فرمان به چرخهٔ شروع فرم WinForms محدود شد؛ commit `1c853098` در `Program.Main` این حالت را پیش از راه‌اندازی UI به مسیر مستقل CLI هدایت کرد. نتیجهٔ اجرای نسخهٔ اصلاح‌شده هنوز منتظر CI است.
-- [ ] چاپ واقعی از خود FreeHand/HyCAD روی Windows 11 کاربر به صف امن و تطبیق preview با ابعاد واقعی Job باقی است؛ CI فقط GDI مصنوعی را به صف‌های سازگار فرستاده و خود برنامه‌های CAD را اجرا نمی‌کند.
-- [ ] آخرین نتایج را نباید با موفقیت کلی Preview/GDI اشتباه گرفت: Run #859 کامل PASS شد، اما Run #860 در کنترل گزارش Preview و Run #861 در کنترل capture کنترلی شکست خوردند؛ اصلاحات `1c853098` و `62892dc1` برای تکرار در CI ثبت شدند.
-- [ ] Preview فایل PDL هنوز از X/Y مرجع فعلی Control Center برای قاب صفحه استفاده می‌کند؛ MediaWidth/Length و Offset واقعی Job از PrintTicket/SPL به مدل Preview منتقل نشده و باید به‌صورت مستقل متصل/تأیید شود.
-- [ ] پس از تأیید Job واقعی، Preview باید با PDL همان Job و مختصات Offset/Clip مقایسه شود.
+- [x] Refresh، Job چاپ‌شده را از spooler بررسی می‌کند و PRN تولیدشده توسط درایور را به decoder می‌دهد؛ Cleanup صف/پورت موقت را حذف می‌کند و PRN/SPL/SHD را نگه می‌دارد.
+- [x] اجرای مستقل CLI برای بررسی PRN در برنامهٔ WinExe با `Start-Process -Wait -PassThru` و بررسی ExitCode واقعی اجرا می‌شود؛ هر دو مسیر synthetic FreeHand و Illustrator در Run #867 موفق شدند.
+- [x] Capture helper اکنون تلاش می‌کند `JOB_INFO_2.pDevMode` همان Job نگهداری‌شده را با `GetJobW` بخواند و ابعاد رسانه، Offset X/Y، دوران و Mirror را از بلوک خصوصی OEM_DEVMODE با امضا/نسخهٔ HC-630 استخراج کند.
+- [x] ساختار C# مربوط به `JOB_INFO_2` با ترتیب فیلدهای Windows اصلاح و محل `pDevMode` با assertion زمان اجرا کنترل شد؛ ساختار اشتباه قبلی باعث دسترسی به حافظهٔ نامعتبر شده بود.
+- [x] Control Center فایل کنار PRN با پسوند `.preview-metadata.json` را می‌خواند؛ قاب صفحه را از ابعاد همان Job می‌سازد و Offset واقعی همان Job را نشان می‌دهد. آفست/Clip دوباره روی PDL اعمال نمی‌شود، چون مختصات خروجی رندرشده از قبل حاصل transform درایور است.
+- [x] برای PRNهای captureشدهٔ FreeHand/Illustrator، CI وجود فرادادهٔ معتبر OEM_DEVMODE و حدود ابعاد/Offset را اجباری می‌کند؛ نبودن sidecar دیگر به‌صورت خاموش با X/Y عمومی جایگزین نمی‌شود.
+- [x] Run #866 پوشهٔ شواهد را پیش از Copy-Item ایجاد کرد؛ Run #867 اجرای هم‌زمان و بررسی ExitCode واقعی هر دو Preview CLI را PASS کرد.
+- [x] علت شکست Run #868 و #869 ثبت شد: ترتیب فیلدهای `JOB_INFO_2` ناقص بود و `pDevMode` به آدرس نامعتبر اشاره می‌کرد؛ اصلاح ABI در commitهای بعدی انجام شد.
+- [ ] Run #870 باید خواندن واقعی DEVMODE از Job، ساخت sidecar، Preview مبتنی بر ابعاد Job، و نسخهٔ 1.6.7 را end-to-end تأیید کند؛ در صورت نیاز، Run بعدی اصلاح bounds-check نهایی را نیز باید پاس کند.
+- [ ] چاپ واقعی از خود FreeHand/Illustrator/HyCAD روی Windows 11 کاربر و تطبیق طرح ارسالی با Preview هنوز انجام نشده است؛ CI فقط ورودی synthetic را به صف‌های سازگار فرستاده و خود برنامه‌های CAD را اجرا نمی‌کند.
+- [ ] سند CAD باز و ارسال‌نشده به‌عنوان live preview در Control Center نمایش داده نمی‌شود؛ پیش‌نمایش CAD پیش از ارسال در خود FreeHand/HyCAD است. Control Center پیش‌نمایش خروجی واقعیِ Job ارسال‌شده را نشان می‌دهد.
 
-**دروازهٔ عبور:** preview از PDL واقعی همان Job تغذیه شود؛ حد و مرز Preview شماتیک/فایل capture/سند CAD روشن و بدون ادعای نادرست بماند. **پیاده‌سازی اولیه انجام شد؛ CI و پذیرش واقعی هنوز باز است.**
+**دروازهٔ عبور:** preview فایل captureشده از media/offset همان Job تغذیه شود، هندسهٔ PRN با صفحهٔ همان Job قابل‌مقایسه باشد و مرز Preview شماتیک/خروجی ارسالی/CAD باز شفاف بماند. **پیاده‌سازی انجام شده؛ آزمون نهایی CI و پذیرش Windows 11 باز است.**
 
 ### مرحلهٔ ۵ — نسخه و Installer
 
-- [ ] فقط پس از عبور مراحل ۰ تا ۴، version/build identity جدید تعیین شود.
-- [ ] Driver و Control Center از یک commit و version واحد ساخته شوند.
-- [ ] نصب تمیز، ارتقا، حذف/نصب مجدد، ثبت صف و Local File Port روی Windows 11 آزمایش شود.
-- [ ] SHA-256 بسته و artifactهای متناظر در گزارش ثبت شوند.
-- [ ] هیچ installer قبلی به‌عنوان نسخهٔ اصلاح‌شده معرفی نشود مگر تست‌های پذیرش همان نسخه پاس شده باشند.
+- [x] نسخهٔ برنامهٔ Control Center به `1.6.7` ارتقا یافت تا build اصلاح‌شده با بسته‌های قبلی تداخل نکند.
+- [x] درایور مستقل و شناسهٔ صف عمداً `V1.6.6` باقی ماند؛ تغییر جدید در این مرحله مربوط به Control Center و ابزار capture/Preview است و هویت درایور بی‌دلیل عوض نشد.
+- [x] نام ZIP و Setup به `HOSACO-HC630-V1.6.7-Windows-x64.zip` و `HOSACO-HC630-V1.6.7-Setup.exe` تغییر داده شد.
+- [x] Build script نسخهٔ فایل اجرایی را دقیقاً `1.6.7.0` کنترل می‌کند و در صورت mismatch، ساخت را متوقف می‌کند.
+- [ ] CI نهایی باید بستهٔ 1.6.7 را build کند، تست‌های runtime/upgrade را پاس کند، و artifact/شواهد همان commit را منتشر کند.
+- [ ] ZIP و Setup نهایی از artifact دریافت، سلامت ZIP بررسی و SHA-256 هر دو ثبت شود.
+- [ ] نصب تمیز/ارتقا روی Windows 11 کاربر و ثبت صف مستقل 1.6.6 تأیید شود.
 
-**دروازهٔ عبور:** installer بازتولیدپذیر با SHA مشخص، نصب/ارتقای موفق و smoke test کامل.
+**دروازهٔ عبور:** Installer بازتولیدپذیر با SHA مشخص، نصب/ارتقای موفق و smoke test کامل. هنوز تا عبور CI نهایی و پذیرش Windows 11 بسته نمی‌شود.
 
 ### مرحلهٔ ۶ — پذیرش Windows 11 و دستگاه واقعی
 
