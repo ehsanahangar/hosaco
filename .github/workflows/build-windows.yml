@@ -5346,8 +5346,14 @@ jobs:
               throw "Illustrator capture queue did not preserve a non-empty rendered PDL file: $pdl"
             }
             $controlCenterExe = (Resolve-Path '.\\artifacts\\HOSACO-ControlCenter\\HOSACO-ControlCenter.exe').Path
-            & $controlCenterExe '--verify-plot-preview-file' $pdl
-            if ($LASTEXITCODE -ne 0) { throw "Control Center could not decode the actual captured Illustrator-compatible GDI PDL: $LASTEXITCODE" }
+            # The Control Center is a WinExe; wait for its real process exit before reading the report.
+            $previewVerify = Start-Process -FilePath $controlCenterExe `
+              -ArgumentList @('--verify-plot-preview-file', $pdl) `
+              -WorkingDirectory (Split-Path -Parent $controlCenterExe) `
+              -Wait -PassThru
+            if ($previewVerify.ExitCode -ne 0) {
+              throw "Control Center could not decode the actual captured Illustrator-compatible GDI PDL: $($previewVerify.ExitCode)"
+            }
             $previewReport = Join-Path (Split-Path -Parent $controlCenterExe) 'plot-preview-file-verification.txt'
             if (-not (Test-Path -LiteralPath $previewReport -PathType Leaf)) { throw 'Control Center actual PDL preview report was not created.' }
             $rawDirectory = Join-Path $outputDirectory 'Raw-Spool'
