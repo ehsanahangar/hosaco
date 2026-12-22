@@ -548,6 +548,26 @@ int main() {
             }
         }
 
+        // A regular pentagram turns in one direction at every vertex, so a
+        // cross-product-sign-only test can misclassify it as convex. Its total
+        // turn is 4*pi, not 2*pi, and it must take the open segment fallback.
+        Figure selfIntersectingStar;
+        selfIntersectingStar.filledOnly = true;
+        selfIntersectingStar.points = {
+            {5.0, 0.0}, {7.939, 9.045}, {0.245, 3.455},
+            {9.755, 3.455}, {2.061, 9.045}
+        };
+        const auto clippedStar = hosaco::xps::clipFigures(
+            std::vector<Figure>{selfIntersectingStar}, 0.0, 0.0, 10.0, 10.0);
+        require(clippedStar.size() == 1 && clippedStar[0].filledOnly &&
+                !clippedStar[0].closed && clippedStar[0].points.size() == 6,
+                "self-intersecting pentagram is not misclassified as a convex closed fill");
+        for (const auto& point : clippedStar[0].points) {
+            require(point.x >= -1e-8 && point.x <= 10.0 + 1e-8 &&
+                    point.y >= -1e-8 && point.y <= 10.0 + 1e-8,
+                    "pentagram fallback remains inside the clip rectangle");
+        }
+
         // A zero-area filled contour also falls back to clipped segments; it must
         // not be promoted to a closed fill polygon or emit coordinates outside Clip.
         Figure zeroAreaFill;
