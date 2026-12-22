@@ -2263,6 +2263,84 @@ internal sealed class MainForm : Form
         }
     }
 
+    internal static int RunPlotPreviewFileRenderVerification(string filePath, string screenshotPath)
+    {
+        var reportPath = string.IsNullOrWhiteSpace(screenshotPath)
+            ? Path.Combine(AppContext.BaseDirectory, "plot-preview-render-verification.txt")
+            : Path.ChangeExtension(Path.GetFullPath(screenshotPath), ".txt");
+        try
+        {
+            if (string.IsNullOrWhiteSpace(filePath) || string.IsNullOrWhiteSpace(screenshotPath))
+                throw new ArgumentException("Pass both the captured .PRN path and output PNG path.");
+
+            var fullScreenshotPath = Path.GetFullPath(screenshotPath);
+            Directory.CreateDirectory(Path.GetDirectoryName(fullScreenshotPath)!);
+
+            using var form = new MainForm(Array.Empty<string>());
+            form.SetWizardPage(2);
+            // Render through the same DrawPagePreview method used by the live
+            // panel's Paint event, at a deterministic test-canvas size.
+            form.previewSurface.Size = new Size(960, 720);
+            if (!form.LoadPlotPreviewFilePath(filePath, isCapture: true, showErrorDialog: false))
+                throw new InvalidDataException("The captured PDL could not be loaded into the actual preview surface.");
+
+            if (form.plotPreviewSegments.Count < 4)
+                throw new InvalidDataException("The rendered preview contains too few path segments.");
+            if (form.plotPreviewJobMetadata == null || !form.plotPreviewJobMetadata.OffsetsAvailable)
+                throw new InvalidDataException("The preview did not load the captured Job DEVMODE media and offsets.");
+            if (!form.previewCaption.Text.Contains("Actual driver-output capture", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("The preview caption does not identify an actual captured driver job.");
+
+            var canvas = new Size(960, 720);
+            using var bitmap = new Bitmap(canvas.Width, canvas.Height, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+            using (var graphics = Graphics.FromImage(bitmap))
+                form.DrawPagePreview(graphics, new Rectangle(Point.Empty, canvas));
+
+            // The actual PDL pen-down paths use this distinctive ink colour.
+            // Count solid interior pixels (not anti-aliased edges) so a blank
+            // page or the idle schematic cannot satisfy this render check.
+            long renderedInkPixels = 0;
+            for (var y = 0; y < bitmap.Height; y++)
+            for (var x = 0; x < bitmap.Width; x++)
+            {
+                var pixel = bitmap.GetPixel(x, y);
+                if (pixel.R == 28 && pixel.G == 78 && pixel.B == 132)
+                    renderedInkPixels++;
+            }
+            if (renderedInkPixels < 32)
+                throw new InvalidDataException("The preview bitmap contains too few actual plot-ink pixels: " + renderedInkPixels + ".");
+
+            bitmap.Save(fullScreenshotPath, System.Drawing.Imaging.ImageFormat.Png);
+            using var sha = SHA256.Create();
+            var screenshotHash = Convert.ToHexString(sha.ComputeHash(File.ReadAllBytes(fullScreenshotPath)));
+            var report = new StringBuilder()
+                .AppendLine("Captured PDL visible-preview render: PASS")
+                .AppendLine("Source file: " + Path.GetFullPath(filePath))
+                .AppendLine("Screenshot: " + fullScreenshotPath)
+                .AppendLine("Screenshot SHA256: " + screenshotHash)
+                .AppendLine("Canvas: " + canvas.Width + " x " + canvas.Height)
+                .AppendLine("Segments loaded: " + form.plotPreviewSegments.Count)
+                .AppendLine("Rendered plot-ink pixels: " + renderedInkPixels)
+                .AppendLine(string.Format(CultureInfo.InvariantCulture,
+                    "Job media: {0:0.###} x {1:0.###} mm; offsets X={2} mm, Y={3} mm; rotation={4} degrees; mirror={5}",
+                    form.plotPreviewJobMetadata.MediaWidthMm, form.plotPreviewJobMetadata.MediaLengthMm,
+                    form.plotPreviewJobMetadata.OffsetXmm, form.plotPreviewJobMetadata.OffsetYmm,
+                    form.plotPreviewJobMetadata.RotationDegrees, form.plotPreviewJobMetadata.MirrorWidth ? "ON" : "OFF"))
+                .AppendLine("Preview caption: " + form.previewCaption.Text)
+                .ToString();
+            File.WriteAllText(reportPath, report, Encoding.UTF8);
+            WriteLog(report);
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            var report = "Captured PDL visible-preview render: FAIL" + Environment.NewLine + ex;
+            try { File.WriteAllText(reportPath, report, Encoding.UTF8); } catch { }
+            WriteLog(report);
+            return 1;
+        }
+    }
+
     private static string VerifyPlotPreviewFile(string filePath)
     {
         if (string.IsNullOrWhiteSpace(filePath))
