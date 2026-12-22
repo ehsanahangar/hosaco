@@ -140,6 +140,37 @@ if ((args.Length == 3 || args.Length == 5) &&
     }
 }
 
+if (args.Length == 7 && args[0].Equals("--gdi-native-offset-smoke", StringComparison.OrdinalIgnoreCase))
+{
+    if (!int.TryParse(args[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out var mediaWidthMm) ||
+        !int.TryParse(args[4], NumberStyles.Integer, CultureInfo.InvariantCulture, out var mediaLengthMm) ||
+        !int.TryParse(args[5], NumberStyles.Integer, CultureInfo.InvariantCulture, out var offsetXmm) ||
+        !int.TryParse(args[6], NumberStyles.Integer, CultureInfo.InvariantCulture, out var offsetYmm) ||
+        mediaWidthMm < 30 || mediaWidthMm > 630 ||
+        mediaLengthMm < 30 || mediaLengthMm > 4980 ||
+        offsetXmm < -1000 || offsetXmm > 1000 ||
+        offsetYmm < -1000 || offsetYmm > 1000)
+    {
+        Console.Error.WriteLine("Usage: HOSACO-XpsPipelineSmoke.exe --gdi-native-offset-smoke <queue> <capture-file> <media-width-mm> <feed-length-mm> <offset-x-mm> <offset-y-mm>");
+        return 2;
+    }
+
+    try
+    {
+        RunNativeGdiOffsetFilePortSmoke(args[1], args[2], mediaWidthMm, mediaLengthMm, offsetXmm, offsetYmm);
+        Console.WriteLine("Native Win32 GDI Job DEVMODE offsets: PASS (" +
+            mediaWidthMm + "x" + mediaLengthMm + " mm; offset " +
+            offsetXmm + "," + offsetYmm + " mm; exact PDL translation verified).");
+        return 0;
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine("Native Win32 GDI Job DEVMODE offsets: FAIL");
+        Console.Error.WriteLine(ex);
+        return 1;
+    }
+}
+
 if (args.Length == 3 && args[0].Equals("--wpf-xps-only-smoke", StringComparison.OrdinalIgnoreCase))
 {
     try
@@ -2649,12 +2680,35 @@ static void RunNativeGdiVectorFilePortSmoke(
     VerifyNativeGdiShapeCoverage(fullCapturePath);
 }
 
+static void RunNativeGdiOffsetFilePortSmoke(
+    string printerName, string capturePath, int mediaWidthMm, int mediaLengthMm,
+    int offsetXmm, int offsetYmm)
+{
+    var fullCapturePath = System.IO.Path.GetFullPath(capturePath);
+    using (var server = new LocalPrintServer())
+    using (var queue = server.GetPrintQueue(printerName))
+    {
+        queue.Refresh();
+        var configuredPort = System.IO.Path.GetFullPath(queue.QueuePort.Name);
+        if (!string.Equals(configuredPort, fullCapturePath, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException(
+                "Refusing GDI offset probe because the selected queue does not target the requested Local File Port. Queue port: " +
+                configuredPort + "; requested capture: " + fullCapturePath);
+    }
+
+    PrepareCapturePath(fullCapturePath);
+    PrintNativeGdiOffsetProbe(printerName, fullCapturePath, mediaWidthMm, mediaLengthMm, offsetXmm, offsetYmm);
+    VerifyPdl(fullCapturePath, "Native GDI Job Offset", requireCurrentHeadOrigin: true);
+}
+
 static IntPtr CreatePrinterDeviceContext(
     string printerName,
     int? widthHundredthsInch = null,
     int? heightHundredthsInch = null,
     int? customWidthMm = null,
-    int? customLengthMm = null)
+    int? customLengthMm = null,
+    int? offsetXmm = null,
+    int? offsetYmm = null)
 {
     IntPtr printer = IntPtr.Zero;
     IntPtr devMode = IntPtr.Zero;
@@ -2703,7 +2757,12 @@ static IntPtr CreatePrinterDeviceContext(
 
         var hasHundredthsInchMedia = widthHundredthsInch.HasValue || heightHundredthsInch.HasValue;
         var hasMillimetreMedia = customWidthMm.HasValue || customLengthMm.HasValue;
-        if (hasHundredthsInchMedia || hasMillimetreMedia)
+        var hasOffsetSettings = offsetXmm.HasValue || offsetYmm.HasValue;
+        if (hasOffsetSettings && (!offsetXmm.HasValue || !offsetYmm.HasValue))
+            throw new ArgumentException("Both GDI Job Offset X and Y values must be supplied together.");
+        if (hasOffsetSettings && !hasMillimetreMedia)
+            throw new ArgumentException("The GDI Job Offset probe requires explicit millimetre media dimensions.");
+        if (hasHundredthsInchMedia || hasMillimetreMedia || hasOffsetSettings)
         {
             if (hasHundredthsInchMedia && (!widthHundredthsInch.HasValue || !heightHundredthsInch.HasValue))
                 throw new ArgumentException("Both custom GDI hundredths-inch axes must be supplied.");
@@ -2834,9 +2893,20 @@ static IntPtr CreatePrinterDeviceContext(
             }
             Marshal.WriteInt32(devMode, privateOffset + 12, widthMm);
             Marshal.WriteInt32(devMode, privateOffset + 16, heightMm);
+            if (hasOffsetSettings)
+            {
+                if (offsetXmm!.Value < -1000 || offsetXmm.Value > 1000 ||
+                    offsetYmm!.Value < -1000 || offsetYmm.Value > 1000)
+                    throw new ArgumentOutOfRangeException(nameof(offsetXmm), "GDI Job Offsets must be within -1000..1000 mm.");
+                // OEM_DMEXTRAHEADER is 12 bytes; media X/Y occupy +12/+16,
+                // margin +20, and the independent Job offsets occupy +24/+28.
+                Marshal.WriteInt32(devMode, privateOffset + 24, offsetXmm.Value);
+                Marshal.WriteInt32(devMode, privateOffset + 28, offsetYmm.Value);
+            }
 
             Console.WriteLine("Native GDI custom private media before validation: X=" + widthMm + " mm; Y=" + heightMm +
-                " mm; publicY=" + (heightMm <= 3276 ? (heightMm * 10).ToString() : "omitted (over SHORT range)") + ".");
+                " mm; offsets=" + (hasOffsetSettings ? offsetXmm + "," + offsetYmm + " mm" : "preserved") +
+                "; publicY=" + (heightMm <= 3276 ? (heightMm * 10).ToString() : "omitted (over SHORT range)") + ".");
 
             // Ask the driver to validate and canonicalize the modified DEVMODE.
             result = NativeGdi.DocumentPropertiesW(
@@ -2854,6 +2924,8 @@ static IntPtr CreatePrinterDeviceContext(
             var validatedVersion = unchecked((uint)Marshal.ReadInt32(devMode, privateOffset + 8));
             var validatedPrivateWidth = unchecked((uint)Marshal.ReadInt32(devMode, privateOffset + 12));
             var validatedPrivateLength = unchecked((uint)Marshal.ReadInt32(devMode, privateOffset + 16));
+            var validatedOffsetX = Marshal.ReadInt32(devMode, privateOffset + 24);
+            var validatedOffsetY = Marshal.ReadInt32(devMode, privateOffset + 28);
             var publicWidthSpecified = (validatedFields & dmPaperWidth) != 0;
             var publicLengthSpecified = (validatedFields & dmPaperLength) != 0;
             var namedFormSpecified = (validatedFields & dmFormName) != 0;
@@ -2880,24 +2952,27 @@ static IntPtr CreatePrinterDeviceContext(
                 !publicWidthValid || !publicLengthValid ||
                 validatedPrivateHeaderSize != 48 || validatedSignature != 0x41434F48 ||
                 validatedVersion != 1 || validatedPrivateWidth != widthMm ||
-                validatedPrivateLength != heightMm)
+                validatedPrivateLength != heightMm ||
+                (hasOffsetSettings && (validatedOffsetX != offsetXmm!.Value ||
+                    validatedOffsetY != offsetYmm!.Value)))
                 throw new InvalidOperationException("The driver changed the requested custom GDI DEVMODE. Expected private " +
                     widthMm + "x" + heightMm + " mm; actual private " + validatedPrivateWidth + "x" +
                     validatedPrivateLength + " mm; public fields=0x" + validatedFields.ToString("X8") +
                     ", paperSize=" + validatedPaperSize + ", width/length=" + validatedWidth + "/" + validatedHeight +
+                    "; offsets=" + validatedOffsetX + "," + validatedOffsetY +
                     "; formName=" + (customFormName ?? "(not required)") +
                     "; dmFormName=" + (Marshal.PtrToStringUni(IntPtr.Add(devMode, 102), 32)?.TrimEnd('\0') ?? "(null)") + ".");
 
             Console.WriteLine("Native GDI custom DEVMODE validated: exact private X/Y=" + widthMm + "x" + heightMm +
-                " mm; form=" + (customFormName ?? "(public USER size)") +
+                " mm; offsets=" + validatedOffsetX + "," + validatedOffsetY +
+                "; form=" + (customFormName ?? "(public USER size)") +
                 "; public X=" + (publicWidthSpecified ? validatedWidth + " tenths-mm" : "omitted by Unidrv") +
                 "; public Y=" + (publicLengthSpecified ? validatedHeight + " tenths-mm" : "omitted (over SHORT range)") + ".");
 
-            // Verify the value that Windows actually serializes into the job
-            // PrintTicket. This is essential for roll lengths > 3276 mm, where
-            // Unidrv drops the public DEVMODE axis flags but the OEM private
-            // extension must still produce the exact PageMediaSize dimensions.
-            VerifyNativeGdiPrintTicketMedia(printerName, requiredBytes, devMode, widthMm, heightMm);
+            // Verify that the OEM private Job offsets reach the Job-scoped
+            // PrintTicket before testing whether the NT EMF path applies them to PDL.
+            VerifyNativeGdiPrintTicketMedia(printerName, requiredBytes, devMode, widthMm, heightMm,
+                hasOffsetSettings ? offsetXmm : null, hasOffsetSettings ? offsetYmm : null);
         }
 
         // Microsoft recommends NULL for pwszDriver because
@@ -2939,7 +3014,8 @@ static IntPtr CreatePrinterDeviceContext(
 }
 
 static void VerifyNativeGdiPrintTicketMedia(string printerName, int devModeBytes,
-    IntPtr devMode, int expectedWidthMm, int expectedLengthMm)
+    IntPtr devMode, int expectedWidthMm, int expectedLengthMm,
+    int? expectedOffsetXmm = null, int? expectedOffsetYmm = null)
 {
     IntPtr provider = IntPtr.Zero;
     System.Runtime.InteropServices.ComTypes.IStream? ticketStream = null;
@@ -2982,6 +3058,25 @@ static void VerifyNativeGdiPrintTicketMedia(string printerName, int devModeBytes
                 expectedWidthMicrons + "x" + expectedLengthMicrons + " microns; actual=" +
                 widthMicrons + "x" + lengthMicrons + " microns.");
         }
+
+        if (expectedOffsetXmm.HasValue || expectedOffsetYmm.HasValue)
+        {
+            if (!expectedOffsetXmm.HasValue || !expectedOffsetYmm.HasValue)
+                throw new ArgumentException("Both expected GDI offset axes must be supplied.");
+            var convertedOffsetX = ReadPrintTicketParameter(ticket, "JobHC630OffsetXmm");
+            var convertedOffsetY = ReadPrintTicketParameter(ticket, "JobHC630OffsetYmm");
+            if (convertedOffsetX != expectedOffsetXmm.Value.ToString(CultureInfo.InvariantCulture) ||
+                convertedOffsetY != expectedOffsetYmm.Value.ToString(CultureInfo.InvariantCulture))
+            {
+                throw new InvalidOperationException(
+                    "PTConvertDevModeToPrintTicket lost the GDI Job offsets. Expected=" +
+                    expectedOffsetXmm + "," + expectedOffsetYmm + " mm; actual=" +
+                    (convertedOffsetX ?? "missing") + "," + (convertedOffsetY ?? "missing") + " mm.");
+            }
+            Console.WriteLine("PTConvertDevModeToPrintTicket: exact Job offsets=" +
+                expectedOffsetXmm + "," + expectedOffsetYmm + " mm.");
+        }
+
         Console.WriteLine("PTConvertDevModeToPrintTicket: exact PageMediaSize=" +
             expectedWidthMm + "x" + expectedLengthMm + " mm; ticket bytes=" + xmlBytes.Length + ".");
     }
@@ -2991,6 +3086,103 @@ static void VerifyNativeGdiPrintTicketMedia(string printerName, int devModeBytes
         if (provider != IntPtr.Zero)
             NativePrintTicket.PTCloseProvider(provider);
     }
+}
+
+static void PrintNativeGdiOffsetProbe(
+    string printerName, string capturePath, int mediaWidthMm, int mediaLengthMm,
+    int offsetXmm, int offsetYmm)
+{
+    IntPtr hdc = IntPtr.Zero;
+    var documentStarted = false;
+    var pageStarted = false;
+    try
+    {
+        // This is a real GDI/HDC job on the NT EMF queue, not WPF/XPS.
+        // Private DEVMODE Job offsets must survive the same Windows spooler path
+        // that FreeHand uses before the driver emits the final plotter PDL.
+        hdc = CreatePrinterDeviceContext(
+            printerName, customWidthMm: mediaWidthMm, customLengthMm: mediaLengthMm,
+            offsetXmm: offsetXmm, offsetYmm: offsetYmm);
+        var dpiX = NativeGdi.GetDeviceCaps(hdc, NativeGdi.LOGPIXELSX);
+        var dpiY = NativeGdi.GetDeviceCaps(hdc, NativeGdi.LOGPIXELSY);
+        if (dpiX <= 0 || dpiY <= 0)
+            throw new InvalidOperationException("GDI returned invalid resolution for the Job Offset probe.");
+
+        var docInfo = new NativeGdi.DOCINFOW
+        {
+            cbSize = Marshal.SizeOf<NativeGdi.DOCINFOW>(),
+            lpszDocName = "HOSACO HC-630 GDI Job Offset end-to-end diagnostic",
+            lpszOutput = null,
+            lpszDatatype = null,
+            fwType = 0
+        };
+        var jobId = NativeGdi.StartDocW(hdc, ref docInfo);
+        if (jobId <= 0)
+            throw new System.ComponentModel.Win32Exception(
+                Marshal.GetLastWin32Error(), "GDI StartDocW failed for the Job Offset probe.");
+        documentStarted = true;
+        if (NativeGdi.StartPage(hdc) <= 0)
+            throw new System.ComponentModel.Win32Exception(
+                Marshal.GetLastWin32Error(), "GDI StartPage failed for the Job Offset probe.");
+        pageStarted = true;
+
+        // In MM_TEXT, dpiX device units are exactly one inch (25.4 mm).
+        // Starting one inch from the page origin and drawing one inch gives
+        // integer HC-630 coordinates: 1016 units in X.
+        if (!NativeGdi.MoveToEx(hdc, dpiX, dpiY, out _) ||
+            !NativeGdi.LineTo(hdc, dpiX * 2, dpiY))
+            throw new System.ComponentModel.Win32Exception(
+                Marshal.GetLastWin32Error(), "GDI MoveToEx/LineTo failed for the Job Offset probe.");
+
+        if (NativeGdi.EndPage(hdc) <= 0)
+            throw new System.ComponentModel.Win32Exception(
+                Marshal.GetLastWin32Error(), "GDI EndPage failed for the Job Offset probe.");
+        pageStarted = false;
+        if (NativeGdi.EndDoc(hdc) <= 0)
+            throw new System.ComponentModel.Win32Exception(
+                Marshal.GetLastWin32Error(), "GDI EndDoc failed for the Job Offset probe.");
+        documentStarted = false;
+    }
+    finally
+    {
+        if (hdc != IntPtr.Zero)
+        {
+            if (pageStarted) NativeGdi.EndPage(hdc);
+            if (documentStarted) NativeGdi.AbortDoc(hdc);
+            NativeGdi.DeleteDC(hdc);
+        }
+    }
+
+    long previousLength = -1;
+    var stableReads = 0;
+    for (var attempt = 0; attempt < 100; attempt++)
+    {
+        if (File.Exists(capturePath))
+        {
+            var length = new FileInfo(capturePath).Length;
+            if (length > 0 && length == previousLength) stableReads++;
+            else stableReads = 0;
+            if (stableReads >= 3) break;
+            previousLength = length;
+        }
+        Thread.Sleep(200);
+    }
+    if (!File.Exists(capturePath) || stableReads < 3)
+        throw new IOException("Native GDI Job Offset probe did not produce stable Local File Port output.");
+
+    var pdl = File.ReadAllText(capturePath, Encoding.ASCII);
+    const int kDeviceUnitsPerMm = 40;
+    const int kUnitsPerInch = 1016;
+    var startX = checked(kUnitsPerInch + offsetXmm * kDeviceUnitsPerMm);
+    var startY = checked(kUnitsPerInch + offsetYmm * kDeviceUnitsPerMm);
+    var expected = "PU" + startX.ToString(CultureInfo.InvariantCulture) + "," +
+        startY.ToString(CultureInfo.InvariantCulture) + ";PD1016,0;";
+    if (!pdl.Contains(expected, StringComparison.Ordinal) || !pdl.Contains("!PG;", StringComparison.Ordinal))
+        throw new InvalidDataException(
+            "GDI Job Offset was not applied to final HC-630 PDL. Expected [" + expected +
+            "]; actual PDL: " + pdl);
+
+    Console.WriteLine("PASS: native GDI Job DEVMODE offsets reached final PDL exactly: " + expected);
 }
 
 static void PrintNativeGdiVector(
