@@ -73,6 +73,7 @@ internal sealed class MainForm : Form
     private readonly Label plotPreviewStatus = new(), captureQueueStatus = new(), previewCaption = new();
     private readonly List<PlotPreviewSegment> plotPreviewSegments = new();
     private string plotPreviewFileName = "", plotPreviewWarning = "";
+    private PlotPreviewJobMetadata? plotPreviewJobMetadata;
     private string captureSessionFile = "", captureOutputFile = "", captureQueueName = "", captureOutputDirectory = "";
     private string captureStatusEnglish = "No safe capture queue is active.";
     private string captureStatusPersian = "صف امن ضبط خروجی فعال نیست.";
@@ -98,6 +99,9 @@ internal sealed class MainForm : Form
     private string packageText = "", completionMessage = "";
     private bool packageReady;
     private readonly record struct PlotPreviewSegment(double X1, double Y1, double X2, double Y2, bool PenDown);
+    private sealed record PlotPreviewJobMetadata(
+        decimal MediaWidthMm, decimal MediaLengthMm, int OffsetXmm, int OffsetYmm,
+        int RotationDegrees, bool OffsetsAvailable, bool MirrorWidth, string MediaSource);
     private sealed class PlotPreviewDocument
     {
         public List<PlotPreviewSegment> Segments { get; } = new();
@@ -2047,6 +2051,24 @@ internal sealed class MainForm : Form
                 throw new InvalidDataException("Plot-data file must be between 1 byte and 64 MB.");
             var source = File.ReadAllText(fullPath).TrimStart('\uFEFF');
             var document = DecodePlotPreview(source);
+            PlotPreviewJobMetadata? capturedJobMetadata = null;
+            string metadataWarning = "";
+            if (isCapture)
+            {
+                try
+                {
+                    capturedJobMetadata = ReadPlotPreviewJobMetadata(fullPath);
+                    if (capturedJobMetadata == null)
+                        metadataWarning = fa
+                            ? "ابعاد Job از DEVMODE ضبط‌شده در دسترس نبود؛ مقیاس از X/Y فعلی استفاده می‌شود."
+                            : "Captured job DEVMODE metadata is missing; preview scale falls back to the current X/Y reference.";
+                }
+                catch (Exception metadataException)
+                {
+                    metadataWarning = (fa ? "فرادادهٔ Job نامعتبر است: " : "Invalid captured job metadata: ") +
+                        metadataException.Message;
+                }
+            }
             if (document.Segments.Count == 0)
                 throw new InvalidDataException("No supported HOSACO plot segments were found. The file may use a different command set.");
 
@@ -2054,7 +2076,9 @@ internal sealed class MainForm : Form
             plotPreviewSegments.AddRange(document.Segments);
             plotPreviewFileName = Path.GetFileName(fullPath);
             plotPreviewIsCapture = isCapture;
+            plotPreviewJobMetadata = capturedJobMetadata;
             var warnings = new List<string>();
+            if (!string.IsNullOrWhiteSpace(metadataWarning)) warnings.Add(metadataWarning);
             if (!document.Completed) warnings.Add(fa ? "پایان !PG یافت نشد" : "missing !PG terminator");
             if (document.InvalidCommands > 0) warnings.Add((fa ? "فرمان نامعتبر: " : "invalid commands: ") + document.InvalidCommands);
             if (document.UnsupportedCommands.Count > 0)
@@ -2086,17 +2110,62 @@ internal sealed class MainForm : Form
 
     private void UpdatePlotPreviewCaption()
     {
-        previewCaption.Text = plotPreviewIsCapture
+        previewCaption.Text = plotPreviewIsCapture && plotPreviewJobMetadata != null
             ? (fa
-                ? "خروجی واقعی درایور از صف فایل‌محور • مقیاس صفحه بر اساس X/Y فعلی Control Center است."
-                : "Actual driver-output capture • sheet scale uses the current Control Center X/Y reference.")
-            : plotPreviewSegments.Count > 0
+                ? "خروجی واقعی درایور • اندازهٔ صفحه از DEVMODE همان Job است؛ آفست در مختصات PDL اعمال شده است."
+                : "Actual driver-output capture • sheet size comes from this job's DEVMODE; offsets are already applied in PDL coordinates.")
+            : plotPreviewIsCapture
+                ? (fa
+                    ? "خروجی واقعی درایور • اندازهٔ Job خوانده نشد؛ مقیاس از X/Y فعلی Control Center است."
+                    : "Actual driver-output capture • job media metadata unavailable; using the current Control Center X/Y reference.")
+                : plotPreviewSegments.Count > 0
                 ? (fa
                     ? "پیش‌نمایش فایل واقعی PLT/HPGL/PRN • سند ارسال‌نشدهٔ CAD را نشان نمی‌دهد."
                     : "Actual PLT/HPGL/PRN file preview • not a live view of an unsent CAD document.")
                 : (fa
                     ? "نمونهٔ شماتیک فقط برای مرجع صفحه است؛ طرح واقعی هنوز در FreeHand قرار دارد."
                     : "Schematic sheet reference only — the actual artwork remains in FreeHand.");
+    }
+
+    private static PlotPreviewJobMetadata? ReadPlotPreviewJobMetadata(string plotFilePath)
+    {
+        var metadataPath = Path.GetFullPath(plotFilePath) + ".preview-metadata.json";
+        if (!File.Exists(metadataPath)) return null;
+        var info = new FileInfo(metadataPath);
+        if (info.Length <= 0 || info.Length > 64 * 1024)
+            throw new InvalidDataException("Captured job metadata must be between 1 byte and 64 KB.");
+
+        using var metadataDocument = JsonDocument.Parse(File.ReadAllText(metadataPath));
+        var root = metadataDocument.RootElement;
+        if (root.ValueKind != JsonValueKind.Object ||
+            !root.TryGetProperty("MediaWidthMm", out var widthValue) || !widthValue.TryGetDecimal(out var width) ||
+            !root.TryGetProperty("MediaLengthMm", out var lengthValue) || !lengthValue.TryGetDecimal(out var length))
+            throw new InvalidDataException("Captured job metadata does not contain numeric media width and length.");
+
+        if (width < MinimumMediaMm || width > MaximumMediaWidthMm ||
+            length < MinimumMediaMm || length > MaximumMediaLengthMm)
+            throw new InvalidDataException("Captured job media dimensions are outside the HC-630 supported range.");
+
+        int ReadInt(string propertyName)
+        {
+            return root.TryGetProperty(propertyName, out var value) && value.TryGetInt32(out var parsed)
+                ? parsed : 0;
+        }
+        bool ReadBool(string propertyName)
+        {
+            return root.TryGetProperty(propertyName, out var value) &&
+                (value.ValueKind == JsonValueKind.True ||
+                 (value.ValueKind == JsonValueKind.String && bool.TryParse(value.GetString(), out var parsed) && parsed));
+        }
+        string mediaSource = root.TryGetProperty("MediaSource", out var sourceValue) &&
+            sourceValue.ValueKind == JsonValueKind.String
+            ? sourceValue.GetString() ?? "unknown" : "unknown";
+
+        return new PlotPreviewJobMetadata(
+            width, length,
+            ReadInt("OffsetXmm"), ReadInt("OffsetYmm"),
+            ReadInt("RotationDegrees"), ReadBool("OffsetsAvailable"),
+            ReadBool("MirrorWidth"), mediaSource);
     }
 
     private static bool VerifyPlotPreviewDecoder()
@@ -2190,6 +2259,12 @@ internal sealed class MainForm : Form
             throw new InvalidDataException("Captured PDL must be a non-empty file no larger than 64 MB.");
 
         var source = File.ReadAllText(fullPath).TrimStart('\uFEFF').Trim();
+        var jobMetadata = ReadPlotPreviewJobMetadata(fullPath);
+        var requiresJobMetadata = Path.GetFileName(fullPath).EndsWith("-Job.prn", StringComparison.OrdinalIgnoreCase);
+        if (requiresJobMetadata && jobMetadata == null)
+            throw new InvalidDataException("Captured application PRN has no matching job DEVMODE metadata sidecar.");
+        if (requiresJobMetadata && jobMetadata != null && !jobMetadata.OffsetsAvailable)
+            throw new InvalidDataException("Captured application PRN does not expose the HC-630 private DEVMODE offset values.");
         var hasFinalPageTerminator =
             source.EndsWith("!PG;", StringComparison.OrdinalIgnoreCase) ||
             source.EndsWith("!PG", StringComparison.OrdinalIgnoreCase);
@@ -2240,6 +2315,13 @@ internal sealed class MainForm : Form
             .AppendLine("Invalid commands: " + parsed.InvalidCommands)
             .AppendLine("Unsupported commands: " + parsed.UnsupportedCommands.Count)
             .AppendLine("Final !PG terminator: PASS")
+            .AppendLine(jobMetadata == null
+                ? "Captured job DEVMODE metadata: not present (manual plot-file verification)."
+                : string.Format(CultureInfo.InvariantCulture,
+                    "Captured job media: {0:0.###} x {1:0.###} mm; source={2}; offset X={3} mm, Y={4} mm; rotation={5} degrees; mirror={6}",
+                    jobMetadata.MediaWidthMm, jobMetadata.MediaLengthMm, jobMetadata.MediaSource,
+                    jobMetadata.OffsetXmm, jobMetadata.OffsetYmm, jobMetadata.RotationDegrees,
+                    jobMetadata.MirrorWidth ? "ON" : "OFF"))
             .AppendLine(string.Format(CultureInfo.InvariantCulture,
                 "Geometry bounds (mm): X={0:0.###}..{1:0.###}, Y={2:0.###}..{3:0.###}",
                 minX, maxX, minY, maxY))
@@ -2365,8 +2447,8 @@ internal sealed class MainForm : Form
         graphics.Clear(Color.FromArgb(234, 240, 248));
         if (bounds.Width < 100 || bounds.Height < 100) return;
 
-        var width = Math.Max(1m, materialWidth.Value);
-        var length = Math.Max(1m, materialLength.Value);
+        var width = Math.Max(1m, plotPreviewJobMetadata?.MediaWidthMm ?? materialWidth.Value);
+        var length = Math.Max(1m, plotPreviewJobMetadata?.MediaLengthMm ?? materialLength.Value);
         var aspect = (float)(width / length);
         var maxWidth = Math.Max(80, bounds.Width - 100);
         var maxHeight = Math.Max(100, bounds.Height - 84);
@@ -2398,7 +2480,9 @@ internal sealed class MainForm : Form
         var centerY = sheet.Y + sheet.Height / 2f;
         var unit = Math.Min(sheet.Width, sheet.Height);
         var state = graphics.Save();
-        if (mirrorOutput.Checked)
+        // Captured driver PDL already contains the configured mirror transform.
+        // Applying the Control Center checkbox again would mirror the same job twice.
+        if (mirrorOutput.Checked && !plotPreviewIsCapture)
         {
             graphics.TranslateTransform(centerX * 2f, 0);
             graphics.ScaleTransform(-1f, 1f);
@@ -3044,15 +3128,26 @@ internal sealed class MainForm : Form
         dashboardMirrorValue.Text = mirrorOutput.Checked ? (fa ? "روشن" : "Mirror ON") : (fa ? "خاموش" : "Mirror OFF");
         var selectedPort = GetSelectedPortName();
         dashboardPortValue.Text = string.IsNullOrWhiteSpace(selectedPort) ? (fa ? "تنظیم نشده" : "Not set") : selectedPort;
-        previewSizeValue.Text = dashboardSheetValue.Text;
-        previewOrientationValue.Text = fa
-            ? "چیدمان ویندوز"
-            : "Windows Layout";
-        previewMirrorValue.Text = dashboardMirrorValue.Text;
+        var previewWidth = plotPreviewJobMetadata?.MediaWidthMm ?? materialWidth.Value;
+        var previewLength = plotPreviewJobMetadata?.MediaLengthMm ?? materialLength.Value;
+        previewSizeValue.Text = previewWidth.ToString("0.###", CultureInfo.InvariantCulture) +
+            " × " + previewLength.ToString("0.###", CultureInfo.InvariantCulture) + " mm";
+        previewOrientationValue.Text = plotPreviewJobMetadata != null
+            ? plotPreviewJobMetadata.RotationDegrees.ToString(CultureInfo.InvariantCulture) + "°"
+            : (fa ? "چیدمان ویندوز" : "Windows Layout");
+        previewMirrorValue.Text = plotPreviewJobMetadata != null
+            ? (plotPreviewJobMetadata.MirrorWidth ? (fa ? "اعمال‌شده در PDL" : "Already in PDL") : (fa ? "خاموش" : "OFF"))
+            : dashboardMirrorValue.Text;
         previewBoundsValue.Text = plotPreviewSegments.Count > 0
             ? (fa
-                ? $"فایل: {plotPreviewFileName}؛ قطعات: {plotPreviewSegments.Count:N0}"
-                : $"File: {plotPreviewFileName}; segments: {plotPreviewSegments.Count:N0}")
+                ? $"فایل: {plotPreviewFileName}؛ قطعات: {plotPreviewSegments.Count:N0}" +
+                    (plotPreviewJobMetadata != null
+                        ? $"؛ آفست X={plotPreviewJobMetadata.OffsetXmm}، Y={plotPreviewJobMetadata.OffsetYmm} mm"
+                        : "")
+                : $"File: {plotPreviewFileName}; segments: {plotPreviewSegments.Count:N0}" +
+                    (plotPreviewJobMetadata != null
+                        ? $"; Job offset X={plotPreviewJobMetadata.OffsetXmm}, Y={plotPreviewJobMetadata.OffsetYmm} mm"
+                        : ""))
             : (fa ? "شماتیک؛ فایل PLT/HPGL را برای پیش‌نمایش واقعی بارگذاری کنید."
                   : "Schematic only; load a PLT/HPGL/PRN file for a real plot preview.");
         plotPreviewStatus.Text = plotPreviewSegments.Count == 0
