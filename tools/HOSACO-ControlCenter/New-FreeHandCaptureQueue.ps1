@@ -837,7 +837,7 @@ if ($Action -eq 'Check') {
     }
 
     $metadataJobs = @($rawSpoolJobs | Where-Object { $null -ne $_.PreviewMetadata })
-    if ($metadataJobs.Count -eq 1 -and
+    if ($jobs.Count -eq 1 -and $metadataJobs.Count -eq 1 -and
         $metadataJobs[0].PreviewMetadata.MediaWidthMm -ge 30 -and
         $metadataJobs[0].PreviewMetadata.MediaLengthMm -ge 30) {
         $previewMetadataPath = [string]$sessionData.OutputFile + '.preview-metadata.json'
