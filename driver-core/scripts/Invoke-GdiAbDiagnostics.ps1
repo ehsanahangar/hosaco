@@ -307,6 +307,53 @@ function Invoke-AbIsolatedVectorProbe {
     }
 }
 
+function Invoke-AbIsolatedOffsetProbe {
+    param(
+        [string]$VariantTag,
+        [string]$DriverName,
+        [string]$BaseQueueName
+    )
+
+    $label = 'GDI-Offset-X5-Y7'
+    $probeQueue = $BaseQueueName + '-' + $label
+    $probePort = Join-Path $env:RUNNER_TEMP ("HOSACO-GDI-AB-" + $VariantTag + '-' + $label + '.prn')
+    $portCreated = $false
+    $printerCreated = $false
+
+    try {
+        if (Get-Printer -Name $probeQueue -ErrorAction SilentlyContinue) {
+            throw "A stale isolated GDI offset queue already exists: $probeQueue"
+        }
+        if (Get-PrinterPort -Name $probePort -ErrorAction SilentlyContinue) {
+            throw "A stale isolated GDI offset port already exists: $probePort"
+        }
+
+        Add-PrinterPort -Name $probePort -ErrorAction Stop
+        $portCreated = $true
+        Add-Printer -Name $probeQueue -DriverName $DriverName -PortName $probePort -PrintProcessor 'WinPrint' -Datatype 'NT EMF 1.008' -ErrorAction Stop
+        $printerCreated = $true
+
+        $queue = Get-Printer -Name $probeQueue -ErrorAction Stop
+        if ($queue.DriverName -ne $DriverName -or
+            [System.IO.Path]::GetFullPath([string]$queue.PortName) -ine [System.IO.Path]::GetFullPath($probePort) -or
+            $queue.PrintProcessor -ne 'WinPrint' -or $queue.Datatype -ne 'NT EMF 1.008') {
+            throw "Isolated GDI offset queue configuration was not preserved: $probeQueue"
+        }
+
+        $arguments = @('--gdi-native-offset-smoke', $probeQueue, $probePort, '100', '100', '5', '7')
+        return Invoke-AbProbe -Tag $VariantTag -Label $label -Arguments $arguments -CapturePath $probePort
+    }
+    catch {
+        Add-Report ("PROBE " + $VariantTag + " / " + $label + " SETUP FAIL: " + $_.Exception.ToString())
+        return [PSCustomObject]@{ Tag = $VariantTag; Probe = $label; ExitCode = 1; Passed = $false }
+    }
+    finally {
+        if ($printerCreated) { try { Remove-Printer -Name $probeQueue -ErrorAction SilentlyContinue } catch {} }
+        if ($portCreated) { try { Remove-PrinterPort -Name $probePort -ErrorAction SilentlyContinue } catch {} }
+        try { Remove-Item -LiteralPath $probePort -Force -ErrorAction SilentlyContinue } catch {}
+    }
+}
+
 function Invoke-AbVariant {
     param([Parameter(Mandatory = $true)]$Variant)
     $publishedInf = $null
@@ -429,7 +476,13 @@ function Invoke-AbVariant {
         $probeResults += Invoke-AbProbe -Tag $Variant.Tag -Label 'GDI-Empty-Default' -Arguments @('--gdi-control-only',$queueName) -CapturePath $capturePath
         $probeResults += Invoke-AbProbe -Tag $Variant.Tag -Label 'GDI-Empty-CUSTOM300X400' -Arguments @('--gdi-custom-control',$queueName,'300','400') -CapturePath $capturePath
         $probeResults += Invoke-AbIsolatedVectorProbe -VariantTag $Variant.Tag -DriverName $packageInfo.ModelName -BaseQueueName $queueName -Label 'GDI-Vector-PDL-Default'
-        $probeResults += Invoke-AbIsolatedVectorProbe -VariantTag $Variant.Tag -DriverName $packageInfo.ModelName -BaseQueueName $queueName -Label 'GDI-Vector-PDL-CUSTOM300X400' -WidthHundredthsInch 300 -HeightHundredthsInch 400
+        $probeResults += Invoke-AbIsolatedVectorProbe -VariantTag $Variant.Tag -DriverName $packageInfo.ModelName -BaseQueueName $queueName -Label 'GDI-Vector-PDL-CUSTOM300X400'
+        # The provider-enabled control variant exercises the exact NT EMF path
+        # used by FreeHand. Its non-zero private DEVMODE offsets must reach PDL,
+        # not merely survive a PrintTicket round-trip.
+        if ($Variant.Tag -eq 'PT-IID-ON') {
+            $probeResults += Invoke-AbIsolatedOffsetProbe -VariantTag $Variant.Tag -DriverName $packageInfo.ModelName -BaseQueueName $queueName
+        }
 
         Add-Report '  Probe summary:'
         foreach ($result in $probeResults) {
@@ -441,8 +494,10 @@ function Invoke-AbVariant {
         if ($vectorResults.Count -ne 2) {
             throw ($Variant.Tag + " did not execute both required GDI vector PDL probes.")
         }
-        if ($probeResults.Count -ne 4) {
-            throw ($Variant.Tag + " did not execute all four required GDI default/custom control and vector probes.")
+        $expectedProbeCount = if ($Variant.Tag -eq 'PT-IID-ON') { 5 } else { 4 }
+        if ($probeResults.Count -ne $expectedProbeCount) {
+            throw ($Variant.Tag + " did not execute all " + $expectedProbeCount +
+                " required GDI default/custom control, vector and Job Offset probes.")
         }
         if ($failedProbes.Count -gt 0) {
             $failureSummary = ($failedProbes | ForEach-Object {
@@ -450,7 +505,8 @@ function Invoke-AbVariant {
             }) -join "; "
             throw ($Variant.Tag + " GDI diagnostic probes failed: " + $failureSummary)
         }
-        Add-Report ("  " + $Variant.Tag + " RESULT: ALL FOUR GDI DEFAULT/CUSTOM CONTROL AND VECTOR PROBES PASS.")
+        Add-Report ("  " + $Variant.Tag + " RESULT: ALL " + $expectedProbeCount +
+            " GDI DEFAULT/CUSTOM CONTROL, VECTOR AND OFFSET PROBES PASS.")
 
         foreach ($logName in @('Microsoft-Windows-PrintService/Admin','Microsoft-Windows-PrintService/Operational')) {
             try {
