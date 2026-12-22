@@ -5,7 +5,7 @@ name: HOSACO HC-630 Windows x64 validation
 on:
   workflow_dispatch:
   push:
-    branches: [ main, master, hosaco-standalone-driver-v0.5, hc630-standalone-driver-v1 ]
+    branches: [ main, master, hosaco-standalone-driver-v0.5, hc630-standalone-driver-v1, fix/preview-cli-synchronous-winexe-20261222 ]
     paths:
       - '.github/workflows/build-windows.yml'
       - 'driver-core/**'
@@ -5179,8 +5179,22 @@ jobs:
             $previewReport = Join-Path (Split-Path -Parent $controlCenterExe) 'plot-preview-file-verification.txt'
             if (-not (Test-Path -LiteralPath $previewReport -PathType Leaf)) { throw 'Control Center actual PDL preview report was not created.' }
             $evidence = '.\\artifacts\\HOSACO-FreeHand-Compatible-GDI-Diagnostic-Capture'
-            # Create the evidence root before copying the report into it.
             New-Item -ItemType Directory -Force -Path $evidence | Out-Null
+            $previewImage = Join-Path $evidence 'Actual-FreeHand-PDL-Preview.png'
+            $previewRender = Start-Process -FilePath $controlCenterExe `
+              -ArgumentList @('--render-plot-preview-file', $gdiPdl, $previewImage) `
+              -WorkingDirectory (Split-Path -Parent $controlCenterExe) `
+              -Wait -PassThru
+            if ($previewRender.ExitCode -ne 0) {
+              throw "Control Center could not visibly render the captured FreeHand-compatible PDL: $($previewRender.ExitCode)"
+            }
+            if (-not (Test-Path -LiteralPath $previewImage -PathType Leaf) -or (Get-Item -LiteralPath $previewImage).Length -lt 5000) {
+              throw 'Control Center actual FreeHand PDL preview screenshot is missing or too small.'
+            }
+            $previewRenderReport = [IO.Path]::ChangeExtension($previewImage, '.txt')
+            if (-not (Test-Path -LiteralPath $previewRenderReport -PathType Leaf)) {
+              throw 'Control Center visible FreeHand PDL preview report was not created.'
+            }
             Copy-Item -LiteralPath $previewReport -Destination (Join-Path $evidence 'ControlCenter-Preview-Verification.txt') -Force
             Copy-Item -LiteralPath $gdiPdl -Destination (Join-Path $evidence 'GDI-Rendered-HPGL.pdl') -Force
             Copy-Item -LiteralPath $jobMetadataPath -Destination (Join-Path $evidence 'Captured-Job-DEVMODE-Metadata.json') -Force
@@ -5389,6 +5403,23 @@ jobs:
             }
             $previewReport = Join-Path (Split-Path -Parent $controlCenterExe) 'plot-preview-file-verification.txt'
             if (-not (Test-Path -LiteralPath $previewReport -PathType Leaf)) { throw 'Control Center actual PDL preview report was not created.' }
+            $evidence = '.\\artifacts\\HOSACO-Illustrator-Compatible-GDI-Diagnostic-Capture'
+            New-Item -ItemType Directory -Force -Path $evidence | Out-Null
+            $previewImage = Join-Path $evidence 'Actual-Illustrator-PDL-Preview.png'
+            $previewRender = Start-Process -FilePath $controlCenterExe `
+              -ArgumentList @('--render-plot-preview-file', $pdl, $previewImage) `
+              -WorkingDirectory (Split-Path -Parent $controlCenterExe) `
+              -Wait -PassThru
+            if ($previewRender.ExitCode -ne 0) {
+              throw "Control Center could not visibly render the captured Illustrator-compatible PDL: $($previewRender.ExitCode)"
+            }
+            if (-not (Test-Path -LiteralPath $previewImage -PathType Leaf) -or (Get-Item -LiteralPath $previewImage).Length -lt 5000) {
+              throw 'Control Center actual Illustrator PDL preview screenshot is missing or too small.'
+            }
+            $previewRenderReport = [IO.Path]::ChangeExtension($previewImage, '.txt')
+            if (-not (Test-Path -LiteralPath $previewRenderReport -PathType Leaf)) {
+              throw 'Control Center visible Illustrator PDL preview report was not created.'
+            }
             $rawDirectory = Join-Path $outputDirectory 'Raw-Spool'
             $rawSpl = @(Get-ChildItem -LiteralPath $rawDirectory -Filter '*.SPL' -File -ErrorAction SilentlyContinue)
             if ($rawSpl.Count -eq 0) { throw 'Illustrator capture queue did not preserve a raw Windows .SPL spool file.' }
