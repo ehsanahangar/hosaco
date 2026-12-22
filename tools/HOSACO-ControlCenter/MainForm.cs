@@ -132,7 +132,7 @@ internal sealed class MainForm : Form
             // which can embed the V131 OEM UI while validating the legacy V1.2
             // queue. Do not hard-code the release UI generation here: identify
             // the one content-versioned OEM UI resource actually embedded by
-            // the current build. The normal 1.6.6 release still embeds V166.
+            // the current build. Control Center 1.6.7 reuses the unchanged V1.6.6 driver plug-in.
             var versionedPrefix = ResourcePrefix + "HOSACOUI-V";
             var matches = resources
                 .Where(name => name.StartsWith(versionedPrefix, StringComparison.OrdinalIgnoreCase) &&
@@ -182,7 +182,7 @@ internal sealed class MainForm : Form
 
     public MainForm(string[] args)
     {
-        Text = "HOSACO HC-630 | Plotter Control Center 1.6.6";
+        Text = "HOSACO HC-630 | Plotter Control Center 1.6.7";
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(760, 620);
         Size = new Size(1360, 900);
@@ -210,7 +210,7 @@ internal sealed class MainForm : Form
         });
         header.Controls.Add(new Label
         {
-            Text = "CUSTOM MEDIA WORKSPACE  |  Control Center 1.6.6",
+            Text = "CUSTOM MEDIA WORKSPACE  |  Control Center 1.6.7",
             AutoSize = true, ForeColor = Color.FromArgb(92, 105, 121),
             Margin = new Padding(0, 18, 20, 0)
         });
@@ -3067,8 +3067,8 @@ internal sealed class MainForm : Form
         quickPreviewAction.Text = fa ? "  پیش‌نمایش چاپ               ←" : "  Print Preview                    OPEN";
         quickDeviceAction.Text = fa ? "  دستگاه و پورت               ←" : "  Device & Port                    OPEN";
         aboutInfo.Text = fa
-            ? "HOSACO HC-630 Control Center V1.6.6 — نسخهٔ بازطراحی‌شدهٔ رابط و تنظیمات چاپ\n\nWindows 10/11 x64 • پلاگین تنظیمات چاپ 1.6.6.0\nورودی‌های X/Y در دو ستون مستقل و پنجرهٔ سفارشی قابل تغییر اندازه\n\nزبان پیش‌فرض انگلیسی است و رابط فارسی نیز در دسترس است.\n\nتوسعه‌دهنده: احسان آهنگر\nوب‌سایت: https://ashkghalam.ir\n\nپروفایل‌های این صفحه پیش‌فرض‌های Control Center هستند. برای اعمال ابعاد به سند جاری، در HOSACO Paper/Quality پنجرهٔ Custom Size را باز کنید و پس از Apply در آن پنجره، Apply/OK پنجرهٔ اصلی تنظیمات چاپ را نیز بزنید. پیش‌نمایش واقعی طرح در FreeHand یا HyCAD انجام می‌شود."
-            : "HOSACO HC-630 Control Center V1.6.6 — refreshed interface and print settings\n\nWindows 10/11 x64 • OEM per-document preferences 1.6.6.0\nSide-by-side X/Y media controls and resizable Custom Media dialog\n\nEnglish is the default interface language. Persian is available from the language switch.\n\nDeveloper: Ehsan Ahangar\nWebsite: https://ashkghalam.ir\n\nValues on this page are Control Center defaults. To apply dimensions to the active document, open Custom Size on HOSACO Paper/Quality, click Apply in that dialog, then Apply/OK in the main printer-properties window. Actual artwork preview remains in FreeHand or HyCAD.";
+            ? "HOSACO HC-630 Control Center V1.6.7 — نسخهٔ بازطراحی‌شدهٔ رابط و پیش‌نمایش خروجی Job\n\nWindows 10/11 x64 • پلاگین تنظیمات چاپ 1.6.6.0\nورودی‌های X/Y در دو ستون مستقل و پنجرهٔ سفارشی قابل تغییر اندازه\n\nزبان پیش‌فرض انگلیسی است و رابط فارسی نیز در دسترس است.\n\nتوسعه‌دهنده: احسان آهنگر\nوب‌سایت: https://ashkghalam.ir\n\nپروفایل‌های این صفحه پیش‌فرض‌های Control Center هستند. برای اعمال ابعاد به سند جاری، در HOSACO Paper/Quality پنجرهٔ Custom Size را باز کنید و پس از Apply در آن پنجره، Apply/OK پنجرهٔ اصلی تنظیمات چاپ را نیز بزنید. پیش‌نمایش واقعی طرح در FreeHand یا HyCAD انجام می‌شود."
+            : "HOSACO HC-630 Control Center V1.6.7 — refreshed interface and captured-job preview\n\nWindows 10/11 x64 • OEM per-document preferences 1.6.6.0\nSide-by-side X/Y media controls and resizable Custom Media dialog\n\nEnglish is the default interface language. Persian is available from the language switch.\n\nDeveloper: Ehsan Ahangar\nWebsite: https://ashkghalam.ir\n\nValues on this page are Control Center defaults. To apply dimensions to the active document, open Custom Size on HOSACO Paper/Quality, click Apply in that dialog, then Apply/OK in the main printer-properties window. Actual artwork preview remains in FreeHand or HyCAD.";
         attribution.Text = fa
             ? "توسعه‌دهنده: احسان آهنگر | وب‌سایت: https://ashkghalam.ir"
             : "Developer: Ehsan Ahangar | Website: https://ashkghalam.ir";
