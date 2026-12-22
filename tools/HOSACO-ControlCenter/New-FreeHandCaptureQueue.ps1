@@ -6,6 +6,7 @@ param(
     [string]$OutputDirectory = '',
     [string]$SessionFile = '',
     [string]$PortName = '',
+    [switch]$AllowBusyPortRetention,
     [ValidateSet('FreeHand', 'Illustrator')]
     [string]$ApplicationName = 'FreeHand'
 )
@@ -105,15 +106,19 @@ function Remove-TemporaryLocalFilePort {
     })
     if ($usersOfPort.Count -gt 0) {
         Write-Warning ("Local File Port is still assigned to another queue and was left unchanged: " + $PortName)
-        return
+        return $false
     }
 
     $printManagementError = $null
     for ($attempt = 1; $attempt -le 4; $attempt++) {
         try {
             Remove-PrinterPort -Name $PortName -ErrorAction Stop
-            Write-Host ("Removed the temporary Local File Port using PrintManagement: " + $PortName)
-            return
+            Start-Sleep -Milliseconds 250
+            if (-not (Get-PrinterPort -Name $PortName -ErrorAction SilentlyContinue)) {
+                Write-Host ("Removed the temporary Local File Port using PrintManagement: " + $PortName)
+                return $true
+            }
+            $printManagementError = 'Remove-PrinterPort returned success, but the port is still registered.'
         }
         catch {
             $printManagementError = $_.Exception.Message
@@ -206,9 +211,10 @@ public static class HosacoLocalPortCleanup
         # as busy. The operator can rerun -Action RemovePort after the spooler
         # releases it; hosted CI runners are discarded after each run.
         Write-Warning ("The temporary Local File Port remains registered because Windows still reports it as in use: " + $PortName + "; " + $xcvError + ". The queue and retained jobs have already been removed. Rerun -Action RemovePort when the port is no longer busy.")
-        return
+        return $false
     }
     Write-Host ("Removed the temporary Local File Port through the Windows spooler Xcv interface: " + $PortName)
+    return $true
 }
 
 function Read-CaptureSession {
@@ -221,7 +227,7 @@ function Read-CaptureSession {
         throw "Capture session file was not found: $fullPath"
     }
     $value = Get-Content -LiteralPath $fullPath -Raw | ConvertFrom-Json
-    foreach ($required in @('CaptureQueueName', 'DriverName', 'PortName', 'OutputFile', 'PrintProcessor', 'Datatype')) {
+    foreach ($required in @('CaptureQueueName', 'SourceQueueName', 'DriverName', 'PortName', 'OutputFile', 'PrintProcessor', 'Datatype')) {
         if (-not $value.PSObject.Properties[$required] -or [string]::IsNullOrWhiteSpace([string]$value.$required)) {
             throw "Capture session file is missing '$required'."
         }
@@ -241,8 +247,25 @@ function Read-CaptureSession {
     if (-not ([string]$value.CaptureQueueName).StartsWith($expectedQueuePrefix, [StringComparison]::Ordinal)) {
         throw "The session file does not identify a queue created for $sessionApplication."
     }
-    if ([IO.Path]::GetFullPath([string]$value.PortName) -ine [IO.Path]::GetFullPath([string]$value.OutputFile)) {
-        throw 'The session Local Port and output file do not match; refusing to operate on this session.'
+    if (-not ([string]$value.SourceQueueName).StartsWith('HOSACO HC-630 (', [StringComparison]::Ordinal) -or
+        -not ([string]$value.DriverName).StartsWith('HOSACO HC-630 Independent ', [StringComparison]::Ordinal) -or
+        -not [string]::Equals([string]$value.PrintProcessor, 'WinPrint', [StringComparison]::OrdinalIgnoreCase) -or
+        -not [string]::Equals([string]$value.Datatype, 'NT EMF 1.008', [StringComparison]::OrdinalIgnoreCase) -or
+        -not ($value.PSObject.Properties['KeepPrintedJobs'] -and [bool]$value.KeepPrintedJobs)) {
+        throw 'The session does not describe a retained HOSACO V3 WinPrint / NT EMF 1.008 capture queue.'
+    }
+
+    $sessionDirectory = [IO.Path]::GetFullPath((Split-Path -Parent $fullPath))
+    $directoryPrefix = $sessionDirectory.TrimEnd([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar) +
+        [IO.Path]::DirectorySeparatorChar
+    $fullOutput = [IO.Path]::GetFullPath([string]$value.OutputFile)
+    $fullPort = [IO.Path]::GetFullPath([string]$value.PortName)
+    if (-not [IO.Path]::IsPathFullyQualified([string]$value.OutputFile) -or
+        -not [string]::Equals($fullPort, $fullOutput, [StringComparison]::OrdinalIgnoreCase) -or
+        -not $fullOutput.StartsWith($directoryPrefix, [StringComparison]::OrdinalIgnoreCase) -or
+        -not [string]::Equals([IO.Path]::GetExtension($fullOutput), '.prn', [StringComparison]::OrdinalIgnoreCase) -or
+        -not [string]::Equals([IO.Path]::GetFileName($fullOutput), ($sessionApplication + '-Job.prn'), [StringComparison]::OrdinalIgnoreCase)) {
+        throw 'The saved Local File Port does not point to this session folder''s expected .PRN output; refusing to operate on it.'
     }
     return $value
 }
@@ -253,7 +276,10 @@ if ($Action -eq 'RemovePort') {
     if ([string]::IsNullOrWhiteSpace($PortName) -or -not [IO.Path]::IsPathFullyQualified($PortName)) {
         throw 'Specify -PortName as the full path of the temporary Local File Port created by this test.'
     }
-    Remove-TemporaryLocalFilePort -PortName ([IO.Path]::GetFullPath($PortName))
+    $removed = Remove-TemporaryLocalFilePort -PortName ([IO.Path]::GetFullPath($PortName))
+    if (-not $removed -and -not $AllowBusyPortRetention) {
+        throw "The temporary Local File Port is still registered or used by another queue: $PortName. The capture session was left intact; retry Cleanup after Windows releases the port."
+    }
     return
 }
 
@@ -655,7 +681,14 @@ if ($Action -eq 'Cleanup') {
 
     $port = Get-PrinterPort -Name ([string]$sessionData.PortName) -ErrorAction SilentlyContinue
     if ($port) {
-        Remove-TemporaryLocalFilePort -PortName ([string]$sessionData.PortName)
+        $portRemoved = Remove-TemporaryLocalFilePort -PortName ([string]$sessionData.PortName)
+        if (-not $portRemoved -and -not $AllowBusyPortRetention) {
+            throw ("The capture queue was removed, but its Local File Port is still registered or busy: " +
+                [string]$sessionData.PortName + ". The session metadata and captured evidence were preserved; retry Cleanup when Windows releases the port.")
+        }
+        if (-not $portRemoved) {
+            Write-Warning 'CI-only mode: the runner still holds the unused Local File Port; the ephemeral runner will discard it.'
+        }
     }
 
     Write-Host ("Capture file and session metadata were preserved in: " + (Split-Path -Parent $SessionFile))

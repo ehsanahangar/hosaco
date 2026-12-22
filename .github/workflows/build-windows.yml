@@ -5205,11 +5205,11 @@ jobs:
           }
           finally {
             if ($setupCompleted -and (Test-Path -LiteralPath $sessionFile -PathType Leaf)) {
-              & $captureScript -Action Cleanup -SessionFile $sessionFile
+              & $captureScript -Action Cleanup -SessionFile $sessionFile -AllowBusyPortRetention
             }
             if ($sourceQueueCreated) { Remove-Printer -Name $sourceQueue -ErrorAction SilentlyContinue }
             if ($sourcePortCreated) {
-              & $captureScript -Action RemovePort -PortName $sourcePort
+              & $captureScript -Action RemovePort -PortName $sourcePort -AllowBusyPortRetention
             }
           }
 
