@@ -1638,6 +1638,370 @@ internal sealed class MainForm : Form
         return panel;
     }
 
+    private sealed record SafeCaptureSession(
+        string SessionFile, string OutputDirectory, string QueueName, string OutputFile, string PortName);
+
+    private static bool IsPathInsideDirectory(string candidatePath, string directoryPath)
+    {
+        var fullCandidate = Path.GetFullPath(candidatePath);
+        var fullDirectory = Path.GetFullPath(directoryPath)
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        return fullCandidate.StartsWith(fullDirectory, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string ReadSessionString(JsonElement root, string propertyName)
+    {
+        return root.TryGetProperty(propertyName, out var value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString() ?? ""
+            : "";
+    }
+
+    private static SafeCaptureSession ReadSafeCaptureSession(string sessionFile)
+    {
+        var fullSessionFile = Path.GetFullPath(sessionFile);
+        if (!IsPathInsideDirectory(fullSessionFile, CaptureWorkspaceRoot))
+            throw new InvalidDataException("The capture session file is outside the HOSACO PreviewCaptures folder.");
+
+        using var json = JsonDocument.Parse(File.ReadAllText(fullSessionFile));
+        var root = json.RootElement;
+        var application = ReadSessionString(root, "ApplicationName");
+        var queueName = ReadSessionString(root, "CaptureQueueName");
+        var sourceQueue = ReadSessionString(root, "SourceQueueName");
+        var driverName = ReadSessionString(root, "DriverName");
+        var printProcessor = ReadSessionString(root, "PrintProcessor");
+        var datatype = ReadSessionString(root, "Datatype");
+        var outputFile = ReadSessionString(root, "OutputFile");
+        var portName = ReadSessionString(root, "PortName");
+        var keepJobs = root.TryGetProperty("KeepPrintedJobs", out var keepValue) &&
+                       keepValue.ValueKind == JsonValueKind.True;
+
+        if (!string.Equals(application, "FreeHand", StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(sourceQueue, PrinterName, StringComparison.Ordinal) ||
+            !string.Equals(driverName, DriverName, StringComparison.Ordinal) ||
+            !string.Equals(printProcessor, "WinPrint", StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(datatype, "NT EMF 1.008", StringComparison.OrdinalIgnoreCase) ||
+            !keepJobs || string.IsNullOrWhiteSpace(queueName) ||
+            string.IsNullOrWhiteSpace(outputFile) || string.IsNullOrWhiteSpace(portName))
+        {
+            throw new InvalidDataException("The saved capture session is not a valid HOSACO FreeHand / WinPrint / NT EMF session.");
+        }
+
+        var fullOutput = Path.GetFullPath(outputFile);
+        var fullPort = Path.GetFullPath(portName);
+        var outputDirectory = Path.GetDirectoryName(fullSessionFile)
+            ?? throw new InvalidDataException("Capture session has no parent directory.");
+        if (!string.Equals(fullOutput, fullPort, StringComparison.OrdinalIgnoreCase) ||
+            !IsPathInsideDirectory(fullOutput, outputDirectory) ||
+            !string.Equals(Path.GetExtension(fullOutput), ".prn", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidDataException("The saved capture session output is not a local .PRN file inside its session folder.");
+        }
+
+        return new SafeCaptureSession(fullSessionFile, outputDirectory, queueName, fullOutput, fullPort);
+    }
+
+    private void ConfigurePreviewCaptureButton(Button button)
+    {
+        button.AutoSize = false;
+        button.Height = 36;
+        button.Width = 300;
+        button.FlatStyle = FlatStyle.Flat;
+        button.FlatAppearance.BorderColor = Color.FromArgb(220, 228, 238);
+        button.BackColor = Color.FromArgb(238, 245, 253);
+        button.ForeColor = Color.FromArgb(31, 54, 80);
+        button.Font = new Font("Segoe UI", 8.5F, FontStyle.Bold);
+        button.TextAlign = ContentAlignment.MiddleCenter;
+        button.Enabled = !IsClipTestBuild;
+    }
+
+    private void SetCaptureStatus(string english, string persian)
+    {
+        captureStatusEnglish = english;
+        captureStatusPersian = persian;
+        captureQueueStatus.Text = fa ? persian : english;
+    }
+
+    private void UpdateCaptureButtons()
+    {
+        var hasSession = !string.IsNullOrWhiteSpace(captureSessionFile) && File.Exists(captureSessionFile);
+        createSafeCaptureQueue.Enabled = !IsClipTestBuild && !captureOperationRunning && !hasSession;
+        refreshCapturedPreview.Enabled = !IsClipTestBuild && !captureOperationRunning && hasSession;
+        cleanupCaptureQueue.Enabled = !IsClipTestBuild && !captureOperationRunning && hasSession;
+    }
+
+    private string FindCaptureToolScript()
+    {
+        var candidates = new[]
+        {
+            Path.Combine(AppContext.BaseDirectory, "Capture-Tools", "New-FreeHandCaptureQueue.ps1"),
+            Path.Combine(AppContext.BaseDirectory, "New-FreeHandCaptureQueue.ps1"),
+            Path.Combine(PackageRoot, "Capture-Tools", "New-FreeHandCaptureQueue.ps1"),
+            Path.Combine(Path.GetDirectoryName(Environment.ProcessPath ?? AppContext.BaseDirectory) ?? AppContext.BaseDirectory,
+                "Capture-Tools", "New-FreeHandCaptureQueue.ps1")
+        };
+        return candidates.FirstOrDefault(candidate => File.Exists(candidate)) ?? "";
+    }
+
+    private async Task<int> RunCaptureToolAsync(string scriptPath, params string[] arguments)
+    {
+        var startInfo = new ProcessStartInfo
+        {
+            FileName = "powershell.exe",
+            UseShellExecute = true,
+            Verb = "runas",
+            WindowStyle = ProcessWindowStyle.Normal,
+            WorkingDirectory = AppContext.BaseDirectory
+        };
+        startInfo.ArgumentList.Add("-NoProfile");
+        startInfo.ArgumentList.Add("-ExecutionPolicy");
+        startInfo.ArgumentList.Add("Bypass");
+        startInfo.ArgumentList.Add("-File");
+        startInfo.ArgumentList.Add(scriptPath);
+        foreach (var argument in arguments)
+            startInfo.ArgumentList.Add(argument);
+
+        using var process = Process.Start(startInfo)
+            ?? throw new InvalidOperationException("Windows PowerShell could not be started.");
+        await process.WaitForExitAsync();
+        return process.ExitCode;
+    }
+
+    private void RestoreCaptureSessionState()
+    {
+        try
+        {
+            if (!File.Exists(CaptureSessionIndexPath))
+            {
+                SetCaptureStatus(
+                    "No safe capture queue is active.",
+                    "صف امن ضبط خروجی فعال نیست.");
+                UpdateCaptureButtons();
+                return;
+            }
+
+            var sessionPath = File.ReadAllText(CaptureSessionIndexPath).Trim();
+            var session = ReadSafeCaptureSession(sessionPath);
+            captureSessionFile = session.SessionFile;
+            captureOutputDirectory = session.OutputDirectory;
+            captureQueueName = session.QueueName;
+            captureOutputFile = session.OutputFile;
+            SetCaptureStatus(
+                "Saved capture queue: " + captureQueueName + ". Submit a FreeHand job there, then refresh the captured preview.",
+                "صف ضبط ذخیره‌شده: " + captureQueueName + ". از FreeHand به همین صف چاپ کنید و سپس پیش‌نمایش را تازه کنید.");
+        }
+        catch (Exception ex)
+        {
+            SetCaptureStatus(
+                "A previous capture session could not be restored: " + ex.Message,
+                "بازیابی صف ضبط قبلی ممکن نشد: " + ex.Message);
+        }
+        UpdateCaptureButtons();
+    }
+
+    private async Task CreateSafeCaptureQueueAsync()
+    {
+        if (captureOperationRunning || IsClipTestBuild) return;
+        if (!string.IsNullOrWhiteSpace(captureSessionFile) && File.Exists(captureSessionFile))
+        {
+            SetCaptureStatus(
+                "A capture queue already exists. Refresh its job or remove it before creating another.",
+                "یک صف ضبط از قبل وجود دارد؛ ابتدا پیش‌نمایش را تازه کنید یا صف قبلی را حذف کنید.");
+            return;
+        }
+
+        var script = FindCaptureToolScript();
+        if (string.IsNullOrWhiteSpace(script))
+        {
+            SetCaptureStatus(
+                "Capture-Tools/New-FreeHandCaptureQueue.ps1 is missing from this Control Center package.",
+                "فایل Capture-Tools/New-FreeHandCaptureQueue.ps1 در بستهٔ Control Center پیدا نشد.");
+            return;
+        }
+
+        captureOperationRunning = true;
+        UpdateCaptureButtons();
+        SetCaptureStatus(
+            "Requesting Windows administrator permission to create a file-only capture queue...",
+            "برای ساخت صف ضبطِ فایل‌محور، مجوز مدیر Windows درخواست می‌شود...");
+        try
+        {
+            Directory.CreateDirectory(CaptureWorkspaceRoot);
+            var sessionFolder = Path.Combine(
+                CaptureWorkspaceRoot,
+                "FreeHand-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) +
+                "-" + Guid.NewGuid().ToString("N")[..6]);
+            Directory.CreateDirectory(sessionFolder);
+
+            var exitCode = await RunCaptureToolAsync(
+                script,
+                "-Action", "Setup",
+                "-SourceQueueName", PrinterName,
+                "-OutputDirectory", sessionFolder,
+                "-ApplicationName", "FreeHand");
+            var sessionFile = Path.Combine(sessionFolder, "FreeHand-Capture-Session.json");
+            if (exitCode != 0 || !File.Exists(sessionFile))
+            {
+                throw new InvalidOperationException(
+                    "The capture queue setup did not finish successfully. Exit code: " + exitCode +
+                    ". Check the PowerShell diagnostics window and Windows PrintService log.");
+            }
+
+            var session = ReadSafeCaptureSession(sessionFile);
+            captureSessionFile = session.SessionFile;
+            captureOutputDirectory = session.OutputDirectory;
+            captureQueueName = session.QueueName;
+            captureOutputFile = session.OutputFile;
+
+            File.WriteAllText(CaptureSessionIndexPath, captureSessionFile, Encoding.UTF8);
+            SetCaptureStatus(
+                "Safe queue ready: " + captureQueueName +
+                ". In FreeHand choose this queue, set the job's X/Y size, print once, then refresh here. No COM port is used.",
+                "صف امن آماده است: " + captureQueueName +
+                ". در FreeHand همین صف را انتخاب کنید، اندازهٔ X/Y همان Job را تنظیم و یک‌بار چاپ کنید؛ سپس اینجا پیش‌نمایش را تازه کنید. هیچ COMی استفاده نمی‌شود.");
+        }
+        catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)
+        {
+            SetCaptureStatus(
+                "Windows administrator permission was cancelled; no capture queue was created.",
+                "درخواست مجوز مدیر لغو شد؛ صف ضبطی ساخته نشد.");
+        }
+        catch (Exception ex)
+        {
+            SetCaptureStatus(
+                "Safe capture queue setup failed: " + ex.Message,
+                "ساخت صف امن ناموفق بود: " + ex.Message);
+            MessageBox.Show(this, ex.Message,
+                fa ? "صف ضبط امن FreeHand" : "Safe FreeHand capture queue",
+                MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+        finally
+        {
+            captureOperationRunning = false;
+            UpdateCaptureButtons();
+        }
+    }
+
+    private async Task RefreshCapturedPreviewAsync()
+    {
+        if (captureOperationRunning || string.IsNullOrWhiteSpace(captureSessionFile)) return;
+        var script = FindCaptureToolScript();
+        if (string.IsNullOrWhiteSpace(script))
+        {
+            SetCaptureStatus(
+                "Capture helper script is missing; the saved PDL file remains in " + captureOutputDirectory,
+                "اسکریپت ضبط پیدا نشد؛ فایل PDL ذخیره‌شده در این مسیر باقی است: " + captureOutputDirectory);
+            return;
+        }
+
+        captureOperationRunning = true;
+        UpdateCaptureButtons();
+        SetCaptureStatus(
+            "Checking the real Windows spool job and copying its raw SPL/SHD diagnostics...",
+            "در حال بررسی Job واقعی Windows و کپی شواهد خام SPL/SHD...");
+        try
+        {
+            var exitCode = await RunCaptureToolAsync(
+                script, "-Action", "Check", "-SessionFile", captureSessionFile);
+            if (exitCode != 0)
+                throw new InvalidOperationException("Capture Check returned exit code " + exitCode + ".");
+            if (!File.Exists(captureOutputFile) || new FileInfo(captureOutputFile).Length == 0)
+            {
+                SetCaptureStatus(
+                    "No rendered PRN exists yet. Submit one FreeHand job to " + captureQueueName +
+                    " and refresh again. Raw spool diagnostics are kept in " + captureOutputDirectory,
+                    "هنوز فایل PRN تولید نشده است. یک Job از FreeHand به " + captureQueueName +
+                    " بفرستید و دوباره تازه‌سازی کنید. شواهد خام در این مسیر ذخیره شده: " + captureOutputDirectory);
+                return;
+            }
+
+            var loaded = LoadPlotPreviewFilePath(captureOutputFile, isCapture: true, showErrorDialog: true);
+            if (!loaded) return;
+            SetCaptureStatus(
+                "Actual driver output loaded from " + Path.GetFileName(captureOutputFile) +
+                ". The sheet scale uses the current Control Center X/Y reference; verify it matches the submitted job.",
+                "خروجی واقعی درایور بارگذاری شد: " + Path.GetFileName(captureOutputFile) +
+                ". مقیاس صفحه بر اساس X/Y فعلی Control Center است؛ تطبیق آن با اندازهٔ Job ارسالی را بررسی کنید.");
+        }
+        catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)
+        {
+            SetCaptureStatus(
+                "Windows administrator permission was cancelled; the capture queue was left unchanged.",
+                "درخواست مجوز مدیر لغو شد؛ صف ضبط تغییری نکرد.");
+        }
+        catch (Exception ex)
+        {
+            SetCaptureStatus(
+                "Could not refresh the captured print job: " + ex.Message,
+                "تازه‌سازی Job ضبط‌شده ناموفق بود: " + ex.Message);
+        }
+        finally
+        {
+            captureOperationRunning = false;
+            UpdateCaptureButtons();
+        }
+    }
+
+    private async Task CleanupSafeCaptureQueueAsync()
+    {
+        if (captureOperationRunning || string.IsNullOrWhiteSpace(captureSessionFile)) return;
+        if (MessageBox.Show(this,
+                fa
+                    ? "صف موقت FreeHand و پورت فایل محلی آن حذف شوند؟ فایل PRN و شواهد خام حفظ می‌شوند."
+                    : "Remove the temporary FreeHand queue and its Local File Port? The PRN and raw spool evidence will be preserved.",
+                fa ? "حذف صف ضبط" : "Remove capture queue",
+                MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+            return;
+
+        var script = FindCaptureToolScript();
+        if (string.IsNullOrWhiteSpace(script))
+        {
+            SetCaptureStatus(
+                "Capture helper script is missing. Use Capture-Tools manually to remove " + captureQueueName,
+                "اسکریپت ضبط موجود نیست؛ برای حذف " + captureQueueName + " از Capture-Tools استفاده کنید.");
+            return;
+        }
+
+        captureOperationRunning = true;
+        UpdateCaptureButtons();
+        SetCaptureStatus(
+            "Requesting administrator permission to remove the temporary capture queue...",
+            "برای حذف صف ضبط موقت، مجوز مدیر Windows درخواست می‌شود...");
+        try
+        {
+            var exitCode = await RunCaptureToolAsync(
+                script, "-Action", "Cleanup", "-SessionFile", captureSessionFile);
+            if (exitCode != 0)
+                throw new InvalidOperationException("Capture Cleanup returned exit code " + exitCode + ".");
+
+            if (File.Exists(CaptureSessionIndexPath))
+                File.Delete(CaptureSessionIndexPath);
+            captureSessionFile = "";
+            captureQueueName = "";
+            captureOutputFile = "";
+            captureOutputDirectory = "";
+            SetCaptureStatus(
+                "Temporary capture queue removed. Captured PRN and raw SPL/SHD files were preserved under PreviewCaptures.",
+                "صف ضبط موقت حذف شد؛ فایل PRN و شواهد SPL/SHD در PreviewCaptures حفظ شدند.");
+        }
+        catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)
+        {
+            SetCaptureStatus(
+                "Windows administrator permission was cancelled; the capture queue was left unchanged.",
+                "درخواست مجوز مدیر لغو شد؛ صف ضبط تغییری نکرد.");
+        }
+        catch (Exception ex)
+        {
+            SetCaptureStatus(
+                "Capture queue cleanup failed: " + ex.Message,
+                "حذف صف ضبط ناموفق بود: " + ex.Message);
+        }
+        finally
+        {
+            captureOperationRunning = false;
+            UpdateCaptureButtons();
+        }
+    }
+
     private void LoadPlotPreviewFile()
     {
         using var picker = new OpenFileDialog
