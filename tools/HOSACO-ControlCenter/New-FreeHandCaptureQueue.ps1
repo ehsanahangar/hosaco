@@ -141,6 +141,8 @@ public static class HosacoCapturedJobMetadataReader
                 throw new Win32Exception(Marshal.GetLastWin32Error(), "GetJobW could not read the retained print job.");
 
             HosacoJobInfo2 info = (HosacoJobInfo2)Marshal.PtrToStructure(buffer, typeof(HosacoJobInfo2));
+            if (info.JobId != (uint)jobId)
+                throw new InvalidOperationException("GetJobW returned a different job ID than the requested capture.");
             var result = new HosacoCapturedJobMetadata
             {
                 JobId = jobId,
@@ -185,8 +187,8 @@ public static class HosacoCapturedJobMetadataReader
                 int privateSize = Marshal.ReadInt32(extra, 0);
                 uint signature = unchecked((uint)Marshal.ReadInt32(extra, 4));
                 uint version = unchecked((uint)Marshal.ReadInt32(extra, 8));
-                if (privateSize >= MinimumPrivateSize && signature == HosacoSignature &&
-                    version == HosacoVersion)
+                if (privateSize >= MinimumPrivateSize && privateSize <= driverExtra &&
+                    signature == HosacoSignature && version == HosacoVersion)
                 {
                     uint width = unchecked((uint)Marshal.ReadInt32(extra, 12));
                     uint length = unchecked((uint)Marshal.ReadInt32(extra, 16));
