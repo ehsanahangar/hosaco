@@ -327,6 +327,155 @@ int main() {
         require(insideLibreCadClip.size() == libreCadRectangle.size(),
                 "LibreCAD paths fully inside the Canvas.Clip remain present");
 
+        // A clipped fill-only stroke outline must remain a closed polygon:
+        // the clip boundary supplies the new end caps needed by centerline recovery.
+        const double clipDipPerMm = 96.0 / 25.4;
+        const auto clipToDip = [clipDipPerMm](double mm) { return mm * clipDipPerMm; };
+        Figure clippedFilledStrip;
+        clippedFilledStrip.closed = true;
+        clippedFilledStrip.filledOnly = true;
+        clippedFilledStrip.points = {
+            {clipToDip(10.0), clipToDip(49.83)},
+            {clipToDip(10.0), clipToDip(50.17)},
+            {clipToDip(90.0), clipToDip(50.17)},
+            {clipToDip(90.0), clipToDip(49.83)},
+            {clipToDip(10.0), clipToDip(49.83)}
+        };
+        auto clippedFilledFigures = std::vector<Figure>{clippedFilledStrip};
+        const std::string clipPathDip =
+            "M113.3858267717,0 L264.5669291339,0 264.5669291339,377.9527559055 "
+            "113.3858267717,377.9527559055 z";
+        require(hosaco::xps::applyAxisAlignedRectClip(
+                    clippedFilledFigures, clipPathDip, Matrix{}),
+                "fill-only outline Path.Clip rectangle accepted");
+        require(clippedFilledFigures.size() == 1 &&
+                clippedFilledFigures[0].closed && clippedFilledFigures[0].filledOnly &&
+                clippedFilledFigures[0].points.size() == 5,
+                "clipped fill-only rectangle retains closed topology and fill semantics");
+        bool hasLeftClipCap = false, hasRightClipCap = false;
+        for (size_t i = 1; i < clippedFilledFigures[0].points.size(); ++i) {
+            const Point a = clippedFilledFigures[0].points[i - 1];
+            const Point b = clippedFilledFigures[0].points[i];
+            const bool spansStrip =
+                std::abs(std::abs(a.y - b.y) - clipToDip(0.34)) < 1e-6;
+            if (spansStrip && near(a.x, clipToDip(30.0)) &&
+                near(b.x, clipToDip(30.0))) hasLeftClipCap = true;
+            if (spansStrip && near(a.x, clipToDip(70.0)) &&
+                near(b.x, clipToDip(70.0))) hasRightClipCap = true;
+        }
+        require(hasLeftClipCap && hasRightClipCap,
+                "polygon clip adds both clip-boundary end caps");
+        hosaco::xps::PageOptions clippedStripOptions;
+        clippedStripOptions.mediaWidthMm = 100.0;
+        clippedStripOptions.mediaLengthMm = 100.0;
+        const double clippedStripDip = clipToDip(100.0);
+        const auto clippedStripPdl = hosaco::xps::buildPageJob(
+            clippedFilledFigures, clippedStripDip, clippedStripDip, clippedStripOptions);
+        require(clippedStripPdl == "\r\n;PR;PU;PU1200,2000;PD1600,0;PU;!PG;",
+                "clipped 0.34 mm fill-only outline still reduces to one centerline");
+
+        // XPS Fill closes a PathFigure implicitly even when IsClosed is false.
+        // The clipper must add the implicit final edge before clipping the area.
+        Figure implicitlyClosedStrip = clippedFilledStrip;
+        implicitlyClosedStrip.closed = false;
+        implicitlyClosedStrip.points.pop_back();
+        auto implicitFillResult = std::vector<Figure>{implicitlyClosedStrip};
+        require(hosaco::xps::applyAxisAlignedRectClip(
+                    implicitFillResult, clipPathDip, Matrix{}),
+                "implicitly closed fill-only PathFigure Clip accepted");
+        require(implicitFillResult.size() == 1 &&
+                implicitFillResult[0].closed && implicitFillResult[0].filledOnly &&
+                implicitFillResult[0].points.size() == 5,
+                "implicitly closed XPS fill gains explicit closed topology after clipping");
+
+        // A convex fill entirely outside the clip rectangle must disappear,
+        // not leak open fragments or a zero-area contour.
+        Figure outsideFilled;
+        outsideFilled.filledOnly = true;
+        outsideFilled.points = {
+            {clipToDip(110.0), clipToDip(10.0)},
+            {clipToDip(120.0), clipToDip(10.0)},
+            {clipToDip(120.0), clipToDip(20.0)},
+            {clipToDip(110.0), clipToDip(20.0)}
+        };
+        const auto outsideResult = hosaco::xps::clipFigures(
+            std::vector<Figure>{outsideFilled}, 0.0, 0.0,
+            clipToDip(100.0), clipToDip(100.0));
+        require(outsideResult.empty(),
+                "fully outside convex fill is removed without zero-area fragments");
+
+        // The conservative non-convex fallback must still honor XPS Fill's
+        // implicit final edge. Here the first three edges miss the clip box;
+        // only the implicit closing edge crosses it.
+        Figure nonConvexImplicitFill;
+        nonConvexImplicitFill.filledOnly = true;
+        nonConvexImplicitFill.points = {
+            {-10.0, 0.0}, {-10.0, 10.0}, {-5.0, 15.0},
+            {-4.0, 8.0}, {-3.0, 15.0}, {10.0, 0.0}
+        };
+        const auto nonConvexClosingEdge = hosaco::xps::clipFigures(
+            std::vector<Figure>{nonConvexImplicitFill}, 0.0, 0.0, 2.0, 2.0);
+        require(nonConvexClosingEdge.size() == 1 &&
+                nonConvexClosingEdge[0].filledOnly &&
+                nonConvexClosingEdge[0].points.size() == 2 &&
+                near(nonConvexClosingEdge[0].points[0].y, 0.0) &&
+                near(nonConvexClosingEdge[0].points[1].y, 0.0) &&
+                near(std::min(nonConvexClosingEdge[0].points[0].x,
+                              nonConvexClosingEdge[0].points[1].x), 0.0) &&
+                near(std::max(nonConvexClosingEdge[0].points[0].x,
+                              nonConvexClosingEdge[0].points[1].x), 2.0),
+                "non-convex fill fallback clips the implicit closing edge");
+
+        // Concave fill clipping must preserve area topology, not merely clip
+        // contour segments. The U-shape intersects this horizontal band in two
+        // disconnected rectangles; each component must be a closed fill contour.
+        Figure uShape;
+        uShape.filledOnly = true;
+        uShape.points = {
+            {0.0, 0.0}, {10.0, 0.0}, {10.0, 10.0}, {7.0, 10.0},
+            {7.0, 3.0}, {3.0, 3.0}, {3.0, 10.0}, {0.0, 10.0}
+        };
+        const auto clippedU = hosaco::xps::clipFigures(
+            std::vector<Figure>{uShape}, -1.0, 5.0, 11.0, 9.0);
+        require(clippedU.size() == 2,
+                "U-shaped concave fill clipped across its arms yields two components");
+        for (const auto& component : clippedU) {
+            require(component.filledOnly && component.closed &&
+                    component.points.size() == 5,
+                    "each clipped U component remains a closed rectangular fill");
+        }
+
+        // An L-shaped concave fill remains one connected component after clipping.
+        Figure lShape;
+        lShape.filledOnly = true;
+        lShape.points = {
+            {0.0, 0.0}, {10.0, 0.0}, {10.0, 3.0},
+            {3.0, 3.0}, {3.0, 10.0}, {0.0, 10.0}
+        };
+        const auto clippedL = hosaco::xps::clipFigures(
+            std::vector<Figure>{lShape}, 2.0, 2.0, 8.0, 8.0);
+        require(clippedL.size() == 1 && clippedL[0].filledOnly &&
+                clippedL[0].closed && clippedL[0].points.size() == 7,
+                "L-shaped concave fill remains one closed component after clipping");
+        double clippedLArea2 = 0.0;
+        for (size_t i = 0; i + 1 < clippedL[0].points.size(); ++i) {
+            const Point a = clippedL[0].points[i];
+            const Point b = clippedL[0].points[i + 1];
+            clippedLArea2 += a.x * b.y - b.x * a.y;
+        }
+        require(near(std::abs(clippedLArea2) * 0.5, 11.0),
+                "L-shaped clipped fill preserves the expected 11 square-unit area");
+
+        // Stroke semantics must retain the legacy open-segment clipping behavior.
+        auto clippedStrokedFigures = std::vector<Figure>{clippedFilledStrip};
+        clippedStrokedFigures[0].filledOnly = false;
+        const auto clippedStroked = hosaco::xps::clipFigures(
+            clippedStrokedFigures, clipToDip(30.0), 0.0,
+            clipToDip(70.0), clipToDip(100.0));
+        require(clippedStroked.size() == 2 &&
+                !clippedStroked[0].closed && !clippedStroked[1].closed,
+                "ordinary stroked paths keep legacy open-segment clipping behavior");
+
         // FixedPage DIP -> HC-630 command conversion. The default head-stop origin is
         // the selected media edge: no hidden 10 mm insertion is added.
         const double dip40 = 40.0 * 96.0 / 25.4;
