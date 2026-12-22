@@ -82,3 +82,14 @@
 - Control Center can load an existing PLT/HPGL/PRN file and decode the actual pen-up/pen-down plot paths, reporting invalid/unsupported commands as partial preview. It does not capture the current unsent FreeHand/HyCAD document.
 - Current UI and installer documentation explicitly tell users to use the source CAD application's own Print Preview before submitting. The file preview is useful only after a HOSACO plot-data file exists.
 - Stage 4 remains OPEN. No synthetic artwork was substituted for a live document preview and no claim of current-document preview is made.
+
+
+## 2026-12-22 — Safe FreeHand Capture Preview added to Control Center
+
+- Added a file-only FreeHand capture workflow in `tools/HOSACO-ControlCenter/MainForm.cs`.
+- The Control Center locates the packaged `Capture-Tools/New-FreeHandCaptureQueue.ps1`, requests Windows elevation only when the user presses the explicit action, and creates a separate `WinPrint / NT EMF 1.008` queue backed by a Local File Port.
+- The session is persisted under the user's LocalAppData HOSACO PreviewCaptures directory and is restored when Control Center reopens.
+- A Refresh action calls the capture helper's Check operation and loads the exact rendered PRN through the existing HP-GL/plot-data decoder. A Cleanup action removes the temporary printer queue and Local File Port but preserves the captured PRN plus raw SPL/SHD evidence.
+- Session validation rejects a session unless it identifies the configured HOSACO source queue, expected driver, WinPrint/NT EMF 1.008, KeepPrintedJobs and a local .PRN file under the session directory. This path does not open COM or contact the physical plotter.
+- UI wording expressly distinguishes a post-submit driver-output preview from an unsent live CAD document preview; sheet scaling uses the current Control Center X/Y reference and asks the user to verify it matches the submitted job.
+- Windows build / package verification is pending on the new commit. Actual FreeHand/HyCAD user-PC capture remains a separate Windows 11 acceptance step.
