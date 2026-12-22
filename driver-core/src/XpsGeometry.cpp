@@ -507,15 +507,34 @@ namespace {
 bool isConvexFilledPolygon(const std::vector<Point>& points) {
     if (points.size() < 3) return false;
     double sign = 0.0;
+    double totalTurnRadians = 0.0;
     for (size_t i = 0; i < points.size(); ++i) {
-        const Point a = points[i], b = points[(i + 1) % points.size()],
-                    c = points[(i + 2) % points.size()];
-        const double cross = (b.x-a.x)*(c.y-b.y) - (b.y-a.y)*(c.x-b.x);
-        if (std::abs(cross) <= 1e-10) continue;
+        const Point previous = points[(i + points.size() - 1) % points.size()];
+        const Point current = points[i];
+        const Point next = points[(i + 1) % points.size()];
+        const double incomingX = current.x - previous.x;
+        const double incomingY = current.y - previous.y;
+        const double outgoingX = next.x - current.x;
+        const double outgoingY = next.y - current.y;
+        const double cross = incomingX * outgoingY - incomingY * outgoingX;
+        const double dot = incomingX * outgoingX + incomingY * outgoingY;
+        if (std::abs(cross) <= 1e-10) {
+            // A straight continuation is fine; a 180-degree reversal is a
+            // degenerate/self-touching contour and must use the segment fallback.
+            if (dot <= 0.0) return false;
+            continue;
+        }
         if (sign == 0.0) sign = cross;
         else if ((sign > 0.0) != (cross > 0.0)) return false;
+        totalTurnRadians += std::atan2(cross, dot);
     }
-    return sign != 0.0;
+
+    // Consistent turn signs alone do not prove convexity: a pentagram also
+    // turns in one direction, but winds twice around its center. A simple
+    // convex contour has exactly one signed revolution (+/- 2*pi).
+    constexpr double kTwoPi = 6.283185307179586476925286766559;
+    return sign != 0.0 &&
+        std::abs(std::abs(totalTurnRadians) - kTwoPi) <= 1e-6;
 }
 
 bool clipConvexPolygonToRect(const std::vector<Point>& source,
