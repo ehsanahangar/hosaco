@@ -294,26 +294,47 @@ function Read-CaptureBytesWithRetry {
 }
 
 function Invoke-AbProbe {
-    param([string]$Tag,[string]$Label,[string[]]$Arguments,[string]$CapturePath)
+    param(
+        [string]$Tag,
+        [string]$Label,
+        [string[]]$Arguments,
+        [string]$CapturePath,
+        [switch]$RequireCapture
+    )
     if (Test-Path -LiteralPath $CapturePath) { Remove-Item -LiteralPath $CapturePath -Force }
     Add-Report ("PROBE " + $Tag + " / " + $Label)
     $output = @(& $SmokePath @Arguments 2>&1)
     $exitCode = $LASTEXITCODE
     foreach ($line in $output) { Add-Report ("  " + [string]$line) }
     Add-Report ("  ExitCode=" + $exitCode)
-    if (Test-Path -LiteralPath $CapturePath) {
+
+    if ($RequireCapture) {
+        if (-not (Test-Path -LiteralPath $CapturePath -PathType Leaf)) {
+            throw ("Expected non-empty GDI PDL capture was not created: " + $CapturePath)
+        }
         $bytes = Read-CaptureBytesWithRetry -Path $CapturePath
+        if ($bytes.Length -eq 0) {
+            throw ("Expected GDI PDL capture is empty: " + $CapturePath)
+        }
         $previewCount = [Math]::Min(48, $bytes.Length)
-        $hexPreview = if ($previewCount -gt 0) { [Convert]::ToHexString($bytes[0..($previewCount - 1)]) } else { '' }
+        $hexPreview = [Convert]::ToHexString($bytes[0..($previewCount - 1)])
         $evidencePath = Join-Path $EvidenceDirectory ($Tag + '-' + $Label + '.prn')
         [System.IO.File]::WriteAllBytes($evidencePath, $bytes)
         $sha = [System.Security.Cryptography.SHA256]::Create()
         try { $captureHash = [Convert]::ToHexString($sha.ComputeHash($bytes)) }
         finally { $sha.Dispose() }
         Add-Report ("  CaptureBytes=" + $bytes.Length + "; SHA256=" + $captureHash + "; Hex=" + $hexPreview + "; Saved=" + $evidencePath)
+    } elseif (Test-Path -LiteralPath $CapturePath -PathType Leaf) {
+        $controlFile = Get-Item -LiteralPath $CapturePath -ErrorAction Stop
+        if ($controlFile.Length -eq 0) {
+            Add-Report '  Control-only probe produced a zero-byte Local File Port placeholder; no print job was requested, so no PDL capture was required.'
+        } else {
+            Add-Report ("  Control-only probe left " + $controlFile.Length + " bytes at the Local File Port path; it was not treated as a rendered PDL capture.")
+        }
     } else {
-        Add-Report '  Capture file not created.'
+        Add-Report '  No PDL capture file was created; this control-only probe does not submit a print job.'
     }
+
     return [PSCustomObject]@{ Tag = $Tag; Probe = $Label; ExitCode = $exitCode; Passed = ($exitCode -eq 0) }
 }
 
@@ -362,7 +383,7 @@ function Invoke-AbIsolatedVectorProbe {
             $arguments += @([string]$WidthHundredthsInch, [string]$HeightHundredthsInch)
         }
 
-        return Invoke-AbProbe -Tag $VariantTag -Label $Label -Arguments $arguments -CapturePath $probePort
+        return Invoke-AbProbe -Tag $VariantTag -Label $Label -Arguments $arguments -CapturePath $probePort -RequireCapture
     }
     catch {
         Add-Report ("PROBE " + $VariantTag + " / " + $Label + " SETUP FAIL: " + $_.Exception.ToString())
@@ -409,7 +430,7 @@ function Invoke-AbIsolatedOffsetProbe {
         }
 
         $arguments = @('--gdi-native-offset-smoke', $probeQueue, $probePort, '100', '100', '5', '7')
-        return Invoke-AbProbe -Tag $VariantTag -Label $label -Arguments $arguments -CapturePath $probePort
+        return Invoke-AbProbe -Tag $VariantTag -Label $label -Arguments $arguments -CapturePath $probePort -RequireCapture
     }
     catch {
         Add-Report ("PROBE " + $VariantTag + " / " + $label + " SETUP FAIL: " + $_.Exception.ToString())
